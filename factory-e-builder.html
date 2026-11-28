@@ -1,0 +1,523 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Factory e builder | Guia TypeScript</title>
+<meta name="description" content="Factory e builder no TypeScript: função de criação com retorno tipado, sobrecargas que recusam argumento errado, builder encadeado com this e passos obrigatórios.">
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="assets/style.css">
+<script>(function(){try{var t=localStorage.getItem("tema");if(t)document.documentElement.setAttribute("data-theme",t);}catch(e){}})();</script>
+</head>
+<body>
+<div class="layout">
+<nav class="sidebar" id="sidebar" aria-label="Tópicos"></nav>
+<main class="main">
+<div class="content">
+<div class="pager"></div>
+
+<h1>Factory e <span class="hl">builder</span></h1>
+<p class="intro">A Ana vende café a granel, e o pedido dela tem cliente, itens, cupom, forma de pagamento,
+endereço, prazo e uma observação. O construtor que ela escreveu recebe tudo isso em ordem, um parâmetro por
+linha, e a chamada no código virou uma sequência de seis argumentos que ninguém consegue ler. Nesta aula ela
+aprende os dois padrões de criação que resolvem isso: a <strong>factory</strong>, uma função que monta o
+objeto com nome e retorno tipado, e o <strong>builder</strong>, uma cadeia de métodos que monta o objeto aos
+poucos. Os dois têm armadilhas de tipo bem específicas — sobrecarga que mente, <code>this</code> perdido,
+passo obrigatório esquecido — e é isso que as caixas vão mostrar compilando de verdade.</p>
+
+<div class="note">
+<strong>Você vai aprender</strong>
+<ul>
+  <li>Por que uma lista de parâmetros posicionais esconde erro de ordem.</li>
+  <li>A factory como portão de entrada: normaliza, valida e devolve o tipo certo.</li>
+  <li>Sobrecargas de função: as assinaturas que o chamador vê e a implementação que ele não vê.</li>
+  <li>O que a sobrecarga <em>não</em> faz e quando uma união resolve melhor.</li>
+  <li>Builder encadeado com retorno <code>this</code> — e o que acontece com <code>void</code>.</li>
+  <li>Como exigir passos obrigatórios usando o próprio tipo.</li>
+  <li>O que o <code>build()</code> devolve e onde validar antes de entregar o objeto.</li>
+</ul>
+</div>
+
+<h2>1. O construtor com dez parâmetros</h2>
+<p>A primeira versão do código da loja tinha um construtor posicional. A chamada era
+<code>new Pedido(itens, 'ana@notebook', true, false, 'pix', 2)</code>. Funciona, compila e é um convite ao
+erro: dois booleanos no meio não dizem nada, e trocá-los de lugar não gera nenhum aviso, porque os dois são
+<code>boolean</code>. O compilador confere o tipo de cada posição, não o significado. Na terceira vez que
+alguém passou <code>false, true</code> em vez de <code>true, false</code>, o pedido saiu como “para
+entrega” e “sem nota fiscal” ao mesmo tempo.</p>
+<p>O segundo problema é a ordem. Quando você lê a chamada, precisa ir até a definição da classe para saber o
+que é o quarto argumento. Em um arquivo de dez linhas dá para fazer isso. Em uma base com duzentos arquivos,
+não. O padrão que a indústria adotou — e que o JavaScript moderno usa até em APIs nativas, como
+<code>new Date()</code> e <code>fetch(url, opcoes)</code> — é receber <em>um objeto</em> com nomes em vez de
+uma fila de valores. O nome é a documentação que o compilador confere.</p>
+<p>Factory e builder são duas respostas ao mesmo problema. A factory é uma função: você passa o que
+precisa e recebe o objeto pronto. O builder é um objeto intermediário: cada método acrescenta uma parte e
+no fim você pede o resultado. A factory é mais curta; o builder brilha quando a montagem tem etapas e
+passos que só fazem sentido em certa ordem.</p>
+
+<div class="cenario">
+<p class="cen-titulo">O cliente que virou endereço</p>
+<p>Um pedido saiu com o nome do cliente no campo de endereço e o endereço no campo de observação. Os dois
+são <code>string</code>, então o compilador não teve o que reclamar e o teste não cobria a combinação. O
+entregador chegou ao endereço “Ana” e ligou para o suporte. Depois da factory, esse erro deixou de ser
+possível: cada peça tem nome, e a função confere o que recebe.</p>
+</div>
+
+<h2>2. Factory: uma função que monta o objeto</h2>
+<p>Factory é o nome chique de uma função que devolve objeto pronto. Em vez de
+<code>new Produto(...)</code>, a loja usa <code>criarProduto(nome, preco, unidade)</code>. O retorno é
+anotado com o tipo <code>Produto</code>, e essa anotação é o contrato: o corpo pode montar o objeto como
+quiser, mas o que sai tem de caber na forma combinada. É a mesma ideia de “anote o que entra, deixe inferir
+o que sai”, com um detalhe a mais — numa factory, anotar o retorno é obrigatório na prática, porque é ele
+que impede o objeto de ganhar campos que ninguém combinou.</p>
+<p>O ganho real é o lugar único onde a regra mora. Se todo café a granel sai com
+<code>unidade: 'kg'</code>, essa decisão fica dentro da factory e não se espalha por trinta
+<code>new</code>; quando a regra mudar, você muda em um ponto. O mesmo vale para normalizar: aparar o nome,
+arredondar para centavos, recusar preço negativo.</p>
+<p>Uma factory também aceita parâmetros com valores padrão sem drama:
+<code>criarProduto(nome: string, preco = 0, unidade: Unidade = 'un')</code>. Quem chama pode passar só o
+nome. E o tipo do parâmetro funciona como portão: quando ele é a união literal
+<code>'kg' | 'un'</code>, passar <code>'litro'</code> vira erro na hora da chamada, não um
+<code>undefined</code> na tela do caixa.</p>
+
+<dl class="anatomy">
+<dt>function criarProduto(…): Produto</dt>
+<dd>A assinatura da factory. Parâmetros anotados um por um e retorno com o tipo do objeto montado. O nome
+começa com um verbo: <code>criar</code>, <code>montar</code>, <code>fazer</code>.</dd>
+<dt>nome: string</dt>
+<dd>Parâmetro de entrada, anotado. É a fronteira da função: o compilador confere o que chega e o que sai,
+nunca o miolo.</dd>
+<dt>unidade: 'kg' | 'un'</dt>
+<dd>União de literais em vez de <code>string</code>. Restringe o valor a duas palavras conhecidas; qualquer
+outra coisa vira <code>TS2322</code> na chamada.</dd>
+<dt>preco = 0</dt>
+<dd>Parâmetro com valor padrão. O tipo é inferido do padrão, então não precisa de anotação. Cuidado:
+padrão esconde a obrigação e pode esconder um esquecimento.</dd>
+<dt>return { nome, preco, unidade }</dt>
+<dd>Atalho de objeto: a chave e a variável têm o mesmo nome. O compilador confere cada propriedade contra o
+retorno declarado.</dd>
+<dt>as const</dt>
+<dd>Não use na factory. <code>as const</code> congela o literal no ponto de criação; o objeto devolvido
+deve ter o tipo combinado, e não o literal exato daquele café.</dd>
+</dl>
+
+<div class="tryts" data-goal="ok:;;rodou:&quot;unidade&quot;:&quot;kg&quot;">
+  <p class="try-task">A factory monta um café a granel, mas o parâmetro <code>unidade</code> é
+  <code>string</code> e o retorno é <code>Produto</code>, que só aceita <code>'kg'</code> ou
+  <code>'un'</code>. Aperte o tipo do parâmetro para a união literal e deixe a caixa compilar limpa.</p>
+<pre class="ts">type Produto = { nome: string; preco: number; unidade: 'kg' | 'un' };
+
+function criarProduto(nome: string, preco: number, unidade: string): Produto {
+  return { nome, preco, unidade };
+}
+
+console.log(JSON.stringify(criarProduto('Café', 32.9, 'kg')));
+</pre>
+<pre class="out">
+diagnósticos
+  TS2322 · linha 4, coluna 25 · Type 'string' is not assignable to type '"kg" | "un"'.
+js emitido
+  "use strict";
+  function criarProduto(nome, preco, unidade) {
+      return { nome, preco, unidade };
+  }
+  console.log(JSON.stringify(criarProduto('Café', 32.9, 'kg')));
+rodou
+  {"nome":"Café","preco":32.9,"unidade":"kg"}
+</pre>
+<pre class="solucao">type Produto = { nome: string; preco: number; unidade: 'kg' | 'un' };
+
+function criarProduto(nome: string, preco: number, unidade: 'kg' | 'un'): Produto {
+  return { nome, preco, unidade };
+}
+
+console.log(JSON.stringify(criarProduto('Café', 32.9, 'kg')));
+</pre>
+</div>
+
+<p>O diagnóstico é <code>TS2322</code>: “Type 'string' is not assignable to type '\"kg\" | \"un\"'”. Ele
+aparece no <code>return</code>, porque é ali que o valor encontra o contrato. Mas a correção certa não é no
+<code>return</code>, e sim no parâmetro: afrouxar o retorno para <code>string</code> deixaria passar
+qualquer texto; apertar a entrada resolve a causa. Ler o erro procurando a causa, e não o ponto onde ele
+apareceu, é metade do trabalho com TypeScript.</p>
+
+<h2>3. Factory com sobrecargas</h2>
+<p>Às vezes a mesma factory precisa de duas formas de chamada: uma que recebe só o nome e outra que recebe
+nome e preço. A saída natural é o parâmetro opcional, e ele funciona bem. As <strong>sobrecargas</strong>
+existem para os casos em que essas formas devolvem coisas diferentes ou quando a ordem dos parâmetros muda
+de significado. A sintaxe é simples: você escreve as assinaturas que o chamador pode ver, sem corpo, uma
+embaixo da outra, e depois a implementação, com corpo. O TypeScript confere cada chamada contra a lista e
+usa o corpo só na hora de executar.</p>
+<p>Detalhe que confunde muita gente: a assinatura da implementação <em>não</em> é visível para quem chama.
+Ela existe para você conferir o miolo, e pode ser mais larga que as sobrecargas. Se a implementação não for
+compatível com todas as assinaturas de cima, o compilador reclama com <code>TS2394</code> (“This overload
+signature is not compatible with its implementation signature”). E o parâmetro opcional na implementação é
+obrigatório para aceitar as duas formas.</p>
+
+<pre class="term">$ cat criar.ts
+function criarItem(nome: string): Item;
+function criarItem(nome: string, preco: number): Item;
+function criarItem(nome: string, preco?: number): Item {
+  return { nome, preco: preco ?? 0, unidade: 'un' };
+}
+
+$ npx tsc --noEmit
+nenhum erro — duas formas de chamada, um corpo só
+
+$ cat criar-item.ts
+function criarItem(nome: string): Item;
+function criarItem(nome: string, preco: number, unidade: 'kg' | 'un'): Item;
+function criarItem(nome: string, preco: number): Item {   // não cobre a 2a
+  return { nome, preco: preco ?? 0, unidade: 'un' };
+}
+
+$ npx tsc --noEmit
+criar-item.ts:3:1 - error TS2394: This overload signature is not compatible with its implementation signature.
+</pre>
+
+<p>Com as duas sobrecargas no lugar, a chamada com um argumento a mais passa a ser recusada — e é isso que a
+caixa seguinte pede. A mensagem <code>TS2554</code>, “Expected 1-2 arguments, but got 3”, é o compilador
+dizendo que as assinaturas combinadas aceitam no máximo dois argumentos. Repare que o texto fala em faixa
+(“1-2”), não em um número: é a assinatura de implementação, com o parâmetro opcional, que define o
+intervalo.</p>
+
+<div class="tryts" data-goal="erro:TS2554;;texto:Expected 1-2 arguments">
+  <p class="try-task">A factory tem duas formas de chamada e o código compila. Faça o compilador recusar a
+  chamada: acrescente um terceiro argumento ao <code>criarItem</code> e veja a mensagem de aridade.</p>
+<pre class="ts">type Item = { nome: string; preco: number };
+
+function criarItem(nome: string): Item;
+function criarItem(nome: string, preco: number): Item;
+function criarItem(nome: string, preco?: number): Item {
+  return { nome, preco: preco ?? 0 };
+}
+
+console.log(criarItem('Pão', 6.5));
+</pre>
+<pre class="out">
+diagnósticos
+  nenhum — compila sem erro
+js emitido
+  "use strict";
+  function criarItem(nome, preco) {
+      return { nome, preco: preco ?? 0 };
+  }
+  console.log(criarItem('Pão', 6.5));
+rodou
+  {"nome":"Pão","preco":6.5}
+</pre>
+<pre class="solucao">type Item = { nome: string; preco: number };
+
+function criarItem(nome: string): Item;
+function criarItem(nome: string, preco: number): Item;
+function criarItem(nome: string, preco?: number): Item {
+  return { nome, preco: preco ?? 0 };
+}
+
+console.log(criarItem('Pão', 6.5, 'kg'));
+</pre>
+</div>
+
+<p>Vale sublinhar o que a sobrecarga <em>não</em> faz: ela não valida o conteúdo em tempo de execução, não
+converte <code>'6,50'</code> em número e não muda o JavaScript emitido — as assinaturas somem e sobra só o
+corpo. Quem chama em JavaScript puro passa três argumentos e o terceiro é ignorado em silêncio. Sobrecarga é
+contrato de compilação, como todo o resto do sistema de tipos.</p>
+
+<h2>4. A sobrecarga que mente</h2>
+<p>O erro clássico é escrever sobrecargas que o corpo não cumpre. Se a assinatura promete
+<code>criarItem(nome: string): Item</code> e a implementação devolve <code>undefined</code> quando o nome
+vem vazio, o chamador não tem como saber — o tipo mentiu. A regra é que a implementação aceite tudo o que as
+sobrecargas aceitam, e devolva o que elas prometem. Quando não dá, é sinal de que as formas de chamada são
+diferentes demais para viver na mesma função.</p>
+<p>Outra armadilha é a ordem. O compilador escolhe a primeira sobrecarga que casa, de cima para baixo. Se a
+mais ampla vem primeiro, a mais específica nunca é escolhida e o tipo de retorno fica mais largo do que
+deveria. Ordem certa: da mais específica para a mais geral. E se duas sobrecargas casam sempre, uma delas é
+inútil — o que costuma indicar que uma união discriminada resolveria melhor.</p>
+<p>Na maioria dos casos a união discriminada é melhor que a sobrecarga. Uma factory
+<code>criarCafe(opcoes: OpcoesCafe)</code>, com <code>OpcoesCafe</code> sendo união de dois objetos
+discriminados, dá o mesmo conforto ao chamador, deixa o corpo com um <code>switch</code> conferido e faz a
+mensagem de erro falar do seu problema. Sobrecarga é ferramenta de precisão: use com poucas formas
+posicionais.</p>
+
+<h2>5. Builder: passos encadeados</h2>
+<p>O builder resolve o caso em que o objeto cresce em etapas. Em vez de uma função com oito parâmetros, você
+cria um objeto intermediário e chama métodos: <code>new PedidoBuilder().comItem('Café').comItem('Pão')</code>.
+Cada método faz uma coisa, o nome substitui o argumento posicional e a ordem deixa de importar. O padrão
+depende de um detalhe de tipagem que é o coração da aula: <strong>cada método tem de devolver
+<code>this</code></strong>, e não <code>void</code>.</p>
+<p>O motivo é simples. Se <code>comItem</code> devolve <code>void</code>, a expressão
+<code>new PedidoBuilder().comItem('Café')</code> tem tipo <code>void</code>, e chamar
+<code>.comItem('Pão')</code> nela dá <code>TS2339</code>: “Property 'comItem' does not exist on type
+'void'”. A mensagem parece falar de uma propriedade que você acabou de escrever, e é por isso que ela
+assusta; na verdade o compilador está dizendo que o método não devolveu nada para continuar a
+cadeia.</p>
+<p>O tipo <code>this</code> é especial: em vez de fixar a classe, ele representa “o tipo do objeto que chamou
+agora”. Isso importa para herança — uma classe filha que estende o builder continua conseguindo encadear
+depois dos métodos do pai sem perder os métodos próprios. Se você usasse
+<code>PedidoBuilder</code> como retorno, a cadeia depois de um método da base viraria o tipo da base e os
+métodos da filha desapareceriam do autocompletar.</p>
+
+<div class="tryts" data-goal="ok:;;js:return this;;rodou:2 itens">
+  <p class="try-task">A cadeia quebra no segundo <code>comItem</code> porque o método devolve
+  <code>void</code>. Faça cada método devolver o próprio objeto para a cadeia fechar, e confira no JavaScript
+  emitido o <code>return this;</code>.</p>
+<pre class="ts">class PedidoBuilder {
+  private itens: string[] = [];
+
+  comItem(nome: string): void {
+    this.itens.push(nome);
+  }
+
+  total(): number {
+    return this.itens.length;
+  }
+}
+
+const pedido = new PedidoBuilder().comItem('Café').comItem('Pão');
+
+console.log(pedido.total(), 'itens');
+</pre>
+<pre class="out">
+diagnósticos
+  TS2339 · linha 13, coluna 52 · Property 'comItem' does not exist on type 'void'.
+js emitido
+  "use strict";
+  class PedidoBuilder {
+      itens = [];
+      comItem(nome) {
+          this.itens.push(nome);
+      }
+      total() {
+          return this.itens.length;
+      }
+  }
+  const pedido = new PedidoBuilder().comItem('Café').comItem('Pão');
+  console.log(pedido.total(), 'itens');
+rodou
+  ⨯ Cannot read properties of undefined (reading 'comItem')
+</pre>
+<pre class="solucao">class PedidoBuilder {
+  private itens: string[] = [];
+
+  comItem(nome: string): this {
+    this.itens.push(nome);
+    return this;
+  }
+
+  total(): number {
+    return this.itens.length;
+  }
+}
+
+const pedido = new PedidoBuilder().comItem('Café').comItem('Pão');
+
+console.log(pedido.total(), 'itens');
+</pre>
+</div>
+
+<p>Duas notas sobre o que acabou de compilar. A primeira: o tipo <code>this</code> não vira nada no
+JavaScript — o painel mostra <code>return this;</code> e a anotação sumiu, como sempre. A segunda: o
+<code>private</code> em <code>itens</code> também é apagado, mas durante a compilação ele protege a lista de
+verdade; sem ele, qualquer pessoa poderia empurrar um item sem passar pelo método e quebrar as regras do
+builder.</p>
+
+<h2>6. Builder com passos obrigatórios</h2>
+<p>Um builder que aceita tudo em qualquer ordem é só um objeto com setters. O interesse aparece quando
+alguns passos são obrigatórios: não dá para fechar um pedido sem cliente, e não faz sentido pagar antes de
+ter item. Dá para checar isso em tempo de execução, com um <code>if</code> no <code>build()</code>, mas o
+tipo pode carregar essa informação e cobrar antes de rodar.</p>
+<p>A técnica é dar ao builder um <em>parâmetro de tipo que representa o estado</em>. O construtor devolve
+<code>PedidoInicial</code>, o método <code>comCliente</code> devolve <code>PedidoComCliente</code>, e assim
+por diante. O método <code>build()</code> só existe na interface final. Quem tentar chamar
+<code>build()</code> cedo demais recebe <code>TS2339</code>, porque o método não está no tipo daquele
+estado. O objeto em si é o mesmo o tempo todo; o que muda é o tipo que ele aparenta ter.</p>
+<p>É um recurso avançado com dois custos. O primeiro é de leitura: o autocompletar vira uma trilha, e o
+tipo no editor passa a ser uma interface por passo. O segundo é de manutenção: cada passo novo pede uma
+interface nova. Com dois obrigatórios compensa; com oito, o problema é o modelo do objeto, não o
+builder.</p>
+
+<div class="table-wrap">
+<table class="ref">
+<thead><tr><th>Estado do builder</th><th>Passos disponíveis</th><th><code>build()</code> existe?</th></tr></thead>
+<tbody>
+<tr><td><code>PedidoInicial</code></td><td><code>comCliente</code></td><td>não — <code>TS2339</code></td></tr>
+<tr><td><code>PedidoComCliente</code></td><td><code>comItem</code>, <code>comCupom</code></td><td>não</td></tr>
+<tr><td><code>PedidoComItens</code></td><td><code>comCupom</code>, <code>build</code></td><td>sim</td></tr>
+</tbody>
+</table>
+</div>
+
+<h2>7. O que o build() devolve</h2>
+<p>O último método é o mais importante e o mais esquecido. O <code>build()</code> deve devolver o objeto
+final <em>pronto para uso</em>, não o builder com os campos internos expostos. Na prática: um objeto com
+propriedades <code>readonly</code>, congelado do ponto de vista do tipo, para que ninguém mexa nele depois.
+Se o objeto trafega entre funções da loja, um <code>total</code> que muda no meio do caminho é a receita
+para relatório errado.</p>
+<p>O <code>build()</code> é também o lugar natural da validação que o tipo não consegue fazer: somar itens,
+conferir se o total não é negativo, se o cupom ainda vale. E aqui entra a aula anterior — quando a validação
+pode falhar, o retorno do <code>build()</code> pode ser um Result, com o erro tipado em vez de uma exceção
+solta. O chamador é obrigado a tratar, e o builder não entrega um pedido inválido por descuido.</p>
+<p>Um detalhe de tipagem: se <code>build(): Pedido</code> devolve um tipo com campos opcionais que o
+builder sempre preenche, o tipo mente para quem consome. Modele o objeto pronto como um tipo separado do
+rascunho usado durante a construção — uma declaração a mais, uma classe inteira de <code>if</code> a
+menos.</p>
+
+<pre class="term">$ node dist/main.js
+Pedido #7
+  Café 500 g — R$ 32,90
+  Pão 1 un — R$ 6,50
+total R$ 39,40
+pagamento: pix
+
+$ npx tsc --noEmit
+nenhum erro — o pedido saiu com os dois itens na ordem certa
+</pre>
+<p>Esse terminal mostra uma montagem que preserva a ordem: cada <code>comItem</code> acrescentou ao mesmo
+array e o <code>build()</code> formatou. O teste de unidade não precisa repetir a montagem inteira — chama
+os passos que interessam e compara o objeto final.</p>
+
+<h2>8. Defaults e o objeto de opções</h2>
+<p>Nem tudo precisa de builder. Quando o objeto tem três ou quatro campos e os opcionais são de verdade,
+uma factory com um objeto de opções resolve com menos cerimônia:
+<code>criarCafe({ tamanho: 'g', leite: true })</code>. O parâmetro é
+<code>Partial&lt;OpcoesCafe&gt;</code> (ou um tipo próprio com campos opcionais), e dentro da função você
+junta com os padrões. O chamador escolhe o que quer mudar, e o resto vem do padrão.</p>
+<p>O cuidado aqui é com o merge raso. <code>{ ...padrao, ...opcoes }</code> troca objetos inteiros, não
+mescla pedaços: se o padrão tem <code>entrega: { prazo: 2, frete: 0 }</code> e a opção traz
+<code>entrega: { prazo: 5 }</code>, o resultado perde o <code>frete</code> e o campo fica
+<code>undefined</code> — um <code>undefined</code> que o tipo do resultado não mostra, porque
+<code>{ ...a, ...b }</code> é inferido como união. É o mesmo assunto da aula de configuração, e a defesa é
+escrever o merge campo por campo ou usar uma função que faça isso de propósito.</p>
+<p>Outro cuidado: valor padrão dentro da assinatura (<code>preco = 0</code>) é prático para número e texto,
+mas ruim para objeto. O padrão é avaliado a cada chamada no caso de parâmetro, então não há o clássico
+problema de array compartilhado do JavaScript antigo; em compensação, esconder o padrão na assinatura
+dificulta descobrir o que ele é. Quando o padrão é regra de negócio, deixe-o visível em uma constante
+nomeada.</p>
+
+<div class="cenario">
+<p class="cen-titulo">O builder que voltou com itens do pedido anterior</p>
+<p>Um builder guardado em uma variável de módulo foi reutilizado entre requisições: a segunda compra saiu com
+os itens da primeira. O tipo não podia ajudar — o objeto era válido, só estava sujo. A correção foi dupla:
+um método <code>limpar()</code> explícito e uma regra de estilo, “builder se cria onde se usa”. Quando o
+builder é local, o próprio escopo garante o estado limpo.</p>
+</div>
+
+<h2>9. Os erros comuns dos dois padrões</h2>
+<p>Nas factories, o erro número um é devolver um tipo largo. Se a função é anotada
+<code>: { nome: string; preco: number }</code> em vez de <code>: Produto</code>, o consumidor perde o nome do
+tipo nas mensagens e perde a checagem de campos extras. O dois é esquecer a validação: factory não é
+sinônimo de validação, e uma factory que aceita preço negativo precisa de <code>if</code> ou de Result. O
+três é montar o objeto com <code>as</code> no fim, o que desliga justamente a conferência que motivou a
+factory.</p>
+<p>Nos builders, o erro número um é o método que devolve <code>void</code> e quebra a cadeia — o
+<code>TS2339</code> já mostrado. O dois é usar arrow function como método: em
+<code>comItem = (nome) =&gt; { … return this }</code>, o <code>this</code> não é o objeto da classe e a
+cadeia devolve outra coisa; método de classe se escreve com a sintaxe de método. O três é o builder mutável
+compartilhado, que já apareceu no cenário. O quarto é o <code>build()</code> que devolve o próprio builder
+em vez do objeto final, deixando o consumidor com acesso a todos os métodos de montagem depois de
+“pronto”.</p>
+<p>Há ainda um erro de julgamento: usar builder para tudo. Objeto com dois campos não precisa de seis
+métodos nem de três interfaces de estado; o padrão só acrescenta linhas para alguém manter.</p>
+
+<div class="cenario">
+<p class="cen-titulo">A factory que devolvia any</p>
+<p>Para “resolver o erro mais rápido”, alguém anotou a factory como <code>criarProduto(...): any</code>. Os
+diagnósticos sumiram, o autocompletar sumiu junto e três semanas depois um campo renomeado passou
+despercebido em cinco telas. Tornar o retorno explícito — <code>: Produto</code> — fez os cinco erros
+aparecerem de uma vez, o que é exatamente o que se quer: todos no editor, nenhum em produção.</p>
+</div>
+
+<h2>10. Quando usar cada um</h2>
+<p>A decisão é mais simples do que parece. Use construtor posicional quando o objeto tem dois ou três campos
+e nenhum deles é do mesmo tipo do vizinho — <code>new Ponto(x, y)</code> é perfeito. Use factory quando a
+montagem tem regra embutida: normalização, valor padrão, campo derivado, validação. Use builder quando a
+montagem é longa, com passos que fazem sentido em sequência e defaults que mudam por contexto.</p>
+<p>É hora do builder quando você escreveu duas factories parecidas para a mesma coisa, uma com
+<code>(a, b)</code> e outra com <code>(a, b, c)</code>. E é hora de parar quando o builder tem mais métodos
+do que o objeto tem campos.</p>
+<p>Os dois padrões combinam. A factory pode ser o ponto de entrada público e o builder o detalhe interno; ou
+o builder pode devolver, no <code>build()</code>, um objeto criado pela factory que valida. O que não
+combina é misturar convenções: metade da loja usando <code>new Pedido(...)</code> posicional e metade usando
+<code>pedidoBuilder()</code> para o mesmo objeto. Escolha uma porta de entrada por tipo e mantenha.</p>
+
+<div class="table-wrap">
+<table class="ref">
+<thead><tr><th>Situação</th><th>Padrão</th><th>Por quê</th></tr></thead>
+<tbody>
+<tr><td><code>new Ponto(x, y)</code></td><td>construtor posicional</td><td>dois campos, tipos diferentes, sem regra</td></tr>
+<tr><td>produto com unidade e preço normalizado</td><td>factory</td><td>a regra mora em um lugar só</td></tr>
+<tr><td>duas formas de chamada</td><td>factory com sobrecargas</td><td>o tipo confere a aridade</td></tr>
+<tr><td>formas muito diferentes</td><td>união discriminada</td><td>mensagem melhor que “nenhuma sobrecarga casou”</td></tr>
+<tr><td>pedido com cliente, itens, cupom e entrega</td><td>builder</td><td>montagem longa, com etapas e defaults</td></tr>
+<tr><td>objeto final entregue ao resto do sistema</td><td><code>build()</code> com <code>readonly</code></td><td>ninguém mexe depois de pronto</td></tr>
+</tbody>
+</table>
+</div>
+
+<div class="exercise">
+<p class="ex-titulo">Complete o builder encadeado</p>
+<div class="ex-code">class Carrinho {
+  private itens: string[] = [];
+
+  adicionar(nome: string): <input data-answer="this"> {
+    this.itens.push(nome);
+    return this;
+  }
+
+  total(): number {
+    return this.itens.length;
+  }
+}
+
+const carrinho = new Carrinho().adicionar('Café').adicionar('Pão');
+
+console.log(carrinho.total());</div>
+<p class="ex-dica">Dica: o retorno tem de ser o tipo do próprio objeto que chamou, e não o nome da classe —
+assim uma subclasse continua encadeando os métodos dela. Com <code>void</code>, a cadeia para na primeira
+chamada com <code>TS2339</code>.</p>
+</div>
+
+<div class="mc" data-answer="3"><p class="mc-q">1. Por que um método de builder precisa devolver
+<code>this</code>?</p>
+<label><input type="radio" name="q1"> para o JavaScript emitido ficar menor</label>
+<label><input type="radio" name="q1"> porque <code>void</code> não compila em classe</label>
+<label><input type="radio" name="q1"> porque a cadeia continua no tipo devolvido pela chamada anterior</label>
+</div>
+<div class="mc" data-answer="2"><p class="mc-q">2. Qual é a diferença entre as sobrecargas e a assinatura
+de implementação?</p>
+<label><input type="radio" name="q2"> nenhuma: as três são visíveis para quem chama</label>
+<label><input type="radio" name="q2"> só as sobrecargas são visíveis; a implementação confere o corpo</label>
+<label><input type="radio" name="q2"> a implementação é visível e as sobrecargas servem só de
+comentário</label>
+</div>
+<div class="mc" data-answer="1"><p class="mc-q">3. Quando uma factory é melhor que um builder?</p>
+<label><input type="radio" name="q3"> quando a montagem tem poucos campos e regras fixas</label>
+<label><input type="radio" name="q3"> quando o objeto tem mais de dez campos</label>
+<label><input type="radio" name="q3"> quando é preciso encadear chamadas em ordem livre</label>
+</div>
+
+<h2>Resumo</h2>
+<p>Construtor posicional esconde significado: dois <code>boolean</code> trocados de lugar compilam e o bug
+aparece no cliente. Factory troca a fila de argumentos por uma função com nome, retorno anotado e um lugar
+único para normalizar e validar — e o tipo do parâmetro vira portão, como na união
+<code>'kg' | 'un'</code>, que recusa <code>'litro'</code> com <code>TS2322</code>. Sobrecargas dão à factory
+duas ou três formas de chamada: você escreve as assinaturas visíveis, o corpo fica na implementação, e a
+aridade é conferida com <code>TS2554</code>; a implementação incompatível com as assinaturas dá
+<code>TS2394</code>, e a ordem importa, da mais específica para a mais geral.</p>
+<p>Builder serve à montagem longa. Cada método devolve <code>this</code> — o tipo do objeto que chamou — e é
+isso que permite encadear; devolver <code>void</code> quebra a cadeia com <code>TS2339</code>. Passos
+obrigatórios podem ser exigidos pelo tipo, com um parâmetro de estado por fase, de modo que
+<code>build()</code> só exista quando tudo que falta foi feito. O <code>build()</code> devolve o objeto
+final, <code>readonly</code>, validado, e pode devolver um Result quando a validação tem caminho de falha.
+Na dúvida, comece pela factory; migre para o builder quando a montagem passar de três ou quatro passos com
+ordem. Na próxima aula o assunto é validação de dado externo: schema, tipo inferido e o <code>safeParse</code>
+que impede o JSON do servidor de entrar como se fosse um <code>Produto</code>.</p>
+
+<div class="pager"></div>
+</div>
+</main>
+</div>
+
+<script src="assets/site.js"></script>
+</body>
+</html>

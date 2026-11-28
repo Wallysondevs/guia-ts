@@ -111,9 +111,11 @@ const chave = (d) => d.codigo + "@" + d.linha + ":" + d.coluna;
       const motor = doMotor.diagnosticos || [];
       const a = doCli.map(chave).join(" | ");
       const b = motor.map(chave).join(" | ");
+      /* import.meta e top-level await só valem em módulo ESM: não dá para conferir com new Function */
+      const soModulo = /\bimport\.meta\b|\bawait\b/.test(doMotor.js || "");
       let jsOk = true;
       try {
-        if (doMotor.js) new Function(doMotor.js);
+        if (doMotor.js && !soModulo) new Function(doMotor.js);
       } catch (e) {
         jsOk = false;
         jsInvalido++;

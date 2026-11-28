@@ -1,0 +1,505 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Contratos de API | Guia TypeScript</title>
+<meta name="description" content="Contratos de API no TypeScript: tipo do payload de entrada e saída, versão do contrato, cliente tipado, erro como parte do contrato e validação em runtime.">
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="assets/style.css">
+<script>(function(){try{var t=localStorage.getItem("tema");if(t)document.documentElement.setAttribute("data-theme",t);}catch(e){}})();</script>
+</head>
+<body>
+<div class="layout">
+<nav class="sidebar" id="sidebar" aria-label="Tópicos"></nav>
+<main class="main">
+<div class="content">
+<div class="pager"></div>
+
+<h1>Contratos de <span class="hl">API</span></h1>
+<p class="intro">A loja da Ana conversa com três serviços: o da maquininha, o do frete e o painel que o filho
+dela escreveu. Cada integração começou com uma conversa e um exemplo de JSON colado no chat. Funcionou por
+meses, até o dia em que o serviço do frete renomeou um campo e o painel passou a mostrar frete
+<code>undefined</code> — sem erro, sem aviso, sem ninguém saber de quem era a culpa. Nesta aula ela aprende a
+escrever o contrato: o tipo do que vai e do que volta, a versão desse contrato, o cliente tipado que o
+implementa e a validação que confere se o servidor cumpriu o combinado. As caixas compilam de verdade e
+mostram, no painel, os códigos de erro que aparecem quando o contrato é violado.</p>
+
+<div class="note">
+<strong>Você vai aprender</strong>
+<ul>
+  <li>Por que o tipo do payload é o contrato mais barato que existe.</li>
+  <li>Separar o tipo do que vai (<code>NovoPedido</code>) do tipo do que volta (<code>Pedido</code>).</li>
+  <li>Versão no contrato e união discriminada para conviver com duas gerações.</li>
+  <li>Cliente tipado: uma função por rota, retorno com Result e sem <code>throw</code> escondido.</li>
+  <li>Contrato x validação: o tipo descreve, o schema confere o JSON que realmente chegou.</li>
+  <li>Erro como parte do contrato, com status, código e lista de problemas.</li>
+  <li>Como evoluir sem quebrar quem já usa — o que é aditivo e o que é ruptura.</li>
+</ul>
+</div>
+
+<h2>1. O contrato que só existia no chat</h2>
+<p>Toda integração começa assim: alguém manda um exemplo de JSON e o outro lado escreve o código para
+aquele exemplo. O exemplo não é contrato — ele não diz o que acontece quando o campo falta, quando vem
+<code>null</code>, quando o número chega como texto. Como o JavaScript não reclama em tempo de execução, a
+primeira notícia de que algo mudou costuma vir do cliente.</p>
+<p>Contrato, no sentido desta aula, é um acordo verificável sobre a forma dos dados. Verificável por duas
+ferramentas diferentes: o compilador, que confere o seu código contra o tipo, e a validação em tempo de
+execução, que confere o JSON que chegou contra o mesmo desenho. Uma sem a outra não resolve. Só tipo é
+documentação que o servidor não leu; só validação é um monte de <code>if</code> sem nome. Juntas, as duas
+formam a fronteira.</p>
+<p>Na loja, a fronteira é explícita: uma pasta <code>contratos/</code>, um arquivo por serviço, com os
+tipos de entrada, de saída e a versão. A função que chama a API é o único lugar que conhece
+<code>fetch</code> e o único que traduz JSON em objeto tipado; o painel não sabe que existe HTTP.</p>
+
+<pre class="term">$ curl -s https://loja.test/api/pedidos/7
+{"id":7,"cliente":"ana@notebook","itens":[{"nome":"Café","preco_centavos":3290}],"total_centavos":3290}
+
+$ curl -s https://loja.test/api/pedidos/8
+{"id":8,"cliente":"ana@notebook","itens":[],"total_centavos":0}
+</pre>
+<p>Repare no que esse exemplo <em>não</em> diz. Não diz se <code>cliente</code> pode vir nulo, se
+<code>itens</code> pode faltar, se <code>total_centavos</code> é sempre inteiro, se existe campo de
+observação, nem o que volta quando o pedido não existe. É por isso que o exemplo precisa virar tipo: cada
+uma dessas perguntas tem uma resposta que pode ser escrita em código, e um tipo
+<code>PedidoV2</code> com os campos e a versão responde a maior parte delas de uma vez.</p>
+
+<h2>2. Dois tipos: o que vai e o que volta</h2>
+<p>O erro de modelagem mais comum é usar o mesmo tipo para os dois sentidos. Não são o mesmo. O que vai é o
+pedido novo: sem <code>id</code>, sem <code>total</code>, com os campos que o cliente do serviço escolhe. O
+que volta é o pedido gravado: com <code>id</code>, com total calculado pelo servidor, com data de criação.
+Se você usa um tipo só, o compilador deixa o front mandar <code>total</code> — e o servidor ignora, ou pior,
+aceita.</p>
+<p>Chame os dois de <code>NovoPedido</code> e <code>Pedido</code>. Quando os campos coincidem, derive com
+<code>Omit&lt;Pedido, 'id' | 'totalCentavos'&gt;</code>; quando não coincidem — a entrada usa
+<code>itens: string[]</code> e a saída usa <code>Item[]</code> —, escreva os dois e comente a
+diferença.</p>
+<p>Nomenclatura de campo merece decisão antecipada. Serviços em JavaScript costumam usar
+<code>camelCase</code>; APIs mais antigas e integrações de banco usam <code>snake_case</code>. O tipo do
+contrato deve refletir o que vem no fio, não o que você gostaria: se o JSON traz
+<code>preco_centavos</code>, o tipo do contrato é <code>preco_centavos</code>. A tradução para
+<code>camelCase</code> acontece na função de conversão, uma vez, e o resto do código usa o nome bonito. Um
+tipo que mente sobre o nome do campo é pior que nenhum.</p>
+
+<dl class="anatomy">
+<dt>type NovoPedido = { … }</dt>
+<dd>O corpo que o cliente envia. Sem campos que o servidor gera. É o tipo da entrada da função
+<code>criarPedido</code>.</dd>
+<dt>type Pedido = { id: number; … }</dt>
+<dd>O corpo que o servidor devolve. Pode derivar do anterior com <code>Omit</code>, mas anote o que o
+servidor acrescenta.</dd>
+<dt>versao: 1 | 2</dt>
+<dd>O discriminante do contrato. Um literal por geração; cada geração com a forma do seu <code>pedido</code>.
+É o que permite ler as duas sem <code>any</code>.</dd>
+<dt>Promise&lt;Resultado&lt;T&gt;&gt;</dt>
+<dd>O retorno do cliente tipado. A promessa carrega um Result: falha de rede e erro de negócio são valores,
+não exceções soltas.</dd>
+<dt>(dado: unknown)</dt>
+<dd>O que a validação recebe antes de virar <code>Pedido</code>. <code>unknown</code> obriga a conferir;
+<code>any</code> desliga a conferência.</dd>
+<dt>ErroApi</dt>
+<dd>O tipo do erro: status HTTP, código do serviço e, quando fizer sentido, a lista de problemas de
+validação.</dd>
+</dl>
+
+<div class="table-wrap">
+<table class="ref">
+<thead><tr><th>Ponta</th><th>Quem manda</th><th>Quem confere</th></tr></thead>
+<tbody>
+<tr><td><code>NovoPedido</code></td><td>o seu código</td><td>o compilador, no seu lado</td></tr>
+<tr><td>corpo da resposta</td><td>o servidor</td><td>schema, na sua fronteira</td></tr>
+<tr><td><code>Pedido</code></td><td>derivado da resposta</td><td>o compilador, no seu lado</td></tr>
+<tr><td>erro de negócio</td><td>o servidor</td><td>schema mais <code>switch</code> no status</td></tr>
+<tr><td><code>versao</code></td><td>o servidor</td><td>o discriminante no tipo</td></tr>
+</tbody>
+</table>
+</div>
+
+<p>Campos opcionais são armadilha quando você não sabe por que são opcionais:
+<code>observacao?: string</code> pode significar “o servidor omite”, “vem vazio” ou “só existe na v2”.
+Comente a razão ou modele com união: <code>string | null</code> diz “vem sempre, às vezes nula”, e
+<code>?</code> diz “pode nem existir”.</p>
+
+<h2>3. Versão no contrato</h2>
+<p>Serviços mudam. A pergunta não é se, é quando, e a única defesa é planejar. A forma mais barata de
+planejar é um campo de versão explícito no envelope, com união discriminada do lado do TypeScript: o
+servidor diz <code>versao: 1</code> e manda <code>total</code> em reais, ou diz <code>versao: 2</code> e
+manda <code>totalCentavos</code>. O compilador então separa os dois casos e recusa mistura.</p>
+<p>Sem versão, a alternativa é “descobrir pelo formato”: se tem <code>total_centavos</code> é v2. Funciona
+até o deploy em que o serviço manda os dois campos, ou nenhum. Com versão explícita, o caso desconhecido vira
+erro tratado.</p>
+<p>A caixa abaixo mostra o que acontece sem narrowing. A função calcula o total em centavos lendo
+<code>r.pedido.total</code>, mas o pedido pode ser da v2, onde o campo se chama
+<code>totalCentavos</code>. O compilador acusa <code>TS2339</code> — “Property 'total' does not exist on type
+'PedidoV1 | PedidoV2'” — e o JavaScript ainda roda, imprimindo <code>total null</code>, porque
+<code>Math.round(undefined * 100)</code> é <code>NaN</code>. O conserto é olhar a versão antes de ler o
+campo.</p>
+
+<div class="tryts" data-goal="ok:;;rodou:total R$ 32,90">
+  <p class="try-task">A função lê <code>r.pedido.total</code> em uma resposta que pode ser da versão 1 ou da
+  2, e o painel acusa <code>TS2339</code>. Separe as versões com <code>if (r.versao === 1)</code> e faça o
+  painel imprimir o total formatado.</p>
+<pre class="ts">type PedidoV1 = { id: number; total: number };
+type PedidoV2 = { id: number; totalCentavos: number };
+
+type Resposta = { versao: 1; pedido: PedidoV1 } | { versao: 2; pedido: PedidoV2 };
+
+function totalEmCentavos(r: Resposta): number {
+  return Math.round(r.pedido.total * 100);
+}
+
+const resposta: Resposta = { versao: 2, pedido: { id: 7, totalCentavos: 3290 } };
+
+console.log('total', totalEmCentavos(resposta));
+</pre>
+<pre class="out">
+diagnósticos
+  TS2339 · linha 7, coluna 30 · Property 'total' does not exist on type 'PedidoV1 | PedidoV2'. Property 'total' does not exist on type 'PedidoV2'.
+js emitido
+  "use strict";
+  function totalEmCentavos(r) {
+      return Math.round(r.pedido.total * 100);
+  }
+  const resposta = { versao: 2, pedido: { id: 7, totalCentavos: 3290 } };
+  console.log('total', totalEmCentavos(resposta));
+rodou
+  total null
+</pre>
+<pre class="solucao">type PedidoV1 = { id: number; total: number };
+type PedidoV2 = { id: number; totalCentavos: number };
+
+type Resposta = { versao: 1; pedido: PedidoV1 } | { versao: 2; pedido: PedidoV2 };
+
+function totalEmCentavos(r: Resposta): number {
+  if (r.versao === 1) {
+    return Math.round(r.pedido.total * 100);
+  }
+  return r.pedido.totalCentavos;
+}
+
+const resposta: Resposta = { versao: 2, pedido: { id: 7, totalCentavos: 3290 } };
+
+console.log('total R$', (totalEmCentavos(resposta) / 100).toFixed(2).replace('.', ','));
+</pre>
+</div>
+
+<p>Duas notas. O narrowing por <code>versao === 1</code> é o mesmo mecanismo do <code>if (r.ok)</code> do
+Result, com discriminante numérico. E converter centavos em reais na exibição é decisão de contrato: dentro,
+tudo é centavo inteiro; a formatação acontece uma vez, na tela.</p>
+
+<h2>4. O que o servidor exige</h2>
+<p>O tipo da entrada é a lista do que o servidor exige, e o compilador cobra no lugar da chamada. É onde
+o código relaxa: alguém define <code>itens?: string[]</code> porque “às vezes o formulário não manda”, e o
+servidor devolve 400. Se o servidor exige, o tipo exige.</p>
+<p>A caixa seguinte demonstra o diagnóstico que aparece quando o campo obrigatório falta:
+<code>TS2741</code>, “Property 'itens' is missing in type '{ cliente: string; }' but required in type
+'NovoPedido'”. É uma das mensagens mais úteis do compilador: ela diz o tipo, o campo e o motivo. Repare que
+ela só aparece quando o objeto é atribuído a uma variável anotada — se você montar o objeto e passá-lo
+direto para a função, o erro muda de código, mas continua apontando o campo que falta.</p>
+<p>O tipo da entrada protege o seu código; o servidor ainda valida o que recebe, porque JavaScript do outro
+lado não tem esse tipo. Cada parte valida o lado que recebe — e, quando as duas usam o mesmo schema, o acordo
+fica verificável.</p>
+
+<div class="tryts" data-goal="erro:TS2741;;texto:Property 'itens' is missing">
+  <p class="try-task">A chamada de baixo manda o corpo completo e o compilador não reclama. Faça o
+  compilador apontar o campo obrigatório que falta: monte <code>NovoPedido</code> sem
+  <code>itens</code>.</p>
+<pre class="ts">type NovoPedido = { cliente: string; itens: string[]; observacao?: string };
+
+const envio: NovoPedido = { cliente: 'ana@notebook', itens: ['Café'] };
+
+console.log(envio.itens.length);
+</pre>
+<pre class="out">
+diagnósticos
+  nenhum — compila sem erro
+js emitido
+  "use strict";
+  const envio = { cliente: 'ana@notebook', itens: ['Café'] };
+  console.log(envio.itens.length);
+rodou
+  1
+</pre>
+<pre class="solucao">type NovoPedido = { cliente: string; itens: string[]; observacao?: string };
+
+const envio: NovoPedido = { cliente: 'ana@notebook' };
+
+console.log(envio.itens.length);
+</pre>
+</div>
+
+<p>O painel mostra o programa rodando e falhando em tempo de execução:
+<code>Cannot read properties of undefined (reading 'length')</code>. É a lição da aula inteira em duas
+linhas — o diagnóstico é do compilador, mas o JavaScript é gerado e executado assim mesmo. Quem só roda o
+build sem olhar os diagnósticos entrega o erro para o cliente. Quem lê o <code>TS2741</code> conserta em
+dez segundos.</p>
+
+<h2>5. Cliente tipado: uma função por rota</h2>
+<p>Cliente tipado é uma função por rota, com entrada e saída anotadas, que esconde os detalhes de HTTP.
+<code>buscarPedido(id: number): Promise&lt;Resultado&lt;Pedido&gt;&gt;</code> e
+<code>criarPedido(novo: NovoPedido): Promise&lt;Resultado&lt;Pedido&gt;&gt;</code>. Quem chama não monta URL,
+não escolhe cabeçalho, não interpreta status: recebe valor ou erro, os dois tipados. O ganho aparece na
+primeira mudança de contrato — você altera o cliente e o compilador aponta todos os lugares afetados.</p>
+<p>Três decisões de desenho. A assinatura devolve Result, e não lança: falha de rede, timeout, 404 e 422
+são valores, e o <code>try/catch</code> fica dentro do cliente, uma vez. Um tipo de erro só,
+<code>ErroApi</code>, com status, código e detalhe. E o cliente não conhece regra de negócio: ele sabe o que
+o servidor respondeu, não se o pedido faz sentido.</p>
+<p>Duas armadilhas: genericar demais — <code>cliente.request&lt;T&gt;(url)</code> é um
+<code>fetch</code> com passo extra, porque o <code>T</code> é escolhido por quem chama — e devolver
+<code>any</code> “para não acoplar”, que só desliga o autocompletar.</p>
+
+<div class="cenario">
+<p class="cen-titulo">O pedido que foi criado duas vezes</p>
+<p>O cliente tipado não tratava timeout: quando o servidor demorava mais de trinta segundos, a função
+lançava, a tela mostrava “erro” e o operador clicava de novo. O servidor tinha gravado o primeiro pedido. A
+correção foi incluir o código <code>TIMEOUT</code> no tipo de erro e uma chave de idempotência no corpo,
+gerada antes da primeira tentativa. Contrato não é só a forma do JSON: é também o que acontece quando a
+resposta não chega.</p>
+</div>
+
+<h2>6. Contrato x validação em tempo de execução</h2>
+<p>Aqui está o ponto que mais confunde. O tipo <code>Pedido</code> descreve o que o servidor deveria mandar.
+Ele não garante nada sobre o que mandou. Quando você escreve
+<code>const pedido = await resposta.json() as Pedido</code>, o compilador acredita e o programa segue; se o
+JSON não tiver o campo, o erro aparece longe, em uma tela que não sabe de onde veio o dado.</p>
+<p>A validação em tempo de execução é a mesma descrição, agora executável. Com Zod, você tem
+<code>pedidoSchema</code> e usa <code>pedidoSchema.safeParse(corpo)</code> antes de qualquer acesso; com
+código à mão, é o <code>verificarPedido</code> da aula de validação. O resultado alimenta o mesmo Result do
+cliente tipado, de modo que quem chama vê uma única forma de falha: valor ou erro, sem exceção
+perdida.</p>
+<p>Onde ela mora é decisão de arquitetura: na fronteira, dentro do cliente, protege todos os chamadores e
+paga o custo uma vez; em cada consumidor, vira repetição. A loja valida dentro do cliente tipado, e o código
+de negócio recebe <code>Pedido</code> sem nenhum <code>as</code>.</p>
+
+<div class="cenario">
+<p class="cen-titulo">O campo a mais que ninguém viu</p>
+<p>O servidor passou a mandar <code>total_centavos</code> além de <code>total</code>, e o painel continuou
+lendo o campo antigo. Por três semanas os dois valores divergiram — o primeiro já com desconto, o segundo
+sem. Ninguém notou porque o tipo não estava validando nada em execução e a tela mostrava um número
+plausível. Um schema com <code>.strip()</code> não resolveria a divergência, mas o teste de contrato que
+compara o JSON real com o schema teria acusado o campo novo no primeiro deploy.</p>
+</div>
+
+<h2>7. Erro como parte do contrato</h2>
+<p>Contrato de sucesso é metade do trabalho. A outra metade é o que volta quando dá errado, e é aí que as
+integrações ficam frágeis: cada serviço inventa um formato, um manda <code>{"erro": "..."}</code>, outro
+manda <code>{"error": {"code": 42}}</code>, outro manda HTML de proxy. O cliente tipado precisa normalizar
+tudo isso em um tipo só.</p>
+<p>O desenho que funciona: um campo <code>codigo</code> com os casos que o sistema distingue —
+<code>NAO_ENCONTRADO</code>, <code>VALIDACAO</code>, <code>NAO_AUTORIZADO</code>, <code>SERVIDOR</code>,
+<code>REDE</code> — mais os dados de cada um. O <code>switch</code> no código fica exaustivo e o compilador
+cobra o caso novo.</p>
+<p>Cuidado de segurança: mensagem do servidor não é mensagem para o cliente final. “Unique constraint
+violation on table pedidos” é informação interna. O tipo carrega o detalhe para o log e uma frase curta para
+a tela, traduzida por uma função.</p>
+
+<h2>8. Listas, paginação e o que o tipo esconde</h2>
+<p>Rotas de lista quase nunca devolvem um array puro. Elas devolvem um envelope:
+<code>{ itens: Pedido[], total: number, proximo: string | null }</code>. O envelope existe para você saber
+quantos itens existem ao todo e como pedir a próxima página; um array puro não carrega essa informação, e o
+código acaba deduzindo pelo tamanho — o que quebra no dia em que a última página vem cheia.</p>
+<p>Modele o envelope, não o array: <code>total</code> é contagem, não “quantos vieram”, e
+<code>proximo</code> é o cursor, <code>null</code> quando acabou. Cursor funciona melhor que número de
+página quando o servidor ordena por data e recebe inserções no meio.</p>
+<p>O que o tipo esconde é a ordenação: <code>Pedido[]</code> não diz se vem do mais novo para o mais velho.
+Documente no comentário do contrato ou devolva a ordem como dado, com
+<code>ordenadoPor: 'data' | 'total'</code>.</p>
+
+<h2>9. Evoluir sem quebrar: aditivo x ruptura</h2>
+<p>Nem toda mudança de contrato é problema. Acrescentar um campo novo e opcional é aditivo: quem já consome
+continua funcionando, porque o campo que não existe simplesmente não é lido. Renomear um campo, mudar o tipo
+de <code>string</code> para <code>number</code> ou tornar obrigatório o que era opcional é ruptura: alguém
+vai quebrar, e a única questão é se você vai saber antes ou depois do cliente.</p>
+<p>Regra prática: aditivo vai na mesma versão; ruptura pede versão nova ou convivência com os dois campos,
+um marcado <code>@deprecated</code>. E <code>extras?: Record&lt;string, unknown&gt;</code> guarda o que o
+servidor mandar a mais sem interpretar.</p>
+<p>A forma mais forte de controle é testar o contrato: pegar uma resposta real gravada, rodar o schema e
+comparar com o tipo. Se o servidor mudar sem avisar, o teste falha no CI, não no caixa. Quando o serviço
+publica OpenAPI, gere os tipos dele em vez de escrever à mão.</p>
+
+<div class="tryts" data-goal="rodou:versao 3: 7 pedido;;nao:is not assignable to type 'never'">
+  <p class="try-task">O <code>switch</code> cobre as versões 1 e 2 e trata a sobra como
+  <code>never</code> — provando que falta um caso. Acrescente o caso da versão 3 para o painel imprimir o
+  texto certo e o diagnóstico desaparecer.</p>
+<pre class="ts">type Resposta =
+  | { versao: 1; pedido: { id: number } }
+  | { versao: 2; pedido: { id: number } }
+  | { versao: 3; pedido: { id: number } };
+
+function descrever(r: Resposta): string {
+  switch (r.versao) {
+    case 1:
+      return 'versao 1: ' + r.pedido.id + ' pedido';
+    case 2:
+      return 'versao 2: ' + r.pedido.id + ' pedido';
+    default: {
+      const exausto: never = r;
+      return 'versao ' + exausto;
+    }
+  }
+}
+
+console.log(descrever({ versao: 3, pedido: { id: 7 } }));
+</pre>
+<pre class="out">
+diagnósticos
+  TS2322 · linha 13, coluna 13 · Type '{ versao: 3; pedido: { id: number; }; }' is not assignable to type 'never'.
+js emitido
+  "use strict";
+  function descrever(r) {
+      switch (r.versao) {
+          case 1:
+              return 'versao 1: ' + r.pedido.id + ' pedido';
+          case 2:
+              return 'versao 2: ' + r.pedido.id + ' pedido';
+          default: {
+              const exausto = r;
+              return 'versao ' + exausto;
+          }
+      }
+  }
+  console.log(descrever({ versao: 3, pedido: { id: 7 } }));
+rodou
+  versao [object Object]
+</pre>
+<pre class="solucao">type Resposta =
+  | { versao: 1; pedido: { id: number } }
+  | { versao: 2; pedido: { id: number } }
+  | { versao: 3; pedido: { id: number } };
+
+function descrever(r: Resposta): string {
+  switch (r.versao) {
+    case 1:
+      return 'versao 1: ' + r.pedido.id + ' pedido';
+    case 2:
+      return 'versao 2: ' + r.pedido.id + ' pedido';
+    case 3:
+      return 'versao 3: ' + r.pedido.id + ' pedido';
+    default: {
+      const exausto: never = r;
+      return 'versao ' + exausto;
+    }
+  }
+}
+
+console.log(descrever({ versao: 3, pedido: { id: 7 } }));
+</pre>
+</div>
+
+<p>Quando o caso 3 é acrescentado, a variável <code>exausto</code> deixa de receber um valor e o diagnóstico
+some — mas ela continua no código de propósito. No dia em que o servidor publicar a versão 4, a união cresce
+e o <code>TS2322</code> volta, apontando exatamente a função que precisa de um <code>case</code> novo. Esse é
+o valor prático da checagem de exaustividade: o compilador vira o lembrete de migração.</p>
+
+<pre class="term">$ npx tsc --noEmit
+src/painel.ts:12:3 - error TS2339: Property 'total' does not exist on type 'PedidoV2'.
+src/painel.ts:31:3 - error TS2741: Property 'itens' is missing in type '{ cliente: string; }' but required in type 'NovoPedido'.
+
+Found 2 errors in the same file.
+</pre>
+<p>Esse é o cenário ideal de uma mudança de contrato: o servidor publicou a v2, alguém atualizou o tipo, e o
+compilador listou os dois pontos que precisam de atenção — antes do deploy, não depois. O objetivo de escrever
+contrato não é ter tipos bonitos; é transformar uma mudança remota em uma lista de tarefas local.</p>
+
+<h2>10. Os erros comuns de contrato</h2>
+<p>O primeiro é <code>as Pedido</code> no <code>json()</code>: o tipo passa a existir e a validação não,
+então o contrato é ficção. O segundo é deixar tudo opcional “para não quebrar”, que apaga o que o servidor
+garante. O terceiro é data como texto sem formato combinado — <code>"2024-03-01"</code> e timestamp em
+segundos convivem no mesmo campo.</p>
+<p>O quarto é <code>id</code> como <code>number</code> em um serviço que usa texto: números grandes perdem
+precisão. O quinto é confiar no mock, que traz a forma que você espera, não a que o servidor manda.</p>
+<p>O sexto é não versionar: sem campo de versão, toda mudança vira aposta. O sétimo é tratar erro de rede
+como erro de negócio — “não consegui falar com o servidor” e “o cartão foi recusado” pedem decisões
+diferentes.</p>
+
+<div class="table-wrap">
+<table class="ref">
+<thead><tr><th>Sintoma</th><th>Causa</th><th>Defesa</th></tr></thead>
+<tbody>
+<tr><td><code>undefined</code> em campo novo</td><td><code>as Pedido</code> sem validação</td><td>schema na fronteira</td></tr>
+<tr><td><code>TS2339</code> ao ler campo de versão antiga</td><td>união de versões sem narrowing</td><td><code>if (r.versao === 1)</code></td></tr>
+<tr><td><code>TS2741</code> ao montar <code>NovoPedido</code></td><td>campo obrigatório faltando</td><td>completar antes de enviar</td></tr>
+<tr><td>total errado por fator 100</td><td>reais e centavos misturados</td><td>unidade no nome do campo</td></tr>
+<tr><td>erro 500 mostrado como “pedido inválido”</td><td>status ignorado no cliente</td><td>união de erro por status</td></tr>
+<tr><td>quebra silenciosa em produção</td><td>contrato sem versão</td><td>campo <code>versao</code> e teste de contrato</td></tr>
+</tbody>
+</table>
+</div>
+
+<div class="cenario">
+<p class="cen-titulo">O mock que mentia</p>
+<p>Os testes passavam e a produção falhava no primeiro dia de cada mês. O mock da API trazia
+<code>total: 32.9</code> como número, mas o servidor mandava texto no primeiro dia do mês, por causa de um
+relatório que reformatava o campo. O mock era do time, não do servidor. A correção foi gravar a resposta real
+em um arquivo e rodar o schema contra ela em CI — o teste passou a falhar antes do deploy.</p>
+</div>
+
+<div class="exercise">
+<p class="ex-titulo">Complete o contrato do cliente</p>
+<div class="ex-code">type ErroApi = { codigo: 'REDE' | 'NAO_ENCONTRADO' | 'VALIDACAO'; detalhe?: string };
+
+type Resultado&lt;T&gt; = { ok: true; valor: T } | { ok: false; erro: ErroApi };
+
+async function buscarPedido(id: number): Promise&lt;Resultado&lt;Pedido&gt;&gt; {
+  const resposta = await fetch('https://loja.test/api/pedidos/' + id);
+  if (!resposta.ok) {
+    return { ok: <input data-answer="false">, erro: { codigo: 'NAO_ENCONTRADO' } };
+  }
+  const corpo: <input data-answer="unknown"> = await resposta.json();
+  const pedido = pedidoSchema.safeParse(corpo);
+  if (!pedido.success) {
+    return { ok: false, erro: { codigo: 'VALIDACAO', detalhe: pedido.error.issues[0].path.join('.') } };
+  }
+  return { ok: <input data-answer="true">, valor: pedido.data };
+}</div>
+<p class="ex-dica">Dica: o corpo da resposta entra como <code>unknown</code> — é o que obriga a validar antes
+de usar. Na metade de sucesso, o discriminante do Result é <code>true</code>; na de falha,
+<code>false</code>.</p>
+</div>
+
+<div class="mc" data-answer="2"><p class="mc-q">1. Por que não usar o mesmo tipo para o corpo que vai e o que
+volta?</p>
+<label><input type="radio" name="q1"> porque o TypeScript proíbe reutilizar tipo em requisição</label>
+<label><input type="radio" name="q1"> porque a entrada não tem os campos que o servidor gera, como
+<code>id</code> e total</label>
+<label><input type="radio" name="q1"> porque o JSON não aceita tipo com mais de cinco campos</label>
+</div>
+<div class="mc" data-answer="3"><p class="mc-q">2. O que o tipo <code>Pedido</code> garante sobre a resposta
+do servidor?</p>
+<label><input type="radio" name="q2"> que os campos vieram, porque o compilador confere o JSON</label>
+<label><input type="radio" name="q2"> que a versão do contrato é a mais recente</label>
+<label><input type="radio" name="q2"> nada em tempo de execução: é uma promessa que precisa de
+validação</label>
+</div>
+<div class="mc" data-answer="1"><p class="mc-q">3. Qual mudança de contrato é aditiva?</p>
+<label><input type="radio" name="q3"> acrescentar um campo novo e opcional</label>
+<label><input type="radio" name="q3"> renomear um campo existente</label>
+<label><input type="radio" name="q3"> transformar um campo opcional em obrigatório</label>
+</div>
+
+<h2>Resumo</h2>
+<p>Contrato é o acordo verificável sobre a forma dos dados: o tipo confere o seu código, a validação confere
+o JSON que chegou, e uma coisa não substitui a outra. Escreva dois tipos — <code>NovoPedido</code> para o
+que vai, <code>Pedido</code> para o que volta —, derive o primeiro com <code>Omit</code> quando fizer
+sentido, e mantenha o nome real do campo do fio até a conversão. Versão explícita com união discriminada
+(<code>versao: 1 | 2</code>) permite ler gerações diferentes sem <code>any</code>: o narrowing por
+<code>r.versao === 1</code> evita o <code>TS2339</code> de ler campo que só existe na outra versão, e o
+<code>switch</code> com <code>never</code> transforma a chegada de uma versão nova em erro de compilação.
+Campo obrigatório que falta dá <code>TS2741</code>, e ler o diagnóstico evita o
+<code>Cannot read properties of undefined</code> em produção.</p>
+<p>Cliente tipado é uma função por rota, devolvendo <code>Promise&lt;Resultado&lt;T&gt;&gt;</code>: o
+<code>try/catch</code> fica dentro, uma vez, e o chamador recebe valor ou um <code>ErroApi</code> por código
+— rede, não autorizado, validação, servidor. Listas vêm em envelope com <code>itens</code>,
+<code>total</code> e <code>proximo</code>. Evolução: aditivo na mesma versão, ruptura com versão nova, teste
+de contrato contra resposta real. Fecha aqui o grupo de padrões de tipo: Result para falha esperada, factory
+e builder para criação, schema para dado externo, configuração tipada e contrato de API — e o que sobra é
+hábito: validar na fronteira e deixar o compilador trabalhar antes do cliente reclamar.</p>
+
+<div class="pager"></div>
+</div>
+</main>
+</div>
+
+<script src="assets/site.js"></script>
+</body>
+</html>

@@ -1,0 +1,556 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Validação com Zod | Guia TypeScript</title>
+<meta name="description" content="Validação com Zod: schema em tempo de execução, tipo inferido com z.infer, a diferença entre parse e safeParse e onde validar o dado que chega de fora.">
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="assets/style.css">
+<script>(function(){try{var t=localStorage.getItem("tema");if(t)document.documentElement.setAttribute("data-theme",t);}catch(e){}})();</script>
+</head>
+<body>
+<div class="layout">
+<nav class="sidebar" id="sidebar" aria-label="Tópicos"></nav>
+<main class="main">
+<div class="content">
+<div class="pager"></div>
+
+<h1>Validação com <span class="hl">Zod</span></h1>
+<p class="intro">A loja da Ana recebe preço de quatro lugares diferentes: o cadastro do produto, a planilha
+do fornecedor, a API do cartão e o formulário de promoção. Em três deles o número chega como texto, com
+vírgula, com espaço, às vezes como <code>"32,90"</code> e às vezes como <code>"R$ 32,90"</code>. O tipo
+<code>Produto</code> que ela escreveu não segura nada disso, porque tipo não existe em tempo de execução.
+Nesta aula entra o <strong>Zod</strong>: uma biblioteca que descreve a forma do dado em código que roda e
+devolve o tipo de graça. O Zod aparece nos terminais, porque as caixas compilam sem <code>import</code>; nas
+caixas você pratica o mesmo padrão escrito à mão — um <code>safeParse</code> didático que compila, roda e
+mostra o mecanismo por dentro.</p>
+
+<div class="note">
+<strong>Você vai aprender</strong>
+<ul>
+  <li>Por que o tipo não protege dado que vem de fora do programa.</li>
+  <li>O que é um schema e o que ele tem que o tipo não tem.</li>
+  <li>Como tirar o tipo do schema com <code>z.infer</code> e manter uma fonte de verdade só.</li>
+  <li><code>parse</code> x <code>safeParse</code>: lançar ou devolver o erro como valor.</li>
+  <li>Ler os problemas de validação e transformá-los em mensagem para o operador.</li>
+  <li>Coerção, refino e transformação: texto que vira número, preço que precisa ser positivo.</li>
+  <li>Onde validar — a fronteira — e o que fazer depois que o dado está validado.</li>
+</ul>
+</div>
+
+<h2>1. O tipo é uma promessa que só vale no editor</h2>
+<p>Na aula de anotações ficou uma frase que vale repetir: a anotação desaparece no JavaScript. Quando o
+<code>tsc</code> gera o arquivo final, não sobra nenhuma checagem. Isso significa que
+<code>const produto: Produto = await resposta.json()</code> não verifica nada: o compilador não abre a
+internet, não lê o JSON, não sabe se o servidor mudou o nome de um campo ontem à noite. Ele acredita na
+promessa que você escreveu.</p>
+<p>O sintoma aparece sempre do mesmo jeito. A API do cartão passou a mandar <code>preco</code> como texto,
+<code>"32,90"</code>, e a tela chamou <code>preco.toFixed(2)</code>:
+<code>TypeError: preco.toFixed is not a function</code>, no caixa, no horário de pico. O tipo dizia
+<code>number</code> porque alguém escreveu <code>as Produto</code> e ninguém questionou.</p>
+<p>A correção não é mais anotação, é código de verdade. Você precisa de uma função que receba
+<code>unknown</code>, olhe o valor em tempo de execução e diga se ele tem a forma esperada. Essa função pode
+ser escrita à mão — e nas caixas desta aula ela é —, ou pode vir pronta de uma biblioteca. O Zod é a mais
+usada no ecossistema JavaScript, e a razão é simples: ele faz as duas coisas, valida e produz o tipo.</p>
+
+<div class="cenario">
+<p class="cen-titulo">“O campo sempre veio número”</p>
+<p>O fornecedor mudou o sistema e passou a mandar <code>preco: "32,90"</code> em vez de
+<code>preco: 32.9</code>. Nenhum teste quebrou, porque os testes usavam um JSON fixo escrito à mão. Em
+produção, o catálogo inteiro ficou com preço <code>NaN</code>. Um schema na entrada teria recusado o
+primeiro pedido e o problema apareceria em um lugar só, com a mensagem “preco: esperava número, recebeu
+texto”.</p>
+</div>
+
+<h2>2. Schema: a forma escrita em código</h2>
+<p>Um <strong>schema</strong> é um objeto que descreve a forma de um dado e sabe se defender. No Zod, você
+monta um schema chamando funções: <code>z.object({ nome: z.string(), preco: z.number() })</code>. Esse
+objeto é um valor de verdade, que existe em tempo de execução. Você pode passá-lo para uma função, guardá-lo
+em uma variável, exportá-lo do módulo. E pode pedir para ele conferir qualquer coisa: é o que
+<code>parse</code> e <code>safeParse</code> fazem.</p>
+<p>A diferença em relação ao tipo é a mesma entre a etiqueta da gaveta e o segurança na porta. O tipo
+<code>Produto</code> é a etiqueta: descreve, mas não impede. O schema é o segurança: recebe o valor, olha
+campo por campo e barra o que não serve. Você precisa dos dois, porque um resolve o problema do editor e o
+outro resolve o problema da execução — e o Zod tem o mérito de derivar um do outro, o que evita o clássico
+schema desatualizado ao lado de um tipo atualizado.</p>
+<p>Não confunda schema com burocracia. Ele é o único lugar do sistema que sabe o que é um dado válido: a
+regra “preço é número positivo em centavos” fica escrita uma vez e serve ao formulário e ao servidor.
+Validação espalhada por dez <code>if</code> dá dez oportunidades de divergir.</p>
+
+<h2>3. z.infer: o tipo sai do schema</h2>
+<p>O recurso que fez o Zod ficar popular é <code>z.infer</code>. Ele lê o schema e devolve o tipo
+correspondente, em tempo de compilação:
+<code>type Produto = z.infer&lt;typeof produtoSchema&gt;</code>. Repare no <code>typeof</code>: o schema é um
+valor, então primeiro você pega o tipo dele e depois pede ao <code>z.infer</code> o tipo do dado que ele
+produz. O resultado é um tipo comum, que você usa em variáveis, parâmetros e retornos como qualquer
+outro.</p>
+<p>Com isso, a fonte de verdade fica única. Você não escreve a interface e o schema; escreve o schema e
+deriva o tipo. Se amanhã o campo <code>observacao</code> virar obrigatório, você muda uma linha no schema e
+todos os erros de consequência aparecem no editor — que é exatamente o comportamento que você quer de um
+sistema de tipos.</p>
+<p>O contrário também é possível: com o tipo escrito à mão, você obriga o schema a casar com ele usando
+<code>satisfies z.ZodType&lt;Produto&gt;</code>, e a divergência vira erro de compilação. Escolha uma direção
+por módulo e não misture.</p>
+
+<dl class="anatomy">
+<dt>z.object({ … })</dt>
+<dd>Schema de objeto. As chaves são os campos e os valores são schemas de cada campo. Campo que não está
+declarado é descartado na saída (o Zod remove as chaves extras por padrão).</dd>
+<dt>z.string(), z.number(), z.boolean()</dt>
+<dd>Os primitivos. Diferente do tipo, cada um confere o valor em tempo de execução. <code>z.number()</code>
+recusa <code>"32,9"</code> com o código <code>invalid_type</code>.</dd>
+<dt>z.array(z.string())</dt>
+<dd>Lista de alguma coisa. O schema interno é obrigatório: não existe array genérico, exatamente como no
+tipo.</dd>
+<dt>.optional() / .default(…)</dt>
+<dd>O primeiro aceita ausência e produz <code>| undefined</code>; o segundo preenche o valor ausente e
+produz o campo sempre presente. São coisas diferentes, e confundi-las é comum.</dd>
+<dt>safeParse(dado)</dt>
+<dd>Confere e devolve um objeto com <code>success</code>. Nunca lança. É a versão que combina com o Result
+da aula anterior.</dd>
+<dt>z.infer&lt;typeof schema&gt;</dt>
+<dd>O tipo que o schema produz. É a ponte entre os dois mundos: um schema em execução, um tipo em
+compilação.</dd>
+</dl>
+
+<p>Antes de seguir, um aviso que já vale como conteúdo: <code>as</code> não é validação. A caixa abaixo
+mostra os dois lados. No código inicial, <code>JSON.parse</code> devolve <code>any</code> e o
+<code>as Produto</code> não custa nada — o compilador fica quieto e o erro só aparece quando o programa
+roda. No código da solução, o texto é convertido direto em <code>Produto</code> e o compilador acusa
+<code>TS2352</code>: “Conversion of type 'string' to type 'Produto' may be a mistake because neither type
+sufficiently overlaps with the other. If this was intentional, convert the expression to 'unknown'
+first.”</p>
+
+<div class="tryts" data-goal="erro:TS2352;;texto:may be a mistake">
+  <p class="try-task">O código inicial engole o <code>any</code> do <code>JSON.parse</code> e o compilador
+  não reclama de nada. Troque a origem: converta o texto <code>texto</code> (tipo <code>string</code>) em
+  <code>Produto</code> e veja o compilador avisar que a conversão não faz sentido.</p>
+<pre class="ts">type Produto = { nome: string; preco: number };
+
+const bruto = JSON.parse('{"nome":"Bolo"}');
+
+const produto = bruto as Produto;
+
+console.log(produto.nome);
+</pre>
+<pre class="out">
+diagnósticos
+  nenhum — compila sem erro
+js emitido
+  "use strict";
+  const bruto = JSON.parse('{"nome":"Bolo"}');
+  const produto = bruto;
+  console.log(produto.nome);
+rodou
+  Bolo
+</pre>
+<pre class="solucao">type Produto = { nome: string; preco: number };
+
+const texto = '{"nome":"Bolo"}';
+
+const produto = texto as Produto;
+
+console.log(produto.nome);
+</pre>
+</div>
+
+<p>O <code>TS2352</code> é o compilador dizendo o que a aula inteira repete: conversão não valida. Ele só
+fica quieto quando a origem é <code>any</code> — e <code>any</code> é justamente o buraco. A solução de
+verdade não é trocar o <code>as</code> por outro <code>as</code>; é olhar o valor. É o que a próxima seção
+faz.</p>
+
+<h2>4. parse e safeParse: os dois jeitos de conferir</h2>
+<p>O Zod tem duas portas de entrada. <code>schema.parse(dado)</code> devolve o valor já conferido e
+<strong>lança</strong> uma exceção <code>ZodError</code> quando não casa. É prático quando o dado inválido é
+defeito de programação e você quer que o erro exploda perto da causa. <code>schema.safeParse(dado)</code>
+nunca lança: devolve <code>{ success: true, data }</code> ou <code>{ success: false, error }</code>. É a
+versão que combina com o Result da aula anterior e com dado que vem de fora do seu controle.</p>
+<p>Para dado de fronteira — corpo de resposta, formulário, configuração —, a escolha é
+<code>safeParse</code>: a falha é esperada e o chamador precisa decidir. Com <code>parse</code>, essa decisão
+vira um <code>try</code> em volta, e o caminho de erro volta para fora do tipo.</p>
+<p>O padrão que a Ana usa cabe em uma função: receber <code>unknown</code>, conferir campo por campo,
+devolver um Result com o valor ou com a lista de problemas. A caixa abaixo é esse padrão escrito à mão, sem
+biblioteca — compare com o que o <code>safeParse</code> devolve e você vai reconhecer a mesma forma. O
+código inicial, que é o que está no projeto hoje, converte o JSON com <code>as Produto</code> e chama
+<code>toFixed</code> em um texto: o painel mostra o programa morrendo com
+<code>TypeError: produto.preco.toFixed is not a function</code>.</p>
+
+<div class="tryts" data-goal="ok:;;rodou:rejeitado: preco">
+  <p class="try-task">O código inicial confia no <code>as Produto</code> e quebra ao chamar
+  <code>toFixed</code> em um texto. Escreva <code>verificarProduto</code>, que recebe
+  <code>unknown</code>, confere <code>nome</code> e <code>preco</code> e devolve a falha com a lista de
+  problemas. O painel tem de imprimir a rejeição citando <code>preco</code>.</p>
+<pre class="ts">type Produto = { nome: string; preco: number };
+
+const resposta = '{"nome":"Bolo","preco":"32,90"}';
+
+const produto = JSON.parse(resposta) as Produto;
+
+console.log('total:', produto.preco.toFixed(2));
+</pre>
+<pre class="out">
+diagnósticos
+  nenhum — compila sem erro
+js emitido
+  "use strict";
+  const resposta = '{"nome":"Bolo","preco":"32,90"}';
+  const produto = JSON.parse(resposta);
+  console.log('total:', produto.preco.toFixed(2));
+rodou
+  ⨯ produto.preco.toFixed is not a function
+</pre>
+<pre class="solucao">type Produto = { nome: string; preco: number };
+
+type Verificacao&lt;T&gt; = { ok: true; valor: T } | { ok: false; problemas: string[] };
+
+function verificarProduto(dado: unknown): Verificacao&lt;Produto&gt; {
+  const problemas: string[] = [];
+  if (typeof dado !== 'object' || dado === null) {
+    return { ok: false, problemas: ['não é objeto'] };
+  }
+  const obj = dado as Record&lt;string, unknown&gt;;
+  if (typeof obj.nome !== 'string') problemas.push('nome');
+  if (typeof obj.preco !== 'number') problemas.push('preco');
+  if (problemas.length) return { ok: false, problemas };
+  return { ok: true, valor: { nome: obj.nome as string, preco: obj.preco as number } };
+}
+
+const resposta = '{"nome":"Bolo","preco":"32,90"}';
+const resultado = verificarProduto(JSON.parse(resposta));
+
+if (resultado.ok) {
+  console.log('total:', resultado.valor.preco.toFixed(2));
+} else {
+  console.log('rejeitado:', resultado.problemas.join(', '));
+}
+</pre>
+</div>
+
+<p>Três detalhes de tipagem. O parâmetro é <code>unknown</code>, não <code>any</code>: o compilador exige
+que você cheque antes de usar. As asserções <code>as string</code> e <code>as number</code> aparecem
+<em>depois</em> da checagem, único lugar onde são honestas. E o retorno
+<code>Verificacao&lt;Produto&gt;</code> é o Result da aula anterior.</p>
+
+<h2>5. Ler a lista de problemas</h2>
+<p>Quando a validação falha, o que você recebe não é uma mensagem única, é uma lista. No Zod, cada item tem
+<code>path</code> (o caminho até o campo, como <code>['itens', 0, 'precoCentavos']</code>), <code>code</code>
+(o tipo do problema: <code>invalid_type</code>, <code>too_small</code>, <code>invalid_string</code>),
+<code>expected</code>, <code>received</code> e <code>message</code>. Essa estrutura é o que permite montar
+uma tela de formulário com o erro embaixo de cada campo, em vez de um alerta genérico no topo.</p>
+<p>Duas decisões de produto aparecem aqui. Mensagem para o operador não é mensagem do compilador:
+“Expected number, received string” é para você, “o preço precisa ser um número, sem vírgula” é para quem
+cadastra. Guarde <code>path</code> e <code>code</code> para o log, a frase traduzida para a tela. E decida
+se o formulário mostra todos os problemas de uma vez — melhor para quem preencheu vinte campos.</p>
+<p>No Zod, mensagens personalizadas entram como segundo argumento ou com <code>.refine</code> e
+<code>message</code>. Vale padronizar: a loja usa uma função que recebe a lista de issues e devolve um
+<code>Record&lt;string, string&gt;</code> ligando o caminho do campo à frase. O componente de formulário só
+consulta esse mapa — e nenhuma tela precisa saber que existe Zod no projeto.</p>
+
+<pre class="term">$ node dist/main.js
+{
+  success: false,
+  error: {
+    issues: [
+      {
+        path: [ 'preco' ],
+        code: 'invalid_type',
+        expected: 'number',
+        received: 'string',
+        message: 'Expected number, received string'
+      }
+    ]
+  }
+}
+</pre>
+<p>Esse é o objeto que o <code>safeParse</code> devolve quando o <code>preco</code> chega como texto. Repare
+que o painel do terminal não tem stack trace: nada explodiu. O erro é um valor, com caminho e código, pronto
+para virar mensagem na tela ou linha de log. É a mesma forma do <code>Verificacao</code> que você escreveu à
+mão na seção anterior — <code>success: false</code> e a lista de problemas no lugar de
+<code>ok: false</code>.</p>
+
+<div class="cenario">
+<p class="cen-titulo">O “Expected number” na tela do caixa</p>
+<p>O formulário de promoção mostrou a mensagem crua do validador para o cliente:
+<code>Expected number, received string</code>. Ninguém entendeu e o suporte recebeu três ligações. A
+correção não foi no schema, foi na tradução: uma função que lê <code>issues</code>, pega o
+<code>path</code> do primeiro problema e devolve “o preço precisa ser um número, sem vírgula”. O schema
+continua dizendo a verdade técnica; a tela diz a verdade útil.</p>
+</div>
+
+<h2>6. Coerção, refino e transformação</h2>
+<p>Três ferramentas resolvem a maioria dos casos reais. A <strong>coerção</strong>:
+<code>z.coerce.number()</code> converte antes de conferir, então <code>"32.90"</code> vira
+<code>32.9</code> — útil para <code>query string</code>, formulário e variável de ambiente, que chegam
+sempre como texto. O cuidado é que ela aceita o que você não espera (<code>Number("")</code> é
+<code>0</code>), então combine com refino.</p>
+<p>A segunda é o <strong>refino</strong>: <code>.refine(v =&gt; v &gt; 0, 'preço precisa ser positivo')</code>
+acrescenta uma regra que os tipos não expressam. É onde entram “a data não pode ser no passado”, “o cupom
+tem que ter seis caracteres” e “o total tem que bater com a soma dos itens”. Cada refino é uma frase de
+negócio escrita uma vez, no lugar onde o dado entra.</p>
+<p>A terceira é a <strong>transformação</strong>: <code>.transform()</code> muda o valor depois de
+validado e muda o tipo de saída. No caso clássico da loja, o texto chega como <code>"32,90"</code>, o schema
+troca a vírgula por ponto, converte e devolve centavos inteiros — quem consome vê <code>number</code> e não
+sabe que existiu um texto no caminho.</p>
+<p>Como a transformação muda o tipo, <code>z.infer</code> passa a devolver a saída
+(<code>z.output</code>). Quando o formulário precisa do tipo do que o usuário digita, use
+<code>z.input</code>. Confundir os dois gera erro de tipo que parece inexplicável.</p>
+
+<h2>7. Objetos aninhados, listas e opcionais</h2>
+<p>Pedido não é um objeto raso: tem cliente, itens, entrega. O schema acompanha a forma, e a validação
+desce com ele: <code>z.object({ id: z.number(), itens: z.array(itemSchema) })</code>. O erro que sai daí vem
+com caminho completo, <code>['itens', 2, 'precoCentavos']</code>, que é o que permite destacar exatamente a
+linha errada na tela de conferência. Escrever isso à mão é possível, mas é onde o código manual começa a
+ficar grande.</p>
+<p>Opcionais merecem decisão consciente. <code>.optional()</code> diz “pode não vir”, e o tipo vira
+<code>| undefined</code> — quem consome precisa tratar. <code>.default(valor)</code> diz “pode não vir, e se
+não vier eu preencho”, e o tipo sai sempre presente. O primeiro é para campo que muda o sentido do dado; o
+segundo é para configuração e preferência. Trocar um pelo outro sem pensar é como o código ganha
+<code>undefined</code> em lugares onde ninguém esperava.</p>
+<p>Arrays têm casos especiais: <code>.min(1)</code> exige pelo menos um item, <code>.max(50)</code> barra
+pedido absurdo e <code>.nonempty()</code> faz o tipo refletir que a lista não é vazia — em carrinho, isso
+costuma valer a pena.</p>
+
+<div class="tryts" data-goal="ok:;;js:function verificarPedido;;rodou:total 3940">
+  <p class="try-task">O código inicial lê <code>item.precoCentavos</code> de um JSON que traz
+  <code>preco</code>, e o total sai <code>NaN</code>. Escreva <code>verificarPedido</code>, que confere o
+  objeto e cada item da lista, e some os centavos dos itens válidos.</p>
+<pre class="ts">type Item = { nome: string; precoCentavos: number };
+type Pedido = { id: number; itens: Item[] };
+
+const bruto: unknown = JSON.parse('{"id":7,"itens":[{"nome":"Café","preco":3290}]}');
+
+const pedido = bruto as Pedido;
+
+let total = 0;
+for (const item of pedido.itens) {
+  total += item.precoCentavos;
+}
+
+console.log('total', total);
+</pre>
+<pre class="out">
+diagnósticos
+  nenhum — compila sem erro
+js emitido
+  "use strict";
+  const bruto = JSON.parse('{"id":7,"itens":[{"nome":"Café","preco":3290}]}');
+  const pedido = bruto;
+  let total = 0;
+  for (const item of pedido.itens) {
+      total += item.precoCentavos;
+  }
+  console.log('total', total);
+rodou
+  total null
+</pre>
+<pre class="solucao">type Item = { nome: string; precoCentavos: number };
+type Pedido = { id: number; itens: Item[] };
+
+type Verificacao&lt;T&gt; = { ok: true; valor: T } | { ok: false; problemas: string[] };
+
+function verificarPedido(dado: unknown): Verificacao&lt;Pedido&gt; {
+  const problemas: string[] = [];
+  if (typeof dado !== 'object' || dado === null) {
+    return { ok: false, problemas: ['pedido não é objeto'] };
+  }
+  const obj = dado as Record&lt;string, unknown&gt;;
+  if (typeof obj.id !== 'number') problemas.push('id');
+
+  const itens: Item[] = [];
+  if (!Array.isArray(obj.itens)) {
+    problemas.push('itens');
+  } else {
+    obj.itens.forEach((bruto: unknown, i: number) =&gt; {
+      const item = bruto as Record&lt;string, unknown&gt;;
+      if (typeof item.nome !== 'string') problemas.push('itens[' + i + '].nome');
+      if (typeof item.precoCentavos !== 'number') problemas.push('itens[' + i + '].precoCentavos');
+      itens.push({ nome: item.nome as string, precoCentavos: item.precoCentavos as number });
+    });
+  }
+
+  if (problemas.length) return { ok: false, problemas };
+  return { ok: true, valor: { id: obj.id as number, itens: itens } };
+}
+
+const bruto: unknown = JSON.parse('{"id":7,"itens":[{"nome":"Café","precoCentavos":3290},{"nome":"Pão","precoCentavos":650}]}');
+const resultado = verificarPedido(bruto);
+
+if (resultado.ok) {
+  const total = resultado.valor.itens.reduce((soma, item) =&gt; soma + item.precoCentavos, 0);
+  console.log('total', total);
+} else {
+  console.log('rejeitado:', resultado.problemas.join(', '));
+}
+</pre>
+</div>
+
+<p>O resultado do painel é <code>total 3940</code>: 32,90 mais 6,50, em centavos. Duas coisas para reparar.
+A primeira: o código manual está começando a ficar comprido, e é aqui que o schema da biblioteca paga o
+próprio peso — <code>z.array(itemSchema).min(1)</code> faria o mesmo em uma linha e com mensagens melhores.
+A segunda: o <code>forEach</code> recebe <code>unknown</code> e o tipo <code>Record&lt;string,
+unknown&gt;</code> é a forma genérica de “objeto que eu ainda não conheço”, exatamente o papel que o schema
+faz por dentro.</p>
+
+<h2>8. Onde validar: a fronteira, uma vez</h2>
+<p>A pergunta não é “validar ou não”, é “onde”. A resposta é a fronteira do sistema: o ponto onde o dado
+entra no seu domínio. Corpo de resposta HTTP, <code>localStorage</code>, arquivo de configuração,
+<code>process.env</code>, formulário, mensagem de fila. Depois que o dado passou pelo schema, ele tem tipo e
+você pode confiar nele dentro daquele escopo — é o mesmo raciocínio da conversão de exceção em Result, uma
+vez por integração.</p>
+<p>Validar em todo lugar é o erro oposto, e custa caro em dois sentidos. Em desempenho, porque você revalida
+o mesmo objeto em cada camada. Em manutenção, porque cada camada tem um schema ligeiramente diferente e
+alguém vai ter de descobrir qual manda. Valide na entrada, derive o tipo, e deixe as funções internas
+receberem o tipo pronto.</p>
+<p>A exceção é o formulário do navegador, que precisa de validação por campo para dar retorno imediato ao
+usuário. Aí vale reaproveitar o mesmo schema, lendo os problemas com <code>safeParse</code> e mostrando a
+mensagem embaixo do campo. Um schema no servidor e no cliente, mesma fonte de verdade, é uma das poucas
+duplicações que pagam o preço.</p>
+
+<pre class="term">$ cat api.ts
+const resposta = await fetch('https://loja.test/api/pedidos/7');
+const corpo: unknown = await resposta.json();
+const pedido = pedidoSchema.parse(corpo);   // lança ZodError se não casar
+
+$ node dist/main.js
+ZodError: [
+  {
+    "path": [ "itens", 0, "precoCentavos" ],
+    "message": "Expected number, received string"
+  }
+]
+</pre>
+<p>Aqui o <code>parse</code> foi escolhido de propósito: em um script curto, quebrar na hora é o
+comportamento desejado. Em um servidor de verdade, a mesma chamada seria <code>safeParse</code>, e o
+<code>error.issues</code> viraria uma resposta 422 com a lista de campos recusados. O tipo
+<code>unknown</code> no <code>corpo</code> é a peça que faz o compilador exigir essa validação: sem ela,
+qualquer acesso a campo daria <code>TS18046</code>, “‘corpo’ is of type 'unknown'”.</p>
+
+<h2>9. Os erros comuns de quem começa com Zod</h2>
+<p>O primeiro é manter tipo e schema separados: a interface escrita à mão e o schema em outro arquivo;
+três meses depois um ganha um campo e o outro não. Derive com <code>z.infer</code> ou confira com
+<code>satisfies</code>.</p>
+<p>O segundo é validar e seguir usando o dado bruto: chamar <code>schema.parse(corpo)</code> “para ver se
+está certo” e continuar com <code>corpo</code>, que segue <code>unknown</code>. O valor que sai do
+<code>parse</code> — ou do <code>data</code> do <code>safeParse</code> — é o único que deve seguir.</p>
+<p>O terceiro é usar <code>parse</code> onde precisa de <code>safeParse</code>. Em um servidor, uma exceção
+não tratada vira 500 e o cliente não recebe a lista de campos errados. Em uma tela de cadastro, a exceção
+mata o componente. Quando a falha é esperada, o erro é valor.</p>
+<p>O quarto é acreditar que schema resolve tudo: ele confere forma, não sabe se o cupom expirou ou se há
+estoque. E o quinto, de versão: o Zod 4 manteve <code>z.infer</code> e <code>safeParse</code>, mas moveu os
+formatos de texto para o topo, de <code>z.string().email()</code> para <code>z.email()</code> — confira a
+documentação da versão instalada antes de copiar exemplo da internet.</p>
+
+<div class="cenario">
+<p class="cen-titulo">O schema que recusou o pedido legítimo</p>
+<p>Depois de colocar validação na entrada, a loja parou de aceitar pedido com <code>observacao</code> vazia.
+O schema exigia <code>z.string().min(1)</code> e o formulário mandava <code>""</code> quando ninguém
+escrevia nada. O diagnóstico estava certo: o campo vinha vazio. A correção foi de contrato, não de
+validação — o formulário passou a omitir o campo em vez de mandar texto vazio, e o schema virou
+<code>.optional()</code>.</p>
+</div>
+
+<h2>10. Validação manual ou biblioteca?</h2>
+<p>Você viu as duas nesta aula. A validação à mão não tem dependência e deixa cada checagem explícita; em
+troca, cresce rápido e as mensagens ficam por sua conta. Para dois campos em um script, é o caminho.</p>
+<p>A biblioteca paga o próprio peso quando a forma é grande ou aninhada. Pedido com itens, cliente e
+endereço; formulário com quinze campos; configuração com dez variáveis de ambiente. Aí o schema vira
+documentação executável, as mensagens saem padronizadas e o <code>z.infer</code> elimina a duplicação do
+tipo. Em uma aplicação de navegador, vale medir o tamanho: o Zod não é enorme, mas é código que o cliente
+baixa.</p>
+<p>Há um caminho do meio para projeto pequeno: o validador à mão no formato
+<code>Verificacao&lt;T&gt;</code> desta aula. Passando de cinco schemas, migre para a biblioteca — a forma do
+retorno é a mesma, e a migração fica local.</p>
+
+<div class="table-wrap">
+<table class="ref">
+<thead><tr><th>Schema</th><th>Tipo que sai</th><th>O que aceita</th></tr></thead>
+<tbody>
+<tr><td><code>z.string()</code></td><td><code>string</code></td><td>texto, inclusive vazio</td></tr>
+<tr><td><code>z.number().int()</code></td><td><code>number</code></td><td>inteiro, sem <code>NaN</code></td></tr>
+<tr><td><code>z.enum(['kg', 'un'])</code></td><td><code>'kg' | 'un'</code></td><td>só as duas palavras</td></tr>
+<tr><td><code>z.array(z.number())</code></td><td><code>number[]</code></td><td>lista de números</td></tr>
+<tr><td><code>.optional()</code></td><td><code>T | undefined</code></td><td>ausente ou válido</td></tr>
+<tr><td><code>.default(0)</code></td><td><code>T</code></td><td>ausente e preenchido</td></tr>
+<tr><td><code>.transform(…)</code></td><td><code>z.infer</code> usa a saída</td><td>o valor de entrada passa antes</td></tr>
+</tbody>
+</table>
+</div>
+
+<div class="table-wrap">
+<table class="ref">
+<thead><tr><th>Sintoma no código</th><th>Causa</th><th>Defesa</th></tr></thead>
+<tbody>
+<tr><td><code>toFixed is not a function</code></td><td>dado externo entrou como <code>as</code></td><td>schema na fronteira</td></tr>
+<tr><td><code>TS18046</code> em campo de <code>unknown</code></td><td>falta validar antes de usar</td><td>checar e estreitar</td></tr>
+<tr><td>erro de tipo que parece inexplicável</td><td><code>z.input</code> x <code>z.output</code></td><td>saber qual dos dois você quer</td></tr>
+<tr><td>500 no servidor em dado inválido</td><td><code>parse</code> onde cabia <code>safeParse</code></td><td>erro como valor</td></tr>
+<tr><td>tipo e schema divergentes</td><td>os dois escritos à mão</td><td><code>z.infer</code> ou <code>satisfies</code></td></tr>
+</tbody>
+</table>
+</div>
+
+<div class="exercise">
+<p class="ex-titulo">Complete o schema do produto</p>
+<div class="ex-code">const produtoSchema = z.object({
+  nome: z.<input data-answer="string">().min(1),
+  precoCentavos: z.number().int().positive(),
+  unidade: z.&lt;input data-answer="enum"&gt;(['kg', 'un']),
+});
+
+type Produto = z.<input data-answer="infer">&lt;typeof produtoSchema&gt;;
+
+const resultado = produtoSchema.safeParse({ nome: 'Café', precoCentavos: 3290, unidade: 'kg' });
+
+if (resultado.success) {
+  console.log('ok', resultado.data.precoCentavos);
+} else {
+  console.log('problemas', resultado.error.issues.length);
+}</div>
+<p class="ex-dica">Dica: para texto o schema é <code>z.string()</code>; para um conjunto fixo de palavras,
+<code>z.enum([…])</code>; e o tipo sai do schema com <code>z.infer</code>, sempre com
+<code>typeof</code> antes do nome.</p>
+</div>
+
+<div class="mc" data-answer="3"><p class="mc-q">1. O que o <code>as Produto</code> faz com o JSON que veio do
+servidor?</p>
+<label><input type="radio" name="q1"> confere os campos e lança erro se faltar algum</label>
+<label><input type="radio" name="q1"> converte o texto em número quando necessário</label>
+<label><input type="radio" name="q1"> nada em tempo de execução: só diz ao compilador para acreditar</label>
+</div>
+<div class="mc" data-answer="2"><p class="mc-q">2. Qual é a vantagem do <code>z.infer</code>?</p>
+<label><input type="radio" name="q2"> deixa a validação mais rápida em tempo de execução</label>
+<label><input type="radio" name="q2"> um schema e um tipo, sem chance de divergirem</label>
+<label><input type="radio" name="q2"> dispensa validar o dado na fronteira</label>
+</div>
+<div class="mc" data-answer="1"><p class="mc-q">3. Quando usar <code>safeParse</code> em vez de
+<code>parse</code>?</p>
+<label><input type="radio" name="q3"> quando a falha é esperada e o chamador precisa decidir</label>
+<label><input type="radio" name="q3"> quando o dado já foi validado antes</label>
+<label><input type="radio" name="q3"> sempre, porque <code>parse</code> não devolve tipo</label>
+</div>
+
+<h2>Resumo</h2>
+<p>Tipo não é validação: ele some no JavaScript e não confere o que vem de fora. Um schema é a mesma forma
+escrita em código que roda, e produz o tipo. No Zod, você descreve
+<code>z.object({ nome: z.string(), precoCentavos: z.number().int() })</code> e deriva o tipo com
+<code>z.infer&lt;typeof schema&gt;</code>; quem já tem o tipo pode conferir o schema com
+<code>satisfies z.ZodType&lt;T&gt;</code>.</p>
+<p><code>parse</code> lança quando o dado não casa e serve para defeito de programação;
+<code>safeParse</code> devolve <code>{ success, data }</code> ou <code>{ success, error }</code> e é a
+escolha para dado de fronteira. Os problemas vêm como lista, com <code>path</code> e <code>code</code>:
+guarde a estrutura para o log e traduza a mensagem para o operador. Coerção converte texto em número, refino
+acrescenta regra de negócio e transformação muda o tipo de saída — e é por isso que
+<code>z.input</code> e <code>z.output</code> deixam de ser a mesma coisa. Valide na fronteira, uma vez,
+confie no tipo depois, e lembre que schema confere forma, não permissão nem estoque. Na próxima aula:
+tipar configuração — arquivo, variável de ambiente, defaults e merge — sem que a porta volte como texto
+<code>undefined</code>.</p>
+
+<div class="pager"></div>
+</div>
+</main>
+</div>
+
+<script src="assets/site.js"></script>
+</body>
+</html>

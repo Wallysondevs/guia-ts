@@ -1,0 +1,500 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Tipos de configuração | Guia TypeScript</title>
+<meta name="description" content="Tipos de configuração no TypeScript: ler variável de ambiente como string ou nada, converter porta e boolean, aplicar defaults e mesclar com segurança.">
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="assets/style.css">
+<script>(function(){try{var t=localStorage.getItem("tema");if(t)document.documentElement.setAttribute("data-theme",t);}catch(e){}})();</script>
+</head>
+<body>
+<div class="layout">
+<nav class="sidebar" id="sidebar" aria-label="Tópicos"></nav>
+<main class="main">
+<div class="content">
+<div class="pager"></div>
+
+<h1>Tipos de <span class="hl">configuração</span></h1>
+<p class="intro">A loja da Ana abre às sete e o programa dela precisa saber em que porta escutar, qual é o
+endereço do banco, se o modo de depuração está ligado e qual é o token do cartão. Na primeira versão, tudo
+isso morava em constantes espalhadas por cinco arquivos: a porta em <code>main.ts</code>, o endereço no
+módulo do banco, o token copiado em dois lugares. Nesta aula ela aprende a tratar configuração como dado
+tipado — um tipo que descreve o que o programa precisa saber, uma leitura que transforma texto de ambiente
+no tipo certo, defaults explícitos e merge que não perde campo. É o tipo de código que parece chato e é
+exatamente o que evita a loja subir na porta errada.</p>
+
+<div class="note">
+<strong>Você vai aprender</strong>
+<ul>
+  <li>Por que toda variável de ambiente chega como <code>string | undefined</code>.</li>
+  <li>Como descrever a configuração em um tipo único, com campos obrigatórios e opcionais.</li>
+  <li>Converter número, booleano e lista sem cair em <code>NaN</code> nem em <code>"false"</code> verdadeiro.</li>
+  <li>Defaults com <code>??</code>, <code>Partial&lt;T&gt;</code> e o merge raso que perde campo aninhado.</li>
+  <li>Validar na inicialização e falhar cedo, com mensagem que diz o que falta.</li>
+  <li>Config por ambiente com união discriminada, e o que nunca vai para o repositório.</li>
+  <li>Config como dependência injetada, <code>readonly</code>, testável.</li>
+</ul>
+</div>
+
+<h2>1. A configuração que chegou como texto</h2>
+<p>Toda variável de ambiente é texto. Não existe número de ambiente, nem booleano de ambiente: o sistema
+operacional entrega <code>string</code>, e quando a variável não está definida entrega
+<code>undefined</code>. Por isso o tipo correto de <code>process.env</code> é
+<code>Record&lt;string, string | undefined&gt;</code>. Quem escreve
+<code>const porta: number = process.env.PORT</code> recebe <code>TS2322</code> — “Type 'string | undefined'
+is not assignable to type 'number'” —, e o compilador está certo: não é número, e pode nem existir.</p>
+<p>O jeito de calar o compilador sem resolver o problema é conhecido: <code>Number(process.env.PORT)</code>
+com <code>as number</code> no fim, ou o atalho <code>Number(process.env.PORT!)</code>. Nos dois casos, se a
+variável não existir, <code>Number(undefined)</code> devolve <code>NaN</code>, e o servidor tenta escutar na
+porta <code>NaN</code>. O erro só aparece quando alguém abre o navegador e nada responde. O sintoma é
+confuso porque a configuração “existia” no código — só não existia no ambiente.</p>
+<p>A leitura correta tem três passos: ler o texto, decidir o que fazer com a ausência e converter para o
+tipo final. O segundo é o que quase todo mundo esquece: ausência é informação, e o programa precisa escolher
+entre um padrão razoável e uma falha explícita. A porta pode ter padrão <code>3000</code>; o token do cartão
+não pode.</p>
+
+<pre class="term">$ PORT=3000 TEMA=escuro node dist/main.js
+porta 3000
+tema escuro
+
+$ node dist/main.js
+porta NaN
+tema claro
+
+$ node dist/main.js
+TypeError [ERR_SOCKET_BAD_PORT]: options.port should be >= 0 and < 65536. Received NaN.
+</pre>
+<p>A primeira execução é a que dá certo. A segunda mostra o que acontece quando alguém conta com a variável
+e ela não vem: <code>NaN</code> atravessa o programa inteiro sem reclamar, porque <code>NaN</code> é um
+número válido para o tipo <code>number</code>. A terceira é o mesmo problema chegando ao sistema operacional,
+que finalmente recusa — tarde, com uma mensagem que não fala de configuração. Ler o ambiente com função e
+padrão explícito transforma as três linhas em uma só, previsível.</p>
+
+<h2>2. Um tipo único para a configuração</h2>
+<p>Antes de ler, descreva. Um <code>type ConfigLoja</code> com todos os campos que o programa precisa é o
+contrato da configuração, e ele tem três virtudes. A primeira: o autocompletar passa a saber o que existe,
+então ninguém inventa <code>config.portaServidor</code> quando o campo é <code>porta</code>. A segunda: a
+função que carrega a configuração tem um alvo, e o compilador confere se ela preencheu tudo. A terceira: os
+testes podem montar um objeto do tipo sem tocar em ambiente nenhum.</p>
+<p>A escolha entre obrigatório, opcional e com padrão é uma decisão de projeto, não de gosto. Campo
+obrigatório sem padrão é o que o programa não pode inventar: token, senha, nome do banco. Campo com padrão é
+o que tem um valor sensato em desenvolvimento e pode ser sobrescrito: porta, tema, nível de log. Campo
+opcional de verdade é o que muda o comportamento quando presente e não tem substituto: um caminho de
+certificado, um identificador de experimento.</p>
+<p>Não use <code>Partial&lt;T&gt;</code> como tipo final: ele diz “todos os campos podem faltar” e obriga
+<code>?</code> ou <code>!</code> em cada acesso. Use <code>Partial</code> só na entrada e devolva o tipo
+completo na saída; a função de carregar é a fronteira entre os dois mundos.</p>
+
+<dl class="anatomy">
+<dt>type ConfigLoja = { … }</dt>
+<dd>O contrato da configuração. Um lugar só, com nome, para todo o programa importar. Se o tipo é
+<code>readonly</code>, ninguém reatribui campo no meio da execução.</dd>
+<dt>porta: number</dt>
+<dd>Campo já convertido. O tipo final não conhece texto: quem lida com <code>string</code> é a função de
+carregamento, não o resto do sistema.</dd>
+<dt>ambiente: 'dev' | 'producao'</dt>
+<dd>União de literais em vez de <code>string</code>. Qualquer valor fora da lista vira erro na leitura, em vez
+de um <code>if</code> que nunca casa.</dd>
+<dt>Partial&lt;ConfigLoja&gt;</dt>
+<dd>A forma do que chega de fora: tudo opcional. Serve de parâmetro para a leitura e para o merge, nunca
+como tipo final.</dd>
+<dt>?? (nullish)</dt>
+<dd>O operador de padrão. Só cai no lado direito quando o esquerdo é <code>null</code> ou
+<code>undefined</code> — diferente de <code>||</code>, que também troca <code>0</code> e
+<code>""</code>.</dd>
+<dt>Record&lt;string, string | undefined&gt;</dt>
+<dd>A forma de um mapa de variáveis de ambiente. É por isso que o teste consegue passar um objeto literal e
+não precisa mexer no ambiente real.</dd>
+</dl>
+
+<h2>3. Ler ambiente sem mentir para o compilador</h2>
+<p>Com o tipo pronto, a leitura fica uma função de poucas linhas. Ela recebe o mapa de ambiente como
+parâmetro — o que a torna testável —, aplica os padrões e devolve o tipo final. Repare que o mapa é
+<code>Record&lt;string, string | undefined&gt;</code>, e não <code>any</code>: cada acesso devolve
+<code>string | undefined</code>, e o compilador obriga a tratar a ausência antes de converter.</p>
+<p>A caixa abaixo é o caso mais comum de todos: a porta. No código inicial, o valor do ambiente é atribuído
+direto a uma variável <code>number</code>, e o compilador reclama com <code>TS2322</code>. O conserto não é
+converter no lugar do erro; é decidir o que fazer quando o texto não vem — e a resposta da Ana foi o padrão
+<code>3000</code>, com conversão explícita.</p>
+<p>O código também lê o tema: sem variável o padrão vale, com valor errado o texto precisa ser recusado.
+Uma boa função de carregamento trata cada campo do mesmo jeito, sem laço mágico que esconde o que está
+acontecendo.</p>
+
+<div class="tryts" data-goal="ok:;;rodou:porta 3000">
+  <p class="try-task">A linha atribui <code>env.PORTA</code> (texto ou nada) a uma variável
+  <code>number</code> e o painel acusa <code>TS2322</code>. Converta com <code>Number</code> e aplique o
+  padrão <code>3000</code> quando a variável não vier.</p>
+<pre class="ts">type Ambiente = Record&lt;string, string | undefined&gt;;
+
+const env: Ambiente = { PORTA: '3000', TEMA: 'escuro' };
+
+const porta: number = env.PORTA;
+
+console.log('porta', porta);
+</pre>
+<pre class="out">
+diagnósticos
+  TS2322 · linha 5, coluna 7 · Type 'string | undefined' is not assignable to type 'number'. Type 'undefined' is not assignable to type 'number'.
+js emitido
+  "use strict";
+  const env = { PORTA: '3000', TEMA: 'escuro' };
+  const porta = env.PORTA;
+  console.log('porta', porta);
+rodou
+  porta 3000
+</pre>
+<pre class="solucao">type Ambiente = Record&lt;string, string | undefined&gt;;
+
+const env: Ambiente = { PORTA: '3000', TEMA: 'escuro' };
+
+const porta = Number(env.PORTA ?? 3000);
+const tema = env.TEMA === 'escuro' ? 'escuro' : 'claro';
+
+console.log('porta', porta);
+console.log('tema', tema);
+</pre>
+</div>
+
+<p>Duas escolhas no código acima merecem nome. <code>?? 3000</code> é padrão por ausência: se a variável vem
+como <code>"0"</code>, o resultado é <code>0</code>, porque <code>"0"</code> não é
+<code>null</code>/<code>undefined</code>. Se você usasse <code>||</code>, a string vazia e o zero cairiam
+no padrão — e a porta <code>0</code>, que pede uma porta livre ao sistema operacional, seria trocada por
+3000 sem ninguém entender. O outro: a comparação <code>=== 'escuro'</code> é a forma segura de ler
+booleano em texto, porque <code>"false"</code> é uma string não vazia e, portanto, verdadeira em qualquer
+<code>if</code>.</p>
+
+<h2>4. Número, booleano e lista: as três conversões</h2>
+<p>Número é a conversão mais simples e a que mais esconde problema. <code>Number("3000")</code> dá
+<code>3000</code>, <code>Number("")</code> dá <code>0</code>, <code>Number("3 mil")</code> dá
+<code>NaN</code>. Como <code>NaN</code> é <code>number</code>, o tipo não protege. Confira com
+<code>Number.isFinite</code> — não com <code>isNaN</code>, que converte sozinho — e recuse o que não serve
+na leitura.</p>
+<p>Booleano tem a armadilha famosa: <code>"false"</code> é verdadeiro. Escrever
+<code>const depurar = Boolean(env.DEPURAR)</code> liga a depuração em qualquer coisa que não seja vazio. A
+regra é nunca converter booleano por coerção: compare com os dois textos aceitos,
+<code>env.DEPURAR === 'true'</code>, e trate o resto como erro ou como padrão. Se o valor só pode ser sim ou
+não, modele como união <code>'sim' | 'nao'</code> e use <code>switch</code> — o compilador cobra o caso
+esquecido.</p>
+<p>Lista é o caso que aparece cedo: origens permitidas para CORS, e-mails de alerta, caminhos de upload.
+O formato combinado é texto separado por vírgula, e a conversão é
+<code>texto.split(',').map(s =&gt; s.trim()).filter(Boolean)</code>. O <code>filter(Boolean)</code> no fim
+não é decoração: sem ele, <code>"a,,b"</code> produz um item vazio que passa a ser uma origem válida e um
+endereço inválido. E, como sempre, decidir o padrão: lista vazia é permitida ou é erro de configuração?</p>
+
+<div class="table-wrap">
+<table class="ref">
+<thead><tr><th>Entrada</th><th>Conversão</th><th>Armadilha</th></tr></thead>
+<tbody>
+<tr><td><code>"3000"</code></td><td><code>Number(texto)</code></td><td><code>NaN</code> passa como <code>number</code></td></tr>
+<tr><td><code>undefined</code></td><td><code>texto ?? 3000</code></td><td><code>Number(undefined)</code> é <code>NaN</code></td></tr>
+<tr><td><code>"false"</code></td><td><code>texto === 'true'</code></td><td><code>Boolean("false")</code> é <code>true</code></td></tr>
+<tr><td><code>""</code></td><td><code>Number("")</code> é <code>0</code></td><td>porta 0 sorteia outra porta</td></tr>
+<tr><td><code>"a,,b"</code></td><td><code>split(',').filter(Boolean)</code></td><td>item vazio vira origem válida</td></tr>
+</tbody>
+</table>
+</div>
+
+<p>Um padrão que economiza discussão: uma função de leitura por tipo —
+<code>lerNumero(env, 'PORTA', 3000)</code>, <code>lerBooleano(env, 'DEPURAR', false)</code>,
+<code>lerLista(env, 'ORIGENS', [])</code>. Elas concentram conversão, padrão e mensagem, e o resto do código
+deixa de saber que ambiente existe.</p>
+
+<h2>5. Defaults e o merge que perde campo</h2>
+<p>Configuração raramente vem de uma fonte só: há os padrões do código, o arquivo do projeto, o arquivo do
+ambiente e as variáveis do processo. Juntar tudo é merge, e o merge tem uma armadilha tão comum que merece
+caixa própria. O spread de objeto, <code>{ ...padrao, ...parcial }</code>, é <strong>raso</strong>: se o
+padrão tem <code>entrega: { prazo: 2, frete: 0 }</code> e o parcial traz
+<code>entrega: { prazo: 5 }</code>, o resultado tem <code>entrega</code> só com <code>prazo</code> — o
+<code>frete</code> desaparece. O tipo do resultado não avisa, porque o spread é inferido como união.</p>
+<p>A caixa abaixo mostra o mesmo problema na forma que o compilador pega. <code>montar</code> recebe
+<code>Partial&lt;Config&gt;</code> e devolve <code>Config</code>, mas o corpo faz
+<code>{ ...parcial }</code> e tenta devolver como completo: <code>TS2322</code>, porque
+<code>loja</code> e <code>porta</code> podem faltar. O conserto certo é juntar o padrão com o parcial,
+mantendo o padrão como base; o conserto errado seria <code>as Config</code>, que calaria o erro e devolveria
+<code>undefined</code> em produção — e o painel mostra exatamente isso.</p>
+
+<div class="tryts" data-goal="nao:TS2322;;rodou:porta 3000">
+  <p class="try-task">A função <code>montar</code> devolve só o parcial, e o compilador acusa
+  <code>TS2322</code>; o painel ainda imprime a porta vazia. Use o objeto <code>padrao</code> como base do
+  merge, de modo que o resultado tenha todos os campos e a porta saia 3000.</p>
+<pre class="ts">type Config = { loja: string; porta: number; tema: 'claro' | 'escuro' };
+
+const padrao: Config = { loja: 'Loja da Ana', porta: 3000, tema: 'claro' };
+
+function montar(parcial: Partial&lt;Config&gt;): Config {
+  const config: Config = { ...parcial };
+  return config;
+}
+
+const final = montar({ tema: 'escuro' });
+
+console.log('porta', final.porta);
+console.log('tema', final.tema);
+</pre>
+<pre class="out">
+diagnósticos
+  TS2322 · linha 6, coluna 9 · Type '{ loja?: string | undefined; porta?: number | undefined; tema?: "claro" | "escuro" | undefined; }' is not assignable to type 'Config'. Types of property 'loja' are incompatible. Type 'string | undefined' is not assignable to type 'string'. Type 'undefined' is not assignable to type 'string'.
+js emitido
+  "use strict";
+  const padrao = { loja: 'Loja da Ana', porta: 3000, tema: 'claro' };
+  function montar(parcial) {
+      const config = { ...parcial };
+      return config;
+  }
+  const final = montar({ tema: 'escuro' });
+  console.log('porta', final.porta);
+  console.log('tema', final.tema);
+rodou
+  porta
+  tema escuro
+</pre>
+<pre class="solucao">type Config = { loja: string; porta: number; tema: 'claro' | 'escuro' };
+
+const padrao: Config = { loja: 'Loja da Ana', porta: 3000, tema: 'claro' };
+
+function montar(parcial: Partial&lt;Config&gt;): Config {
+  return { ...padrao, ...parcial };
+}
+
+const final = montar({ tema: 'escuro' });
+
+console.log('porta', final.porta);
+console.log('tema', final.tema);
+</pre>
+</div>
+
+<p>Para configuração <em>aninhada</em>, o spread raso não basta. Duas saídas honestas: escrever o merge campo
+por campo, que é chato e correto, ou usar uma função de merge profundo tipada, sabendo que ela precisa lidar
+com arrays e <code>undefined</code>. O time da Ana escolheu a primeira, porque a configuração dela tem dois
+níveis e o merge explícito cabe em doze linhas — e porque erro em merge de configuração é o tipo de bug que
+só aparece no sábado.</p>
+
+<h2>6. Validar na inicialização: falhar cedo</h2>
+<p>Toda configuração deve ser lida e conferida <em>uma vez</em>, no começo do programa, antes de abrir porta
+e antes de falar com o banco. Se falta o token do cartão, o programa não deve subir e depois falhar no
+primeiro pagamento; ele deve morrer na largada, com mensagem que diga o nome da variável. Isso se chama
+falhar cedo, e é a diferença entre um plantão de dez minutos e um de duas horas.</p>
+<p>O formato da falha importa. “Configuração inválida” não ajuda ninguém. A mensagem útil diz qual variável,
+o que era esperado e o que veio: “PORTA precisa ser número, recebeu 'três mil'”. Melhor ainda: juntar todos
+os problemas e mostrar de uma vez, para o operador não reiniciar o serviço cinco vezes descobrindo um campo
+por vez.</p>
+<p>Aqui vale a ligação com as duas aulas anteriores: a leitura pode devolver Result, com a lista de
+problemas, e o <code>main</code> decide se imprime e encerra. Em script, lançar exceção também é legítimo —
+configuração inválida é defeito de operação, e o programa não tem como continuar. O que não vale é seguir
+com <code>undefined</code> no campo e descobrir no meio do expediente.</p>
+
+<pre class="term">$ npx tsc --noEmit
+nenhum erro — o tipo não sabe o que existe no ambiente
+
+$ node dist/main.js
+configuração inválida:
+  - PORTA: esperava número, recebeu "três mil"
+  - TOKEN_CARTAO: obrigatória e ausente
+processo encerrado com código 1
+</pre>
+<p>Repare que o <code>tsc</code> não tem nada a dizer sobre esse problema. O tipo garante que o objeto final
+tem os campos; ele não tem como saber se o ambiente do servidor tem os valores. Essa é a razão pela qual a
+validação de configuração combina com schema: a mesma função que converte pode conferir presença, faixa,
+formato e lista de valores aceitos — e o resultado é um dos dois: configuração pronta ou lista de
+problemas.</p>
+
+<div class="cenario">
+<p class="cen-titulo">O programa que subiu sem banco</p>
+<p>A loja subiu com <code>BANCO_URL</code> ausente e ficou “no ar” por quarenta minutos: a página inicial
+respondia, o login não. Nenhuma mensagem dizia por quê, porque a leitura do ambiente acontecia dentro da
+função de conectar, e o erro era um <code>undefined is not a function</code>. A configuração passou a ser
+conferida na largada, e o processo agora morre em um segundo com o nome da variável.</p>
+</div>
+
+<h2>7. Configuração por ambiente</h2>
+<p>Desenvolvimento, teste e produção não precisam da mesma configuração, e tentar forçar isso gera
+<code>if</code> espalhado. O caminho limpo é uma união discriminada por <code>ambiente</code>. Cada variante
+carrega só os campos que fazem sentido nela: em <code>dev</code>, o banco é local e o log é detalhado; em
+<code>producao</code>, existe <code>tokenCartao</code> obrigatório e não existe seed de dados. Com o
+discriminante no tipo, o compilador separa os casos e cobra os campos certos em cada um.</p>
+<p>O ganho aparece justamente na hora de subir. Um código que trata <code>config.ambiente</code> com
+<code>switch</code> exaustivo não deixa passar o caso esquecido quando aparecer um ambiente novo de
+homologação. E a proibição fica no tipo: um módulo que só pode rodar em produção recebe
+<code>ConfigProducao</code>, então o compilador impede que ele seja chamado com configuração de
+desenvolvimento. É a mesma técnica de união discriminada usada nos outros capítulos, aplicada a
+configuração.</p>
+<p>Uma cautela: não transforme isso em três arquivos mantidos em paralelo. O padrão saudável é <em>um</em>
+conjunto de defaults e uma lista curta de diferenças por ambiente; se a diferença não cabe em dez linhas, o
+desenho está errado.</p>
+
+<div class="cenario">
+<p class="cen-titulo">O ambiente de teste com o token de produção</p>
+<p>O arquivo <code>.env</code> foi copiado de produção para o notebook e ninguém percebeu. O teste de
+integração fez uma cobrança de verdade no cartão de um cliente. A defesa que a Ana adotou foi dupla: nome de
+variável igual em todos os ambientes, valor vindo de gerenciador de segredo em produção, e uma conferência na
+inicialização que recusa subir com <code>ambiente: 'dev'</code> e token que começa com o prefixo de produção.
+Configuração é código: merece checagem.</p>
+</div>
+
+<h2>8. Segredos e o que não entra no repositório</h2>
+<p>Configuração é dado de operação; segredo é dado que precisa ser protegido. Os dois trafegam parecido e
+devem ser tratados diferente. Token de cartão, senha de banco, chave de assinatura não vão para o
+repositório, não aparecem em <code>console.log</code>, não vão para mensagem de erro e não vão para o tipo
+que circula pela aplicação inteira. Um tipo <code>ConfigLoja</code> que todo módulo recebe e que carrega o
+token acaba impresso em algum log de depuração.</p>
+<p>O padrão que funciona: configuração pública em objeto readonly, e segredo lido por quem precisa, no
+momento de usar, por uma função de acesso. Se o cliente HTTP precisa do token, recebe uma função que o
+devolve — ou um tipo com nome que grita, <code>CredenciaisCartao</code>.</p>
+<p>Arquivos de ambiente entram no <code>.gitignore</code>, e o projeto versiona um exemplo com valores
+falsos. Em produção, as variáveis vêm do gerenciador do servidor. E lembre: variável lida e convertida não
+vira constante global só porque está tipada — leia uma vez, congele no objeto e não consulte o ambiente de
+novo pelo código.</p>
+
+<h2>9. Configuração como dependência injetada</h2>
+<p>O último passo é tirar a configuração do alcance global. Em vez de cada módulo importar um objeto
+mutável, a configuração é passada como parâmetro — injetada — para quem precisa. Isso torna o módulo
+testável: no teste, você passa uma configuração literal, com a porta 3000 e o tema claro, sem tocar em
+ambiente. E torna o efeito visível: lendo a assinatura, você sabe que aquela função depende de
+configuração.</p>
+<p>O tipo entra como contrato do parâmetro. Se a função exige <code>ConfigLoja</code> completo, passar
+<code>{ porta: 3000 }</code> dá <code>TS2345</code>: “Argument of type '{ porta: number; }' is not assignable
+to parameter of type 'ConfigLoja'. Property 'loja' is missing in type '{ porta: number; }' but required in
+type 'ConfigLoja'.” É a mensagem da caixa seguinte, e ela é boa: diz o nome do tipo, o campo que falta e onde
+ele era esperado.</p>
+<p>Duas escolhas resolvem quase tudo: quando a função precisa de um pedaço, peça o pedaço
+(<code>Pick&lt;ConfigLoja, 'loja' | 'porta'&gt;</code>); quando precisa de quase tudo, peça o tipo inteiro,
+<code>readonly</code>. Receber a configuração como <code>any</code> acopla igual e perde a conferência.</p>
+
+<div class="tryts" data-goal="erro:TS2345;;texto:Property 'loja' is missing">
+  <p class="try-task">A função <code>abrir</code> exige a configuração completa e a chamada atual passa tudo.
+  Faça o compilador apontar o que falta: chame <code>abrir</code> sem o campo <code>loja</code> e leia a
+  mensagem.</p>
+<pre class="ts">type ConfigLoja = { loja: string; porta: number; tema: 'claro' | 'escuro' };
+
+function abrir(config: ConfigLoja): string {
+  return config.loja + ' na porta ' + config.porta + ' (' + config.tema + ')';
+}
+
+console.log(abrir({ loja: 'Loja da Ana', porta: 3000, tema: 'claro' }));
+</pre>
+<pre class="out">
+diagnósticos
+  nenhum — compila sem erro
+js emitido
+  "use strict";
+  function abrir(config) {
+      return config.loja + ' na porta ' + config.porta + ' (' + config.tema + ')';
+  }
+  console.log(abrir({ loja: 'Loja da Ana', porta: 3000, tema: 'claro' }));
+rodou
+  Loja da Ana na porta 3000 (claro)
+</pre>
+<pre class="solucao">type ConfigLoja = { loja: string; porta: number; tema: 'claro' | 'escuro' };
+
+function abrir(config: ConfigLoja): string {
+  return config.loja + ' na porta ' + config.porta + ' (' + config.tema + ')';
+}
+
+console.log(abrir({ porta: 3000, tema: 'claro' }));
+</pre>
+</div>
+
+<p>Note que o JavaScript emitido continua igual e o programa continua rodando: o painel imprime
+<code>undefined na porta 3000 (claro)</code>. Esse é o retrato do problema que a configuração tipada evita —
+o valor faltante não impede a execução, ele só produz um resultado errado. O diagnóstico é o aviso; quem
+executa é o JavaScript, com ou sem o campo.</p>
+
+<h2>10. Os erros comuns de configuração</h2>
+<p>O primeiro é converter com <code>Number</code> e não conferir. <code>NaN</code> é <code>number</code>,
+atravessa a tipagem e só aparece no sistema operacional. O segundo é usar <code>Boolean</code> em texto, e o
+caso <code>"false"</code> é o mais frequente de todos. O terceiro é ler o ambiente no meio da função de
+negócio: além de dificultar o teste, cada leitura é uma chance de valor diferente no mesmo processo.</p>
+<p>O quarto é usar <code>!</code> para calar o compilador em variável obrigatória. O
+<code>process.env.TOKEN!</code> diz “confie em mim”, e o programa confia até o dia em que a variável não
+existe: aí o token é <code>undefined</code> e a chamada ao cartão falha de um jeito difícil de rastrear.
+Obrigatório de verdade se confere na inicialização, não com asserção.</p>
+<p>O quinto é deixar a configuração mutável: se qualquer módulo escreve <code>config.porta</code>, há duas
+fontes de verdade em memória; <code>readonly</code> resolve a maior parte. O sexto é importar a configuração
+de um módulo que importa o seu, criando ciclo: o valor chega <code>undefined</code> sem aviso. Passe a
+configuração como parâmetro.</p>
+
+<div class="table-wrap">
+<table class="ref">
+<thead><tr><th>Sintoma</th><th>Causa</th><th>Defesa</th></tr></thead>
+<tbody>
+<tr><td>porta <code>NaN</code> em produção</td><td><code>Number(undefined)</code></td><td>padrão com <code>??</code></td></tr>
+<tr><td>depuração ligada sem ninguém pedir</td><td><code>Boolean("false")</code></td><td>comparar com <code>'true'</code></td></tr>
+<tr><td><code>TS2322</code> em <code>const porta: number</code></td><td>ambiente é <code>string | undefined</code></td><td>converter e tratar ausência</td></tr>
+<tr><td><code>TS2345</code> ao chamar com config parcial</td><td>parâmetro pede o tipo completo</td><td>completar ou pedir <code>Pick</code></td></tr>
+<tr><td>campo aninhado <code>undefined</code></td><td>spread raso no merge</td><td>merge explícito</td></tr>
+<tr><td>configuração diferente entre módulos</td><td>leitura do ambiente espalhada</td><td>ler uma vez e injetar</td></tr>
+</tbody>
+</table>
+</div>
+
+<div class="cenario">
+<p class="cen-titulo">A configuração mudou no meio da execução</p>
+<p>Um módulo escrevia <code>config.tema = 'escuro'</code> quando o cliente escolhia o tema, e o servidor
+passou a responder em tema escuro para todo mundo — inclusive no relatório impresso. Configuração é entrada,
+não estado: preferência de usuário mora em outro lugar, com outro tipo. Depois do <code>readonly</code>, o
+compilador passou a recusar a linha e a preferência ganhou um objeto próprio.</p>
+</div>
+
+<div class="exercise">
+<p class="ex-titulo">Complete a leitura da porta</p>
+<div class="ex-code">type Ambiente = Record&lt;string, string | undefined&gt;;
+
+function lerPorta(env: Ambiente): number {
+  const texto = env.PORTA <input data-answer="??"> '3000';
+  const numero = Number(texto);
+  if (!Number.<input data-answer="isFinite">(numero)) {
+    throw new Error('PORTA precisa ser número');
+  }
+  return numero;
+}
+
+const porta = lerPorta({});
+console.log('porta', porta);</div>
+<p class="ex-dica">Dica: o padrão por ausência é <code>??</code>, não <code>||</code> — assim a porta
+<code>"0"</code> continua valendo. E a conferência de número é <code>Number.isFinite</code>, que recusa
+<code>NaN</code> sem converter nada por conta própria.</p>
+</div>
+
+<div class="mc" data-answer="2"><p class="mc-q">1. Qual é o tipo de uma variável de ambiente?</p>
+<label><input type="radio" name="q1"> <code>string</code>, sempre presente</label>
+<label><input type="radio" name="q1"> <code>string | undefined</code></label>
+<label><input type="radio" name="q1"> <code>any</code>, porque vem do sistema operacional</label>
+</div>
+<div class="mc" data-answer="3"><p class="mc-q">2. O que <code>{ ...padrao, ...parcial }</code> faz com um
+objeto aninhado?</p>
+<label><input type="radio" name="q2"> mescla campo por campo, mantendo os do padrão</label>
+<label><input type="radio" name="q2"> recusa o merge e dá erro de tipo</label>
+<label><input type="radio" name="q2"> troca o objeto inteiro, perdendo os campos ausentes</label>
+</div>
+<div class="mc" data-answer="1"><p class="mc-q">3. Por que ler a configuração uma vez só e injetar?</p>
+<label><input type="radio" name="q3"> para o teste poder passar um objeto literal e o módulo não depender do
+ambiente</label>
+<label><input type="radio" name="q3"> porque <code>process.env</code> não existe em TypeScript</label>
+<label><input type="radio" name="q3"> porque ler ambiente de novo deixa o programa mais lento</label>
+</div>
+
+<h2>Resumo</h2>
+<p>Toda variável de ambiente chega como <code>string | undefined</code>, e o tipo
+<code>Record&lt;string, string | undefined&gt;</code> é o que permite ler sem mentir. Descreva a configuração
+em um <code>type</code> único, com obrigatórios, padrões e opcionais decididos conscientemente; use
+<code>Partial</code> só na entrada e devolva o tipo completo na saída. Converta com <code>Number</code> mais
+<code>Number.isFinite</code>, leia booleano comparando com <code>'true'</code> e lista com
+<code>split</code> mais <code>filter(Boolean)</code>; padrão por ausência é <code>??</code>, nunca
+<code>||</code>. No merge, o spread é raso e derruba campo aninhado — mescle campo por campo quando houver
+mais de um nível. Leia e valide uma vez, na inicialização, e falhe cedo com o nome da variável na
+mensagem; <code>TS2322</code> aparece quando texto vira <code>number</code> sem conversão e
+<code>TS2345</code> quando falta campo no objeto passado a uma função. Por fim, segredo não mora no tipo que
+circula, configuração é <code>readonly</code> e injeção é o que torna tudo testável. Na próxima aula,
+contratos de API: o tipo do payload, a versão do contrato, o cliente tipado e a validação que impede o JSON
+de entrar como se fosse <code>Pedido</code>.</p>
+
+<div class="pager"></div>
+</div>
+</main>
+</div>
+
+<script src="assets/site.js"></script>
+</body>
+</html>
