@@ -1,0 +1,434 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Instalando o TypeScript | Guia TypeScript</title>
+<meta name="description" content="Como instalar o TypeScript no projeto da Ana com npm install --save-dev typescript, rodar com npx tsc, ler o package.json e alinhar a versão do editor.">
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="assets/style.css">
+<script>(function(){try{var t=localStorage.getItem("tema");if(t)document.documentElement.setAttribute("data-theme",t);}catch(e){}})();</script>
+</head>
+<body>
+<div class="layout">
+<nav class="sidebar" id="sidebar" aria-label="Tópicos"></nav>
+<main class="main">
+<div class="content">
+<div class="pager"></div>
+
+<h1>Instalando o <span class="hl">TypeScript</span></h1>
+<p class="intro">Com o Node instalado, a Ana abre o terminal em <code>/home/ana/loja</code> e instala o
+TypeScript dentro do projeto — não na máquina inteira. São duas linhas de comando e o <code>npx tsc</code>
+já responde. Nesta aula você vê o que o npm grava no <code>package.json</code>, por que a instalação local é
+a regra e a global é a exceção, como criar o primeiro script de build e como resolver os tropeços que
+aparecem quando o comando <code>tsc</code> “não existe”. No fim, o projeto da loja tem uma versão de
+TypeScript travada, reproduzível em qualquer máquina.</p>
+
+<div class="note">
+<strong>Você vai aprender</strong>
+<ul>
+  <li>A diferença entre instalar o TypeScript no projeto e instalar globalmente.</li>
+  <li>O que <code>npm install --save-dev typescript</code> grava e onde.</li>
+  <li>Como rodar o compilador com <code>npx tsc</code> e com um script do <code>package.json</code>.</li>
+  <li>Como conferir a versão instalada e alinhar o editor do VS Code a ela.</li>
+  <li>O papel de <code>node_modules</code>, <code>package-lock.json</code> e <code>.gitignore</code>.</li>
+  <li>Como resolver <code>tsc: command not found</code>, <code>EACCES</code> e a versão errada.</li>
+</ul>
+</div>
+
+<h2>1. Duas instalações, dois propósitos</h2>
+<p>O TypeScript pode ser instalado de duas formas, e a diferença não é de gosto: é de escopo. A instalação
+<strong>local</strong> coloca o compilador dentro de <code>/home/ana/loja/node_modules</code>, e só existe
+quando você está naquele projeto. A <strong>global</strong> coloca o programa numa pasta do sistema, e o
+comando <code>tsc</code> passa a funcionar em qualquer lugar. A regra do guia, e da maioria dos times, é:
+local sempre, global nunca — ou quase nunca.</p>
+<p>O motivo é a reprodutibilidade. Se o compilador vem do projeto, todo mundo que roda <code>npm
+install</code> recebe exatamente a mesma versão, e o build de hoje é igual ao de daqui a seis meses. Se vem
+da máquina, o build depende do que está instalado no computador de cada pessoa — e aí o clássico “na minha
+máquina funciona” ganha uma nova versão: “na minha máquina compila”.</p>
+<p>Há um efeito colateral bom: com a instalação local, o editor consegue usar a mesma versão do projeto, e o
+erro que aparece no VS Code é o mesmo que aparece no terminal. As duas metades do dia de trabalho param de
+discordar.</p>
+
+<h2>2. Instalando no projeto com --save-dev</h2>
+<p>O comando é <code>npm install --save-dev typescript</code>, que na forma curta é <code>npm i -D
+typescript</code>. Ele faz quatro coisas: consulta o registro do npm, baixa o pacote, grava em
+<code>node_modules</code> e anota a dependência no <code>package.json</code>. O <code>--save-dev</code>
+indica que é uma ferramenta de desenvolvimento, e não código que o programa usa em execução.</p>
+<p>Essa distinção importa no servidor. Quando alguém instala em produção com <code>npm install
+--omit=dev</code>, as dependências de desenvolvimento não são baixadas — e o TypeScript, que é ferramenta de
+build, não precisa mesmo estar lá: o servidor recebe o <code>.js</code> já compilado. Se ele tivesse sido
+salvo como dependência comum, iria junto sem necessidade.</p>
+<p>A primeira execução cria também o <code>package-lock.json</code>, que registra as versões exatas de tudo o
+que foi baixado. Esse arquivo entra no controle de versão: é ele que garante que o servidor instale as
+mesmas versões da máquina da Ana, mesmo meses depois. Sem o lock, um <code>^5.9.3</code> pode virar
+<code>5.10.0</code> na semana seguinte e ninguém entende por que algo mudou.</p>
+
+<pre class="term">$ cd /home/ana/loja
+$ npm install --save-dev typescript
+
+added 1 package, and audited 2 packages in 1s
+
+found 0 vulnerabilities
+$ npx tsc --version
+Version 5.9.3
+</pre>
+<p>Repare na última linha: <code>Version 5.9.3</code>. É a versão que o projeto vai usar de agora em diante,
+a mesma que este guia usa nas caixas. Quando o número for diferente na sua máquina, tudo bem — os exemplos
+continuam válidos, porque as mensagens que aparecem aqui existem desde as versões 4.x.</p>
+
+<h2>3. Lendo o que apareceu no package.json</h2>
+<p>Abra o <code>package.json</code> e você encontra um bloco novo: <code>"devDependencies"</code> com
+<code>"typescript": "^5.9.3"</code>. O acento circunflexo é uma faixa de versões aceitáveis, não uma versão
+exata: <code>^5.9.3</code> quer dizer “5.9.3 ou qualquer 5.x mais novo”, porque correções dentro do mesmo
+major são compatíveis por convenção. Já <code>~5.9.3</code> aceitaria só patch (5.9.x), e <code>5.9.3</code>
+sem símbolo nenhum seria exatamente uma versão.</p>
+<p>Esse acento é o motivo de o <code>package-lock.json</code> existir. O <code>package.json</code> declara a
+intenção (“quero a linha 5.9”), e o lock registra a realidade (“instalei a 5.9.3”). Em uma instalação limpa,
+o npm olha o lock primeiro: se ele existe, respeita; se não existe, resolve a faixa e escolhe a mais nova
+que couber.</p>
+<p>Também vale saber nomear os campos: <code>dependencies</code> são as bibliotecas que o programa usa
+quando roda — <code>express</code>, <code>zod</code>; <code>devDependencies</code> são as que só ajudam a
+desenvolver — <code>typescript</code>, <code>@types/node</code>, o executor de testes. Errar essa
+classificação não quebra o código local, mas quebra o deploy em algum momento, geralmente na sexta-feira.</p>
+<p>Um campo vizinho que confunde é o <code>"type"</code>, que não tem relação com TypeScript: ele diz ao
+Node se os arquivos <code>.js</code> devem ser lidos como módulos ES (<code>"module"</code>) ou CommonJS
+(<code>"commonjs"</code>). Quando o projeto usa <code>"module": "nodenext"</code> no
+<code>tsconfig.json</code>, os dois arquivos precisam concordar — caso contrário, o erro aparece só na hora
+de rodar.</p>
+
+<h2>4. Rodando o compilador com npx</h2>
+<p>Com o pacote instalado, o comando é <code>npx tsc</code>. O <code>npx</code> procura o executável na
+pasta <code>node_modules/.bin</code> do projeto e roda a versão que está ali. É por isso que ele funciona sem
+instalação global e sem <code>sudo</code>: o programa está dentro do projeto, com as permissões da
+Ana.</p>
+<p>Digitar <code>npx tsc</code> sem nenhum argumento, num projeto que ainda não tem
+<code>tsconfig.json</code> e nem arquivos <code>.ts</code>, produz uma saída curiosa: o compilador imprime
+as opções disponíveis. Não é erro — é o comportamento de ajuda quando não há nada para compilar. A partir do
+momento em que existe um arquivo <code>.ts</code> ou um <code>tsconfig.json</code>, o comando passa a
+trabalhar de verdade.</p>
+<p>O <code>tsc</code> também aceita um arquivo específico: <code>npx tsc loja.ts</code> compila só aquele
+arquivo e grava o <code>loja.js</code> ao lado. É útil para experimentar, mas não é como projetos reais
+funcionam: eles usam um <code>tsconfig.json</code> e chamam <code>tsc</code> sem argumentos, deixando a
+configuração decidir o que entra e o que sai. Essa é a diferença entre “compilar um arquivo” e “compilar um
+projeto”.</p>
+
+<h2>5. Um script no package.json</h2>
+<p>Ninguém quer digitar <code>npx tsc</code> dez vezes por hora. O <code>package.json</code> tem um bloco
+<code>scripts</code> justamente para isso: cada chave vira um atalho executado por <code>npm run</code>.
+Acrescentar <code>"build": "tsc"</code> faz com que <code>npm run build</code> compile o projeto com a
+versão local, sem <code>npx</code> e sem caminho comprido.</p>
+<p>O ganho não é só de digitação. O script é a documentação do projeto: quem clona o repositório lê
+<code>npm run build</code>, <code>npm run dev</code>, <code>npm test</code> e sabe o que fazer sem perguntar
+a ninguém. É também o lugar onde o CI procura o comando de build — se ele não existe, o pipeline quebra
+mesmo com o código perfeito.</p>
+<p>Scripts comuns num projeto TypeScript pequeno: <code>"build": "tsc"</code>, <code>"watch": "tsc
+--watch"</code>, <code>"typecheck": "tsc --noEmit"</code> e <code>"start": "node dist/index.js"</code>. O
+da Ana, no começo, tem só os dois primeiros. Menos é mais quando você está aprendendo: cada script é uma
+coisa a lembrar.</p>
+<p>Um detalhe que confunde: para mandar argumento a um script, é preciso um <code>--</code> no meio.
+<code>npm run build -- --watch</code> executa <code>tsc --watch</code>, enquanto <code>npm run build
+--watch</code> faz o npm engolir a opção e reclamar. O separador existe para o npm não confundir as opções
+dele com as do programa chamado.</p>
+
+<h2>6. A instalação global e quando ela ajuda</h2>
+<p>A instalação global é <code>npm install -g typescript</code>. Ela coloca o <code>tsc</code> numa pasta de
+binários do sistema e o comando passa a existir em qualquer diretório, mesmo fora de um projeto. Parece
+prático, e é — mas cobra um preço: você perde a ligação entre o compilador e o código, e dois projetos na
+mesma máquina passam a usar a mesma versão.</p>
+<p>Existem três situações em que a global faz sentido. A primeira é quando você quer só experimentar
+TypeScript sem criar projeto, num arquivo solto na pasta pessoal. A segunda é quando um script de sistema
+precisa do <code>tsc</code> fora de qualquer <code>package.json</code>. A terceira é em imagem de container
+usada para build, onde a versão é fixada na própria imagem e não há projeto a proteger.</p>
+<p>Fora disso, o custo aparece rápido: a Ana atualiza a global para a versão 6, e o projeto da loja, que
+esperava a 5.9, começa a reclamar de opções que mudaram. Se o <code>tsc</code> viesse do
+<code>node_modules</code>, nada teria acontecido. Regra prática: se o comando precisa da versão do projeto,
+use <code>npx</code>; se precisa existir fora dele, pense duas vezes antes de instalar global.</p>
+
+<h2>7. Conferindo a versão e alinhando o editor</h2>
+<p>Três comandos respondem “qual TypeScript está rodando aqui?”. <code>npx tsc --version</code> mostra a
+versão que o <code>npx</code> encontrou no projeto. <code>npm ls typescript</code> mostra a árvore de
+dependências e de onde aquela versão veio. E, dentro do VS Code, a barra de status mostra a versão em uso
+quando você abre um arquivo <code>.ts</code>.</p>
+<p>O editor é a fonte mais comum de confusão, porque o VS Code traz uma versão embutida de TypeScript para
+funcionar mesmo sem projeto. Se o projeto tem a 5.9 e o editor usa a 5.4, o arquivo pode ficar limpo no
+editor e vermelho no terminal. O conserto é o comando “TypeScript: Select TypeScript Version” e a opção
+“Use Workspace Version”, que passa a usar a do <code>node_modules</code>.</p>
+<p>Vale conferir também se o editor reclama de coisas que o terminal não vê. Quando isso acontece na
+direção contrária — terminal reclamando e editor limpo —, quase sempre é o editor com a versão antiga. Na
+dúvida, confie no <code>npx tsc --noEmit</code>: é ele que o build vai rodar.</p>
+
+<div class="table-wrap">
+<table class="ref">
+<thead><tr><th>Comando</th><th>O que faz</th><th>Quando usar</th></tr></thead>
+<tbody>
+<tr><td><code>npm i -D typescript</code></td><td>instala no projeto e anota em <code>devDependencies</code></td><td>sempre, no começo de todo projeto</td></tr>
+<tr><td><code>npm i -g typescript</code></td><td>instala na máquina, fora do projeto</td><td>quase nunca; só para experimentar solto</td></tr>
+<tr><td><code>npx tsc --version</code></td><td>mostra a versão que o projeto usa</td><td>quando algo “mudou do nada”</td></tr>
+<tr><td><code>npm ls typescript</code></td><td>mostra de onde a versão veio</td><td>quando há mais de um projeto na máquina</td></tr>
+<tr><td><code>npm run build</code></td><td>roda o script de build do <code>package.json</code></td><td>no dia a dia e no CI</td></tr>
+<tr><td><code>npm i -D @types/node</code></td><td>tipos das APIs do Node (<code>process</code>, <code>fs</code>)</td><td>quando o código usa recursos do Node</td></tr>
+</tbody>
+</table>
+</div>
+
+<h2>8. node_modules, lock e o que vai para o git</h2>
+<p>A pasta <code>node_modules</code> é o depósito das dependências. Ela é enorme, muda a cada instalação e
+pode ser reconstruída a qualquer momento com <code>npm install</code>. Por isso não vai para o controle de
+versão: o <code>.gitignore</code> com <code>node_modules/</code> na primeira linha é o primeiro arquivo que
+a Ana cria em todo projeto.</p>
+<p>O <code>package-lock.json</code>, ao contrário, <em>vai</em> para o git. Ele é a fotografia exata da
+árvore de dependências e garante instalações idênticas em máquinas diferentes. Time que discute se o lock
+deve entrar no repositório está discutindo um problema resolvido desde 2017: entra, sempre.</p>
+<p>Já o <code>tsconfig.json</code> entra porque é código — é a configuração do compilador, revista como
+qualquer outro arquivo. E a pasta de saída, geralmente <code>dist</code>, não entra: é resultado de build,
+igual ao <code>.js</code> gerado. A regra que resolve todos os casos: o que dá para gerar de novo a partir
+do que está no repositório não precisa estar no repositório.</p>
+<p>Em servidor de build, o comando certo é <code>npm ci</code>, e não <code>npm install</code>: o
+<code>ci</code> apaga <code>node_modules</code>, instala exatamente o que está no
+<code>package-lock.json</code> e falha se o lock estiver fora de sincronia com o <code>package.json</code>.
+É mais rápido, mais previsível e transforma uma dependência faltando em erro de build, em vez de erro de
+execução três dias depois.</p>
+
+<h2>9. Os tropeços da instalação</h2>
+<p>O primeiro é <code>bash: tsc: command not found</code>. A causa quase sempre é tentar chamar
+<code>tsc</code> direto, sem <code>npx</code>, num projeto em que o TypeScript está instalado localmente. O
+executável existe, mas só está no PATH dentro de um script do npm; fora dele, é preciso o
+<code>npx</code>.</p>
+<p>O segundo é <code>EACCES</code>, que aparece quando você tenta instalar globalmente sem permissão. A
+tentação é repetir com <code>sudo</code>; o conserto certo é instalar localmente, que não precisa de
+permissão nenhuma. O terceiro é rodar <code>npm install</code> na pasta errada: o npm cria um
+<code>package.json</code> novo ou falha com <code>ENOENT</code>, e a Ana fica com dois projetos sem saber
+qual é qual. <code>pwd</code> antes de instalar economiza esse susto.</p>
+<p>Há ainda o caso do código que usa <code>process</code> ou <code>console</code> e o compilador reclamar
+que não conhece o nome. Não é bug: faltam os tipos do Node, que vêm no pacote <code>@types/node</code>. Uma
+linha de <code>npm i -D @types/node</code> resolve, e a aula de <code>tsconfig</code> mostra onde declarar
+isso de forma explícita.</p>
+<p>O quarto tropeço é o <code>npm ERR! 404 Not Found</code>: o npm procurou o pacote e não achou. Quase
+sempre é nome digitado errado — <code>type-script</code>, <code>typescript@6</code>, uma versão que não
+existe —, e o próprio erro mostra a URL consultada. Vale ler a URL antes de culpar a internet: ela diz
+exatamente qual pacote e qual versão foram pedidos.</p>
+
+<h2>10. Atualizando sem quebrar o projeto</h2>
+<p>Atualizar é fácil: <code>npm i -D typescript@latest</code> grava a versão mais nova e atualiza o lock.
+Atualizar <em>sem quebrar</em> exige um passo a mais: rodar <code>npx tsc --noEmit</code> logo depois e ver se
+apareceram diagnósticos novos. Versões novas de TypeScript costumam ficar mais rigorosas, e um código que
+passava pode começar a reclamar de algo que sempre esteve errado.</p>
+<p>Se aparecer uma enxurrada de erros, a saída honesta é voltar uma versão (<code>npm i -D
+typescript@5.9.3</code>) e planejar a migração com calma — não desligar o <code>strict</code> para o barulho
+sumir. O changelog oficial lista o que mudou; na prática, o que mais pega é a inferência ficar mais precisa
+e revelar erros que estavam escondidos.</p>
+<p>Com isso, o projeto da Ana está pronto para o primeiro arquivo: uma versão local do compilador, um
+<code>package.json</code> que a descreve, um lock que a reproduz e um script para compilar. Na próxima aula
+ela escreve <code>src/main.ts</code>, roda o <code>tsc</code> e vê o <code>.js</code> nascer ao lado.</p>
+
+<div class="tryts" data-goal="ok:;;rodou:5.9.3">
+  <p class="try-task">Enquanto o npm baixa os pacotes, veja o formato do <code>package.json</code>: a versão
+  do TypeScript é texto, não número. Corrija o valor e confira o painel.</p>
+<pre class="ts">type Dependencias = { typescript: string; node: string };
+
+const devDependencies: Dependencias = { typescript: 5.9, node: '22.11.0' };
+
+console.log(devDependencies.typescript);
+</pre>
+<pre class="out">
+diagnósticos
+  TS2322 · linha 3, coluna 41 · Type 'number' is not assignable to type 'string'.
+js emitido
+  "use strict";
+  const devDependencies = { typescript: 5.9, node: '22.11.0' };
+  console.log(devDependencies.typescript);
+rodou
+  5.9
+</pre>
+<pre class="solucao">type Dependencias = { typescript: string; node: string };
+
+const devDependencies: Dependencias = { typescript: '5.9.3', node: '22.11.0' };
+
+console.log(devDependencies.typescript);
+</pre>
+</div>
+
+<div class="tryts" data-goal="ok:;;nao:interface">
+  <p class="try-task">Esta caixa descreve um pacote com <code>interface</code> e usa o valor. A versão está
+  como número; corrija e repare no painel: a palavra <code>interface</code> não aparece em lugar nenhum do
+  JavaScript emitido.</p>
+<pre class="ts">interface Dependencia {
+  nome: string;
+  versao: string;
+}
+
+const typescript: Dependencia = { nome: 'typescript', versao: 5.9 };
+
+console.log(typescript.nome + ' ' + typescript.versao);
+</pre>
+<pre class="out">
+diagnósticos
+  TS2322 · linha 6, coluna 55 · Type 'number' is not assignable to type 'string'.
+js emitido
+  "use strict";
+  const typescript = { nome: 'typescript', versao: 5.9 };
+  console.log(typescript.nome + ' ' + typescript.versao);
+rodou
+  typescript 5.9
+</pre>
+<pre class="solucao">interface Dependencia {
+  nome: string;
+  versao: string;
+}
+
+const typescript: Dependencia = { nome: 'typescript', versao: '5.9.3' };
+
+console.log(typescript.nome + ' ' + typescript.versao);
+</pre>
+</div>
+
+<div class="tryts" data-goal="texto:compila sem erro;;rodou:typescript">
+  <p class="try-task">O campo <code>tipos</code> é opcional e, quando existe, guarda o nome do pacote de
+  tipos — um texto. O valor <code>5</code> não serve. Corrija para o painel dizer “compila sem erro”.</p>
+<pre class="ts">type Pacote = { nome: string; versao: string; tipos?: string };
+
+const typescript: Pacote = { nome: 'typescript', versao: '5.9.3', tipos: 5 };
+
+console.log(typescript.nome);
+</pre>
+<pre class="out">
+diagnósticos
+  TS2322 · linha 3, coluna 67 · Type 'number' is not assignable to type 'string'.
+js emitido
+  "use strict";
+  const typescript = { nome: 'typescript', versao: '5.9.3', tipos: 5 };
+  console.log(typescript.nome);
+rodou
+  typescript
+</pre>
+<pre class="solucao">type Pacote = { nome: string; versao: string; tipos?: string };
+
+const typescript: Pacote = { nome: 'typescript', versao: '5.9.3', tipos: '@types/node' };
+
+console.log(typescript.nome);
+</pre>
+</div>
+
+<pre class="term">$ tsc --version
+bash: tsc: command not found
+$ npx tsc --version
+Version 5.9.3
+</pre>
+<p>Essa é a cena mais comum de quem instalou local e esqueceu do <code>npx</code>. O compilador está ali, a
+dois centímetros, esperando ser chamado pelo caminho certo. Se você prefere digitar só <code>tsc</code>,
+então o lugar dele é um script do <code>package.json</code> — <code>npm run build</code> —, e não uma
+instalação global.</p>
+
+<dl class="anatomy">
+<dt>devDependencies</dt>
+<dd>O bloco do <code>package.json</code> que lista ferramentas de desenvolvimento. O TypeScript mora aqui,
+não em <code>dependencies</code>.</dd>
+<dt>node_modules</dt>
+<dd>A pasta onde as dependências são baixadas. Não vai para o git; é reconstruída com
+<code>npm install</code>.</dd>
+<dt>package-lock.json</dt>
+<dd>A fotografia das versões exatas instaladas. Vai para o git e garante build igual em outra máquina.</dd>
+<dt>npx</dt>
+<dd>Executa o binário que está em <code>node_modules/.bin</code>. É o jeito padrão de chamar o
+<code>tsc</code> do projeto.</dd>
+<dt>@types/node</dt>
+<dd>Pacote com as declarações de tipo das APIs do Node. Sem ele, <code>process</code> e <code>fs</code> não
+existem para o compilador.</dd>
+<dt>npm run build</dt>
+<dd>Atalho que executa <code>tsc</code> usando a versão local. É o comando que o CI e os colegas usam.</dd>
+</dl>
+
+<div class="cenario">
+<p class="cen-titulo">A global mudou e o projeto parou de compilar</p>
+<p>A Ana instalou o TypeScript global para testar um exemplo solto e, dias depois, atualizou essa global para
+a versão 6. O projeto da loja, que roda <code>npx tsc</code>, continuou intocado — mas o colega que digitava
+<code>tsc</code> direto começou a ver erros que ninguém entendia. A causa era simples: dois compiladores
+diferentes na mesma máquina. O conserto foi remover a global e padronizar o <code>npx</code> em todo
+lugar.</p>
+</div>
+
+<div class="cenario">
+<p class="cen-titulo">O build no servidor não achava o tsc</p>
+<p>O deploy falhou com <code>tsc: not found</code>. O servidor rodava <code>npm install --omit=dev</code>, e
+o TypeScript estava em <code>devDependencies</code> — que é o lugar certo dele. A correção não foi mover de
+bloco: foi compilar antes do deploy, publicando apenas o <code>dist</code>. Servidor de produção não precisa
+de compilador; precisa do JavaScript pronto.</p>
+</div>
+
+<div class="cenario">
+<p class="cen-titulo">O npm install criou um projeto no lugar errado</p>
+<p>Com o terminal aberto em <code>/home/ana</code>, a Ana rodou <code>npm install --save-dev typescript</code>
+e o npm criou um <code>package.json</code> novo na pasta pessoal, com um <code>node_modules</code> ao lado.
+Nenhum erro apareceu — por isso o susto foi maior. O hábito de rodar <code>pwd</code> antes de qualquer
+<code>npm install</code> evita o problema, e apagar os dois arquivos criados por engano resolve.</p>
+</div>
+
+<div class="table-wrap">
+<table class="ref">
+<thead><tr><th>Onde fica</th><th>O que é</th><th>Vai para o git?</th></tr></thead>
+<tbody>
+<tr><td><code>package.json</code></td><td>declaração do projeto e das faixas de versão</td><td>sim</td></tr>
+<tr><td><code>package-lock.json</code></td><td>versões exatas instaladas</td><td>sim</td></tr>
+<tr><td><code>tsconfig.json</code></td><td>configuração do compilador</td><td>sim</td></tr>
+<tr><td><code>node_modules/</code></td><td>código das dependências</td><td>não</td></tr>
+<tr><td><code>dist/</code></td><td>JavaScript gerado pelo <code>tsc</code></td><td>não</td></tr>
+<tr><td><code>*.js</code> ao lado do <code>.ts</code></td><td>resultado de compilação solta</td><td>não</td></tr>
+</tbody>
+</table>
+</div>
+
+<div class="exercise">
+<p class="ex-titulo">Complete o package.json da loja</p>
+<div class="ex-code">{
+  "name": "loja",
+  "version": "1.0.0",
+  <input data-answer="&quot;scripts&quot;|'scripts'">: {
+    "build": <input data-answer="&quot;tsc&quot;|'tsc'">
+  },
+  "devDependencies": {
+    "typescript": <input data-answer="&quot;^5.9.3&quot;|'^5.9.3'">
+  }
+}</div>
+<p class="ex-dica">Dica: o bloco de atalhos se chama <code>scripts</code>, o comando de build é
+<code>tsc</code> e a versão fica entre aspas, com o acento circunflexo que aceita patches novos.</p>
+</div>
+
+<div class="mc" data-answer="3"><p class="mc-q">1. Para que serve o <code>--save-dev</code> no comando
+<code>npm i -D typescript</code>?</p>
+<label><input type="radio" name="q1"> para instalar o TypeScript em todas as pastas da máquina</label>
+<label><input type="radio" name="q1"> para baixar também os tipos de todas as bibliotecas</label>
+<label><input type="radio" name="q1"> para anotar o pacote em <code>devDependencies</code>, e não em <code>dependencies</code></label>
+</div>
+<div class="mc" data-answer="1"><p class="mc-q">2. O comando <code>tsc</code> responde “command not found”,
+mas o projeto tem TypeScript instalado. O que fazer?</p>
+<label><input type="radio" name="q1b"> chamar com <code>npx tsc</code> ou criar um script no <code>package.json</code></label>
+<label><input type="radio" name="q1b"> instalar globalmente com <code>sudo</code></label>
+<label><input type="radio" name="q1b"> apagar o <code>node_modules</code> e reinstalar o Node</label>
+</div>
+<div class="mc" data-answer="2"><p class="mc-q">3. Qual desses arquivos NÃO deve ir para o controle de
+versão?</p>
+<label><input type="radio" name="q3"> <code>package-lock.json</code></label>
+<label><input type="radio" name="q3"> <code>node_modules/</code></label>
+<label><input type="radio" name="q3"> <code>tsconfig.json</code></label>
+</div>
+
+<h2>Resumo</h2>
+<p>O TypeScript se instala dentro do projeto, com <code>npm install --save-dev typescript</code>, e vai para
+<code>node_modules</code> e para o bloco <code>devDependencies</code> do <code>package.json</code>. Rode com
+<code>npx tsc</code> ou, melhor, com um script como <code>"build": "tsc"</code>, que todo mundo — inclusive
+o CI — consegue executar. A instalação global existe, mas só serve para experimentar fora de projeto: ela
+desliga o compilador da versão que o código espera. Confira a versão com <code>npx tsc --version</code>,
+alinhe o VS Code à versão do espaço de trabalho e mantenha <code>package-lock.json</code> no repositório.
+<code>node_modules</code> e a pasta de saída ficam fora. Se aparecer <code>command not found</code>, falta o
+<code>npx</code>; se aparecer <code>EACCES</code>, você tentou instalar globalmente sem necessidade. Na
+próxima aula o compilador finalmente ganha um arquivo para ler: o primeiro <code>.ts</code> da loja.</p>
+
+<div class="pager"></div>
+</div>
+</main>
+</div>
+
+<script src="assets/site.js"></script>
+</body>
+</html>

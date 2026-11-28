@@ -1,0 +1,465 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Union types: quando o valor pode ser de dois tipos | Guia TypeScript</title>
+<meta name="description" content="Union types no TypeScript: a barra que une dois tipos, o que se pode acessar em cada union, arrays com parênteses, null na união e os erros TS2339 e TS2365.">
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="assets/style.css">
+<script>(function(){try{var t=localStorage.getItem("tema");if(t)document.documentElement.setAttribute("data-theme",t);}catch(e){}})();</script>
+</head>
+<body>
+<div class="layout">
+<nav class="sidebar" id="sidebar" aria-label="Tópicos"></nav>
+<main class="main">
+<div class="content">
+<div class="pager"></div>
+
+<h1>Union <span class="hl">types</span></h1>
+<p class="intro">O preço que chega para a Ana tem duas origens: do banco vem <code>32.9</code>, do formulário
+da loja vem <code>"32.90"</code>. Durante anos ela anotou <code>number</code> e viu o código quebrar quando
+o texto aparecia; depois anotou <code>any</code> e passou a não ver nada. O union type é a resposta do
+TypeScript para esse dilema: em vez de escolher um dos dois ou desistir, você escreve
+<code>number | string</code> e diz “aqui pode vir um ou outro, e eu vou tratar”. Nesta aula você aprende a
+escrever a barra, a descobrir o que ela deixa e o que ela proíbe, e a ler os erros que ela produz — que são
+poucos e muito específicos.</p>
+
+<div class="note">
+<strong>Você vai aprender</strong>
+<ul>
+  <li>O que a barra significa: um tipo <em>ou</em> o outro, nunca os dois ao mesmo tempo.</li>
+  <li>Onde um union pode aparecer: variável, parâmetro, propriedade, item de array.</li>
+  <li>Por que só dá para usar o que existe em todos os lados da união.</li>
+  <li>A armadilha dos parênteses: <code>(string | number)[]</code> não é <code>string | number[]</code>.</li>
+  <li>Como o union convive com <code>null</code> e <code>undefined</code>.</li>
+  <li>Como ler <code>TS2339</code>, <code>TS2365</code> e <code>TS2345</code> quando o assunto é união de tipos.</li>
+</ul>
+</div>
+
+<h2>1. A barra que diz “ou”</h2>
+<p>Um union type é a lista de tipos que um valor pode ter. <code>number | string</code> lê-se “número ou
+texto”; <code>string | null</code>, “texto ou nada”. A barra é a mesma do “ou” lógico, e a ideia é
+exatamente essa: o valor é de um dos tipos da lista, e não de dois ao mesmo tempo. Uma variável
+<code>number | string</code> vale <code>32.9</code> <em>ou</em> <code>"32.90"</code>; não existe valor que
+seja as duas coisas.</p>
+<p>Isso muda a forma de pensar. Em JavaScript puro, uma variável pode receber qualquer coisa a qualquer
+momento, e o programa só descobre se aquilo faz sentido quando a linha executa. Com o union, você escreve
+a lista de possibilidades que aceita. O compilador então passa a fazer duas coisas: recusa valores fora da
+lista e obriga você a tratar cada caso antes de usar algo que só existe em um deles. Para a loja da Ana, é
+a diferença entre “preço é qualquer coisa” e “preço vem do banco como número ou do formulário como
+texto”.</p>
+<p>O union não é um tipo novo que o JavaScript passa a ter — ele não existe em tempo de execução. Depois
+que o <code>tsc</code> compila, a anotação some e sobra a mesma variável solta de antes. O ganho está
+inteiro no momento da conferência: o compilador avisa na linha em que você escreveu, não no dia em que o
+cliente digita uma letra no campo de preço. É o mesmo raciocínio da anotação simples, com uma diferença:
+agora a anotação tem mais de uma resposta possível, e o compilador passa a cobrar o tratamento de cada
+uma.</p>
+
+<div class="cenario">
+<p class="cen-titulo">O preço que vinha do formulário</p>
+<p>A Ana corrigiu um bug anotando o preço como <code>number</code>. Funcionou por uma semana; depois o
+campo passou a aceitar vírgula, o valor chegou como <code>"32,90"</code> e o total virou
+<code>NaN</code>. A anotação não estava errada por ser rigorosa, estava errada por ser mentirosa: ela
+prometia um número onde chegavam duas coisas. O conserto foi assumir a realidade com
+<code>number | string</code> e converter no ponto de uso.</p>
+</div>
+
+<h2>2. A forma <code>A | B</code></h2>
+<p>A sintaxe é a mais simples desta parte do guia: o tipo, a barra, o outro tipo. Espaços em volta da barra
+são opcionais e o time da Ana usa sempre, porque a linha fica legível quando a união tem três ou quatro
+membros. A ordem não importa: <code>string | number</code> e <code>number | string</code> são o mesmo
+tipo, e o compilador mostra a união na ordem em que ele organizou, não na que você digitou — não se
+assuste quando a mensagem de erro aparecer com os lados trocados.</p>
+<p>O union pode aparecer em qualquer lugar onde apareceria um tipo só: em variável, em parâmetro, em
+retorno, em propriedade de interface, dentro de um array e dentro de outro tipo. Também pode ganhar um
+nome, com <code>type Preco = number | string</code>, e essa é a forma que a Ana adotou quando o mesmo
+union passou a aparecer em cinco assinaturas. Dar nome não muda o tipo; muda a legibilidade e a mensagem
+de erro, que passa a dizer <code>Preco</code> em vez de repetir a lista inteira.</p>
+<p>Uma regra que evita muita confusão: a barra tem precedência baixa. Em <code>string | number[]</code>, a
+união não é entre texto e número — é entre texto e <em>array de números</em>, porque os colchetes se
+grudam no tipo que está à direita. Quando quiser dizer “array que aceita as duas coisas”, os parênteses
+são obrigatórios: <code>(string | number)[]</code>. A seção 5 volta nisso com o erro na tela.</p>
+
+<dl class="anatomy">
+<dt>number | string</dt>
+<dd>A união. Aceita número ou texto, recusa todo o resto. Não converte nada: um texto continua texto
+dentro da variável.</dd>
+<dt>string | null</dt>
+<dd>Texto ou nada. Todo acesso a propriedade precisa tratar o caso <code>null</code> antes; o compilador
+cobra isso em cada linha.</dd>
+<dt>(string | number)[]</dt>
+<dd>Array em que cada item pode ser texto ou número. Os parênteses são obrigatórios: sem eles, a união
+muda de significado.</dd>
+<dt>type Preco = number | string</dt>
+<dd>Um nome para o union. Serve para repetir a mesma união em várias assinaturas sem copiar e colar, e
+deixa a mensagem de erro mais curta.</dd>
+<dt>A | B | C</dt>
+<dd>Union com quantos membros você precisar. Acima de três ou quatro tipos de objeto, vale a pena
+reconsiderar o desenho — a seção 9 fala disso.</dd>
+</dl>
+
+<h2>3. Só dá para usar o que os dois lados têm</h2>
+<p>Aqui está a regra que produz quase todos os erros de union. Se um valor pode ser texto ou número, o
+compilador só deixa chamar métodos e ler propriedades que existem <em>nos dois</em> tipos. <code>toString</code>
+existe em ambos, então <code>valor.toString()</code> compila. <code>toFixed</code> só existe em
+<code>number</code>, então <code>valor.toFixed(2)</code> não compila, e a mensagem é
+<code>TS2339</code>: “Property 'toFixed' does not exist on type 'string | number'”.</p>
+<p>Essa restrição não é implicância: é a única escolha segura. Se o compilador deixasse você chamar
+<code>toFixed</code> num valor que pode ser texto, o programa estouraria em tempo de execução com
+“preco.toFixed is not a function” — e é exatamente isso que o JavaScript puro faz hoje na loja da Ana.
+O union é o que transforma esse estouro em uma linha vermelha no editor. Para usar o que é específico de
+um dos lados, você precisa primeiro provar qual lado está na mão: é o assunto de narrowing, que começa nas
+próximas aulas.</p>
+<p>Enquanto você não estreita, as alternativas são converter ou reformular. Converter é o que a Ana faz no
+caixa: <code>Number(preco).toFixed(2)</code> aceita número e texto e devolve sempre número.
+Reformular é mudar a conta para algo que valha para os dois lados, como <code>String(preco)</code> ou uma
+concatenação. O que não vale é escrever <code>as any</code> no meio: você desliga a conferência justamente
+onde ela estava avisando de um caso real.</p>
+
+<div class="tryts" data-goal="ok:;;rodou:R$ 4.50">
+  <p class="try-task">A função recebe o preço do banco (número) ou do formulário (texto) e chama
+  <code>toFixed</code> direto: o compilador recusa com <code>TS2339</code>. Converta o valor com
+  <code>Number</code> antes de formatar, para a caixa compilar e imprimir <code>R$ 4.50</code>.</p>
+<pre class="ts">function etiqueta(preco: number | string): string {
+  return 'R$ ' + preco.toFixed(2);
+}
+
+console.log(etiqueta('4.5'));
+</pre>
+<pre class="out">
+diagnósticos
+  TS2339 · linha 2, coluna 24 · Property 'toFixed' does not exist on type 'string | number'. Property 'toFixed' does not exist on type 'string'.
+js emitido
+  "use strict";
+  function etiqueta(preco) {
+      return 'R$ ' + preco.toFixed(2);
+  }
+  console.log(etiqueta('4.5'));
+rodou
+  ⨯ preco.toFixed is not a function
+</pre>
+<pre class="solucao">function etiqueta(preco: number | string): string {
+  return 'R$ ' + Number(preco).toFixed(2);
+}
+
+console.log(etiqueta('4.5'));
+</pre>
+</div>
+
+<h2>4. Union de objetos: o acesso que não compila</h2>
+<p>Com objetos, a regra do “só o que os dois lados têm” fica mais visível. Se o tipo é
+<code>{ nome: string } | { codigo: number }</code>, acessar <code>p.nome</code> dá <code>TS2339</code>,
+porque o segundo lado não tem <code>nome</code>. A mensagem é mais longa do que a de um union de
+primitivos, e vale ler inteira: “Property 'nome' does not exist on type 'Pedido'. Property 'nome' does not
+exist on type '{ codigo: number; }'”. A segunda frase é a útil — ela conta em qual dos lados a
+propriedade faltou.</p>
+<p>Dois detalhes pegam quem vem de JavaScript. O primeiro é o excesso de propriedades: ao atribuir um
+objeto literal a uma variável anotada com a união, o compilador confere campo por campo, e uma propriedade
+que não existe em nenhum dos lados é recusada na hora. O segundo é a atribuição entre variáveis: um objeto
+com as três propriedades serve para o tipo <code>{ nome: string }</code>, porque ter mais campos não
+atrapalha — só o objeto literal é checado com rigor.</p>
+<p>Na prática, unions de objetos aparecem em três situações: o retorno de uma função que pode falhar
+(<code>Produto | Erro</code>), a entrada de uma função que aceita dois formatos
+(<code>Pedido | Rascunho</code>) e a lista de itens que mescla produtos e serviços. Para os dois primeiros
+casos, o union funciona bem quando cada lado tem uma marca própria — um campo <code>tipo</code> com valor
+literal —, porque aí o tratamento fica direto. Sem marca, você vai precisar de <code>in</code>,
+<code>typeof</code> ou de um type guard para descobrir o lado, e a seção 9 recomenda o caminho.</p>
+
+<pre class="term">$ npx tsc --noEmit
+
+main.ts:4:12 - error TS2339: Property 'nome' does not exist on type 'Pedido'.
+  Property 'nome' does not exist on type '{ codigo: number; }'.
+
+4   return p.nome;
+             ~~~~
+
+Found 1 error in the same file.
+</pre>
+<p>Repare na segunda frase da mensagem: ela repete o erro para o membro que não tem a propriedade. Em uma
+união de três objetos, você veria três frases dessas, e a que não aparecer é a que está causando o
+problema. É um jeito rápido de descobrir qual dos lados o compilador está considerando naquele ponto — e,
+de quebra, de descobrir que a sua união tem mais membros do que você lembrava.</p>
+
+<h2>5. Arrays: os parênteses que mudam tudo</h2>
+<p>Este é o erro de sintaxe que mais aparece em código de quem está começando, e ele não é de digitação: é
+de leitura. <code>string | number[]</code> significa “texto <em>ou</em> array de números”. Se você quer um
+array que aceite as duas coisas, precisa de <code>(string | number)[]</code>. Sem parênteses, a união
+acontece entre <code>string</code> e <code>number[]</code>, e o array de valores misturados não serve para
+nenhum dos dois lados — o compilador responde <code>TS2322</code> com uma cadeia de quatro frases
+explicando que <code>(string | number)[]</code> não é atribuível a <code>string | number[]</code>.</p>
+<p>A versão genérica é equivalente e às vezes mais legível: <code>Array&lt;string | number&gt;</code>.
+Repare que, aí, a união está dentro dos sinais de menor e maior, e por isso não há ambiguidade nenhuma. A
+Ana usa os colchetes quando a união é curta e a forma genérica quando o tipo de dentro é um objeto com
+vários campos, porque os colchetes ficam perdidos no meio dos sinais.</p>
+<p>Com o array misturado em mãos, o problema volta na hora de percorrer: cada item é
+<code>string | number</code>, e qualquer conta precisa tratar os dois casos. Somar com <code>+</code>
+direto não compila, e o erro é <code>TS2365</code>, “Operator '+' cannot be applied to types 'string |
+number' and 'string | number'”. A saída é converter na entrada do laço — <code>Number(item)</code> — ou
+estreitar com <code>typeof</code>. As duas coisas aparecem nas caixas desta aula, porque é isso que a loja
+faz na prática: normalizar o dado uma vez e trabalhar com número dali para baixo.</p>
+
+<pre class="term">$ npx tsc main.ts &amp;&amp; cat main.js
+
+"use strict";
+function etiqueta(preco) {
+    return 'R$ ' + Number(preco).toFixed(2);
+}
+console.log(etiqueta('4.5'));
+
+$ node main.js
+R$ 4.50
+</pre>
+<p>Olhe o <code>main.js</code> com atenção: a anotação <code>number | string</code> desapareceu, e o
+parâmetro ficou só <code>preco</code>. Esse é o destino de todo union — ele existe durante a conferência e
+não chega ao navegador. Por isso o union não protege o dado que vem de fora: ele descreve o que você
+espera. Quem garante que o formulário mandou mesmo um texto é o seu código, não o compilador.</p>
+
+<h2>6. <code>null</code> e <code>undefined</code> na união</h2>
+<p>Com <code>strictNullChecks</code> ligado — ele vem no pacote <code>strict</code> —, <code>null</code> e
+<code>undefined</code> não fazem parte de nenhum tipo: só entram se você escrever. É por isso que a união
+mais comum do mundo real é <code>string | null</code>, e não <code>string</code>. O campo <code>cupom</code>
+do pedido da Ana existe na interface, mas pode estar vazio; a busca de produto pode não achar nada; a
+configuração pode não ter sido gravada. Todos esses casos são <code>null</code> ou
+<code>undefined</code> na prática.</p>
+<p>Ao declarar a união, o compilador passa a cobrar o tratamento em cada uso. <code>cupom.length</code>
+não compila enquanto você não provar que <code>cupom</code> não é <code>null</code>; a mensagem é
+<code>TS18047</code>, “‘cupom’ is possibly 'null'”. Isso é desconfortável na primeira semana e é a razão
+de o TypeScript existir: o caso vazio deixa de ser a exceção esquecida e passa a ser parte do
+contrato.</p>
+<p>Há dois atalhos que resolvem a maioria dos casos sem <code>if</code>. O encadeamento opcional,
+<code>cupom?.length</code>, devolve <code>undefined</code> em vez de estourar. O operador de coalescência,
+<code>cupom ?? 'sem cupom'</code>, troca <code>null</code> e <code>undefined</code> por um valor padrão.
+Os dois fazem parte do JavaScript moderno, e o TypeScript só confere os tipos em volta deles. As próximas
+aulas do nível mostram <code>typeof</code>, igualdade e <code>in</code> como formas de estreitar a união
+antes de usar — ferramentas para quando o atalho não basta.</p>
+
+<div class="cenario">
+<p class="cen-titulo">A lista que misturava produto e serviço</p>
+<p>O carrinho da Ana passou a aceitar serviço de entrega junto com produto. Os dois tinham
+<code>preco</code>, então a soma continuou funcionando; o problema apareceu no recibo, que imprimia
+<code>item.nome</code> e mostrava <code>undefined</code> para a entrega. O compilador tinha avisado com
+<code>TS2339</code> desde a primeira linha, e o aviso foi ignorado porque “funcionava”. A correção foi dar
+a cada lado um campo <code>tipo</code> e tratar os dois casos no recibo.</p>
+</div>
+
+<h2>7. Funções que aceitam mais de um tipo</h2>
+<p>O lugar em que o union mais aparece é a assinatura de função. <code>function total(itens: (number |
+string)[]): number</code> diz, sem rodeio, que a função aceita as duas formas e que devolve número. Quem
+chama ganha um contrato: pode passar número, pode passar texto, e qualquer outra coisa é recusada com
+<code>TS2345</code>, “Argument of type 'boolean' is not assignable to parameter of type 'string |
+number'”. É uma frase longa para uma ideia curta: “esse argumento não está na lista”.</p>
+<p>Dentro da função, o parâmetro union é tratado como o valor de tipo união — só os membros comuns
+funcionam. Somar dois unions com <code>+</code> não compila (<code>TS2365</code>); subtrair também não
+(<code>TS2362</code>, “The left-hand side of an arithmetic operation must be of type 'any', 'number',
+'bigint' or an enum type”). Não é capricho: em JavaScript, <code>"4.5" - 2</code> dá
+<code>2.5</code> e <code>"4.5" + 2</code> dá <code>"4.52"</code>. O compilador não quer escolher por
+você.</p>
+<p>O retorno merece atenção. Se a função devolve <code>string</code> e um dos caminhos devolve número, o
+erro aparece no <code>return</code>. A saída honesta é declarar o retorno como união também — o que
+empurra o problema para quem chama — ou converter dentro da função, que é o que quase sempre se quer. A
+Ana escolheu converter: o caixa sempre entrega texto formatado, e quem chama nunca precisa saber de onde
+o preço veio.</p>
+
+<div class="tryts" data-goal="erro:TS2365">
+  <p class="try-task">A função de soma está com os dois parâmetros como <code>number</code> e compila.
+  Mude os dois para <code>number | string</code>, que é o que a loja realmente recebe, e rode: o
+  <code>+</code> entre dois unions não compila e o painel mostra <code>TS2365</code>.</p>
+<pre class="ts">function somar(a: number, b: number) {
+  return a + b;
+}
+
+console.log(somar(1, 2));
+</pre>
+<pre class="out">
+diagnósticos
+  nenhum — compila sem erro
+js emitido
+  "use strict";
+  function somar(a, b) {
+      return a + b;
+  }
+  console.log(somar(1, 2));
+rodou
+  3
+</pre>
+<pre class="solucao">function somar(a: number | string, b: number | string) {
+  return a + b;
+}
+
+console.log(somar(1, 2));
+</pre>
+</div>
+
+<h2>8. Os erros desta aula, um por um</h2>
+<p>Quatro códigos cobrem o assunto. <code>TS2339</code> é a propriedade ou o método que não existe em todos
+os lados da união — o mais comum de todos, e o mais fácil de resolver: ou você estreita o tipo, ou
+converte. <code>TS2365</code> é o operador que não vale para a união inteira, típico do <code>+</code>
+entre texto e número. <code>TS2362</code> é o mesmo problema em operação aritmética pura, como
+<code>-</code> e <code>*</code>. <code>TS2322</code> aparece na atribuição, quando o valor não pertence à
+lista, e <code>TS2345</code> quando o valor errado é um argumento.</p>
+<p>As mensagens de union têm uma característica que ajuda muito: elas costumam vir em duas frases. A
+primeira fala do tipo inteiro (“não existe <code>toFixed</code> em <code>string | number</code>”); a
+segunda aponta o lado culpado (“não existe <code>toFixed</code> em <code>string</code>”). Quando a segunda
+frase aparece, você já sabe em qual dos membros está o problema, e o conserto costuma ser óbvio. Quando
+ela não aparece, é sinal de que a união é entre objetos com formas diferentes e o caminho é narrowing.</p>
+<p>Uma confusão frequente é achar que o erro vem da atribuição quando ele vem do uso. Em
+<code>const preco: number | string = '4.5'; preco.toFixed(2)</code>, a primeira linha está perfeita: o
+texto pertence à união. O erro é na segunda, no uso, e o compilador aponta a coluna certa. Ler a linha
+antes da mensagem evita metade das correções erradas.</p>
+
+<div class="table-wrap">
+<table class="ref">
+<thead><tr><th>Código</th><th>O que significa</th><th>Onde costuma aparecer</th></tr></thead>
+<tbody>
+<tr><td><code>TS2339</code></td><td>propriedade/método não existe em todos os lados</td><td><code>preco.toFixed(2)</code> com <code>number | string</code></td></tr>
+<tr><td><code>TS2365</code></td><td>operador não vale para a união inteira</td><td><code>a + b</code> com dois <code>string | number</code></td></tr>
+<tr><td><code>TS2362</code></td><td>operação aritmética com lado não numérico</td><td><code>total - desconto</code> com <code>total</code> união</td></tr>
+<tr><td><code>TS2322</code></td><td>valor fora da lista, numa atribuição</td><td><code>string | number[]</code> recebendo array misto</td></tr>
+<tr><td><code>TS2345</code></td><td>argumento fora da lista</td><td>passar <code>true</code> onde se espera <code>string | number</code></td></tr>
+<tr><td><code>TS18046</code></td><td>valor <code>unknown</code> usado sem estreitar</td><td>o mesmo problema, com <code>unknown</code> no lugar do union</td></tr>
+</tbody>
+</table>
+</div>
+
+<h2>9. Quando o union vira bagunça</h2>
+<p>Union de primitivos é barato: <code>number | string</code>, <code>string | null</code>,
+<code>'P' | 'M' | 'G'</code>. Já o union de três ou quatro objetos diferentes começa a custar caro, porque
+cada acesso exige uma prova de qual lado está ali. Quando você percebe que a primeira linha de toda função
+é um <code>if</code> que tenta adivinhar a forma do objeto, o desenho está errado — e o conserto quase
+sempre é a união discriminada, com um campo comum de valor literal que diz o tipo.</p>
+<p>Compare as duas versões. Sem marca: <code>{ nome: string } | { codigo: number }</code>, e você precisa
+de <code>in</code> ou de um type guard para acessar qualquer coisa. Com marca:
+<code>{ tipo: 'produto'; nome: string } | { tipo: 'servico'; codigo: number }</code>, e a comparação
+<code>item.tipo === 'produto'</code> já resolve o lado, com autocompletar funcionando dentro de cada
+ramo. O custo é um campo a mais em cada objeto; o ganho é o código inteiro ficar legível.</p>
+<p>Há também o caso oposto: unions grandes de literais de texto, como os estados de um pedido
+(<code>'novo' | 'pago' | 'enviado' | 'entregue' | 'cancelado'</code>). Esses são ótimos, porque o
+compilador confere cada comparação e avisa quando você escreve um estado que não existe — o assunto da
+aula de tipos literais. O limite prático é o mesmo: se a união tem mais de cinco membros e você precisa
+lembrar da lista de cabeça, dê um nome a ela com <code>type</code> e use o nome em todo lugar.</p>
+
+<div class="tryts" data-goal="rodou:14.5">
+  <p class="try-task">O array mistura número e texto, e o <code>reduce</code> tenta somar direto: além do
+  <code>TS2365</code>, o console imprime <code>4.510</code> em vez do total. Normalize a lista com
+  <code>map(Number)</code> antes de somar, para a caixa imprimir <code>14.5</code>.</p>
+<pre class="ts">const precos: (string | number)[] = [4.5, '10'];
+
+const total = precos.reduce((soma, p) =&gt; soma + p, 0);
+
+console.log(total);
+</pre>
+<pre class="out">
+diagnósticos
+  TS2365 · linha 3, coluna 42 · Operator '+' cannot be applied to types 'string | number' and 'string | number'.
+js emitido
+  "use strict";
+  const precos = [4.5, '10'];
+  const total = precos.reduce((soma, p) =&gt; soma + p, 0);
+  console.log(total);
+rodou
+  4.510
+</pre>
+<pre class="solucao">const precos: (string | number)[] = [4.5, '10'];
+
+const total = precos.map(Number).reduce((soma, p) =&gt; soma + p, 0);
+
+console.log(total);
+</pre>
+</div>
+
+<div class="cenario">
+<p class="cen-titulo">O relatório que somava texto</p>
+<p>O relatório de vendas da Ana recebia os totais do servidor e somava com <code>+</code>. Num mês em que
+o servidor mandou <code>"120.50"</code> como texto, o resultado virou <code>"0120.50"</code> e o gráfico
+ficou vazio — sem erro, sem aviso, sem nada no console. O union <code>number | string</code> teria
+transformado esse mês silencioso em um erro de compilação na linha do <code>+</code>. Essa é a conta que
+vale a pena fazer: quanto custa um mês de relatório errado?</p>
+</div>
+
+<h2>10. Regras práticas para escolher a união</h2>
+<p>Comece pequeno. Se o valor pode ser um de dois primitivos, use o union e pronto — é o caso do preço e do
+identificador do pedido. Se pode faltar, acrescente <code>| null</code> ou <code>| undefined</code> e
+trate. Se pode ser um de vários objetos, prefira dar a cada um um campo literal de tipo, porque a
+comparação desse campo é a forma mais barata de estreitar. E se a união começar a crescer demais, dê um
+nome a ela com <code>type</code>: o código fica menor e a mensagem de erro, mais curta.</p>
+<p>Nunca use union como desculpa para não decidir. <code>string | number | null | undefined | boolean</code>
+compila e é inútil: ninguém consegue usar o valor sem antes eliminar quatro casos. Um union bom tem dois
+ou três membros e cada um tem um motivo para estar ali. O teste é simples: se você não consegue dizer em
+uma frase por que cada tipo está na lista, a lista está errada.</p>
+<p>Por último, não confunda união com conversão. <code>number | string</code> não transforma texto em
+número; ele só permite que as duas coisas cheguem. A conversão continua sendo trabalho do seu código, com
+<code>Number</code>, <code>String</code> ou <code>parseFloat</code>, e o melhor lugar para fazê-la é na
+fronteira — logo depois que o dado entra no programa. Dali para dentro, tudo é número, e o union fica
+guardado só na assinatura de quem recebe o dado bruto.</p>
+
+<div class="table-wrap">
+<table class="ref">
+<thead><tr><th>Situação</th><th>Anote</th><th>Por quê</th></tr></thead>
+<tbody>
+<tr><td>preço do banco ou do formulário</td><td><code>number | string</code></td><td>as duas origens existem de verdade</td></tr>
+<tr><td>cupom que pode não existir</td><td><code>string | null</code></td><td>o vazio faz parte do contrato</td></tr>
+<tr><td>tamanho do produto</td><td><code>'P' | 'M' | 'G'</code></td><td>lista fechada, conferida em cada comparação</td></tr>
+<tr><td>lista de itens misturados</td><td><code>(Produto | Servico)[]</code></td><td>cada item pode ser um dos dois</td></tr>
+<tr><td>retorno que pode falhar</td><td><code>Produto | Erro</code></td><td>quem chama é obrigado a tratar</td></tr>
+<tr><td>tipo que pode ser qualquer coisa</td><td>não use union: use <code>unknown</code></td><td>união de cinco membros não ajuda ninguém</td></tr>
+</tbody>
+</table>
+</div>
+
+<div class="exercise">
+<p class="ex-titulo">Complete as uniões da loja</p>
+<div class="ex-code">type Preco = number <input data-answer="|"> string;
+type Tamanho = "P" <input data-answer="|"> "M" | "G";
+type Cupom = string <input data-answer="|"> null;
+
+const rotulos: (<input data-answer="string"> | number)[] = ["Café", 4.5];
+
+function total(precos: (number | string)[]): number {
+  return precos.map(<input data-answer="Number">).reduce((s, p) =&gt; s + p, 0);
+}</div>
+<p class="ex-dica">Dica: a união usa a barra vertical, com espaço dos dois lados. No array, os parênteses
+são obrigatórios — sem eles, a união seria entre texto e array de números. E a conversão de texto para
+número é feita por <code>Number</code>, que aceita as duas formas.</p>
+</div>
+
+<div class="mc" data-answer="2"><p class="mc-q">1. O que significa <code>number | string</code>?</p>
+<label><input type="radio" name="q1"> que o valor é número e texto ao mesmo tempo</label>
+<label><input type="radio" name="q1"> que o valor é um dos dois, e o compilador cobra o tratamento de cada caso</label>
+<label><input type="radio" name="q1"> que o valor é convertido automaticamente de texto para número</label>
+</div>
+<div class="mc" data-answer="3"><p class="mc-q">2. Por que <code>preco.toFixed(2)</code> não compila quando
+<code>preco</code> é <code>number | string</code>?</p>
+<label><input type="radio" name="q2"> porque <code>toFixed</code> foi removido do JavaScript moderno</label>
+<label><input type="radio" name="q2"> porque o compilador exige <code>any</code> antes de chamar métodos</label>
+<label><input type="radio" name="q2"> porque <code>toFixed</code> não existe em todos os tipos da união</label>
+</div>
+<div class="mc" data-answer="1"><p class="mc-q">3. Qual anotação descreve um array que aceita texto e
+número?</p>
+<label><input type="radio" name="q3"> <code>(string | number)[]</code></label>
+<label><input type="radio" name="q3"> <code>string | number[]</code></label>
+<label><input type="radio" name="q3"> <code>string[] | number</code></label>
+</div>
+
+<h2>Resumo</h2>
+<p>Union type é a lista de tipos que um valor pode ter, escrita com a barra:
+<code>number | string</code>, <code>string | null</code>, <code>'P' | 'M' | 'G'</code>. Ele não cria
+valor novo nem converte nada — apenas descreve o que pode chegar e obriga o código a tratar cada caso. Só
+é possível acessar o que existe em todos os lados da união; para usar o que é específico de um deles, é
+preciso estreitar com <code>typeof</code>, igualdade, <code>in</code> ou um type guard. Cuidado com a
+precedência: <code>string | number[]</code> é “texto ou array de números”, e o array misto exige
+<code>(string | number)[]</code>. Com <code>strictNullChecks</code>, <code>null</code> e
+<code>undefined</code> só entram na união se você escrever, e aí passam a ser cobrados em cada acesso.
+Os erros mais comuns são <code>TS2339</code> (método que não existe em todos os lados),
+<code>TS2365</code> e <code>TS2362</code> (operador que não vale para a união) e <code>TS2345</code>
+(argumento fora da lista). Unions pequenos, com motivo para cada membro, deixam o código mais claro;
+uniões enormes de objetos pedem um campo literal de tipo e uma união discriminada.</p>
+
+<div class="pager"></div>
+</div>
+</main>
+</div>
+
+<script src="assets/site.js"></script>
+</body>
+</html>

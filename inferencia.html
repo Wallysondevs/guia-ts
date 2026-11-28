@@ -1,0 +1,457 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Inferência de tipos | Guia TypeScript</title>
+<meta name="description" content="Inferência de tipos no TypeScript: como o compilador descobre o tipo de cada valor, por que const e let inferem diferente, e onde a inferência trava.">
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="assets/style.css">
+<script>(function(){try{var t=localStorage.getItem("tema");if(t)document.documentElement.setAttribute("data-theme",t);}catch(e){}})();</script>
+</head>
+<body>
+<div class="layout">
+<nav class="sidebar" id="sidebar" aria-label="Tópicos"></nav>
+<main class="main">
+<div class="content">
+<div class="pager"></div>
+
+<h1>Inferência de <span class="hl">tipos</span></h1>
+<p class="intro">A Ana nunca escreveu a palavra <code>number</code> no primeiro arquivo do sistema da loja e,
+mesmo assim, quando ela digitou <code>total.toFixed(</code>, o editor completou o método sozinho. Não é
+mágica: o compilador leu o valor que ela atribuiu, calculou o tipo e seguiu usando essa informação dali para
+baixo. Esse cálculo se chama inferência, e é o motivo de o TypeScript não ser aquele mar de anotações que
+assusta quem vem de JavaScript. Nesta aula você vê as regras que o compilador aplica, em que casos a
+inferência acerta na mosca e em que três situações ela simplesmente não tem como adivinhar.</p>
+
+<div class="note">
+<strong>Você vai aprender</strong>
+<ul>
+  <li>O que o compilador observa para inferir o tipo de uma variável.</li>
+  <li>Por que <code>const</code> e <code>let</code> inferem tipos diferentes para o mesmo valor.</li>
+  <li>Como o tipo de um array e de um objeto é montado peça por peça.</li>
+  <li>O tipo de retorno de uma função — e por que ele pode surpreender quem chama.</li>
+  <li>Contextual typing: quando o tipo vem de fora do corpo da função.</li>
+  <li>Onde a inferência trava e o que o compilador responde quando isso acontece.</li>
+</ul>
+</div>
+
+<h2>1. O que é inferência</h2>
+<p>Inferir é deduzir. O compilador olha o valor do lado direito do sinal de igual e conclui o tipo do nome do
+lado esquerdo. Em <code>const preco = 4.5</code> não existe anotação nenhuma, mas depois dessa linha o
+<code>preco</code> é um número para todos os efeitos: o editor mostra <code>number</code> ao passar o
+mouse, aceita <code>preco.toFixed(2)</code> e recusa <code>preco.toUpperCase()</code>. Nada disso foi
+declarado; tudo foi deduzido.</p>
+<p>Esse trabalho acontece só na compilação. O JavaScript gerado é <code>const preco = 4.5;</code>, sem tipo
+nenhum, como você já viu nas caixas da primeira aula. A inferência é um passo interno: o compilador monta um
+mapa de “quem é o quê” para poder conferir as linhas seguintes. Se ele erra, o erro aparece na tela; se
+acerta, você nem percebe que houve cálculo.</p>
+<p>Na loja da Ana a inferência resolve quase todo o arquivo. Preço, quantidade, total, nome do produto,
+lista de itens do pedido: tudo nasce de um valor e ganha tipo sozinho. O que ela precisa aprender é
+reconhecer os três lugares em que a dedução não tem informação suficiente — parâmetro de função, coleção
+vazia e variável que nasce nula — porque é exatamente ali que ela vai precisar escrever o tipo na mão.</p>
+<p>Vale guardar uma frase para o resto do guia: <strong>a inferência é a regra, a anotação é a
+exceção</strong>. Quem escreve TypeScript confortável não anota tudo; anota o que o compilador não tem como
+saber. As seções seguintes mostram o critério com exemplos concretos, e não com definição de manual.</p>
+
+<h2>2. const e let: o mesmo valor, dois tipos</h2>
+<p>O primeiro detalhe que surpreende: <code>const preco = 4.5</code> e <code>let preco = 4.5</code> não
+produzem o mesmo tipo. No primeiro caso o compilador infere o valor exato, <code>4.5</code>, chamado de tipo
+literal. No segundo, infere a família inteira, <code>number</code>. A lógica é de segurança: uma constante
+nunca vai receber outro valor, então guardar o literal é seguro; uma variável <code>let</code> pode receber
+<code>4.9</code> na linha seguinte, e o tipo precisa acomodar isso.</p>
+<p>Na prática, o tipo literal só incomoda quando você tenta comparar ou atribuir valores diferentes. Guardar
+<code>const preco = 4.5</code> e depois escrever <code>preco = 4.9</code> dá
+<code>TS2588: Cannot assign to 'preco' because it is a constant</code> — o problema é a constante, não o
+tipo. Já <code>let total = 0</code> aceita <code>24.9</code> numa boa, porque o tipo é <code>number</code>,
+e é isso que você quer num acumulador de carrinho.</p>
+<p>Existe ainda um terceiro caso, o <code>const</code> com objeto ou array: ali o compilador infere a forma,
+mas não congela o conteúdo. <code>const produto = { preco: 4.5 }</code> continua permitindo
+<code>produto.preco = 4.9</code>, porque <code>const</code> impede trocar o objeto, não o campo. Guarde essa
+distinção: <code>const</code> fala do nome, não das propriedades.</p>
+
+<div class="table-wrap">
+<table class="ref">
+<thead><tr><th>Você escreveu</th><th>Tipo inferido</th><th>Por quê</th></tr></thead>
+<tbody>
+<tr><td><code>const preco = 4.5</code></td><td><code>4.5</code></td><td>constante guarda o valor exato (tipo literal)</td></tr>
+<tr><td><code>let preco = 4.5</code></td><td><code>number</code></td><td>a variável pode receber outro número</td></tr>
+<tr><td><code>const nome = "Café"</code></td><td><code>"Café"</code></td><td>literal de texto</td></tr>
+<tr><td><code>let ativo = true</code></td><td><code>boolean</code></td><td>a família, não o literal <code>true</code></td></tr>
+<tr><td><code>const lista = [4.5, 6]</code></td><td><code>number[]</code></td><td>array de números</td></tr>
+<tr><td><code>const lista = []</code></td><td><code>any[]</code></td><td>sem item, sem pista: o compilador desiste</td></tr>
+</tbody>
+</table>
+</div>
+<p>Anotar por cima de tudo isso, como <code>const preco: number = 4.5</code>, funciona e não faz mal — mas
+joga informação fora, porque o compilador sabia mais. Você verá na seção 9 os casos em que vale a pena
+estreitar ou alargar o que ele deduziu.</p>
+
+<h2>3. Arrays: o tipo vem do item</h2>
+<p>Em um array o compilador olha cada elemento e combina os tipos. Tudo número vira <code>number[]</code>;
+tudo texto vira <code>string[]</code>. Quando os elementos não combinam, ele monta uma união:
+<code>[4.5, "6", 10]</code> vira <code>(string | number)[]</code>, e a partir daí cada item lido é
+“texto ou número”, o que obriga você a conferir antes de usar método de número. Esse é o primeiro sintoma de
+uma lista com dado de dois tipos: quase sempre é um valor que chegou de formulário sem conversão.</p>
+<p>A caixa desta seção mostra o estrago. <code>precos.map(p =&gt; p.toFixed(2))</code> não compila, porque
+<code>p</code> pode ser texto, e texto não tem <code>toFixed</code>. O conserto não é um <code>as any</code>:
+é decidir que a lista é de números e converter o elemento intruso antes de colocá-lo lá.</p>
+<p>O caso especial é o array vazio. <code>const carrinho = []</code> não diz nada sobre o conteúdo, e o
+compilador não tem como adivinhar. Com o modo estrito, ele infere <code>any[]</code> e reclama quando a
+variável é usada num lugar que exige tipo definido, com <code>TS7034</code>: “Variable 'carrinho' implicitly
+has type 'any[]' in some locations where its type cannot be determined”. O conserto é uma anotação de uma
+palavra: <code>const carrinho: Produto[] = []</code>.</p>
+<p>Repare que o problema não é o array vazio em si, e sim o vazio sem destino. Se você escreve
+<code>const nomes: string[] = []</code>, o compilador sabe o que vai entrar e passa a conferir cada
+<code>push</code>. A inferência não falhou: faltou informação, e você foi lá e deu.</p>
+
+<h2>4. Objetos: a forma inferida</h2>
+<p>Em um objeto, o compilador infere um tipo com uma propriedade para cada chave, cada uma com o tipo do
+valor — mas com os valores “abertos”: <code>{ nome: "Café", preco: 32.9 }</code> vira
+<code>{ nome: string; preco: number }</code>, e não <code>{ nome: "Café" }</code>. Isso é o widening em
+ação: dentro de um objeto mutável, o literal é alargado para a família, porque <code>produto.nome</code>
+pode virar <code>"Pão"</code> amanhã.</p>
+<p>A consequência prática é o erro <code>TS2339</code> quando você tenta acrescentar campo que não existia no
+momento da criação. O tipo foi fechado com as chaves daquela linha. Se a loja precisa de
+<code>estoque</code>, o caminho é escrever o campo no objeto — ou descrever a forma com uma interface e
+anotar a variável com ela. O compilador não “aprende” propriedade nova em tempo de execução; ele confia no
+que está escrito.</p>
+<p>O segundo detalhe é a checagem de excesso de propriedade, <code>TS2353</code>, que aparece quando você
+passa um objeto literal direto para uma função que espera uma forma mais estreita e sobra uma chave. É uma
+proteção contra erro de digitação: <code>prico</code> no lugar de <code>preco</code> viraria campo extra
+silencioso em JavaScript puro, e aqui vira erro.</p>
+<p>Para ver a forma exata que o compilador montou, passe o mouse sobre a variável no editor. Ele mostra algo
+como <code>{ nome: string; preco: number; }</code> e você confere se é o que você queria. Quando a forma
+cresce para dez campos, é sinal de que passou a hora de dar um nome a ela, e esse nome é uma interface.</p>
+
+<h2>5. O retorno da função é inferido</h2>
+<p>Função também é inferida: o compilador olha todos os <code>return</code> e combina os tipos devolvidos.
+Se o corpo devolve <code>preco.toFixed(2)</code>, o retorno é <code>string</code>, mesmo que a intenção fosse
+devolver número. Quem chama recebe esse tipo e o erro aparece no lugar da chamada, com
+<code>TS2322</code> — e não dentro da função, onde está a causa.</p>
+<p>É por isso que a recomendação do guia é anotar o retorno de função que outras pessoas vão chamar. Com a
+anotação, o compilador confere o corpo contra a promessa e o erro nasce na linha errada de verdade. Sem ela,
+a inferência espalha o problema para o chamador, que muitas vezes está em outro arquivo, escrito por outra
+pessoa, três meses depois.</p>
+<p>Existe um caso em que a inferência de retorno é ótima: função de uma linha, usada no mesmo lugar, como
+<code>const dobrar = (n: number) =&gt; n * 2</code>. Aqui o tipo <code>number</code> é óbvio para qualquer
+leitor e a anotação só ocuparia espaço. O critério é o de sempre — quem lê precisa da informação? Se não,
+deixe o compilador trabalhar.</p>
+<p>Função que não devolve nada ganha <code>void</code> inferido, e você não precisa escrever. Função que
+sempre lança erro ganha <code>never</code>. São detalhes que aparecem no retorno de <code>async</code>
+também: <code>async function</code> sempre devolve <code>Promise&lt;T&gt;</code>, com o <code>T</code>
+inferido do <code>return</code>.</p>
+
+<h2>6. Contextual typing: o tipo vem de fora</h2>
+<p>Existe uma inferência que parece mágica e não é: quando você passa uma função como argumento, o
+compilador usa a assinatura do parâmetro para tipar os argumentos da sua função. Em
+<code>precos.map(p =&gt; p.toFixed(2))</code>, ninguém anotou <code>p</code>; o <code>p</code> é
+<code>number</code> porque <code>map</code> de um <code>number[]</code> chama a callback com
+<code>number</code>. Esse é o contextual typing, o tipo que chega de fora para dentro.</p>
+<p>Ele aparece em todo lugar: <code>forEach</code>, <code>filter</code>, <code>reduce</code>,
+<code>find</code>, <code>addEventListener</code>, <code>Promise.then</code>, <code>setTimeout</code>. É a
+razão de o código TypeScript idiomático ter tão poucas anotações em callback: o contexto já disse tudo. E é
+também a razão de o parâmetro virar <code>any</code> quando você tira a função do contexto e a guarda numa
+variável solta — ali não há mais quem diga o tipo.</p>
+<p>O sintoma clássico desse segundo caso é <code>TS7006: Parameter 'p' implicitly has an 'any' type</code>.
+Você reconhece na hora: uma função declarada fora do lugar onde é usada, sem anotação no parâmetro. A
+solução é anotar o parâmetro — e, se a função for usada em vários lugares, anotar também o retorno, porque o
+contrato dela passou a valer por si.</p>
+<p>Vale notar que o contexto pode ser enganoso quando a fonte está errada. Se o array foi inferido como
+<code>(string | number)[]</code>, o <code>p</code> da callback será a união, e o erro aparece no corpo.
+Consertar a origem da lista resolve os dez erros seguintes de uma vez, enquanto anotar o <code>p</code>
+esconde o problema por uma linha.</p>
+
+<h2>7. Onde a inferência não chega</h2>
+<p>São três pontos, e reconhecê-los economiza horas. O primeiro é o parâmetro de função: o compilador não vê
+quem chama, então não tem valor para olhar. Sem anotação, o parâmetro vira <code>any</code> — e com
+<code>noImplicitAny</code>, que o <code>strict</code> liga, isso vira erro <code>TS7006</code>. É o único
+lugar em que o guia recomenda anotar sem pensar duas vezes.</p>
+<p>O segundo é a coleção vazia, já vista: sem item, sem pista. <code>any[]</code> é um tipo que aceita tudo
+e não protege nada, e o compilador avisa com <code>TS7034</code> e <code>TS7005</code> quando a variável
+atravessa fronteiras.</p>
+<p>O terceiro é a variável que nasce nula: <code>let desconto = null</code>. Aqui o compilador faz uma
+escolha histórica e alarga para <code>any</code>, justamente para permitir o padrão antigo de “declaro nulo,
+preencho depois”. Com <code>strict</code> ligado, o alargamento continua acontecendo e o efeito é você perder
+a conferência naquele nome. O jeito certo é <code>let desconto: number | null = null</code>: o tipo diz “pode
+ser número ou nada”, e cada uso precisa tratar o nada.</p>
+<p>Fora desses três, a inferência é confiável. Se você se pegar anotando variável local que já tem valor, é
+sinal de que está trabalhando contra a ferramenta em vez de a favor dela.</p>
+
+<div class="table-wrap">
+<table class="ref">
+<thead><tr><th>Lugar</th><th>A inferência alcança?</th><th>O que fazer</th></tr></thead>
+<tbody>
+<tr><td>variável local com valor</td><td>sim</td><td>não anote</td></tr>
+<tr><td>parâmetro de função</td><td>não</td><td>anote sempre (<code>TS7006</code>)</td></tr>
+<tr><td>callback passada direto</td><td>sim, pelo contexto</td><td>não anote</td></tr>
+<tr><td>coleção vazia</td><td>não</td><td>anote o tipo do item</td></tr>
+<tr><td>variável iniciada com <code>null</code></td><td>não (vira <code>any</code>)</td><td>anote <code>T | null</code></td></tr>
+<tr><td>retorno de função interna</td><td>sim</td><td>deixe como está</td></tr>
+<tr><td>retorno de função exportada</td><td>sim, mas é contrato</td><td>anote por clareza</td></tr>
+</tbody>
+</table>
+</div>
+
+<h2>8. Como ver o tipo inferido</h2>
+<p>A pergunta “que tipo o compilador escolheu?” tem três respostas práticas. A primeira é o mouse: no VS Code,
+passar por cima de qualquer variável mostra o tipo calculado, e é a forma mais rápida de conferir. A segunda
+são as inlay hints — as dicas em cinza que aparecem na própria linha, ligadas por
+<code>typescript.inlayHints.variableTypes.enabled</code> e companhia. Elas são ótimas para estudar: você
+escreve, olha o cinza, e percebe na prática o efeito de <code>const</code> contra <code>let</code>.</p>
+<p>A terceira é a mais definitiva: pedir ao compilador que emita os arquivos de declaração. O
+<code>.d.ts</code> é o resumo dos tipos públicos do seu arquivo, escrito pelo próprio compilador. Se houver
+dúvida sobre a inferência, é ali que está a resposta oficial.</p>
+
+<pre class="term">$ cat main.ts
+const preco = 4.5;
+let desconto = 4.5;
+const lista = [4.5, 6];
+
+$ npx tsc main.ts --declaration --emitDeclarationOnly --strict
+
+$ cat main.d.ts
+declare const preco = 4.5;
+declare let desconto: number;
+declare const lista: number[];
+</pre>
+<p>Duas coisas saltam do arquivo. A primeira: <code>preco</code> guardou o valor <code>4.5</code> como tipo,
+enquanto <code>desconto</code> virou <code>number</code> — é o <code>const</code> contra o <code>let</code>
+da seção 2, agora na escrita do compilador. A segunda: <code>lista</code> virou <code>number[]</code>, e não
+<code>(4.5 | 6)[]</code>, porque dentro de array o literal é alargado. Quando você tiver dúvida sobre o que a
+inferência fez, emita o <code>.d.ts</code> e leia: é mais confiável que qualquer tutorial, inclusive este.</p>
+
+<h2>9. Quando anotar por cima da inferência</h2>
+<p>Existe um punhado de casos em que a inferência acerta tecnicamente e erra para o seu objetivo. O primeiro:
+lista vazia, que já apareceu duas vezes e merece virar hábito. O segundo: união de literais. Escrever
+<code>let status = "aberto"</code> infere <code>string</code>, e aí qualquer texto entra; anotar
+<code>let status: "aberto" | "pago" = "aberto"</code> transforma o campo numa lista fechada de valores
+válidos.</p>
+<p>O terceiro: variável que nasce nula, como <code>let endereco: string | null = null</code>. O quarto:
+retorno de função pública, que é contrato. O quinto, mais sutil: quando você quer o tipo literal de um objeto
+inteiro e não só de uma propriedade — é para isso que existe <code>as const</code>, que congela o literal em
+vez de alargar.</p>
+<p>Do outro lado, a anotação que só atrapalha é a redundante: <code>const preco: number = 4.5</code>,
+<code>const nome: string = "Café"</code>, <code>const rotulos = precos.map((p): string =&gt;
+p.toFixed(2))</code>. Nada disso está errado; está sem função. Em arquivo grande, o custo aparece quando a
+anotação e o valor divergem depois de uma mudança e você precisa consertar dois lugares em vez de um.</p>
+<p>A regra de bolso que a Ana adotou: se você consegue apagar a anotação e o editor continua mostrando o
+mesmo tipo ao passar o mouse, ela não estava fazendo nada. Apague sem culpa e mantenha o arquivo curto.</p>
+
+<h2>10. Os erros que a inferência produz</h2>
+<p>Quatro códigos cobrem esta aula. <code>TS2322</code> é o desencontro de tipos na atribuição, e costuma
+aparecer porque a inferência escolheu um tipo que você não esperava. <code>TS7006</code> é o parâmetro sem
+tipo, quando o contexto não ajudou. <code>TS7034</code> e <code>TS7005</code> são a coleção vazia que
+atravessou o arquivo sem tipo definido. E <code>TS2588</code> é a atribuição a constante, que não tem a ver
+com inferência mas aparece junto.</p>
+<p>A leitura útil é sempre a mesma: qual tipo o compilador achou que era, qual você achou que era, e onde os
+dois se encontraram. Quando a resposta é “ele achou <code>string</code> porque o <code>let</code> alargou”,
+o conserto é anotar; quando é “ele achou <code>string</code> porque eu devolvi texto”, o conserto é o corpo
+da função.</p>
+
+<pre class="term">$ npx tsc --noEmit
+main.ts:1:16 - error TS7006: Parameter 'n' implicitly has an 'any' type.
+main.ts:6:1 - error TS2322: Type 'string' is not assignable to type 'number'.
+
+Found 2 errors in main.ts.
+
+$ cat tsconfig.json
+{ "compilerOptions": { "strict": false } }
+
+$ npx tsc --noEmit
+(sem saída)
+</pre>
+<p>A segunda metade do terminal é o experimento que vale fazer: desligar o <code>strict</code> faz o
+<code>TS7006</code> desaparecer. O parâmetro continua sendo <code>any</code> — ele só deixou de ser
+reclamado. É a diferença entre “não tem erro” e “ninguém está olhando”, e a razão de o guia insistir no modo
+estrito do começo ao fim.</p>
+
+<div class="tryts" data-goal="ok:;;rodou:4.50 | 6.00 | 10.00">
+  <p class="try-task">A lista tem um texto no meio de números, e por isso o compilador infere
+  <code>(string | number)[]</code> e recusa o <code>toFixed</code>. Deixe os três itens como número: a caixa
+  tem de compilar e imprimir <code>4.50 | 6.00 | 10.00</code>.</p>
+<pre class="ts">const precos = [4.5, '6', 10];
+
+console.log(precos.map((p) =&gt; p.toFixed(2)).join(' | '));
+</pre>
+<pre class="out">
+diagnósticos
+  TS2339 · linha 3, coluna 33 · Property 'toFixed' does not exist on type 'string | number'. Property 'toFixed' does not exist on type 'string'.
+js emitido
+  "use strict";
+  const precos = [4.5, '6', 10];
+  console.log(precos.map((p) =&gt; p.toFixed(2)).join(' | '));
+rodou
+  ⨯ p.toFixed is not a function
+</pre>
+<pre class="solucao">const precos = [4.5, 6, 10];
+
+console.log(precos.map((p) =&gt; p.toFixed(2)).join(' | '));
+</pre>
+</div>
+
+<div class="tryts" data-goal="ok:;;rodou:24.9">
+  <p class="try-task"><code>let total = 0</code> infere <code>number</code>, e a linha 3 tenta guardar texto
+  nele. Troque o valor por <code>24.9</code>: a caixa compila e o console imprime <code>24.9</code>.</p>
+<pre class="ts">let total = 0;
+
+total = 'vinte e quatro';
+
+console.log(total);
+</pre>
+<pre class="out">
+diagnósticos
+  TS2322 · linha 3, coluna 1 · Type 'string' is not assignable to type 'number'.
+js emitido
+  "use strict";
+  let total = 0;
+  total = 'vinte e quatro';
+  console.log(total);
+rodou
+  vinte e quatro
+</pre>
+<pre class="solucao">let total = 0;
+
+total = 24.9;
+
+console.log(total);
+</pre>
+</div>
+
+<div class="tryts" data-goal="ok:;;js:const total = arredondar(4.5)">
+  <p class="try-task">A função devolve texto, porque <code>toFixed</code> devolve texto — o compilador
+  inferiu isso sozinho. Ajuste a anotação de <code>total</code> para o tipo que realmente sai e confira na
+  seção “js emitido” que a anotação sumiu no JavaScript.</p>
+<pre class="ts">function arredondar(preco: number) {
+  return preco.toFixed(2);
+}
+
+const total: number = arredondar(4.5);
+
+console.log(total);
+</pre>
+<pre class="out">
+diagnósticos
+  TS2322 · linha 5, coluna 7 · Type 'string' is not assignable to type 'number'.
+js emitido
+  "use strict";
+  function arredondar(preco) {
+      return preco.toFixed(2);
+  }
+  const total = arredondar(4.5);
+  console.log(total);
+rodou
+  4.50
+</pre>
+<pre class="solucao">function arredondar(preco: number) {
+  return preco.toFixed(2);
+}
+
+const total: string = arredondar(4.5);
+
+console.log(total);
+</pre>
+</div>
+
+<div class="cenario">
+<p class="cen-titulo">O total da loja virou texto no relatório</p>
+<p>A Ana começou com <code>let total = 0</code> e, numa importação de planilha, o total passou a receber o
+texto <code>"24,90"</code>. O compilador reclamou com <code>TS2322</code> exatamente na linha da atribuição, e
+não três funções depois. Se o valor tivesse vindo de um <code>any</code> — um JSON lido sem validação —, o
+erro não apareceria, e é por isso que a inferência protege só o que passa pela conferência.</p>
+</div>
+
+<div class="cenario">
+<p class="cen-titulo">A lista vazia que aceitou qualquer coisa</p>
+<p>O carrinho nasceu <code>const itens = []</code> e virou <code>any[]</code>. Meses depois, uma propriedade
+com nome errado passou pela compilação e estourou em produção. Ninguém tinha errado na pressa: o tipo da
+lista era “qualquer coisa”. A anotação <code>const itens: ItemDoCarrinho[] = []</code> teria pegado o erro no
+dia em que foi escrito.</p>
+</div>
+
+<div class="cenario">
+<p class="cen-titulo">O retorno mudou e o erro caiu no chamador</p>
+<p>Alguém trocou o corpo de <code>totalDoPedido</code> para devolver texto formatado. Como o retorno era
+inferido, nada reclamou dentro da função; o erro apareceu em outra tela, onde o resultado era somado. A
+anotação <code>: number</code> no retorno obrigaria o compilador a reclamar na própria função, no minuto da
+mudança. É o argumento mais forte a favor de anotar retorno de função pública.</p>
+</div>
+
+<dl class="anatomy">
+<dt>const x = valor</dt>
+<dd>Infere o tipo literal do valor. <code>const preco = 4.5</code> vira <code>4.5</code>; em objeto ou
+array, as propriedades são alargadas para a família.</dd>
+<dt>let x = valor</dt>
+<dd>Infere a família: <code>number</code>, <code>string</code>, <code>boolean</code>. É o que você quer num
+acumulador que vai mudar.</dd>
+<dt>const lista = [a, b]</dt>
+<dd>Combina o tipo dos itens. Tipos diferentes viram união; nenhum item vira <code>any[]</code>.</dd>
+<dt>function f(p) { }</dt>
+<dd>O parâmetro não é inferido — vira <code>any</code> e, no modo estrito, <code>TS7006</code>. É o único
+lugar em que anotar é obrigatório na prática.</dd>
+<dt>return expr</dt>
+<dd>O retorno é a união de tudo o que a função devolve. Sem anotação, o chamador herda o que o corpo
+decidiu.</dd>
+<dt>(p) =&gt; expr</dt>
+<dd>Se a função é passada direto como argumento, o tipo de <code>p</code> vem do contexto — é o contextual
+typing.</dd>
+<dt>as const</dt>
+<dd>Congela os literais em vez de alargar. Serve quando você quer a lista de valores válidos, e não a
+família.</dd>
+</dl>
+
+<div class="exercise">
+<p class="ex-titulo">Escreva o tipo que o compilador inferiu</p>
+<div class="ex-code">const preco = 4.5;          // preco: <input data-answer="4.5">
+let total = 0;              // total: <input data-answer="number">
+const nomes = ['Café'];     // nomes: <input data-answer="string[]">
+const aberto = true;        // aberto: true
+let ativo = true;           // ativo: <input data-answer="boolean">
+
+function arredondar(p: number) {
+  return p.toFixed(2);      // retorno: <input data-answer="string">
+}</div>
+<p class="ex-dica">Dica: <code>const</code> guarda o literal e <code>let</code> alarga para a família. O
+array usa o tipo do item entre colchetes, e <code>toFixed</code> devolve texto — por isso o retorno da função
+é <code>string</code>, mesmo recebendo número.</p>
+</div>
+
+<div class="mc" data-answer="2"><p class="mc-q">1. Qual é o tipo inferido para <code>let preco = 4.5</code>?</p>
+<label><input type="radio" name="q1"> o literal <code>4.5</code></label>
+<label><input type="radio" name="q1"> <code>number</code></label>
+<label><input type="radio" name="q1"> <code>any</code>, porque não houve anotação</label>
+</div>
+<div class="mc" data-answer="3"><p class="mc-q">2. Por que <code>const carrinho = []</code> costuma dar
+problema no modo estrito?</p>
+<label><input type="radio" name="q2"> porque array vazio não é permitido em TypeScript</label>
+<label><input type="radio" name="q2"> porque o compilador exige <code>Array&lt;never&gt;</code></label>
+<label><input type="radio" name="q2"> porque o tipo inferido é <code>any[]</code>: aceita tudo e não protege nada</label>
+</div>
+<div class="mc" data-answer="1"><p class="mc-q">3. O que é contextual typing?</p>
+<label><input type="radio" name="q3"> o tipo do parâmetro vir da assinatura de quem recebe a função</label>
+<label><input type="radio" name="q3"> o compilador copiar o tipo da variável anterior</label>
+<label><input type="radio" name="q3"> o editor mostrar o tipo ao passar o mouse</label>
+</div>
+
+<h2>Resumo</h2>
+<p>Inferência é o compilador deduzindo o tipo a partir do valor, e é o que permite escrever TypeScript quase
+sem anotação. <code>const</code> guarda o literal, <code>let</code> alarga para a família; array combina o
+tipo dos itens e vira união quando eles não combinam; objeto ganha uma propriedade por chave, com os valores
+alargados. O retorno da função é a união dos <code>return</code>, e é por isso que função pública merece
+anotação explícita — para o erro nascer na causa, não no chamador. Callbacks recebem o tipo do contexto, o
+famoso contextual typing, e é por isso que <code>map</code> e <code>forEach</code> quase nunca precisam de
+anotação no parâmetro. A inferência não chega em três lugares: parâmetro de função, coleção vazia e variável
+iniciada com <code>null</code> — ali você anota, com <code>TS7006</code>, <code>TS7034</code> e
+<code>any</code> avisando que faltou informação. Para conferir o que foi inferido, use o mouse, as inlay
+hints ou emita o <code>.d.ts</code>, que é a resposta oficial do compilador. A próxima aula aprofunda cada um
+dos três primitivos do dia a dia — <a href="string-number-boolean.html">string, number e boolean</a> — com as
+conversões que a inferência não faz por você.</p>
+
+<div class="pager"></div>
+</div>
+</main>
+</div>
+
+<script src="assets/site.js"></script>
+</body>
+</html>

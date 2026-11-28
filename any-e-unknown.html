@@ -1,0 +1,468 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>any e unknown | Guia TypeScript</title>
+<meta name="description" content="any e unknown no TypeScript: o que o any desliga, por que ele contamina o arquivo, como estreitar um unknown com typeof e quando a asserção as engana você.">
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="assets/style.css">
+<script>(function(){try{var t=localStorage.getItem("tema");if(t)document.documentElement.setAttribute("data-theme",t);}catch(e){}})();</script>
+</head>
+<body>
+<div class="layout">
+<nav class="sidebar" id="sidebar" aria-label="Tópicos"></nav>
+<main class="main">
+<div class="content">
+<div class="pager"></div>
+
+<h1><span class="hl">any</span> e unknown</h1>
+<p class="intro">O sistema da loja da Ana fala com três serviços que ela não controla: a API de frete, o
+leitor de código de barras e uma planilha que o contador manda por e-mail. Nenhum deles tem tipos escritos, e
+é para essa fronteira que o TypeScript oferece dois tipos: <code>any</code> e <code>unknown</code>. Os dois
+aceitam qualquer valor, mas fazem coisas opostas com ele. O <code>any</code> desliga a conferência e deixa
+passar tudo; o <code>unknown</code> aceita o valor e exige que você prove o que ele é antes de usar. Nesta
+aula você vê o estrago do primeiro, o caminho do segundo e o momento em que cada um é a resposta certa.</p>
+
+<div class="note">
+<strong>Você vai aprender</strong>
+<ul>
+  <li>O que exatamente o <code>any</code> desliga na conferência de tipos.</li>
+  <li>Por que um <code>any</code> contamina o resto do arquivo sem avisar.</li>
+  <li><code>unknown</code>: aceita tudo, não deixa usar nada sem prova.</li>
+  <li>Como estreitar <code>unknown</code> com <code>typeof</code>, <code>Array.isArray</code> e <code>in</code>.</li>
+  <li>O que <code>as</code> faz de verdade — e o que ele não faz.</li>
+  <li>O <code>any</code> implícito, o <code>noImplicitAny</code> e o <code>TS7006</code>.</li>
+  <li>Quando o <code>any</code> é a escolha honesta, e quando é desistência.</li>
+</ul>
+</div>
+
+<h2>1. Por que any existe</h2>
+<p>O TypeScript nasceu para tipar código JavaScript que já existia. Milhões de linhas de biblioteca sem tipo
+nenhum, funções que recebem qualquer coisa, objetos montados em tempo de execução com <code>Object.assign</code>.
+Se a linguagem não tivesse uma saída, ninguém conseguiria migrar um projeto grande. O <code>any</code> é essa
+saída: uma anotação que diz “não confira este valor, eu me responsabilizo”.</p>
+<p>Na prática, <code>any</code> é o tipo que combina com todos os outros e no qual todos cabem. Você pode
+atribuir um número a ele, ler uma propriedade que talvez não exista, chamá-lo como função, passá-lo para
+qualquer parâmetro. O compilador não reclama porque foi instruído a não olhar. O JavaScript emitido é
+idêntico ao que sairia se não houvesse anotação nenhuma — a diferença é que a conferência foi desligada
+naquele nome.</p>
+<p>É por isso que <code>any</code> merece desconfiança: ele não é um tipo, é a <em>ausência</em> de tipo
+usada de propósito. Cada <code>any</code> que você escreve é uma linha que voltou a ser JavaScript puro, com
+todos os bugs que o TypeScript estava ali para pegar. Não é proibido; é uma dívida, e como toda dívida vem
+com juros.</p>
+<p>Existe também um parente próximo: o <code>any</code> implícito, aquele que aparece quando você não anota
+um parâmetro. Ele é pior que o explícito, porque ninguém decidiu nada — e é justamente esse que o
+<code>noImplicitAny</code>, ligado pelo <code>strict</code>, transforma em erro.</p>
+
+<h2>2. O que o any desliga</h2>
+<p>Vale ver o tamanho do buraco. Com uma variável <code>any</code>, o compilador aceita quatro coisas que ele
+recusaria em qualquer outro tipo. A primeira: acessar propriedade que não existe. A segunda: chamar o valor
+como se fosse função. A terceira: atribuí-lo a qualquer tipo, inclusive o contrário do que ele realmente é.
+A quarta: usá-lo em qualquer operação, de soma de texto a índice de array.</p>
+<p>Em código de loja, isso vira aquele bug que ninguém entende: o preço vem de um campo com nome trocado, o
+<code>any</code> aceita, a multiplicação produz <code>NaN</code> e a venda fecha em zero. Se a mesma variável
+fosse <code>unknown</code>, o compilador teria parado na primeira linha com <code>TS18046</code>,
+“'preco' is of type 'unknown'”, e você teria descoberto o problema antes de abrir o navegador.</p>
+<p>Um exemplo concreto da loja: <code>const campo: any = documento.campos.preco;</code> e, na linha
+seguinte, <code>campo.toFixed(2)</code>. Isso compila mesmo que <code>campos</code> não exista no objeto,
+mesmo que <code>preco</code> seja o texto <code>"4,50"</code> e mesmo que <code>campo</code> seja
+<code>undefined</code>. O compilador não tem o que conferir, então não confere nada — e a linha que deveria
+ser a mais protegida do arquivo é justamente a que passa sem revisão.</p>
+<p>Um detalhe que confunde: o <code>any</code> não deixa de existir no JavaScript emitido, porque ele nunca
+existiu lá. Não há verificação em tempo de execução, não há conversão, não há aviso no console. A anotação
+some junto com as outras, e o programa roda exatamente como rodaria sem TypeScript. Quem espera “proteção em
+execução” do <code>any</code> está esperando de quem não prometeu nada.</p>
+
+<h2>3. any contamina: o efeito dominó</h2>
+<p>O problema maior não é a linha com <code>any</code>, é o que ela toca. Uma função que recebe
+<code>any</code> e devolve algo derivado dele devolve <code>any</code> também — mesmo que você tenha anotado
+o retorno. Um array de <code>any</code> entrega <code>any</code> em cada <code>map</code>,
+<code>filter</code> e <code>reduce</code>. O tipo se espalha como tinta.</p>
+<p>O exemplo clássico é <code>JSON.parse</code>, que devolve <code>any</code> por definição: o compilador não
+tem como abrir a internet e conferir o formato. No momento em que você guarda esse resultado numa variável
+sem tratamento, todos os acessos a partir dali perdem a conferência. Uma letra trocada no nome de um campo
+deixa de ser erro de compilação e passa a ser <code>undefined</code> em produção.</p>
+<p>Existe uma forma de medir o estrago: passar o mouse sobre a variável e ver quantas coisas dependem dela.
+Se um <code>any</code> está no topo de uma função de cinquenta linhas, as cinquenta linhas estão sem
+proteção. É por isso que a recomendação do guia é confinar o <code>any</code> na fronteira — na linha em que
+o dado entra — e converter para um tipo real imediatamente depois.</p>
+<p>O <code>any</code> explícito pelo menos aparece no código e é fácil de contar com uma busca. O implícito,
+não: ele nasce de um parâmetro sem anotação ou de um índice sem tipo, e você só descobre quando o modo
+estrito liga e o arquivo inteiro acende em vermelho.</p>
+
+<h2>4. unknown: o tipo do “ainda não sei”</h2>
+<p><code>unknown</code> foi feito para esse lugar. Ele aceita qualquer valor na entrada — número, texto,
+objeto, função, <code>null</code> — exatamente como o <code>any</code>. A diferença está na saída: com
+<code>unknown</code> você não pode fazer <em>nada</em> com o valor antes de provar o que ele é. Nem ler
+propriedade, nem chamar, nem somar, nem atribuir a uma variável de tipo específico.</p>
+<p>A mensagem que você vai ver é <code>TS18046</code>, e ela é curta: <code>'valor' is of type
+'unknown'</code>. Traduzindo: “eu não sei o que tem aí, então não vou deixar você usar”. Parece
+inconveniente e é justamente o ponto: a inconveniência aparece na compilação, onde é barata, em vez de
+aparecer no caixa da loja, onde é caro.</p>
+<p>A escolha entre os dois é uma escolha de honestidade. Se você não sabe o tipo do dado, <code>unknown</code>
+é a descrição correta. Se você sabe, anote o tipo de verdade. <code>any</code> é a terceira opção, e ela
+significa “não sei e não quero saber” — legítima só quando o custo de saber é maior que o benefício, como
+numa migração de arquivo antigo.</p>
+<p>Na fronteira do sistema, o padrão profissional é: entra <code>unknown</code>, valida, sai tipo real. A
+validação pode ser um <code>if</code> com <code>typeof</code>, uma função com assinatura
+<code>x is Produto</code> ou uma biblioteca de esquema. O importante é que o <code>unknown</code> não passe
+do primeiro parágrafo da função.</p>
+
+<h2>5. Estreitar unknown com typeof</h2>
+<p>Estreitar é convencer o compilador de que, dentro de um bloco, o valor só pode ser de um tipo. Com
+<code>typeof</code> você separa primitivos: <code>if (typeof valor === "number")</code> garante
+<code>number</code> ali dentro; <code>"string"</code>, <code>"boolean"</code>, <code>"bigint"</code>,
+<code>"symbol"</code>, <code>"function"</code> e <code>"undefined"</code> funcionam do mesmo jeito. Para
+objeto e array, <code>typeof</code> devolve <code>"object"</code> nos dois casos, e aí entram
+<code>Array.isArray(valor)</code> e <code>valor !== null</code>.</p>
+<p>O padrão que resolve a maioria dos casos é uma escada de <code>if</code> com <code>return</code> em cada
+ramo. O retorno cedo deixa o compilador com menos alternativas no resto da função, e o leitor entende a
+regra de conversão numa leitura. Cada ramo devolve o mesmo tipo — no exemplo da caixa, texto formatado — e o
+consumidor recebe sempre <code>string</code>.</p>
+<p>Para objetos que vêm de fora, a checagem é mais longa: conferir que é objeto, que não é nulo, que tem a
+propriedade, e que a propriedade é do tipo esperado. É chato de escrever e é exatamente o que protege a
+loja. Bibliotecas de validação fazem isso por você, com a vantagem de gerar o tipo a partir do esquema — e é
+o caminho recomendado quando o número de campos passa de três.</p>
+<p>Repare que a checagem é código de execução: ela roda mesmo que o dado esteja certo, e custa
+microssegundos. Em troca, você ganha a garantia de que o resto da função trabalha com tipo conhecido, e o
+compilador passa a conferir o resto de graça.</p>
+
+<h2>6. unknown em funções e na fronteira</h2>
+<p>Parâmetro é o lugar natural do <code>unknown</code>. Uma função que recebe “qualquer coisa” e devolve algo
+útil — formatar valor, comparar, registrar log — declara <code>valor: unknown</code> e faz a triagem por
+dentro. O chamador pode passar qualquer coisa, e a função garante que vai tratar cada caso. É o oposto do
+<code>any</code>, que empurraria a responsabilidade para a linha seguinte, sem informação nenhuma.</p>
+<p>O segundo lugar é o <code>catch</code>. Desde o TypeScript 4.4, a variável de erro é <code>unknown</code>
+por padrão: qualquer coisa pode ser lançada em JavaScript, inclusive uma string, então o compilador não
+deixa você acessar <code>erro.message</code> sem conferir. O padrão é <code>if (erro instanceof Error)</code>
+e, no <code>else</code>, converter para texto. Quem vem de versão antiga estranha; quem já levou
+<code>Cannot read properties of undefined</code> num <code>catch</code> agradece.</p>
+<p>O terceiro lugar é o retorno de função de validação que devolve “sim ou não” e ensina o tipo ao
+compilador. A assinatura <code>function ehProduto(x: unknown): x is Produto</code> faz com que, depois do
+<code>if (ehProduto(dados))</code>, o compilador trate <code>dados</code> como <code>Produto</code>. É o
+assunto da aula de type guards, e vale saber que existe porque é a forma de encapsular a validação sem
+perder a checagem.</p>
+
+<h2>7. A asserção as: promessa, não conferência</h2>
+<p><code>valor as Produto</code> não converte nem verifica nada. É você dizendo ao compilador “confie em mim,
+isto aqui é um <code>Produto</code>”, e o compilador aceitando — desde que os tipos tenham alguma
+compatibilidade. O JavaScript emitido é <code>valor</code>, sem nada. Se você mentir, o erro aparece em tempo
+de execução, do mesmo jeito que apareceria sem TypeScript.</p>
+<p>Por isso a ordem de preferência é: estreitar com <code>typeof</code> quando dá; validar com função quando
+não dá; usar <code>as</code> só quando você tem certeza vinda de outro lugar — um contrato documentado, um
+teste que cobre aquele caminho. <code>as</code> no retorno de <code>JSON.parse</code> é a forma mais comum de
+mentir para si mesmo, e a mais comum de quebrar em produção.</p>
+<p>Existe uma variante que parece feitiço: <code>valor as unknown as Produto</code>. Ela passa por cima da
+checagem de compatibilidade e aceita qualquer coisa. Serve para casos específicos de biblioteca e é sinal de
+alerta em código de aplicação: quase sempre quer dizer que alguém não quis modelar o tipo direito.</p>
+<p>Vale distinguir <code>as</code> de anotação. <code>const p: Produto = valor</code> faz o compilador
+conferir se <code>valor</code> é atribuível a <code>Produto</code>. <code>const p = valor as Produto</code>
+pede que ele acredite. A primeira forma protege; a segunda transfere a responsabilidade para você.</p>
+
+<h2>8. any implícito e noImplicitAny</h2>
+<p>Quando você escreve <code>function dobro(n) { … }</code>, o <code>n</code> não tem tipo. Sem o modo
+estrito, ele vira <code>any</code> silenciosamente e o arquivo compila. Com <code>noImplicitAny</code>
+ligado, o compilador reclama com <code>TS7006</code>, “Parameter 'n' implicitly has an 'any' type”. É o
+diagnóstico mais comum de quem liga o <code>strict</code> num projeto antigo e vê cinquenta erros de uma
+vez.</p>
+<p>Os outros códigos da mesma família aparecem em lugares parecidos. <code>TS7031</code> é a desestruturação
+sem tipo numa callback — <code>itens.map(({ preco }) =&gt; …)</code> quando o array é <code>any[]</code>.
+<code>TS7053</code> é o acesso por índice em objeto sem assinatura de índice. <code>TS7016</code> é a
+biblioteca instalada sem tipos. Todos querem a mesma coisa: uma anotação que diga o que o valor é.</p>
+
+<pre class="term">$ npx tsc --noEmit
+main.ts:1:16 - error TS7006: Parameter 'n' implicitly has an 'any' type.
+
+1 function dobro(n) {
+                 ~
+
+main.ts:6:22 - error TS7031: Binding element 'preco' implicitly has an 'any' type.
+
+6   precos.map(({ preco }) =&gt; preco);
+                 ~~~~~~~
+
+Found 2 errors in main.ts.
+</pre>
+<p>Os dois erros têm a mesma causa: falta de tipo numa posição em que o compilador não tem como deduzir. O
+<code>n</code> porque é parâmetro; o <code>preco</code> porque a lista de origem era <code>any[]</code> e a
+desestruturação herda o vazio. Anotar o parâmetro resolve um; tipar a lista resolve o outro — e, nos dois
+casos, o conserto melhora o código de verdade, e não só a mensagem do compilador.</p>
+<p>A boa notícia é que esses erros são fáceis: cada um aponta um parâmetro ou uma variável e a correção é
+anotar. A má notícia é que, num arquivo de dois mil linhas, aparecem às dezenas de uma vez. A estratégia que
+funciona é ligar por pasta, ou começar pelos arquivos novos, e nunca deixar um <code>any</code> novo entrar
+enquanto você limpa os antigos.</p>
+<p>Se o <code>tsc</code> reclamar de módulo sem declaração de tipo, o caminho é instalar o pacote
+<code>@types/…</code> correspondente. Só quando ele não existe é que vale declarar um módulo com
+<code>any</code> num arquivo <code>.d.ts</code> — e, mesmo ali, é dívida registrada.</p>
+
+<h2>9. Quando any é a resposta certa</h2>
+<p>Existem três situações em que o <code>any</code> é honesto. A primeira é a migração: você renomeia
+<code>.js</code> para <code>.ts</code> e o arquivo tem dez erros que dependem de refatoração. Anotar
+<code>any</code> em dois pontos para o arquivo compilar hoje e voltar amanhã é melhor do que deixar a
+migração parada por uma semana. A diferença é ter data de volta, não virar hábito.</p>
+<p>A segunda é código que fala com algo que a linguagem não consegue descrever: o retorno de uma função
+nativa antiga, um plugin escrito em outra linguagem, um objeto global injetado por script de terceiro. A
+terceira é o teste: montar um mock parcial de um objeto grande, onde você só precisa de dois campos, é
+trabalho perdido; <code>as any</code> no objeto de teste é aceitável porque o teste roda em outro contexto e
+o risco é local.</p>
+<p>Fora disso, o <code>any</code> costuma ser pressa disfarçada de pragmatismo. Um sinal para desconfiar: se
+o <code>any</code> aparece na assinatura pública de uma função — no parâmetro ou no retorno —, todo mundo que
+chamar herda a falta de proteção. Ali o custo não é local, e o benefício de anotar é sempre maior.</p>
+<p>A regra que funciona em time é simples: todo <code>any</code> explícito leva um comentário de uma linha
+dizendo por que está ali e um item no backlog para sair. Sem isso, o <code>any</code> de hoje vira o
+<code>any</code> de sempre, e o arquivo que seria migrado numa semana continua igual dois anos depois. O
+comentário não é burocracia: é a única forma de o próximo leitor saber se aquilo é decisão ou
+esquecimento.</p>
+
+<h2>10. Os erros do any e do unknown</h2>
+<p>Com <code>unknown</code>, você vai ver dois códigos. <code>TS18046</code>, “'x' is of type 'unknown'”, é o
+acesso sem estreitar. <code>TS2322</code>, “Type 'unknown' is not assignable to type 'number'”, é a
+atribuição direta a um tipo específico. Nos dois casos a resposta é a mesma: provar o tipo antes de usar, com
+<code>typeof</code>, <code>Array.isArray</code>, <code>instanceof</code> ou uma função de validação.</p>
+<p>Com <code>any</code>, o compilador quase nunca reclama — e é esse o problema. Os códigos que aparecem são
+de <em>falta</em> de tipo: <code>TS7006</code> para parâmetro implícito, <code>TS7031</code> para
+desestruturação, <code>TS7016</code> para módulo sem declaração. Quando um erro do tipo <code>TS2339</code>
+“Property does not exist” aparece numa variável que você jurava ser tipada, vale procurar quem a recebeu de
+um <code>any</code>: o tipo real já se perdeu antes.</p>
+
+<pre class="term">$ npx tsc --noEmit
+main.ts:2:9 - error TS18046: 'valor' is of type 'unknown'.
+
+2   return valor.toFixed(2);
+          ~~~~~
+
+main.ts:8:15 - error TS18046: 'e' is of type 'unknown'.
+
+8   console.log(e.message);
+                ~~~~~~~
+
+Found 2 errors in main.ts.
+</pre>
+<p>O segundo erro é o <code>catch</code> de que falamos: a variável de erro é <code>unknown</code> e o acesso
+a <code>.message</code> exige <code>instanceof Error</code>. As duas mensagens têm a mesma forma —
+“isto é unknown” — e a mesma correção: descobrir o tipo antes de usar. Não existe atalho seguro; o atalho é
+<code>as</code>, e ele não confere nada.</p>
+
+<div class="tryts" data-goal="nao:TS18046;;rodou:24.90">
+  <p class="try-task">O parâmetro é <code>unknown</code> e a função chama <code>toFixed</code> direto — o
+  compilador responde <code>TS18046</code>. Estreite com <code>typeof</code> para o diagnóstico sumir e o
+  console imprimir <code>24.90</code>.</p>
+<pre class="ts">function formatar(valor: unknown) {
+  return valor.toFixed(2);
+}
+
+console.log(formatar(24.9));
+</pre>
+<pre class="out">
+diagnósticos
+  TS18046 · linha 2, coluna 10 · 'valor' is of type 'unknown'.
+js emitido
+  "use strict";
+  function formatar(valor) {
+      return valor.toFixed(2);
+  }
+  console.log(formatar(24.9));
+rodou
+  24.90
+</pre>
+<pre class="solucao">function formatar(valor: unknown) {
+  if (typeof valor === 'number') {
+    return valor.toFixed(2);
+  }
+  return String(valor);
+}
+
+console.log(formatar(24.9));
+</pre>
+</div>
+
+<div class="tryts" data-goal="ok:;;rodou:20.5">
+  <p class="try-task">A lista é <code>any[]</code>: compila sem um arranhão e o total sai
+  <code>4.5610</code>, porque texto no meio somou como texto. Troque o tipo da lista para número e o item
+  intruso por número — o total tem de ser <code>20.5</code>.</p>
+<pre class="ts">const precos: any[] = [4.5, '6', 10];
+
+const total = precos.reduce((soma, p) =&gt; soma + p, 0);
+
+console.log(total);
+</pre>
+<pre class="out">
+diagnósticos
+  nenhum — compila sem erro
+js emitido
+  "use strict";
+  const precos = [4.5, '6', 10];
+  const total = precos.reduce((soma, p) =&gt; soma + p, 0);
+  console.log(total);
+rodou
+  4.5610
+</pre>
+<pre class="solucao">const precos: number[] = [4.5, 6, 10];
+
+const total = precos.reduce((soma, p) =&gt; soma + p, 0);
+
+console.log(total);
+</pre>
+</div>
+
+<div class="tryts" data-goal="ok:;;js:const total = Number(entrada)">
+  <p class="try-task">O valor é <code>unknown</code> e vai direto para uma variável <code>number</code>: o
+  compilador recusa. Converta com <code>Number</code> — que aceita <code>unknown</code> — e confira que no
+  JavaScript emitido a anotação sumiu.</p>
+<pre class="ts">const entrada: unknown = '24.90';
+const total: number = entrada;
+
+console.log(total.toFixed(2));
+</pre>
+<pre class="out">
+diagnósticos
+  TS2322 · linha 2, coluna 7 · Type 'unknown' is not assignable to type 'number'.
+js emitido
+  "use strict";
+  const entrada = '24.90';
+  const total = entrada;
+  console.log(total.toFixed(2));
+rodou
+  ⨯ total.toFixed is not a function
+</pre>
+<pre class="solucao">const entrada: unknown = '24.90';
+const total: number = Number(entrada);
+
+console.log(total.toFixed(2));
+</pre>
+</div>
+
+<div class="table-wrap">
+<table class="ref">
+<thead><tr><th>Tipo</th><th>Aceita receber</th><th>O que deixa fazer</th><th>Risco</th></tr></thead>
+<tbody>
+<tr><td><code>any</code></td><td>tudo</td><td>tudo</td><td>o erro aparece em execução</td></tr>
+<tr><td><code>unknown</code></td><td>tudo</td><td>nada sem estreitar</td><td>obriga validação, e isso é bom</td></tr>
+<tr><td><code>never</code></td><td>nada</td><td>nada</td><td>nenhum: não tem valor</td></tr>
+<tr><td><code>string | number</code></td><td>texto e número</td><td>só o que ambos têm</td><td>pede estreitamento antes de usar</td></tr>
+</tbody>
+</table>
+</div>
+
+<div class="cenario">
+<p class="cen-titulo">A propriedade com nome trocado passou pela compilação</p>
+<p>A resposta do frete virou <code>any</code> depois de um <code>JSON.parse</code> e o código leu
+<code>dados.totl</code>. Nenhum erro no editor; <code>undefined</code> na conta. Com <code>unknown</code> e uma
+checagem de campo, o compilador teria apontado o nome errado no minuto em que foi escrito, e a loja não teria
+cobrado frete zero por três dias.</p>
+</div>
+
+<div class="cenario">
+<p class="cen-titulo">O dia em que o strict foi ligado</p>
+<p>O projeto compilava havia um ano com <code>strict: false</code>. No dia em que a Ana ligou o modo estrito,
+apareceram 87 erros — quase todos <code>TS7006</code>, de parâmetros que ninguém anotou. Não era código
+errado: era código sem contrato. Ela anotou um arquivo por dia e, na terceira semana, achou dois bugs de
+verdade que estavam escondidos atrás do <code>any</code>.</p>
+</div>
+
+<div class="cenario">
+<p class="cen-titulo">O as que calou o compilador e a API mudou</p>
+<p>Alguém escreveu <code>const produto = resposta as Produto</code> para não perder tempo com validação. Seis
+meses depois o serviço passou a mandar <code>preco</code> como texto, e a conta virou concatenação. O
+<code>as</code> não tinha como saber: ele só pediu ao compilador que acreditasse. Validação na fronteira
+custa vinte linhas e economiza um sábado de plantão.</p>
+</div>
+
+<dl class="anatomy">
+<dt>any</dt>
+<dd>Desliga a conferência naquele nome. Aceita qualquer valor e permite qualquer operação, inclusive as
+impossíveis. O JavaScript emitido é o mesmo.</dd>
+<dt>unknown</dt>
+<dd>Aceita qualquer valor, mas não permite uso antes de estreitar. É o tipo certo para dado que vem de fora e
+ainda não foi validado.</dd>
+<dt>valor as T</dt>
+<dd>Asserção: você afirma o tipo e o compilador acredita, sem conferir nada em execução. Não converte o
+valor.</dd>
+<dt>typeof x === "number"</dt>
+<dd>Estreitamento por primitivo. Dentro do <code>if</code>, o compilador trata <code>x</code> como
+<code>number</code>.</dd>
+<dt>Array.isArray(x)</dt>
+<dd>O jeito de reconhecer lista, já que <code>typeof</code> devolve <code>"object"</code> para array. Estreita
+para <code>any[]</code>.</dd>
+<dt>x is T</dt>
+<dd>Assinatura de função de validação. Depois de <code>if (ehProduto(x))</code>, o compilador passa a tratar
+<code>x</code> como <code>T</code>.</dd>
+<dt>catch (e)</dt>
+<dd>A variável de erro é <code>unknown</code> desde o TypeScript 4.4. Confira com
+<code>instanceof Error</code> antes de ler <code>message</code>.</dd>
+</dl>
+
+<div class="table-wrap">
+<table class="ref">
+<thead><tr><th>Código</th><th>Mensagem</th><th>O que significa</th><th>Conserto</th></tr></thead>
+<tbody>
+<tr><td><code>TS18046</code></td><td>'x' is of type 'unknown'</td><td>usou unknown sem estreitar</td><td>conferir com <code>typeof</code></td></tr>
+<tr><td><code>TS2322</code></td><td>Type 'unknown' is not assignable to type 'number'</td><td>atribuiu unknown direto</td><td>converter com <code>Number</code> ou validar</td></tr>
+<tr><td><code>TS7006</code></td><td>Parameter 'n' implicitly has an 'any' type</td><td>parâmetro sem anotação</td><td>anotar o parâmetro</td></tr>
+<tr><td><code>TS7031</code></td><td>Binding element 'preco' implicitly has an 'any' type</td><td>desestruturação em callback sem tipo</td><td>tipar a origem da lista</td></tr>
+<tr><td><code>TS7016</code></td><td>Could not find a declaration file for module</td><td>biblioteca sem tipos</td><td>instalar o <code>@types/…</code></td></tr>
+</tbody>
+</table>
+</div>
+
+<div class="exercise">
+<p class="ex-titulo">Complete a validação do valor que vem da planilha</p>
+<div class="ex-code">function preco(valor: unknown): number | null {
+  if (typeof valor === <input data-answer="number|&quot;number&quot;">) {
+    return valor;
+  }
+  if (typeof valor === "string") {
+    const n = Number(valor.replace(",", "."));
+    return Number.<input data-answer="isNaN">(n) ? null : n;
+  }
+  return <input data-answer="null">;
+}
+
+console.log(preco("4,50"), preco(10));</div>
+<p class="ex-dica">Dica: o primeiro campo é o nome do tipo primitivo que o <code>typeof</code> devolve — pode
+ir com ou sem aspas. O segundo é o método que confere se a conversão falhou, e o terceiro é o valor que
+representa “não deu para converter”, para o chamador tratar.</p>
+</div>
+
+<div class="mc" data-answer="1"><p class="mc-q">1. Qual dos dois obriga você a provar o tipo antes de
+usar?</p>
+<label><input type="radio" name="q1"> <code>unknown</code></label>
+<label><input type="radio" name="q1"> <code>any</code></label>
+<label><input type="radio" name="q1"> os dois, do mesmo jeito</label>
+</div>
+<div class="mc" data-answer="3"><p class="mc-q">2. O que <code>const p = valor as Produto</code> faz em tempo
+de execução?</p>
+<label><input type="radio" name="q2"> converte o valor para a forma de <code>Produto</code></label>
+<label><input type="radio" name="q2"> valida os campos e lança erro se faltar algum</label>
+<label><input type="radio" name="q2"> nada: a asserção só existe na compilação</label>
+</div>
+<div class="mc" data-answer="2"><p class="mc-q">3. Por que <code>function dobro(n) { return n * 2 }</code> dá
+<code>TS7006</code> no modo estrito?</p>
+<label><input type="radio" name="q3"> porque multiplicar exige dois números anotados</label>
+<label><input type="radio" name="q3"> porque o parâmetro não tem tipo e viraria <code>any</code> implícito</label>
+<label><input type="radio" name="q3"> porque funções precisam de retorno anotado</label>
+</div>
+
+<h2>Resumo</h2>
+<p><code>any</code> e <code>unknown</code> aceitam qualquer valor, e é aí que a semelhança acaba.
+<code>any</code> desliga a conferência: propriedade que não existe, chamada impossível, atribuição para
+qualquer tipo — tudo passa, e o erro só aparece com o programa rodando. Pior, ele contamina: função que
+recebe <code>any</code> devolve <code>any</code>, array de <code>any</code> entrega <code>any</code> em cada
+método. <code>unknown</code> aceita o mesmo e não deixa usar nada antes de provar o tipo, com
+<code>typeof</code>, <code>Array.isArray</code>, <code>instanceof</code> ou uma função
+<code>x is T</code>. A asserção <code>as</code> não valida nem converte: é promessa sua, e o JavaScript
+emitido é o valor puro. O <code>any</code> implícito é o pior da família, porque ninguém o escreveu de
+propósito; o <code>noImplicitAny</code> o transforma em <code>TS7006</code>. O <code>any</code> explícito tem
+seu lugar — migração, biblioteca sem tipos, mock de teste —, nunca na assinatura pública de uma função. Na
+próxima aula, os outros dois tipos que confundem quem vem de JavaScript:
+<a href="null-e-undefined.html">null, undefined e o strictNullChecks</a>.</p>
+
+<div class="pager"></div>
+</div>
+</main>
+</div>
+
+<script src="assets/site.js"></script>
+</body>
+</html>

@@ -1,0 +1,557 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Propriedades no construtor | Guia TypeScript</title>
+<meta name="description" content="Propriedades no construtor do TypeScript: a forma constructor(public nome: string), o que o tsc emite, ordem dos modificadores, readonly, herança e o TS1029.">
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="assets/style.css">
+<script>(function(){try{var t=localStorage.getItem("tema");if(t)document.documentElement.setAttribute("data-theme",t);}catch(e){}})();</script>
+</head>
+<body>
+<div class="layout">
+<nav class="sidebar" id="sidebar" aria-label="Tópicos"></nav>
+<main class="main">
+<div class="content">
+<div class="pager"></div>
+
+<h1>Propriedades no <span class="hl">construtor</span></h1>
+<p class="intro">A Ana tem uma classe para cada coisa da loja — produto, cliente, pedido — e em todas elas o
+mesmo enredo: cinco campos declarados no topo, um construtor que recebe os cinco valores e cinco linhas de
+<code>this.campo = campo</code>. Trinta linhas para dizer “guarde isto”. O TypeScript tem um atalho para esse
+enredo, e ele é tão usado que você vai encontrar em quase todo código profissional: declarar o campo direto
+na lista de parâmetros do construtor. Nesta aula você vê a forma curta, o que o compilador realmente emite
+por trás dela, a ordem dos modificadores e as três armadilhas que fazem o time da Ana perder uma tarde.</p>
+
+<div class="note">
+<strong>Você vai aprender</strong>
+<ul>
+  <li>O que é uma propriedade no construtor e quanto código ela economiza.</li>
+  <li>O que o <code>tsc</code> emite no lugar do campo declarado e da atribuição.</li>
+  <li>A ordem certa dos modificadores: acessibilidade antes de <code>readonly</code>.</li>
+  <li>Como combinar com valor padrão, parâmetro opcional e herança com <code>super</code>.</li>
+  <li>Quando o atalho atrapalha e vale voltar ao construtor escrito à mão.</li>
+  <li>Como ler <code>TS1029</code>, <code>TS2369</code>, <code>TS2564</code> e <code>TS2341</code>.</li>
+</ul>
+</div>
+
+<h2>1. Trinta linhas para dizer “guarde isto”</h2>
+<p>A classe <code>Produto</code> da Ana tem nome, preço e custo. Do jeito tradicional, ela escreve o campo
+três vezes: na declaração, no parâmetro do construtor e na atribuição. Em um projeto pequeno ninguém reclama.
+Em um projeto com trinta classes, metade do arquivo é encanamento — e encanamento é onde os erros moram.
+Basta esquecer uma linha para o campo ficar <code>undefined</code>, e no modo estrito o compilador reclama
+com <code>TS2564</code>, “a propriedade não tem inicializador e não é atribuída com certeza no
+construtor”.</p>
+<p>O pior é que esse trecho não tem nenhuma decisão de negócio. Não importa para o leitor se o preço vem
+antes ou depois do custo, se a atribuição está na linha 4 ou na 9. Só importa que o valor informado na
+criação chegue ao objeto. Código que não carrega decisão é candidato natural a virar sintaxe, e foi
+exatamente o que o TypeScript fez há muito tempo: quem escreve <code>constructor(public nome: string)</code>
+declara o campo, recebe o parâmetro e faz a atribuição em uma expressão só.</p>
+<p>O nome oficial é <em>parameter property</em>, que a documentação traduz como propriedade de parâmetro. O
+guia usa “propriedade no construtor” porque é o que ela é na prática: o parâmetro deixa de ser só um valor
+local do construtor e passa a ser um campo do objeto. Vale dizer desde já o que ela <em>não</em> é: não é
+mágica de tempo de execução, não é campo privado de verdade e não substitui validação. É açúcar sintático —
+uma forma mais curta de escrever o que você já escrevia à mão, e que o compilador desfaz antes de gerar o
+JavaScript.</p>
+
+<h2>2. A forma curta, campo por campo</h2>
+<p>Você põe o modificador na frente do parâmetro e o compilador entende três coisas: existe um campo com
+aquele nome, ele tem aquele tipo e ele recebe o argumento na ordem em que apareceu. O modificador pode ser
+<code>public</code>, <code>private</code> ou <code>protected</code>, e pode vir acompanhado de
+<code>readonly</code>. Sem um desses modificadores, o parâmetro é um parâmetro comum — some no fim do
+construtor e não vira campo nenhum.</p>
+<p>O corpo do construtor passa a existir só quando você tem algo a fazer além de guardar: validar, calcular,
+chamar <code>super</code>. No exemplo da loja, a versão curta de <code>Produto</code> fica com três linhas
+de assinatura e nenhuma de atribuição. Se o construtor não faz mais nada, o corpo pode ser vazio
+(<code>{}</code>) ou pode nem existir — mas ele precisa existir para os modificadores aparecerem, porque a
+propriedade nasce do parâmetro, e parâmetro só existe dentro de construtor.</p>
+<p>Um detalhe que confunde no começo: a ordem dos parâmetros é a ordem dos argumentos. Se você escrever
+<code>constructor(public preco: number, public nome: string)</code>, quem chamar
+<code>new Produto(4.5, 'Café')</code> está certo e quem chamar na ordem “natural” está errado — e o
+compilador pega, porque os tipos não batem. Em código de time, a dica é manter a ordem que o objeto lê
+melhor e não economizar nome: três parâmetros do mesmo tipo passados na ordem errada compilam sem
+reclamação.</p>
+
+<dl class="anatomy">
+<dt>public nome: string</dt>
+<dd>O caso básico: cria o campo, recebe o valor e atribui. O campo fica visível para quem está fora da
+classe.</dd>
+<dt>private custo: number</dt>
+<dd>Campo privado de compilação: só a própria classe acessa. Quem tentar de fora recebe
+<code>TS2341</code>.</dd>
+<dt>protected id: number</dt>
+<dd>Visível para a classe e para as filhas, invisível para quem instancia. Combina com herança.</dd>
+<dt>readonly id: string</dt>
+<dd>Imutável depois do construtor. Atribuir em qualquer outro método dá <code>TS2540</code>.</dd>
+<dt>public readonly preco = 4.5</dt>
+<dd>Com valor padrão: o argumento é opcional na chamada, e o campo nasce com o padrão quando ninguém
+passa.</dd>
+<dt>nome: string</dt>
+<dd>Sem modificador não é propriedade: é parâmetro comum. Serve para calcular e repassar, mas não cria
+campo.</dd>
+</dl>
+
+<p>Há um ganho de leitura que não aparece na contagem de linhas: a assinatura do construtor passa a ser o
+contrato de criação da classe. Quem quer saber o que um <code>Produto</code> precisa para existir lê uma linha
+em vez de procurar as atribuições no corpo.</p>
+
+<h2>3. O que o compilador emite por trás do atalho</h2>
+<p>Nada de novo, e é isso que torna a forma curta segura de adotar. O <code>tsc</code> transforma
+<code>constructor(public nome: string, private custo: number)</code> em duas coisas: a declaração do campo no
+corpo da classe e as atribuições no começo do construtor. Com o alvo ES2022, a declaração sai como
+<code>nome;</code> — um campo de classe sem inicializador — e o construtor recebe
+<code>this.nome = nome;</code>. As palavras <code>public</code> e <code>private</code> não existem do outro
+lado: somem por inteiro.</p>
+<p>A ordem importa mais do que parece. Campos de classe são inicializados logo depois de <code>super()</code>
+e antes do resto do corpo do construtor. Então, se você declarar um campo com inicializador
+(<code>preco = 4.5</code>) e também receber um valor no construtor, a sequência é: campo com o padrão, depois
+a atribuição do parâmetro. O valor do argumento ganha. Isso explica por que uma propriedade no construtor com
+valor padrão funciona como você espera, e também por que uma atribuição feita fora do construtor não pode
+depender de algo que ainda não rodou.</p>
+<p>Quem compila para ES5 vê <code>this.nome = nome;</code> dentro de uma função construtora comum, sem
+declaração de campo. É o mesmo efeito com outra roupa; nada no seu código precisa mudar. O que muda é a
+leitura: no ES2022 o campo aparece declarado, o que deixa o formato do objeto visível mesmo quando o
+construtor está três telas abaixo.</p>
+
+<pre class="term">$ npx tsc main.ts &amp;&amp; sed -n '1,12p' main.js
+
+class Produto {
+    nome;
+    custo;
+    constructor(nome, custo) {
+        this.nome = nome;
+        this.custo = custo;
+    }
+    margem() {
+        return this.preco - this.custo;
+    }
+}
+</pre>
+<p>Leia de cima para baixo: os campos sem valor, o construtor com as duas atribuições e só então os métodos.
+O <code>public</code> e o <code>private</code> não chegaram ao arquivo gerado, porque não existem em
+JavaScript. Se você abrir o <code>main.js</code> procurando o <code>private</code>, não vai achar — e é
+justamente por isso que a próxima seção fala de encapsulamento com <code>#</code>.</p>
+
+<div class="tryts" data-goal="ok:;;js:this.custo = custo;;rodou:Café: 2.50">
+  <p class="try-task">A classe esqueceu de atribuir <code>preco</code> e o modo estrito acusa
+  <code>TS2564</code>. Troque as três declarações de campo por propriedades no construtor, mantendo a
+  <code>margem()</code> funcionando: o painel tem de compilar sem diagnóstico e imprimir
+  <code>Café: 2.50</code>.</p>
+<pre class="ts">class Produto {
+  nome: string;
+  preco: number;
+  custo: number;
+
+  constructor(nome: string, preco: number, custo: number) {
+    this.nome = nome;
+    this.custo = custo;
+  }
+
+  margem(): string {
+    return this.nome + ': ' + (this.preco - this.custo).toFixed(2);
+  }
+}
+
+console.log(new Produto('Café', 4.5, 2).margem());
+</pre>
+<pre class="out">
+diagnósticos
+  TS2564 · linha 3, coluna 3 · Property 'preco' has no initializer and is not definitely assigned in the constructor.
+js emitido
+  "use strict";
+  class Produto {
+      nome;
+      preco;
+      custo;
+      constructor(nome, preco, custo) {
+          this.nome = nome;
+          this.custo = custo;
+      }
+      margem() {
+          return this.nome + ': ' + (this.preco - this.custo).toFixed(2);
+      }
+  }
+  console.log(new Produto('Café', 4.5, 2).margem());
+rodou
+  Café: NaN
+</pre>
+<pre class="solucao">class Produto {
+  constructor(
+    public nome: string,
+    public preco: number,
+    private custo: number,
+  ) {}
+
+  margem(): string {
+    return this.nome + ': ' + (this.preco - this.custo).toFixed(2);
+  }
+}
+
+console.log(new Produto('Café', 4.5, 2).margem());
+</pre>
+</div>
+
+<h2>4. A ordem dos modificadores e o <code>TS1029</code></h2>
+<p>A regra é curta e o compilador é rígido: acessibilidade primeiro, <code>readonly</code> depois, nome por
+último. <code>public readonly preco: number</code> está certo; <code>readonly public preco</code> não. Quem
+vem de declaração de campo costuma escrever <code>readonly</code> primeiro, porque no topo da classe essa é a
+única palavra que aparece. No parâmetro, a ordem é outra, e o erro é <code>TS1029</code>: “‘public’ deve
+preceder ‘readonly’”.</p>
+<p>Outra regra: só um modificador de acessibilidade por parâmetro. <code>public private nome</code> é erro de
+sintaxe, não escolha de design. E <code>static</code> não entra na lista: campo estático não pertence à
+instância, então não faz sentido receber valor no construtor de cada objeto. Se você precisa de um valor
+compartilhado, o caminho é a aula de membros estáticos.</p>
+<p>Também vale saber que <code>readonly</code> em propriedade de construtor não congela o objeto. Ele impede
+atribuição em tempo de compilação, dentro do seu código. Um <code>Object.freeze</code> é outra história, e
+um objeto que chega de fora com <code>as any</code> também. A promessa é para quem escreve, não para quem
+roda — a mesma divisão que o guia vem repetindo desde a primeira aula.</p>
+
+<p>Vale entender de onde vem a exigência da ordem. O compilador gera o campo e a atribuição a partir do
+mesmo parâmetro, e precisa saber qual palavra manda no acesso e qual manda na mutabilidade. Lendo
+<code>readonly public id</code>, ele não sabe se o campo é público — a informação de acesso vem depois. Em vez
+de adivinhar, ele recusa. É a mesma rigidez que você encontra em <code>export default async</code>: a ordem
+das palavras é parte da gramática, não estilo.</p>
+
+<div class="table-wrap">
+<table class="ref">
+<thead><tr><th>Você escreveu</th><th>Resultado</th><th>Quem acessa</th></tr></thead>
+<tbody>
+<tr><td><code>public nome: string</code></td><td>campo público</td><td>todo mundo</td></tr>
+<tr><td><code>private custo: number</code></td><td>campo privado de compilação</td><td>só a classe, com <code>TS2341</code> fora</td></tr>
+<tr><td><code>protected id: number</code></td><td>campo protegido</td><td>a classe e as filhas</td></tr>
+<tr><td><code>public readonly preco: number</code></td><td>campo público imutável</td><td>leitura livre, escrita só no construtor</td></tr>
+<tr><td><code>readonly public preco: number</code></td><td>erro <code>TS1029</code></td><td>ninguém, enquanto não corrigir</td></tr>
+<tr><td><code>preco: number</code></td><td>parâmetro comum</td><td>só dentro do construtor</td></tr>
+</tbody>
+</table>
+</div>
+
+<div class="tryts" data-goal="erro:TS1029">
+  <p class="try-task">Esta caixa está com a ordem certa e compila limpo. Inverta os dois modificadores do
+  primeiro parâmetro, deixando <code>readonly</code> antes de <code>public</code>, e confira no painel o
+  <code>TS1029</code>. A missão aqui é provocar o erro para reconhecê-lo depois.</p>
+<pre class="ts">class Produto {
+  constructor(
+    public readonly nome: string,
+    public preco: number,
+  ) {}
+
+  etiqueta(): string {
+    return this.nome + ' — R$ ' + this.preco.toFixed(2);
+  }
+}
+
+console.log(new Produto('Café', 4.5).etiqueta());
+</pre>
+<pre class="out">
+diagnósticos
+  nenhum — compila sem erro
+js emitido
+  "use strict";
+  class Produto {
+      nome;
+      preco;
+      constructor(nome, preco) {
+          this.nome = nome;
+          this.preco = preco;
+      }
+      etiqueta() {
+          return this.nome + ' — R$ ' + this.preco.toFixed(2);
+      }
+  }
+  console.log(new Produto('Café', 4.5).etiqueta());
+rodou
+  Café — R$ 4.50
+</pre>
+<pre class="solucao">class Produto {
+  constructor(
+    readonly public nome: string,
+    public preco: number,
+  ) {}
+
+  etiqueta(): string {
+    return this.nome + ' — R$ ' + this.preco.toFixed(2);
+  }
+}
+
+console.log(new Produto('Café', 4.5).etiqueta());
+</pre>
+</div>
+
+<h2>5. Valor padrão, parâmetro opcional e o campo que nasce vazio</h2>
+<p>Três variações aparecem toda semana. A primeira é o valor padrão:
+<code>constructor(public preco: number = 4.5)</code>. O parâmetro deixa de ser obrigatório na chamada e o
+campo nasce com 4,5 quando ninguém passa nada. A segunda é o parâmetro opcional:
+<code>constructor(public preco?: number)</code>. Aí o tipo do campo vira <code>number | undefined</code>, e
+o modo estrito obriga você a tratar o caso de ausência em todo lugar que usar o preço — o que é correto e
+chato na medida certa.</p>
+<p>A terceira é a que mais machuca: o campo que você declara na mão e esquece de atribuir. Com
+<code>strictPropertyInitialization</code> ligado (parte do <code>strict</code>), o compilador recusa com
+<code>TS2564</code>: “a propriedade <code>preco</code> não tem inicializador e não é atribuída com certeza no
+construtor”. A mensagem é comprida, mas o conserto é curto: ou você atribui no construtor, ou usa uma
+propriedade no construtor, ou declara com <code>| undefined</code>. O que não vale é enganar o compilador com
+o ponto de exclamação (<code>preco!: number</code>) sem ter certeza — isso é uma promessa sua, e promessa
+quebrada aparece em produção.</p>
+<p>Existe uma quarta variação, para quem trabalha com frameworks que preenchem campos por fora:
+<code>declare</code>. Escrever <code>declare nome: string;</code> diz ao compilador “esse campo existe, mas
+não emita declaração nenhuma, alguém preenche”. Serve para bibliotecas e para conviver com o
+<code>useDefineForClassFields</code>, e não serve como desculpa para campo sem valor em código normal.</p>
+
+<div class="cenario">
+<p class="cen-titulo">O pedido nasceu com o total zerado</p>
+<p>A Ana trocou o construtor de <code>Pedido</code> pelas propriedades no construtor e esqueceu um parâmetro:
+<code>constructor(public cliente: string, public total: number)</code> virou
+<code>constructor(public cliente: string)</code>. O compilador acusou <code>TS2554</code> em cada
+<code>new Pedido(…)</code> do projeto, com a contagem certa de argumentos. Cinco minutos de conserto, em vez
+de um pedido de R$ 0,00 chegando à cozinha.</p>
+</div>
+
+<h2>6. Herança: o valor sobe por <code>super</code></h2>
+<p>Propriedade no construtor não atravessa a herança sozinha. A filha que declara campos próprios precisa de
+construtor, e construtor de filha precisa de <code>super(…)</code> antes de qualquer <code>this</code>. Sem
+a chamada, o compilador responde <code>TS2377</code>: “construtores de classes derivadas precisam conter uma
+chamada a <code>super</code>”. Com a chamada, a ordem de execução é: construtor da mãe (que guarda os campos
+dela), campos da filha, corpo da filha.</p>
+<p>Essa ordem explica um erro clássico. Se a filha tem <code>public torra: number</code> e repassa
+<code>nome</code> para a mãe em <code>super(nome)</code>, o campo <code>nome</code> é criado pela mãe e o
+<code>torra</code> pela filha. Mas se a filha redeclara <code>nome</code> como propriedade no construtor
+também, os dois campos disputam o mesmo nome: o compilador avisa com <code>TS2300</code>, identificador
+duplicado, ou com um erro de modificador incompatível. A regra prática é: cada campo nasce em uma classe só —
+na que declara primeiro.</p>
+<p>Quando a mãe é abstrata e o construtor é <code>protected</code>, a filha continua podendo ter
+propriedades no construtor normalmente. O que muda é que ninguém de fora instancia a mãe, e a filha é quem
+recebe os valores e os repassa. Na loja da Ana, <code>Item</code> guarda <code>nome</code> e
+<code>Cafe</code> guarda <code>torra</code>: cada valor mora onde é usado.</p>
+
+<p>Um caso que confunde: a filha redeclara como propriedade um campo que a mãe já declarou. O compilador
+acusa identificador duplicado, porque agora existem dois campos com o mesmo nome na cadeia. Se o valor é da
+mãe, a filha só repassa em <code>super(…)</code> e não declara nada; se é da filha, a mãe não declara.</p>
+
+<h2>7. Quando o atalho atrapalha</h2>
+<p>Propriedade no construtor é ótima para injeção simples: você recebe o que precisa guardar e guarda. Ela
+começa a atrapalhar quando o construtor precisa <em>decidir</em> alguma coisa. Se o preço precisa ser validado,
+se o nome precisa ser aparado com <code>trim()</code>, se o total é calculado a partir dos itens, o valor que
+chega não é o valor que fica — e aí o corpo do construtor volta a ser necessário. Nesse caso, escreva o campo
+e a atribuição à mão: o leitor vê exatamente o que aconteceu com o argumento.</p>
+<p>Um jeito de manter o atalho e ainda assim validar é receber como propriedade privada e expor por um getter
+que confere na leitura, ou validar em um método chamado pelo construtor. As duas soluções têm custo: o getter
+valida toda leitura, e o método de validação pode ser esquecido na próxima classe. O guia volta nisso nas
+aulas de getters com validação e setters com encapsulamento, porque é ali que a decisão fica clara.</p>
+<p>Outro caso em que o atalho atrapalha é o parâmetro que só serve para calcular. Se o construtor recebe
+<code>itens: Item[]</code> e guarda apenas <code>total</code>, o parâmetro não é propriedade — é insumo. Marcar
+como <code>public</code> só porque “fica bonito” cria um campo que ninguém usa e que ocupa memória. O
+compilador não reclama, e o próximo leitor pergunta para que serve.</p>
+
+<pre class="term">$ npx tsc --noEmit
+
+main.ts:3:5 - error TS1029: 'public' modifier must precede 'readonly' modifier.
+
+3   constructor(readonly public nome: string, public preco: number) {}
+                    ~~~~~~
+
+Found 1 error in main.ts
+</pre>
+<p>O sublinhado aponta a palavra fora de ordem, não o parâmetro inteiro. Consertar é trocar as duas de lugar:
+<code>public readonly nome</code>. Esse erro é chato de decorar e fácil de reconhecer: sempre que o
+<code>readonly</code> aparecer antes de <code>public</code>, <code>private</code> ou <code>protected</code>,
+o compilador reclama com o mesmo código.</p>
+
+<p>Se a filha não precisa de construtor, não escreva um: a herança já chama o da mãe com os argumentos que
+recebeu, e as propriedades no construtor da mãe continuam valendo. Escrever construtor só para repassar tudo é
+ruído — e ruído que costuma sair de sincronia quando a mãe ganha um parâmetro novo.</p>
+
+<div class="tryts" data-goal="rodou:Café 3">
+  <p class="try-task">O café nasce com a torra zerada, porque a filha guarda <code>0</code> em vez do valor
+  recebido. Transforme <code>torra</code> em propriedade no construtor da filha, sem mexer no
+  <code>super</code>, até o painel imprimir <code>Café 3</code>.</p>
+<pre class="ts">class Item {
+  constructor(public readonly nome: string) {}
+}
+
+class Cafe extends Item {
+  torra: number;
+
+  constructor(nome: string, torra: number) {
+    super(nome);
+    this.torra = 0;
+  }
+}
+
+const cafe = new Cafe('Café', 3);
+console.log(cafe.nome, cafe.torra);
+</pre>
+<pre class="out">
+diagnósticos
+  nenhum — compila sem erro
+js emitido
+  "use strict";
+  class Item {
+      nome;
+      constructor(nome) {
+          this.nome = nome;
+      }
+  }
+  class Cafe extends Item {
+      torra;
+      constructor(nome, torra) {
+          super(nome);
+          this.torra = 0;
+      }
+  }
+  const cafe = new Cafe('Café', 3);
+  console.log(cafe.nome, cafe.torra);
+rodou
+  Café 0
+</pre>
+<pre class="solucao">class Item {
+  constructor(public readonly nome: string) {}
+}
+
+class Cafe extends Item {
+  constructor(nome: string, public torra: number) {
+    super(nome);
+  }
+}
+
+const cafe = new Cafe('Café', 3);
+console.log(cafe.nome, cafe.torra);
+</pre>
+</div>
+
+<h2>8. Os erros que este atalho produz</h2>
+<p><code>TS1029</code> você já viu: ordem trocada. <code>TS2369</code> aparece quando alguém usa o modificador
+fora de um construtor — “propriedade de parâmetro só é permitida na implementação de um construtor”. É o que
+acontece ao escrever <code>calcular(public valor: number)</code> num método comum, achando que o valor vira
+campo. Não vira: o modificador só faz sentido no construtor, e o compilador diz isso com todas as letras.</p>
+<p><code>TS2564</code> é o campo declarado sem atribuição certa, já explicado. <code>TS2341</code> é o acesso a
+um campo <code>private</code> de fora da classe — o caso mais comum é o teste que tenta ler
+<code>produto.custo</code> para conferir a conta. O conserto não é tornar o campo público: é criar um getter
+com nome de negócio, como <code>get custoUnitario()</code>, ou mover a conferência para dentro.</p>
+<p>E há o erro que não é erro: o parâmetro sem modificador. Ele compila, roda, e o campo simplesmente não
+existe. Quem lê a assinatura <code>constructor(nome: string)</code> e depois tenta <code>this.nome</code>
+recebe <code>TS2339</code>, “a propriedade não existe no tipo”. A causa está três linhas acima, na falta do
+<code>public</code>. É o tipo de erro que a gente procura no lugar errado por dez minutos.</p>
+
+<div class="table-wrap">
+<table class="ref">
+<thead><tr><th>Você tentou</th><th>Diagnóstico</th><th>Em português</th></tr></thead>
+<tbody>
+<tr><td><code>readonly public id</code></td><td><code>TS1029</code></td><td>a acessibilidade vem primeiro</td></tr>
+<tr><td><code>metodo(public valor)</code></td><td><code>TS2369</code></td><td>modificador só vale no construtor</td></tr>
+<tr><td>campo declarado sem atribuir</td><td><code>TS2564</code></td><td>o campo ficaria <code>undefined</code></td></tr>
+<tr><td><code>new Produto(…)</code> com menos argumentos</td><td><code>TS2554</code></td><td>a criação pede todos os parâmetros</td></tr>
+<tr><td><code>produto.custo</code> de fora</td><td><code>TS2341</code></td><td><code>private</code> é só da classe</td></tr>
+<tr><td><code>this.nome</code> sem <code>public</code></td><td><code>TS2339</code></td><td>o parâmetro não virou campo</td></tr>
+</tbody>
+</table>
+</div>
+
+<div class="cenario">
+<p class="cen-titulo">O teste não conseguia ler o custo</p>
+<p>O time da Ana escreveu <code>expect(produto.custo).toBe(2)</code> e o TypeScript recusou com
+<code>TS2341</code>, porque <code>custo</code> virou <code>private</code> no construtor. A saída foi expor uma
+leitura com nome de negócio — <code>get margem()</code> — e testar o comportamento, não o campo. O teste
+ficou melhor do que era antes de a propriedade no construtor existir.</p>
+</div>
+
+<h2>9. Do lado do JavaScript, só a atribuição</h2>
+<p>Vale repetir com outras palavras, porque é a parte que mais gera expectativa errada: propriedade no
+construtor não é encapsulamento de verdade. O <code>private</code> do TypeScript é checagem de compilação;
+no arquivo emitido, o campo é uma propriedade comum, enumerável, visível em <code>Object.keys</code> e
+alterável de fora por qualquer código que não passe pelo compilador. Quem precisa de privacidade real usa
+campo com <code>#</code>, que o JavaScript conhece e o compilador respeita porque a linguagem respeita.</p>
+<p>A diferença aparece em três situações do dia a dia. Primeiro, em código que recebe dados de fora e faz
+<code>as any</code>: a checagem some. Segundo, em serialização: <code>JSON.stringify</code> inclui campos
+privados sem cerimônia, o que às vezes é conveniente e às vezes é vazamento. Terceiro, em teste: o
+<code>private</code> impede o acesso no TypeScript, mas o objeto em execução tem o campo lá, e uma biblioteca
+de mock pode trocá-lo.</p>
+<p>Nada disso invalida o atalho. Ele existe para tirar encanamento do caminho e deixar a intenção visível:
+<code>private custo</code> na assinatura já diz ao leitor “isto é detalhe interno”. O que ele não faz é
+impedir alguém de mexer. Essa divisão — promessa em compilação, proteção em execução — é o fio que costura
+as aulas de classe e vai voltar em encapsulamento.</p>
+
+<p>Isso muda a conversa sobre teste. O teste que lê <code>(produto as any).custo</code> funciona hoje e
+quebra no dia em que o campo vira <code>#custo</code>, porque aí o acesso nem chega a existir. O teste que
+chama <code>produto.margem()</code> sobrevive à troca. Propriedade no construtor é conveniência de escrita; o
+que o teste deve exercitar é o comportamento que a classe promete.</p>
+
+<h2>10. O estilo que o time da Ana adotou</h2>
+<p>Depois de um mês usando, o time fechou quatro combinados. Primeiro: propriedade no construtor sempre que o
+construtor só guarda. Segundo: corpo de construtor escrito à mão quando há validação, cálculo ou
+<code>trim</code>, e nesse caso o campo é declarado em cima como todo mundo espera. Terceiro: nada de
+<code>public</code> em parâmetro que só serve de insumo — se não vira campo, não tem modificador. Quarto:
+<code>readonly</code> por padrão em tudo que não precisa mudar depois da criação, porque imutabilidade
+barata evita uma classe inteira de bug.</p>
+<p>O resultado é legível: a lista de parâmetros passa a ser o contrato de criação da classe. É a mesma
+informação que antes ficava em três lugares, agora em um só, sem chance de esquecer uma atribuição.</p>
+<p>Ao migrar código antigo, o caminho seguro é o inverso do que a Ana fez: rode o <code>tsc --noEmit</code>,
+veja se o arquivo está limpo, e só então troque os pares campo-mais-atribuição por propriedades no
+construtor, um por vez. Se algum campo tiver inicializador dependente de outro, pare e leia a ordem da seção
+3. Conversão mecânica sem conferir é como o <code>TS2564</code> vira um erro de produção.</p>
+
+<div class="exercise">
+<p class="ex-titulo">Encurte o construtor do cliente</p>
+<div class="ex-code">class Cliente {
+  constructor(
+    <input data-answer="public"> nome: string,
+    <input data-answer="public readonly"> email: string,
+    private telefone?: string,
+  ) {}
+}
+
+const ana = new Cliente('Ana', 'ana@loja.test');
+console.log(ana.<input data-answer="nome">);</div>
+<p class="ex-dica">Dica: o primeiro precisa de um modificador de acessibilidade só. O segundo é público e não
+muda depois da criação — os dois modificadores, na ordem certa. O terceiro espaço é o campo que já é
+público e existe na classe.</p>
+</div>
+
+<div class="mc" data-answer="2"><p class="mc-q">1. O que <code>constructor(public nome: string) {}</code>
+faz, além de receber o parâmetro?</p>
+<label><input type="radio" name="q1"> cria uma variável local chamada <code>nome</code> e nada mais</label>
+<label><input type="radio" name="q1"> declara o campo e atribui o argumento a <code>this.nome</code></label>
+<label><input type="radio" name="q1"> congela o objeto para impedir mudanças</label>
+</div>
+<div class="mc" data-answer="3"><p class="mc-q">2. Você escreveu <code>constructor(readonly public id:
+string)</code> e recebeu <code>TS1029</code>. Qual é o conserto?</p>
+<label><input type="radio" name="q2"> trocar <code>readonly</code> por <code>const</code></label>
+<label><input type="radio" name="q2"> tirar o <code>public</code>, que é redundante</label>
+<label><input type="radio" name="q2"> inverter: <code>public readonly id</code></label>
+</div>
+<div class="mc" data-answer="1"><p class="mc-q">3. O que aparece no JavaScript emitido no lugar de
+<code>private custo: number</code>?</p>
+<label><input type="radio" name="q3"> um campo comum e <code>this.custo = custo</code></label>
+<label><input type="radio" name="q3"> uma propriedade marcada como privada de verdade</label>
+<label><input type="radio" name="q3"> nada: o campo privado é apagado</label>
+</div>
+
+<div class="cenario">
+<p class="cen-titulo">A validação entrou no construtor e o atalho saiu</p>
+<p>Na semana em que a Ana passou a recusar preço negativo, o construtor de <code>Produto</code> ganhou um
+<code>if</code>. Propriedade no construtor não combina com isso: ela guarda o valor cru. O time voltou ao
+formato de campo declarado mais atribuição, e o construtor ficou com quatro linhas que qualquer pessoa lê em
+dez segundos. Trocar clareza por duas linhas a menos é mau negócio.</p>
+</div>
+
+<h2>Resumo</h2>
+<p>Propriedade no construtor é o atalho que declara o campo, recebe o valor e faz a atribuição em uma
+expressão: <code>constructor(public nome: string, private custo: number, readonly id: number)</code>. O
+<code>tsc</code> desfaz o atalho e emite a declaração do campo mais <code>this.nome = nome</code> no
+construtor — os modificadores não chegam ao JavaScript. A ordem é acessibilidade antes de
+<code>readonly</code>, e trocar isso dá <code>TS1029</code>; usar modificador fora de um construtor dá
+<code>TS2369</code>; esquecer a atribuição de um campo declarado à mão dá <code>TS2564</code>; ler um
+<code>private</code> de fora dá <code>TS2341</code>. Valor padrão e parâmetro opcional funcionam como
+esperado, e na herança cada valor sobe por <code>super(…)</code>, porque construtor de filha sem
+<code>super</code> dá <code>TS2377</code>. Use o atalho quando o construtor só guarda; escreva à mão quando
+ele valida, calcula ou transforma. E lembre que <code>private</code> aqui é promessa de compilação, não
+privacidade de execução — a diferença só aparece quando alguém roda o JavaScript.</p>
+
+<div class="pager"></div>
+</div>
+</main>
+</div>
+
+<script src="assets/site.js"></script>
+</body>
+</html>

@@ -1,0 +1,443 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Instalando o Node | Guia TypeScript</title>
+<meta name="description" content="Como instalar o Node na máquina da Ana: LTS ou Current, nvm no Linux, instalador no Windows e macOS, conferir com node -v, entender o PATH e o erro EACCES.">
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="assets/style.css">
+<script>(function(){try{var t=localStorage.getItem("tema");if(t)document.documentElement.setAttribute("data-theme",t);}catch(e){}})();</script>
+</head>
+<body>
+<div class="layout">
+<nav class="sidebar" id="sidebar" aria-label="Tópicos"></nav>
+<main class="main">
+<div class="content">
+<div class="pager"></div>
+
+<h1>Instalando o <span class="hl">Node</span></h1>
+<p class="intro">Antes de escrever a primeira linha de TypeScript, a Ana precisa do Node na máquina. Não
+porque TypeScript e Node sejam a mesma coisa — não são —, mas porque o compilador <code>tsc</code> é um
+programa JavaScript, e JavaScript fora do navegador roda no Node. Nesta aula ela instala o Node no notebook
+dela, escolhe a versão certa, confere com <code>node -v</code>, cria a pasta do projeto e resolve os dois
+tropeços clássicos da instalação: o <code>command not found</code> e o <code>EACCES</code>. Tudo com
+comandos de terminal e saídas reais, para você comparar com a sua tela.</p>
+
+<div class="note">
+<strong>Você vai aprender</strong>
+<ul>
+  <li>Por que o Node vem antes do TypeScript na lista de instalação.</li>
+  <li>A diferença entre a versão LTS e a Current, e qual escolher.</li>
+  <li>Instalar no Linux com <code>nvm</code>, e no Windows ou macOS com instalador.</li>
+  <li>Conferir a instalação com <code>node -v</code>, <code>npm -v</code>, <code>npx -v</code> e <code>which</code>.</li>
+  <li>O que é o PATH e por que ele explica o <code>command not found</code>.</li>
+  <li>Por que <code>sudo npm install</code> cria mais problema do que resolve.</li>
+</ul>
+</div>
+
+<h2>1. Por que o Node vem antes de qualquer outra coisa</h2>
+<p>O TypeScript não é um programa que roda sozinho: é um pacote escrito em JavaScript, distribuído pelo npm
+e executado pelo Node. Quando a Ana digita <code>npx tsc</code>, o Node é quem acorda, carrega o compilador
+e faz o trabalho. Sem Node não existe <code>tsc</code>, não existe <code>npm</code> e não existe
+<code>npx</code> — existe uma pasta com arquivos e nenhuma forma de usá-los.</p>
+<p>Isso também explica por que o TypeScript não precisa de uma instalação separada “do sistema”. Ele é uma
+dependência do projeto, como qualquer biblioteca: vive dentro de <code>node_modules</code>, na versão que o
+projeto escolheu. Se a Ana tem três projetos, cada um pode usar uma versão diferente de TypeScript, e o
+Node é o único programa compartilhado entre eles. Essa separação entre “runtime global” e “ferramenta
+local” é o que torna o ecossistema previsível.</p>
+<p>Nesta aula o objetivo é só ter um Node funcionando. A instalação do TypeScript vem na próxima, dentro da
+pasta da loja. Dividir assim deixa claro qual problema é de cada camada: se o <code>node</code> não responde,
+nada mais funciona; se o <code>tsc</code> não responde, o problema é do projeto, não da máquina.</p>
+
+<h2>2. O que é o Node, sem rodeios</h2>
+<p>Node.js é um programa que executa JavaScript fora do navegador. Ele usa o mesmo motor V8 do Chrome para
+transformar o código em instruções de máquina e acrescenta o que o navegador não tem: acesso a arquivos,
+rede, processos e variáveis de ambiente. É com isso que o <code>tsc</code> consegue ler <code>.ts</code> e
+gravar <code>.js</code> no disco.</p>
+<p>O Node <em>não</em> é um framework, não é uma linguagem nova e não é o navegador. <code>document</code>,
+<code>window</code> e <code>alert</code> não existem nele; <code>fs</code>, <code>path</code> e
+<code>process</code> só existem nele. Quem está começando se confunde com isso: o mesmo JavaScript roda nos
+dois lugares, mas o que está em volta muda. Uma biblioteca feita para o navegador costuma quebrar no Node se
+tocar em <code>window</code>, e o contrário também vale.</p>
+<p>Junto com o Node vêm duas ferramentas. O <code>npm</code> instala pacotes: é ele que baixa o TypeScript,
+as bibliotecas de tipos e tudo o mais. O <code>npx</code> executa um comando de um pacote sem instalá-lo
+globalmente — é o que você vai usar para rodar o <code>tsc</code> do projeto. Os três chegam juntos, numa
+instalação só, e é por isso que “instalar o Node” resolve tanta coisa de uma vez.</p>
+
+<h2>3. LTS ou Current: qual versão escolher</h2>
+<p>O Node publica duas linhas de versão. A <strong>LTS</strong> (<em>Long Term Support</em>) tem número par —
+18, 20, 22 — e recebe correções por cerca de trinta meses; é a versão que empresas usam em produção. A
+<strong>Current</strong> tem número ímpar — 19, 21, 23 — e traz os recursos mais novos, com manutenção
+curta. Para quem está aprendendo e para quem vai rodar uma loja, LTS é a resposta certa, sem hesitação.</p>
+<p>O número da versão tem três partes: <code>v22.11.0</code> é major 22, minor 11, patch 0. O major é o que
+importa para compatibilidade: recursos novos podem não existir em majors antigos, e o TypeScript declara
+uma versão mínima de Node para funcionar. As versões atuais do TypeScript pedem Node 14 ou superior, então
+qualquer LTS dos últimos anos atende com folga — o problema não é rodar o <code>tsc</code>, é rodar as
+bibliotecas modernas do projeto.</p>
+<p>Se você já tem um Node antigo instalado pelo gerenciador de pacotes da distribuição, vale conferir antes
+de mexer em qualquer coisa. Rode <code>node -v</code> e veja o número: se for menor que 18, a instalação vai
+atrapalhar mais que ajudar, e o caminho mais limpo é o <code>nvm</code>, que instala sem tocar no sistema e
+permite trocar de versão depois.</p>
+
+<h2>4. Instalando no Linux com nvm</h2>
+<p>No Linux há três caminhos, e eles não são equivalentes. O primeiro é o gerenciador da distribuição
+(<code>sudo apt install nodejs npm</code>): é rápido, mas costuma entregar uma versão antiga e espalha
+arquivos pelo sistema, o que atrapalha a troca futura. O segundo é o repositório oficial do Node, que
+instala a versão atual em <code>/usr</code> e exige <code>sudo</code> para tudo. O terceiro é o
+<code>nvm</code>, um gerenciador de versões que instala dentro da pasta pessoal da Ana — <code>/home/ana</code>
+— e não pede permissão de administrador.</p>
+<p>O guia recomenda o <code>nvm</code> pela mesma razão que se recomenda <code>npx</code>: ele deixa cada
+coisa no seu lugar. A instalação é um script baixado do repositório do projeto e executado no terminal; ele
+acrescenta duas linhas ao arquivo de configuração do shell, e a partir daí o comando <code>nvm</code> existe
+em todo terminal novo. Depois é só pedir a LTS: <code>nvm install --lts</code>, e o próprio nvm baixa,
+instala e ativa a versão.</p>
+<p>Para fixar a versão como padrão, <code>nvm alias default lts/*</code> evita a surpresa de abrir o
+terminal amanhã e encontrar outra versão ativa. E, dentro da pasta do projeto, um arquivo
+<code>.nvmrc</code> com o número da versão faz o <code>nvm use</code> acertar sozinho. São detalhes pequenos
+que economizam meia hora de depuração num dia de pressa.</p>
+
+<div class="table-wrap">
+<table class="ref">
+<thead><tr><th>Como instalar</th><th>Quando faz sentido</th><th>Cuidado</th></tr></thead>
+<tbody>
+<tr><td><code>apt install nodejs</code></td><td>servidor simples, sem troca de versão</td><td>versão antiga e presa ao sistema</td></tr>
+<tr><td>repositório oficial do Node</td><td>máquina de produção, uma versão só</td><td>precisa de <code>sudo</code> para tudo</td></tr>
+<tr><td><code>nvm</code></td><td>máquina de desenvolvimento, vários projetos</td><td>exige carregar o script no shell</td></tr>
+<tr><td>instalador do site (Windows/macOS)</td><td>primeira instalação, sem terminal</td><td>trocar de versão depois dá trabalho</td></tr>
+<tr><td><code>winget</code> ou <code>brew</code></td><td>quem já usa esses gerenciadores</td><td>a versão segue o repositório deles</td></tr>
+</tbody>
+</table>
+</div>
+
+<h2>5. Instalando no Windows e no macOS</h2>
+<p>No Windows, o caminho mais direto é o instalador do site oficial: baixe o <code>.msi</code> da versão LTS,
+clique em avançar e aceite as opções padrão. Ele instala o Node, o npm e o <code>npx</code>, e acrescenta a
+pasta ao PATH automaticamente. Quem prefere linha de comando pode usar <code>winget install
+OpenJS.NodeJS.LTS</code>. Depois de instalar, feche e abra o terminal — variável de ambiente só vale em
+processo novo, e essa é a origem de metade dos relatos de “instalei e não funcionou”.</p>
+<p>No macOS, o instalador <code>.pkg</code> do site oficial faz o mesmo. Quem usa Homebrew pode rodar
+<code>brew install node@22</code>; nesse caso o Homebrew avisa que o pacote é <em>keg-only</em> e mostra o
+comando para acrescentar a pasta ao PATH. Há ainda o <code>nvm</code>, que funciona no macOS e no Linux do
+mesmo jeito e é a melhor escolha se você vai alternar entre projetos.</p>
+<p>Em qualquer sistema, o teste final é o mesmo: abrir um terminal novo e digitar <code>node -v</code>.
+Se aparecer <code>v22.11.0</code> (ou outro número), a instalação está de pé. Se aparecer “command not
+found”, o problema não é a instalação — é o PATH, assunto da seção 7.</p>
+
+<pre class="term">$ node -v
+v22.11.0
+$ npm -v
+10.9.0
+$ npx -v
+10.9.0
+$ which node
+/home/ana/.nvm/versions/node/v22.11.0/bin/node
+</pre>
+<p>Repare na última linha: quando o Node vem do <code>nvm</code>, o executável mora dentro da pasta pessoal
+da Ana, e não em <code>/usr/bin</code>. Isso não é detalhe estético — é o que permite ter duas versões
+instaladas ao mesmo tempo e escolher qual usar por projeto. O <code>which</code> (ou <code>where</code> no
+Windows) responde “qual arquivo o terminal vai executar quando você digitar <code>node</code>”, e essa é a
+pergunta certa quando algo parece estar usando a versão errada.</p>
+
+<h2>6. Conferindo a instalação</h2>
+<p>Quatro comandos resolvem a conferência. <code>node -v</code> mostra a versão do runtime;
+<code>npm -v</code>, a do gerenciador de pacotes; <code>npx -v</code>, a do executor de pacotes, que
+geralmente é a mesma do npm. E <code>node -p "process.version"</code> faz o mesmo que o <code>-v</code>, só
+que pelo próprio JavaScript, o que é útil para confirmar que o Node executa código, e não apenas responde a
+uma opção.</p>
+<p>Vale conferir também se o npm sabe onde está a pasta de pacotes globais, com <code>npm config get
+prefix</code>. Se a resposta apontar para algo dentro de <code>/usr</code> ou
+<code>/usr/local</code>, toda instalação global vai pedir <code>sudo</code> e o projeto vai esbarrar em
+permissão mais adiante. Com <code>nvm</code>, o prefixo fica dentro de <code>/home/ana</code> e o problema
+desaparece.</p>
+<p>Por fim, um teste que muita gente esquece: <code>node -e "console.log(2 + 2)"</code>. Se imprimir
+<code>4</code>, o runtime está executando código de verdade. É um teste bobo, mas separa “o binário existe”
+de “o binário funciona”, e há casos de instalação quebrada em que só o segundo falha.</p>
+<p>Se o <code>npm install</code> falhar logo na primeira vez, vale conferir a conexão com o registro:
+<code>npm ping</code> responde com <code>PING</code> e <code>PONG</code> quando o registro está acessível.
+Erro de proxy, rede corporativa ou registro privado mal configurado aparecem aí, antes de você suspeitar da
+instalação do Node.</p>
+
+<div class="table-wrap">
+<table class="ref">
+<thead><tr><th>Comando</th><th>O que responde</th><th>Resposta esperada</th></tr></thead>
+<tbody>
+<tr><td><code>node -v</code></td><td>versão do runtime</td><td><code>v22.11.0</code></td></tr>
+<tr><td><code>npm -v</code></td><td>versão do gerenciador</td><td><code>10.9.0</code></td></tr>
+<tr><td><code>npx -v</code></td><td>versão do executor</td><td><code>10.9.0</code></td></tr>
+<tr><td><code>which node</code></td><td>qual arquivo será executado</td><td><code>/home/ana/.nvm/…/bin/node</code></td></tr>
+<tr><td><code>npm config get prefix</code></td><td>onde ficam os pacotes globais</td><td>uma pasta dentro de <code>/home/ana</code></td></tr>
+<tr><td><code>node -e "console.log(2 + 2)"</code></td><td>se ele executa código</td><td><code>4</code></td></tr>
+</tbody>
+</table>
+</div>
+
+<h2>7. O PATH e o “command not found”</h2>
+<p>Quando você digita <code>node</code>, o shell não sai procurando pelo disco inteiro: ele percorre uma
+lista de pastas guardada na variável <code>PATH</code>, na ordem, e executa o primeiro arquivo com esse nome
+que encontrar. Se nenhuma pasta da lista tem o programa, aparece <code>bash: node: command not found</code>.
+A mensagem não diz que o Node não está instalado — diz que ele não está <em>nessa lista</em>.</p>
+<p>O conserto tem duas partes. Primeiro, descobrir onde o programa foi parar: no caso do <code>nvm</code>,
+dentro de <code>/home/ana/.nvm/versions/node/…</code>. Depois, garantir que essa pasta entre no PATH toda vez
+que um terminal abrir — o que se faz acrescentando a linha do <code>nvm</code> ao <code>~/.bashrc</code> (ou
+<code>~/.zshrc</code>, se o shell for o zsh). O instalador do nvm já tenta fazer isso; quando não faz, é
+porque o arquivo de configuração do shell é outro.</p>
+<p>O sintoma clássico é o “funcionava ontem”: a Ana instalou, rodou <code>node -v</code> na mesma janela e
+deu certo; hoje abriu o terminal e o comando sumiu. Quase sempre é o shell novo não lendo o arquivo onde a
+linha foi escrita, ou uma sessão antiga que herdou um PATH diferente. O comando <code>echo $PATH</code>
+mostra a lista atual e resolve a dúvida em segundos.</p>
+
+<h2>8. A pasta do projeto e o primeiro package.json</h2>
+<p>Com Node funcionando, a Ana cria o projeto. No terminal: <code>cd /home/ana</code>, <code>mkdir
+loja</code>, <code>cd loja</code>. A pasta <code>/home/ana/loja</code> vai guardar tudo — código, config e
+dependências. É importante que ela não fique dentro de outra pasta baixada da internet e que o caminho não
+tenha espaços: alguns scripts de build tropeçam em espaço no nome do diretório.</p>
+<p>Dentro dela, <code>npm init -y</code> cria o <code>package.json</code> com os campos mínimos:
+<code>name</code>, <code>version</code>, <code>main</code>, <code>scripts</code>. É a certidão de nascimento do
+projeto — o arquivo que diz ao npm o que instalar, quais comandos existem e qual versão do pacote você
+publicaria. O <code>-y</code> aceita todas as respostas padrão; depois você edita o nome e a descrição com
+calma.</p>
+<p>Duas pastas aparecem em seguida. <code>node_modules</code>, que guarda o código das dependências e não
+deve ir para o controle de versão; e, mais tarde, <code>src</code>, onde a Ana vai escrever o
+<code>.ts</code>. O arquivo <code>.gitignore</code> com <code>node_modules/</code> na primeira linha evita
+que alguém suba trinta mil arquivos para o repositório por acidente.</p>
+
+<h2>9. Permissões: por que o sudo estraga o npm</h2>
+<p>O erro mais comum de quem instala no Linux é este: <code>npm install -g typescript</code> responde
+<code>EACCES: permission denied</code> e a internet manda rodar com <code>sudo</code>. Funciona — e cria um
+problema pior. O <code>sudo</code> grava os arquivos como dono <code>root</code>, e a partir daí o npm,
+rodando como a Ana, não consegue mais atualizar nem remover aqueles pacotes sem pedir permissão de novo.</p>
+<p>A saída correta é instalar sem privilégio de administrador. Com <code>nvm</code>, isso já é o padrão: o
+prefixo do npm fica dentro da pasta pessoal e tudo funciona com as permissões da própria Ana. Sem
+<code>nvm</code>, dá para configurar um prefixo manual com <code>npm config set prefix ~/.npm-global</code> e
+acrescentar essa pasta ao PATH — é mais trabalhoso, mas resolve sem <code>sudo</code>.</p>
+<p>E vale lembrar o principal: você quase nunca precisa instalar TypeScript globalmente. O comando
+<code>npx tsc</code> usa a versão do projeto, que é a que importa. Instalação global só serve para ter o
+comando disponível fora de qualquer projeto, e mesmo aí o <code>npx</code> resolve.</p>
+
+<pre class="term">$ npm install -g typescript
+npm ERR! code EACCES
+npm ERR! syscall mkdir
+npm ERR! path /usr/local/lib/node_modules/typescript
+npm ERR! errno -13
+npm ERR! Error: EACCES: permission denied, mkdir '/usr/local/lib/node_modules/typescript'
+npm ERR! A complete log of this run can be found in:
+npm ERR!     /home/ana/.npm/_logs/2025-11-28T14_22_05_120Z-debug-0.log
+</pre>
+<p>Leia a terceira linha: o npm tentou criar uma pasta dentro de <code>/usr/local/lib</code>, que pertence
+ao sistema. Ele não está com defeito; está sem permissão, e com razão. O conserto não é dar permissão a ele,
+é mudar o lugar onde ele escreve — instalando com <code>nvm</code> ou configurando um prefixo na pasta
+pessoal.</p>
+
+<h2>10. Trocando de versão sem reinstalar</h2>
+<p>Projetos diferentes pedem versões diferentes de Node, e o <code>nvm</code> existe para isso. O comando
+<code>nvm ls</code> lista o que está instalado; <code>nvm install 20</code> baixa a versão 20;
+<code>nvm use 20</code> troca a versão ativa naquele terminal. A troca não reinstala nada e não demora: ele
+só muda qual pasta entra no PATH.</p>
+<p>Para não repetir o comando a cada projeto, um arquivo <code>.nvmrc</code> na raiz com o conteúdo
+<code>22</code> faz com que <code>nvm use</code> sem argumento escolha a versão certa. É o mesmo princípio
+do <code>package.json</code>: a configuração do ambiente também mora no projeto, junto com o código, e não
+na cabeça de quem lembra.</p>
+<p>Para ver o que existe disponível, <code>nvm ls-remote</code> lista todas as versões publicadas — é uma
+lista longa, e <code>nvm ls-remote --lts</code> mostra só as que interessam. Versões antigas que ninguém usa
+mais saem com <code>nvm uninstall 18</code>, o que também libera espaço em disco.</p>
+<p>Com isso, a máquina da Ana está pronta: um Node LTS, um npm que escreve na pasta dela, um projeto criado e
+as permissões em paz. Na próxima aula ela instala o TypeScript dentro da loja e vê o <code>npx tsc</code>
+responder pela primeira vez.</p>
+
+<div class="tryts" data-goal="ok:;;rodou:true">
+  <p class="try-task">A Ana guardou a versão do Node numa constante, mas anotou como número. O compilador
+  reclama duas vezes — e a segunda é interessante: <code>slice</code> não existe em número. Troque a
+  anotação e confira o <code>true</code> no painel.</p>
+<pre class="ts">const versao: number = 'v22.11.0';
+const maior = Number(versao.slice(1).split('.')[0]);
+
+console.log(maior &gt;= 20);
+</pre>
+<pre class="out">
+diagnósticos
+  TS2322 · linha 1, coluna 7 · Type 'string' is not assignable to type 'number'.
+  TS2339 · linha 2, coluna 29 · Property 'slice' does not exist on type 'number'.
+js emitido
+  "use strict";
+  const versao = 'v22.11.0';
+  const maior = Number(versao.slice(1).split('.')[0]);
+  console.log(maior &gt;= 20);
+rodou
+  true
+</pre>
+<pre class="solucao">const versao: string = 'v22.11.0';
+const maior = Number(versao.slice(1).split('.')[0]);
+
+console.log(maior &gt;= 20);
+</pre>
+</div>
+
+<div class="tryts" data-goal="ok:;;rodou:false">
+  <p class="try-task">A função devolve o número da versão maior, mas a anotação de retorno promete
+  <code>boolean</code>. Faça a comparação que a anotação pede e veja no painel que o Node 18 não atende ao
+  mínimo 20.</p>
+<pre class="ts">function atendeMinimo(versao: string, minimo: number): boolean {
+  const maior = Number(versao.replace('v', '').split('.')[0]);
+  return maior;
+}
+
+console.log(atendeMinimo('v18.20.4', 20));
+</pre>
+<pre class="out">
+diagnósticos
+  TS2322 · linha 3, coluna 3 · Type 'number' is not assignable to type 'boolean'.
+js emitido
+  "use strict";
+  function atendeMinimo(versao, minimo) {
+      const maior = Number(versao.replace('v', '').split('.')[0]);
+      return maior;
+  }
+  console.log(atendeMinimo('v18.20.4', 20));
+rodou
+  18
+</pre>
+<pre class="solucao">function atendeMinimo(versao: string, minimo: number): boolean {
+  const maior = Number(versao.replace('v', '').split('.')[0]);
+  return maior &gt;= minimo;
+}
+
+console.log(atendeMinimo('v18.20.4', 20));
+</pre>
+</div>
+
+<div class="tryts" data-goal="nao:TS7006;;rodou:node 22.11.0">
+  <p class="try-task">Um resumo das versões instaladas: o parâmetro <code>info</code> está sem tipo e o modo
+  estrito reclama com <code>TS7006</code>. Descreva a forma do objeto — <code>node</code> e <code>npm</code>
+  são textos — e mantenha a saída.</p>
+<pre class="ts">const ambiente = { node: '22.11.0', npm: '10.9.0' };
+
+function resumo(info) {
+  return 'node ' + info.node;
+}
+
+console.log(resumo(ambiente));
+</pre>
+<pre class="out">
+diagnósticos
+  TS7006 · linha 3, coluna 17 · Parameter 'info' implicitly has an 'any' type.
+js emitido
+  "use strict";
+  const ambiente = { node: '22.11.0', npm: '10.9.0' };
+  function resumo(info) {
+      return 'node ' + info.node;
+  }
+  console.log(resumo(ambiente));
+rodou
+  node 22.11.0
+</pre>
+<pre class="solucao">const ambiente = { node: '22.11.0', npm: '10.9.0' };
+
+function resumo(info: { node: string; npm: string }) {
+  return 'node ' + info.node;
+}
+
+console.log(resumo(ambiente));
+</pre>
+</div>
+
+<dl class="anatomy">
+<dt>node</dt>
+<dd>O runtime que executa JavaScript fora do navegador. É ele que roda o <code>tsc</code> e o seu programa
+compilado.</dd>
+<dt>npm</dt>
+<dd>O gerenciador de pacotes que vem junto. Instala dependências, cria o <code>package.json</code> e roda
+scripts.</dd>
+<dt>npx</dt>
+<dd>Executa o comando de um pacote na versão do projeto, sem instalar nada globalmente. É o jeito
+recomendado de chamar o <code>tsc</code>.</dd>
+<dt>nvm</dt>
+<dd>Gerenciador de versões do Node. Instala dentro da pasta pessoal e permite trocar de versão por
+projeto.</dd>
+<dt>PATH</dt>
+<dd>A lista de pastas onde o shell procura o programa quando você digita um comando. Fora dela, o comando
+“não existe”.</dd>
+<dt>package.json</dt>
+<dd>A certidão do projeto: nome, versão, scripts e dependências. Criado com <code>npm init -y</code>.</dd>
+</dl>
+
+<div class="cenario">
+<p class="cen-titulo">O apt instalou um Node antigo</p>
+<p>A Ana rodou <code>sudo apt install nodejs npm</code> e ficou com um Node 12, de anos atrás. O
+<code>npx tsc</code> da aula seguinte reclamou de recurso moderno e o build quebrou. Não era o TypeScript:
+era o runtime. O conserto foi instalar o <code>nvm</code>, pedir a LTS e remover o pacote antigo do
+sistema. Em distribuições com repositório conservador, o Node do <code>apt</code> é quase sempre velho
+demais.</p>
+</div>
+
+<div class="cenario">
+<p class="cen-titulo">O sudo envenenou a pasta de pacotes</p>
+<p>Depois de um <code>sudo npm install -g</code>, todo <code>npm install</code> passou a falhar com
+permissão negada. Os arquivos dentro de <code>/usr/local/lib/node_modules</code> eram do
+<code>root</code>, e o npm rodando como a Ana não podia mexer neles. A solução foi remover o que tinha sido
+instalado com <code>sudo</code>, configurar o prefixo dentro de <code>/home/ana</code> e nunca mais usar
+<code>sudo</code> com npm.</p>
+</div>
+
+<div class="cenario">
+<p class="cen-titulo">O terminal novo esqueceu o nvm</p>
+<p>Tudo funcionava na janela onde a instalação foi feita. No dia seguinte, <code>node -v</code> respondia
+“command not found”. O motivo: a linha que carrega o <code>nvm</code> estava no arquivo de configuração do
+shell errado — o <code>~/.bashrc</code>, enquanto o terminal abria o zsh. Acrescentar a mesma linha ao
+<code>~/.zshrc</code> resolveu, e o <code>echo $PATH</code> mostrou na hora a diferença entre as duas
+sessões.</p>
+</div>
+
+<div class="exercise">
+<p class="ex-titulo">Complete a conferência de versão</p>
+<div class="ex-code">function maiorVersao(versao: <input data-answer="string">): number {
+  return Number(versao.slice(1).split(".")[0]);
+}
+
+const instalada = "v22.11.0";
+const versaoNumero: <input data-answer="number"> = maiorVersao(instalada);
+
+console.log(versaoNumero <input data-answer="&gt;= 20|>=20">);</div>
+<p class="ex-dica">Dica: a versão chega como texto (<code>"v22.11.0"</code>) e o retorno da função é um
+número, porque <code>Number</code> converte. A comparação com o mínimo 20 devolve
+<code>true</code>.</p>
+</div>
+
+<div class="mc" data-answer="2"><p class="mc-q">1. Qual versão do Node escolher para um projeto de loja que
+vai durar?</p>
+<label><input type="radio" name="q1"> a Current, porque tem os recursos mais novos</label>
+<label><input type="radio" name="q1"> a LTS, com número par e suporte longo</label>
+<label><input type="radio" name="q1"> a mais antiga possível, para garantir compatibilidade</label>
+</div>
+<div class="mc" data-answer="1"><p class="mc-q">2. O terminal responde <code>bash: node: command not
+found</code>, mas o Node está instalado. O que provavelmente aconteceu?</p>
+<label><input type="radio" name="q1b"> a pasta do Node não está no PATH do shell</label>
+<label><input type="radio" name="q1b"> o Node precisa ser reinstalado toda semana</label>
+<label><input type="radio" name="q1b"> o TypeScript desinstalou o Node</label>
+</div>
+<div class="mc" data-answer="3"><p class="mc-q">3. Por que não se recomenda <code>sudo npm install -g</code>?</p>
+<label><input type="radio" name="q3"> porque o sudo apaga o <code>package.json</code></label>
+<label><input type="radio" name="q3"> porque o npm não funciona com permissão de administrador</label>
+<label><input type="radio" name="q3"> porque os arquivos ficam do <code>root</code> e o npm depois não consegue mexer</label>
+</div>
+
+<h2>Resumo</h2>
+<p>O Node é o runtime que executa JavaScript fora do navegador e o programa que roda o <code>tsc</code>;
+junto com ele vêm o <code>npm</code> e o <code>npx</code>. Escolha a versão LTS — número par, suporte longo —
+e confira com <code>node -v</code>, <code>npm -v</code> e <code>which node</code>. No Linux, o
+<code>nvm</code> é o caminho mais limpo: instala dentro de <code>/home/ana</code>, permite trocar de versão
+por projeto e evita o <code>sudo</code>. No Windows e no macOS, o instalador oficial resolve, desde que você
+abra um terminal novo depois. Se um comando “não existe”, o problema costuma ser o PATH, não a instalação;
+se o npm reclama de permissão, o problema é ter instalado como administrador — e o conserto é mudar o
+prefixo, não dar mais permissão. Com a pasta <code>/home/ana/loja</code> criada e um
+<code>package.json</code> gerado pelo <code>npm init -y</code>, está tudo pronto para a próxima aula:
+instalar o TypeScript dentro do projeto.</p>
+
+<div class="pager"></div>
+</div>
+</main>
+</div>
+
+<script src="assets/site.js"></script>
+</body>
+</html>

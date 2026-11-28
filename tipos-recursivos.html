@@ -1,0 +1,435 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Tipos recursivos | Guia TypeScript</title>
+<meta name="description" content="Tipos recursivos no TypeScript: árvore de categorias, JSON, mapped type profundo e separação de texto, com o limite TS2589 e o erro TS2456 explicados.">
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="assets/style.css">
+<script>(function(){try{var t=localStorage.getItem("tema");if(t)document.documentElement.setAttribute("data-theme",t);}catch(e){}})();</script>
+</head>
+<body>
+<div class="layout">
+<nav class="sidebar" id="sidebar" aria-label="Tópicos"></nav>
+<main class="main">
+<div class="content">
+<div class="pager"></div>
+
+<h1>Tipos <span class="hl">recursivos</span></h1>
+<p class="intro">A Ana reorganizou o catálogo da loja em árvore: café tem grãos e acessórios, grãos tem
+torra clara e escura, e assim por diante, sem limite de profundidade. Na hora de tipar, ela travou: como
+descrever um tipo que contém uma lista de si mesmo? A resposta é a mesma da programação comum — recursão. Um
+tipo recursivo se refere a si próprio para descrever estruturas de profundidade desconhecida, e é o que
+sustenta desde a árvore de categorias até o tipo que representa qualquer JSON. Nesta aula você escreve os
+primeiros, aprende por que o compilador às vezes desiste no meio e como reconhecer os dois erros que a
+recursão produz.</p>
+
+<div class="note">
+<strong>Você vai aprender</strong>
+<ul>
+  <li>A forma de um tipo que se cita, com <code>interface</code> e com <code>type</code>.</li>
+  <li>Recursão em união, que é como se descreve qualquer JSON.</li>
+  <li>Mapped type recursivo, que aplica uma transformação em todos os níveis de um objeto.</li>
+  <li>Recursão em template literal para separar texto por vírgula.</li>
+  <li>Por que existe o erro <code>TS2589</code> e o que fazer para não chegar nele.</li>
+  <li>A diferença entre <code>TS2456</code> (alias circular) e recursão legítima.</li>
+</ul>
+</div>
+
+<h2>1. O dado que se repete dentro de si</h2>
+<p>Existem dados que não têm profundidade fixa. A árvore de categorias é o exemplo da loja: cada categoria tem
+nome e uma lista de subcategorias, e cada subcategoria tem a mesma forma. Uma resposta de comentário em
+publicação é igual: o comentário tem respostas, e cada resposta é um comentário. O JSON que vem de uma API é o
+caso geral — objeto dentro de array dentro de objeto, quantas vezes o servidor quiser. Em todos esses casos,
+escrever o tipo “na mão” até o nível quatro é o mesmo que não escrever: no nível cinco o compilador reclama e
+você volta a editar.</p>
+<p>A saída é declarar o tipo em termos dele mesmo. A interface <code>Categoria</code> tem uma propriedade
+<code>filhos</code> do tipo <code>Categoria[]</code> — o tipo aparece do lado direito da própria declaração.
+Isso não é circularidade proibida: é recursão, e o compilador aceita porque a referência está <em>dentro</em>
+de uma estrutura. O objeto pode ser uma árvore de qualquer altura, e o tipo continua valendo para todas as
+alturas possíveis.</p>
+<p>A diferença entre recursão permitida e proibida é a existência de uma saída. Em <code>interface Categoria
+{ nome: string; filhos: Categoria[] }</code>, a lista pode estar vazia e o objeto termina. Já em
+<code>type X = X</code> não há onde parar: para saber o que <code>X</code> é, o compilador precisa saber o que
+<code>X</code> é, e ele desiste com <code>TS2456</code>. O critério vale para todos os exemplos desta aula:
+toda recursão de tipo precisa de um caminho que não chame a si mesma.</p>
+
+<h2>2. A forma: o tipo que se cita</h2>
+<p>Com <code>interface</code>, a recursão é a mais simples possível: o nome está disponível dentro do próprio
+corpo. <code>interface Categoria { nome: string; filhos: Categoria[] }</code> compila, e o compilador
+compreende a profundidade na hora de conferir um objeto. O mesmo vale para
+<code>interface Resposta { texto: string; respostas: Resposta[] }</code>. Interfaces são a forma natural de
+recursão quando o dado é um objeto com campos conhecidos.</p>
+<p>Com <code>type</code> a regra é parecida, mas com uma exigência a mais: a referência precisa estar atrás de
+algo que adie a avaliação. União funciona — <code>type Json = string | Json[] | { [k: string]: Json }</code> —
+e array também. O que não funciona é a referência direta, sem estrutura no meio: <code>type X = X</code> dá
+<code>TS2456</code>, e <code>type Lista = { item: string; resto: Lista }</code> funciona porque o nome aparece
+dentro de um objeto. Na prática, se o erro aparecer, coloque a auto-referência dentro de <code>[]</code>,
+<code>{}</code> ou de uma união.</p>
+<p>Os dois jeitos coexistem e a escolha é de gosto. A interface aceita ser estendida por outra interface e
+aparece com o nome nas mensagens de erro; o alias aceita união e tipos condicionais. Onde a recursão é de
+objeto, o time da Ana usa interface; onde é de dado arbitrário, usa alias com união.</p>
+
+<dl class="anatomy">
+<dt>interface Categoria { filhos: Categoria[] }</dt>
+<dd>Recursão direta com interface. O nome está no escopo do próprio corpo e a lista pode ser vazia — esse é o
+caso base.</dd>
+<dt>type Json = … | Json[] | { [k: string]: Json }</dt>
+<dd>Recursão em união. Cada <code>|</code> é uma alternativa e o <code>Json</code> dentro de
+<code>[]</code> adia a avaliação.</dd>
+<dt>{ readonly [K in keyof T]: Profundo&lt;T[K]&gt; }</dt>
+<dd>Mapped type recursivo: aplica a transformação em cada propriedade e desce um nível por vez.</dd>
+<dt>`${infer A},${infer B}` ? [A, ...Separar&lt;B&gt;] : [T]</dt>
+<dd>Recursão em texto: consome um pedaço por vez até não sobrar separador. O ramo final é o caso base.</dd>
+<dt>[T] extends [infer A, ...infer R]</dt>
+<dd>Recursão em tupla: separa cabeça e resto. Sempre precisa de um teste que reconheça a tupla vazia.</dd>
+<dt>TS2589</dt>
+<dd>“Type instantiation is excessively deep and possibly infinite”: o compilador desistiu antes de terminar a
+conta. Acontece com dado profundo demais ou com tipo sem caso base.</dd>
+</dl>
+
+<h2>3. Recursão em união: o tipo de qualquer JSON</h2>
+<p>O tipo mais copiado da internet é <code>type Json = string | number | boolean | null | Json[] | { [chave:
+string]: Json }</code>. Ele é uma união de seis alternativas, duas delas recursivas. A leitura é por partes:
+um valor JSON é um dos primitivos, ou uma lista de valores JSON, ou um objeto cujos valores são valores JSON.
+Repare que o <code>undefined</code> não está na lista — JSON não tem <code>undefined</code> — e que
+<code>Date</code> também não: em JSON, data é texto.</p>
+<p>Esse tipo é útil para descrever a fronteira de dados que vem de fora, e é honesto sobre o que entrega: ele
+garante que você não vai passar uma função para dentro do JSON, e não garante nada sobre os campos. Se a Ana
+declara <code>const resposta: Json</code>, ela não consegue acessar <code>resposta.preco</code> sem estreitar
+antes, porque <code>preco</code> pode não existir em um número. É o preço de descrever o desconhecido, e é
+exatamente o que você quer numa camada que ainda não sabe o formato.</p>
+<p>O mesmo padrão descreve a árvore de categorias, o comentário com respostas e a configuração aninhada. Muda
+o caso base e mudam as alternativas; a engrenagem é sempre a mesma. Quando você vir um tipo com o próprio nome
+no lado direito, procure primeiro o caso base — é ele que impede o compilador de girar em falso.</p>
+
+<div class="tryts" data-goal="ok:;;rodou:&quot;itens&quot;">
+  <p class="try-task">O tipo <code>Json</code> só aceita primitivos, então um objeto não cabe nele. Complete o
+  alias com as duas alternativas recursivas — array de <code>Json</code> e objeto com valores
+  <code>Json</code> — para o pedido compilar. A meta confere também que o console imprimiu a chave
+  <code>"itens"</code>.</p>
+<pre class="ts">type Json = string | number | boolean | null;
+
+const pedido: Json = { item: 'pao', qtd: 2, itens: [{ nome: 'café' }] };
+
+console.log(JSON.stringify(pedido));
+</pre>
+<pre class="out">
+diagnósticos
+  TS2322 · linha 3, coluna 7 · Type '{ item: string; qtd: number; itens: { nome: string; }[]; }' is not assignable to type 'Json'.
+js emitido
+  "use strict";
+  const pedido = { item: 'pao', qtd: 2, itens: [{ nome: 'café' }] };
+  console.log(JSON.stringify(pedido));
+rodou
+  {"item":"pao","qtd":2,"itens":[{"nome":"café"}]}
+</pre>
+<pre class="solucao">type Json = string | number | boolean | null | Json[] | { [chave: string]: Json };
+
+const pedido: Json = { item: 'pao', qtd: 2, itens: [{ nome: 'café' }] };
+
+console.log(JSON.stringify(pedido));
+</pre>
+</div>
+
+<h2>4. Mapped type recursivo: descer todos os níveis</h2>
+<p>Recursão também serve para transformar. Um mapped type percorre as chaves de um objeto; se cada valor dele
+for transformado pelo mesmo mapped type, a transformação desce todos os níveis. É assim que se escreve
+<code>DeepReadonly</code>, o irmão profundo do <code>Readonly</code>: cada propriedade vira
+<code>readonly</code> e cada objeto dentro dela também, até chegar nos primitivos, onde não há mais o que
+percorrer.</p>
+<p>A forma exige um teste antes: <code>T extends object ? { readonly [K in keyof T]: Profundo&lt;T[K]&gt; } :
+T</code>. O <code>T extends object</code> é o caso base — quando o tipo não é objeto, devolvemos ele mesmo e a
+recursão para. Sem esse teste, o compilador tentaria percorrer <code>keyof string</code> e o resultado viraria
+uma bagunça, quando não um erro de instanciação profunda. Arrays precisam de um ramo próprio, porque mapear um
+array com <code>keyof</code> devolve as propriedades do array e não os itens.</p>
+<p>O resultado é útil e perigoso na mesma medida. Útil porque o compilador passa a recusar escrita em qualquer
+nível, e a mensagem fala em <code>read-only property</code> — a Ana usa isso no objeto de configuração que não
+pode ser alterado depois de carregado. Perigoso porque <code>DeepReadonly</code> apaga métodos e transforma
+tudo em estrutura de dados; em objeto que tem função dentro, o resultado é um tipo que não se pode chamar. Como
+sempre, o tipo certo depende de para que ele serve.</p>
+
+<div class="tryts" data-goal="erro:TS2322;;texto:incompatible">
+  <p class="try-task">O alias está com <code>any</code> e aceita até função dentro do carrinho. Troque pelo tipo
+  recursivo <code>Json</code>. A missão fecha quando o painel mostrar o <code>TS2322</code> reclamando que a
+  propriedade <code>total</code> é incompatível — sinal de que o objeto recursivo está conferindo de verdade.</p>
+<pre class="ts">type Json = any; // troque pelo tipo recursivo de JSON
+
+const carrinho: Json = { total: () =&gt; 1 };
+
+console.log(carrinho);
+</pre>
+<pre class="out">
+diagnósticos
+  nenhum — compila sem erro
+js emitido
+  "use strict";
+  const carrinho = { total: () =&gt; 1 };
+  console.log(carrinho);
+rodou
+  {}
+</pre>
+<pre class="solucao">type Json = string | number | boolean | null | Json[] | { [chave: string]: Json };
+
+const carrinho: Json = { total: () =&gt; 1 };
+
+console.log(carrinho);
+</pre>
+</div>
+
+<h2>5. Recursão em texto e em tupla</h2>
+<p>O terceiro tipo de recursão é o que consome uma entrada. Em tupla, o padrão é
+<code>T extends [infer A, ...infer R] ? [A, ...Recursivo&lt;R&gt;] : []</code>: pega a cabeça, guarda, e chama a
+si mesmo no resto. Em texto, com template literal, o padrão é análogo:
+<code>T extends `${infer A},${infer B}` ? [A, ...Separar&lt;B&gt;] : [T]</code> transforma
+<code>'cafe,pao,bolo'</code> na tupla <code>['cafe', 'pao', 'bolo']</code>. Cada chamada come um pedaço, e o
+caso base é quando não há mais separador.</p>
+<p>Esse consumo um-a-um é o que faz o compilador ter trabalho: cada pedaço é uma instanciação nova. Um texto
+com três vírgulas custa três passos; com cinquenta, cinquenta passos — e aí você está na fronteira do limite
+que a próxima seção explica. Por isso a receita é usada com parcimônia em biblioteca: separar uma lista de tags
+de tamanho livre é útil, mas ninguém precisa disso para cada string do sistema.</p>
+<p>Em tuplas, a mesma técnica aparece em bibliotecas de função: <code>curry</code>, <code>pipe</code>,
+verificação de tamanho de argumentos. O padrão de leitura é sempre “cabeça e resto, com um caso base para a
+lista vazia”. Se você escrever a recursão e o compilador reclamar de instanciação profunda, quase sempre é o
+caso base que ficou de fora ou que devolve o próprio tipo em vez de parar.</p>
+
+<div class="tryts" data-goal="ok:;;js:const caminho = 'dono.cidade'">
+  <p class="try-task">Juntando mapped type com template literal, <code>Caminhos</code> monta o caminho com ponto
+  até cada folha do objeto. A constante está apontando para um campo que não existe. Troque pelo caminho válido
+  e confira, no “js emitido”, que o tipo recursivo sumiu e sobrou só a constante.</p>
+<pre class="ts">type Caminhos&lt;T&gt; = {
+  [K in keyof T &amp; string]: T[K] extends object ? K | `${K}.${Caminhos&lt;T[K]&gt;}` : K;
+}[keyof T &amp; string];
+
+type Loja = { nome: string; dono: { nome: string; cidade: string } };
+
+const caminho: Caminhos&lt;Loja&gt; = 'dono.cep';
+
+console.log(caminho);
+</pre>
+<pre class="out">
+diagnósticos
+  TS2322 · linha 7, coluna 7 · Type '"dono.cep"' is not assignable to type 'Caminhos&lt;Loja&gt;'.
+js emitido
+  "use strict";
+  const caminho = 'dono.cep';
+  console.log(caminho);
+rodou
+  dono.cep
+</pre>
+<pre class="solucao">type Caminhos&lt;T&gt; = {
+  [K in keyof T &amp; string]: T[K] extends object ? K | `${K}.${Caminhos&lt;T[K]&gt;}` : K;
+}[keyof T &amp; string];
+
+type Loja = { nome: string; dono: { nome: string; cidade: string } };
+
+const caminho: Caminhos&lt;Loja&gt; = 'dono.cidade';
+
+console.log(caminho);
+</pre>
+</div>
+
+<h2>6. O limite: <code>TS2589</code></h2>
+<p>O compilador não é infinito. Cada vez que ele expande um tipo recursivo, conta uma instanciação, e quando a
+conta passa do limite interno — cem por padrão, e o número é de instanciações, não de itens — ele para e
+responde <code>TS2589</code>: “Type instantiation is excessively deep and possibly infinite”. Não é bug do seu código: é o compilador recusando trabalhar para sempre. O número
+não aparece na mensagem, e é por isso que o erro assusta; a tradução é “seu tipo pediu profundidade demais”.</p>
+<p>Uma tupla de cinquenta posições já basta para estourar o limite no exemplo da aula, porque cada nível do
+tipo consome mais de uma instanciação. Dado real raramente chega perto disso, mas tipo recursivo mal escrito
+chega fácil: uma recursão que não para, um caso base que devolve o próprio tipo, ou um mapped type aplicado a
+um tipo que já é enorme. Quando o <code>TS2589</code> aparece num arquivo que compilava ontem, a causa quase
+sempre é um dado que cresceu ou um tipo que ganhou mais um nível de aninhamento.</p>
+<p>Há um segundo limite, silencioso, que é a paciência do editor. Tipo recursivo grande deixa o autocompletar
+lento e o tempo de checagem do projeto maior. Se o <code>tsc</code> do CI passou de dez segundos para um
+minuto depois de um tipo novo, vale investigar: recursão de tipo é uma ferramenta cara, e a conta é paga em
+toda compilação, para todo mundo do time.</p>
+
+<div class="table-wrap">
+<table class="ref">
+<thead><tr><th>Recursão</th><th>Onde serve</th><th>Cuidado</th></tr></thead>
+<tbody>
+<tr><td><code>interface</code> com lista de si mesma</td><td>árvore de categorias, comentários</td><td>aceitar lista vazia como caso base</td></tr>
+<tr><td>união com <code>Json[]</code> e objeto</td><td>dado de API, configuração aninhada</td><td>não valida em tempo de execução</td></tr>
+<tr><td>mapped type recursivo</td><td><code>DeepReadonly</code>, <code>DeepPartial</code></td><td>apaga métodos e explode em tipo fundo</td></tr>
+<tr><td>template literal recursivo</td><td>separar texto por vírgula</td><td>uma instanciação por pedaço</td></tr>
+<tr><td>tupla com <code>...infer R</code></td><td>funções de aridade variável</td><td>precisa do ramo da lista vazia</td></tr>
+</tbody>
+</table>
+</div>
+
+<h2>7. Escrevendo para não estourar</h2>
+<p>A primeira regra é ter o caso base explícito e de fácil leitura. Em vez de confiar num <code>extends
+object</code> que pode ser verdadeiro para coisas que você não esperava, escreva o teste mais estreito:
+<code>T extends (infer U)[] ? … : T extends Record&lt;string, unknown&gt; ? … : T</code>. O compilador segue os
+ramos na ordem e para no primeiro que casar, então ordem é decisão de projeto, não detalhe.</p>
+<p>A segunda regra é preferir estrutura a profundidade. Um tipo que percorre objeto de três níveis fixos não
+precisa ser recursivo; três linhas resolvem e não gastam instanciação. Recursão vale quando a profundidade é
+desconhecida de verdade. Na loja da Ana, a árvore de categorias é desconhecida; o objeto de configuração de
+frete, não — tem exatamente três campos, e um tipo escrito à mão é mais rápido e mais legível.</p>
+<p>A terceira é desconfiar de recursão sobre dado de fora. Se o JSON que chega da API puder ter cinquenta
+níveis, o tipo recursivo vai conferir os cinquenta na compilação, e o custo é alto para um ganho pequeno: na
+fronteira, o que protege é validação em tempo de execução, como a aula de tipar JSON mostra. Use o tipo
+recursivo para descrever, não para validar.</p>
+
+<h2>8. Alias circular: <code>TS2456</code></h2>
+<p><code>type X = X</code> é o caso mais puro de circularidade sem saída, e o compilador responde com
+<code>TS2456</code>: “Type alias 'X' circularly references itself”. A frase é precisa: o alias se referencia
+sem nenhuma estrutura no meio. Colocar a auto-referência dentro de um objeto, de um array ou de uma união
+resolve, porque aí existe um ponto onde a expansão pode parar.</p>
+<p>O erro também aparece de forma indireta. <code>type Profundo&lt;T&gt; = { [K in keyof T]: Profundo&lt;T[K]&gt;
+}</code> compila; mas <code>type A = Profundo&lt;A&gt;</code> dá <code>TS2456</code>, porque aplicar o mapped
+type a si mesmo não tem onde parar. Nesse caso o problema não está na definição e sim no uso — e a mensagem
+aponta para a linha do alias que recebe a aplicação, o que ajuda a localizar.</p>
+<p>Interfaces não têm esse erro para a auto-referência direta: <code>interface A { proximo: A }</code> é aceito
+porque objeto pode ser recursivo por natureza, e o compilador só anda um nível quando precisa. Isso não
+significa que o tipo é bom: uma lista ligada sem <code>null</code> no fim é infinita, e o código que percorre
+vai estourar em tempo de execução. A recursão no tipo descreve uma estrutura; a parada real depende do dado e
+do seu código.</p>
+
+<div class="cenario">
+<p class="cen-titulo">A árvore de categorias funcionava e parou</p>
+<p>Depois de importar o catálogo novo, o compilador passou a devolver <code>TS2589</code> na linha em que a
+árvore era tipada. O culpado não era a interface <code>Categoria</code> e sim um tipo auxiliar que achatava a
+árvore em lista, recursivamente, e que agora era aplicado a uma árvore com quarenta níveis. O conserto foi
+tipar o resultado do achatamento como <code>Categoria[]</code> simples e deixar a profundidade para o código de
+execução.</p>
+</div>
+
+<h2>9. Erros comuns</h2>
+<p>O primeiro é esquecer o caso base. Uma recursão em tupla sem o ramo <code>: []</code> nunca termina de
+encaixar, e o resultado é <code>TS2589</code> ou um tipo que nunca satisfaz. O segundo é colocar
+<code>any</code> no caso base para “resolver o erro”: isso desliga a conferência justamente no ponto onde a
+recursão para, e o tipo passa a aceitar qualquer coisa de qualquer profundidade. Se o caso base é
+<code>any</code>, a recursão inteira é decorativa.</p>
+<p>O terceiro, específico de união, é esquecer que a ordem das alternativas muda a leitura.
+<code>{ [k: string]: Json }</code> antes de <code>Json[]</code> não quebra nada, mas em conditional type a
+ordem decide qual ramo vence. O quarto é confundir recursão de tipo com recursão de valor: o tipo não percorre
+nada em tempo de execução, ele só descreve. Um objeto de dez mil nós passa pelo tipo recursivo sem custo
+nenhum em runtime — o custo de percorrer é do seu <code>for</code>.</p>
+<p>O quinto é usar recursão onde o dado tem profundidade fixa. Nesse caso, escreva os níveis na mão ou use
+interface com composição. O sexto é tentar recursão com <code>keyof</code> em tipo que tem índice string: o
+compilador desiste de enumerar e devolve <code>string</code>. Se o seu mapped type recursivo sumiu, olhe se o
+objeto não tem índice aberto — índice aberto não tem chaves para percorrer.</p>
+
+<div class="cenario">
+<p class="cen-titulo">O caso base devolvia o próprio tipo</p>
+<p>Ao escrever o tipo que desce por um objeto, a Ana deixou o ramo final como <code>Profundo&lt;T&gt;</code>
+em vez de <code>T</code>. O compilador tentou expandir para sempre e respondeu <code>TS2589</code>. A correção
+foi de três caracteres e o erro de uma tarde. Quando o limite aparece num tipo curto, essa é a primeira coisa a
+conferir: o ramo que deveria parar está chamando a si mesmo?</p>
+</div>
+
+<h2>10. Depurando recursão</h2>
+<p>O roteiro é sempre o mesmo. Primeiro, materialize o resultado num alias intermediário — <code>type
+Teste = Separar&lt;'cafe,pao'&gt;</code> — e passe o mouse: o editor mostra a expansão. Segundo, vá reduzindo a
+entrada até o tipo compilar; o ponto em que ele para de estourar indica onde a recursão está gastando demais.
+Terceiro, confira o caso base antes de mexer em qualquer outra coisa.</p>
+<p>No terminal, o compilador é econômico: ele não mostra quantas instanciações foram tentadas, só o veredito.
+Por isso o hábito de reduzir a entrada funciona melhor do que ler a mensagem com atenção. E vale registrar as
+duas mensagens no mesmo lugar, porque elas se confundem: <code>TS2456</code> é circularidade sem saída no
+alias; <code>TS2589</code> é profundidade demais na instanciação. A primeira se corrige pondo estrutura no
+meio; a segunda, encurtando a recursão ou o dado.</p>
+
+<div class="table-wrap">
+<table class="ref">
+<thead><tr><th>A mensagem diz…</th><th>Causa provável</th><th>O que fazer</th></tr></thead>
+<tbody>
+<tr><td><code>TS2456</code> circularly references itself</td><td>o alias se cita sem estrutura no meio</td><td>colocar array, objeto ou união antes da auto-referência</td></tr>
+<tr><td><code>TS2589</code> excessively deep</td><td>falta caso base, ou profundidade real muito alta</td><td>revisar o ramo final e reduzir a entrada</td></tr>
+<tr><td><code>TS2345</code> … not assignable to 'never'</td><td>o caso base devolveu <code>never</code> em vez do tipo</td><td>devolver <code>T</code> no ramo que para</td></tr>
+<tr><td><code>TS2322</code> … not assignable to 'Json'</td><td>o valor tem função, <code>Date</code> ou <code>undefined</code></td><td>converter antes de declarar como JSON</td></tr>
+</tbody>
+</table>
+</div>
+
+<pre class="term">$ npx tsc --noEmit
+
+main.ts:3:17 - error TS2589: Type instantiation is excessively deep
+and possibly infinite.
+
+3 type Profundo = Rec&lt;[1, 2, 3, …]&gt;;
+                  ~~~~~~~~~~~~~~~~~
+
+Found 1 error in the same file.
+</pre>
+<p>A linha apontada é a do <em>uso</em> da recursão, não a da declaração, e o trecho sublinhado é a aplicação
+que estourou. O <code>…</code> no lugar da lista é do próprio compilador, que encurta a exibição de tipos
+grandes. Quando isso aparecer, não tente ler a lista inteira: conte quantos níveis o seu tipo consome e compare com o que o dado realmente precisa.</p>
+
+<pre class="term">$ npx tsc --noEmit
+
+main.ts:1:6 - error TS2456: Type alias 'X' circularly references itself.
+
+1 type X = X;
+       ~
+
+Found 1 error in the same file.
+</pre>
+<p>Aqui o compilador aponta literalmente para o nome. A correção é acrescentar a estrutura que adia a
+avaliação: <code>type X = { proximo: X }</code>, ou uma união com um caso base. Se você queria mesmo a lista
+infinita, ela continua infinita no tipo — a diferença é que agora o compilador consegue andar um nível por
+vez.</p>
+
+<div class="cenario">
+<p class="cen-titulo">O tipo recursivo aceitava função dentro do dado</p>
+<p>Com <code>type Json = any</code>, o objeto do carrinho passava com uma função na propriedade
+<code>total</code>. Quando ela trocou para o tipo recursivo de JSON, o compilador reclamou: função não é valor
+JSON. É o tipo ganhando o salário, e é também o lembrete de que a validação de dado real continua sendo código
+de execução — o tipo só impede que o erro nasça no seu arquivo.</p>
+</div>
+
+<div class="exercise">
+<p class="ex-titulo">Complete os tipos recursivos</p>
+<div class="ex-code">interface Categoria {
+  nome: string;
+  filhos: <input data-answer="Categoria[]">;
+}
+
+type Json = string | number | boolean | null | Json[] | { [chave: string]: <input data-answer="Json"> };
+
+type Profundo&lt;T&gt; = T extends object ? { readonly [K in keyof T]: <input data-answer="Profundo<T[K]>"> } : <input data-answer="T">;
+
+type Separar&lt;T&gt; = T extends `${infer A},${infer B}` ? [A, ...Separar&lt;B&gt;] : <input data-answer="[T]">;</div>
+<p class="ex-dica">Dica: no primeiro buraco, a lista de si mesmo usa o nome da própria interface com colchetes.
+No segundo, o valor do objeto é o próprio <code>Json</code>. No <code>Profundo</code>, a transformação desce
+um nível e o caso base é o tipo original. No último, o ramo final é a tupla com o único pedaço que sobrou.</p>
+</div>
+
+<div class="mc" data-answer="2"><p class="mc-q">1. Por que <code>type X = X</code> não compila, e uma interface
+com o próprio nome compila?</p>
+<label><input type="radio" name="q1"> porque interfaces são sempre mais permissivas que aliases</label>
+<label><input type="radio" name="q1"> porque no alias não há estrutura que adie a avaliação, e sem isso não existe saída</label>
+<label><input type="radio" name="q1"> porque o nome do alias precisa começar com maiúscula</label>
+</div>
+<div class="mc" data-answer="3"><p class="mc-q">2. O que o <code>TS2589</code> está dizendo?</p>
+<label><input type="radio" name="q2"> que o tipo tem uma propriedade obrigatória faltando</label>
+<label><input type="radio" name="q2"> que a recursão do valor vai estourar a pilha em tempo de execução</label>
+<label><input type="radio" name="q2"> que a expansão do tipo passou do limite de instanciações do compilador</label>
+</div>
+<div class="mc" data-answer="1"><p class="mc-q">3. Qual é o papel do caso base numa recursão de tipo?</p>
+<label><input type="radio" name="q3"> parar a expansão quando o tipo não tem mais o que descer</label>
+<label><input type="radio" name="q3"> devolver <code>any</code> quando não sabe o que devolver</label>
+<label><input type="radio" name="q3"> impedir que o JavaScript emitido entre em laço infinito</label>
+</div>
+
+<h2>Resumo</h2>
+<p>Tipo recursivo é o tipo que se refere a si mesmo para descrever estrutura de profundidade desconhecida:
+árvore de categorias, comentário com respostas, JSON, configuração aninhada. Com <code>interface</code> a
+recursão é direta — <code>filhos: Categoria[]</code> —, e com <code>type</code> o nome precisa aparecer atrás
+de estrutura, como <code>Json[]</code> ou <code>{ [chave: string]: Json }</code>; a referência solta
+(<code>type X = X</code>) dá <code>TS2456</code>. Os três usos mais comuns são união recursiva (JSON), mapped
+type recursivo (<code>DeepReadonly</code>, <code>DeepPartial</code>) e consumo de entrada (tupla com
+<code>...infer R</code>, texto com template literal). Toda recursão precisa de caso base explícito; sem ele, o
+compilador desiste com <code>TS2589</code>, que é limite de instanciação e não erro de sintaxe. Escreva
+recursão só onde a profundidade é desconhecida de verdade, prefira o teste mais estreito no caso base e lembre
+que tipo não valida dado: quem percorre o objeto em tempo de execução ainda é o seu código.</p>
+
+<div class="pager"></div>
+</div>
+</main>
+</div>
+
+<script src="assets/site.js"></script>
+</body>
+</html>

@@ -1,0 +1,492 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Callbacks tipados: passar função como argumento | Guia TypeScript</title>
+<meta name="description" content="Callbacks no TypeScript: tipar a função que recebe outra função, os argumentos que o forEach passa, callback que devolve valor no map e no sort e o erro TS2345 explicado.">
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="assets/style.css">
+<script>(function(){try{var t=localStorage.getItem("tema");if(t)document.documentElement.setAttribute("data-theme",t);}catch(e){}})();</script>
+</head>
+<body>
+<div class="layout">
+<nav class="sidebar" id="sidebar" aria-label="Tópicos"></nav>
+<main class="main">
+<div class="content">
+<div class="pager"></div>
+
+<h1><span class="hl">Callbacks</span>: a função que recebe outra função</h1>
+<p class="intro">Na loja da Ana, quase tudo acontece por callback: o carrinho percorre os itens e mostra cada
+um, a lista de preços é ordenada por um comparador, o pedido avisa a cozinha quando fecha. Cada uma dessas
+peças é uma função entregue a outra função, e é aí que os tipos ficam interessantes — quem recebe precisa
+dizer que função aceita, e quem passa precisa entregar uma função que caiba. Nesta aula a Ana aprende a
+declarar o tipo do callback, a entender os argumentos que o chamador entrega e a ler o
+<code>TS2345</code> quando a conta não fecha. O compilador roda de verdade na caixa, com o modo estrito.</p>
+
+<div class="note">
+<strong>Você vai aprender</strong>
+<ul>
+  <li>O que é callback e por que ele aparece em quase toda API de lista.</li>
+  <li>Como declarar o tipo da função que recebe outra função.</li>
+  <li>Quais argumentos o <code>forEach</code>, o <code>map</code> e o <code>filter</code> entregam.</li>
+  <li>Por que passar uma função pronta às vezes não compila, e como envolver numa arrow resolve.</li>
+  <li>Como tipar callback que devolve valor, como o comparador do <code>sort</code>.</li>
+  <li>O que <code>void</code> significa na posição de callback.</li>
+</ul>
+</div>
+
+<h2>1. O que é um callback</h2>
+<p>Callback é uma função passada como argumento para outra função, para ser chamada em algum momento por
+dentro. Em JavaScript isso é rotina: <code>precos.forEach(mostrar)</code> passa <code>mostrar</code> para o
+<code>forEach</code>, que chama <code>mostrar</code> uma vez por item. Quem escreve o callback decide o que
+fazer com cada item; quem chama decide quando e com que argumentos. O tipo existe justamente para combinar
+essas duas decisões.</p>
+<p>Na loja, o callback aparece em três formas. A primeira é ação por item: mostrar, salvar, enviar. A segunda
+é transformação: o <code>map</code> recebe uma função que vira item em outra coisa. A terceira é decisão: o
+<code>filter</code> recebe uma função que responde sim ou não, e o <code>sort</code> recebe uma que responde
+quem vem antes. As três têm assinaturas diferentes, e reconhecer qual é qual evita metade dos erros.</p>
+<p>Do ponto de vista de tipo, callback é só um parâmetro cujo tipo é função:
+<code>function percorrer(itens: number[], aoVer: (preco: number) =&gt; void)</code>. O segundo parâmetro não
+é um dado, é um pedaço de comportamento. O compilador confere duas coisas: se a função passada cabe no tipo
+declarado e se a chamada interna passa os argumentos que esse tipo promete.</p>
+<p>Há um jeito de reconhecer callback em código alheio: o parâmetro é chamado dentro do corpo por um nome que
+veio de fora, como <code>aoVer(preco)</code> ou <code>cb(valor)</code>. Se você vê uma chamada de função que
+não foi declarada ali e não é método de nada, provavelmente é callback. Saber disso ajuda a descobrir, na
+leitura, quem decide o quê: quem escreve o callback decide o comportamento; quem chama decide o
+momento.</p>
+
+<h2>2. O contrato de quem recebe callback</h2>
+<p>Quem recebe callback declara o tipo dele como qualquer outro parâmetro: nome, dois pontos e a assinatura da
+função. O nome costuma ser <code>callback</code>, <code>fn</code> ou algo que diga o momento —
+<code>aoFechar</code>, <code>aoVerItem</code>. A assinatura tem parâmetros e retorno, e ambos importam: os
+parâmetros dizem o que o chamador vai entregar, o retorno diz o que ele espera de volta.</p>
+<p>Dentro do corpo da função receptora, o callback é chamado como qualquer função. O compilador confere se os
+argumentos da chamada batem com o tipo declarado, e é isso que garante que o callback vai receber o que
+espera. Se você declarar <code>(preco: number) =&gt; void</code> e chamar <code>aoVer("Café")</code>, o erro
+aparece na chamada interna — e esse erro é do autor da função, não de quem passou o callback.</p>
+<p>Uma boa prática da loja: nomear o tipo do callback quando ele é usado em mais de um lugar.
+<code>type Ouvinte = (total: number) =&gt; void</code> deixa a assinatura curta e o erro legível. É o mesmo
+raciocínio de dar nome à forma do objeto, aplicado a função — e a aula de arrow functions já mostrou como
+fazer isso com <code>type</code>.</p>
+
+<dl class="anatomy">
+<dt>aoFechar: (total: number) =&gt; void</dt>
+<dd>Callback como parâmetro: nome, dois pontos, assinatura da função. A seta aqui é de tipo, não de
+código.</dd>
+<dt>aoFechar(total)</dt>
+<dd>A chamada interna. O compilador confere se os argumentos batem com o tipo declarado no parâmetro.</dd>
+<dt>aoFechar?.(total)</dt>
+<dd>Chamada de callback opcional. Se o parâmetro não veio, a expressão vira <code>undefined</code> em vez de
+estourar.</dd>
+<dt>precos.forEach(mostrar)</dt>
+<dd>Função pronta como callback. Só compila se a assinatura de <code>mostrar</code> couber na que o
+<code>forEach</code> promete.</dd>
+<dt>precos.forEach((p) =&gt; mostrar(p, 'R$'))</dt>
+<dd>Arrow adaptando a chamada. É o jeito padrão de encaixar uma função que recebe argumentos diferentes dos
+que o chamador entrega.</dd>
+<dt>type Ouvinte = (total: number) =&gt; void</dt>
+<dd>O tipo do callback com nome. Deixa a assinatura curta, reaproveitável e a mensagem de erro mais
+legível.</dd>
+</dl>
+
+<h2>3. Função pronta ou arrow</h2>
+<p>Há dois jeitos de passar callback. O primeiro é entregar uma função que já existe:
+<code>precos.forEach(mostrar)</code>. O segundo é escrever a função na hora:
+<code>precos.forEach((preco) =&gt; mostrar(preco, "R$"))</code>. Os dois compilam quando a assinatura bate, e a
+escolha é de legibilidade. Função nomeada aparece melhor no rastro de erro e pode ser testada separadamente;
+arrow é melhor quando você precisa adaptar argumentos.</p>
+<p>A adaptação é o ponto. O <code>forEach</code> de <code>number[]</code> chama o callback com até três
+argumentos: o valor, o índice e a lista. Se a sua função recebe dois — preço e moeda —, o
+<code>forEach</code> vai passar o índice como segundo argumento, e o compilador recusa com
+<code>TS2345</code>. Ele está impedindo um bug real: sem a checagem, a etiqueta sairia com <code>0</code> no
+lugar da moeda.</p>
+<p>O conserto é envolver numa arrow: <code>precos.forEach((preco) =&gt; mostrar(preco, "R$"))</code>. A arrow
+tem exatamente o formato que o <code>forEach</code> espera, e dentro dela você chama a função original com os
+argumentos certos. Envolver é a forma padrão de adaptar assinatura, e você vai fazer isso muito em código
+real.</p>
+
+<pre class="term">$ npx tsc --noEmit
+
+main.ts:7:16 - error TS2345: Argument of type '(preco: number, moeda: string) =&gt; void'
+  is not assignable to parameter of type '(value: number, index: number, array: number[]) =&gt; void'.
+  Types of parameters 'moeda' and 'index' are incompatible.
+    Type 'number' is not assignable to type 'string'.
+
+7 precos.forEach(mostrar);
+                 ~~~~~~~
+
+Found 1 error.
+</pre>
+<p>A mensagem é longa e vale ler por partes. Primeiro ela mostra a assinatura que você passou; depois, a que o
+<code>forEach</code> espera; por fim, o ponto exato de incompatibilidade: <code>moeda</code> é
+<code>string</code> e <code>index</code> é <code>number</code>. Não é o TypeScript sendo rígido — é ele
+mostrando que o segundo argumento que chegaria não serve. O conserto está na chamada, não na função
+<code>mostrar</code>.</p>
+
+<div class="tryts" data-goal="ok:;;rodou:R$ 0.90">
+  <p class="try-task">O <code>forEach</code> passa valor, índice e lista; a função <code>mostrar</code> espera
+  preço e moeda, então o compilador recusa e o índice vai parar no lugar da moeda. Envolva a chamada numa
+  arrow para a saída sair com <code>R$</code> em todas as linhas.</p>
+<pre class="ts">function mostrar(preco: number, moeda: string): void {
+  console.log(moeda + ' ' + preco.toFixed(2));
+}
+
+const precos = [32.9, 0.9, 28];
+
+precos.forEach(mostrar);
+</pre>
+<pre class="out">
+diagnósticos
+  TS2345 · linha 7, coluna 16 · Argument of type '(preco: number, moeda: string) =&gt; void' is not assignable to parameter of type '(value: number, index: number, array: number[]) =&gt; void'. Types of parameters 'moeda' and 'index' are incompatible. Type 'number' is not assignable to type 'string'.
+js emitido
+  "use strict";
+  function mostrar(preco, moeda) {
+      console.log(moeda + ' ' + preco.toFixed(2));
+  }
+  const precos = [32.9, 0.9, 28];
+  precos.forEach(mostrar);
+rodou
+  0 32.90
+  1 0.90
+  2 28.00
+</pre>
+<pre class="solucao">function mostrar(preco: number, moeda: string): void {
+  console.log(moeda + ' ' + preco.toFixed(2));
+}
+
+const precos = [32.9, 0.9, 28];
+
+precos.forEach((preco) =&gt; mostrar(preco, 'R$'));
+</pre>
+</div>
+
+<h2>4. Os argumentos que o chamador entrega</h2>
+<p>Cada função de lista entrega um conjunto diferente de argumentos ao callback, e saber isso evita erro de
+contagem. O <code>forEach</code> entrega valor, índice e o array inteiro. O <code>map</code> entrega os mesmos
+três e espera um retorno. O <code>filter</code> entrega os três e espera um booleano. O <code>reduce</code>
+entrega acumulador, valor atual, índice e array, e espera o novo acumulador. O <code>sort</code> entrega dois
+itens e espera um número negativo, zero ou positivo.</p>
+<p>Você pode usar menos argumentos do que recebe: uma arrow de um parâmetro só funciona perfeitamente no
+<code>forEach</code>. O contrário não vale — pedir mais argumentos do que o chamador passa dá erro, e é o que
+acontece ao passar <code>mostrar</code> direto no <code>forEach</code>. A função tem dois parâmetros e o
+segundo é texto; o <code>forEach</code> passa número no segundo. Incompatível.</p>
+<p>Existe uma sutileza no <code>sort</code> que vale citar já que ele aparece na loja toda semana: sem
+comparador, ele ordena como texto. <code>[32.9, 0.9, 28].sort()</code> devolve
+<code>[0.9, 28, 32.9]</code> por coincidência dos prefixos, mas <code>[100, 9, 20].sort()</code> devolve
+<code>[100, 20, 9]</code>, porque compara caractere por caractere. O comparador é obrigatório na prática, e o
+tipo dele é <code>(a: number, b: number) =&gt; number</code>.</p>
+
+<pre class="term">$ node -e "precos.forEach((valor, indice) =&gt; console.log(indice, valor))"
+0 32.9
+1 0.9
+2 28
+
+$ node -e "[100, 9, 20].sort().join(', ')"
+100, 20, 9
+
+$ node -e "[100, 9, 20].sort((a, b) =&gt; a - b).join(', ')"
+9, 20, 100
+</pre>
+<p>Três linhas de terminal que explicam dois bugs clássicos. Na primeira, o <code>forEach</code> entrega o
+índice no segundo argumento — é o que ia parar no lugar da moeda. Na segunda, o <code>sort</code> sem
+comparador ordena como texto e coloca <code>100</code> antes de <code>9</code>. Na terceira, o comparador
+numérico resolve. Nenhuma das duas funções avisa; quem sabe o que elas entregam e esperam é você.</p>
+
+<div class="table-wrap">
+<table class="ref">
+<thead><tr><th>Função</th><th>Argumentos do callback</th><th>Retorno esperado</th></tr></thead>
+<tbody>
+<tr><td><code>forEach</code></td><td>valor, índice, array</td><td><code>void</code></td></tr>
+<tr><td><code>map</code></td><td>valor, índice, array</td><td>o novo item</td></tr>
+<tr><td><code>filter</code></td><td>valor, índice, array</td><td><code>boolean</code></td></tr>
+<tr><td><code>reduce</code></td><td>acumulador, valor, índice, array</td><td>o acumulador novo</td></tr>
+<tr><td><code>sort</code></td><td>dois itens</td><td><code>number</code></td></tr>
+</tbody>
+</table>
+</div>
+
+<h2>5. Callback que devolve valor</h2>
+<p>Quando o callback devolve valor, o tipo do retorno faz parte do contrato. No <code>map</code>, o retorno
+define o tipo da lista resultante: devolver <code>string</code> numa lista de <code>number</code> produz
+<code>string[]</code>, e isso é normal e útil. No <code>filter</code>, o retorno precisa ser
+<code>boolean</code>, senão a lista resultante fica estranha e o compilador reclama. No <code>sort</code>, o
+retorno precisa ser número.</p>
+<p>O comparador do <code>sort</code> é o exemplo mais didático porque a assinatura é pequena e o erro é claro.
+<code>function comparar(a, b) { return a - b }</code> sem anotação dá dois <code>TS7006</code>, um por
+parâmetro: o comparador não é chamado por você, é chamado pelo <code>sort</code>, e o tipo dos parâmetros
+precisa vir da anotação. A alternativa é escrever a arrow direto no <code>sort</code>, e aí o contexto tipa
+os parâmetros.</p>
+<p>A diferença entre os dois não é de resultado, é de controle. Função nomeada e anotada pode ser testada
+fora da lista, reaproveitada em vários <code>sort</code> e lida com calma. Arrow no lugar é mais curta e
+mantém a regra perto do uso. Em código de loja, comparador que aparece em três telas merece nome; comparador
+de uma linha merece arrow.</p>
+
+<div class="tryts" data-goal="ok:;;rodou:0.90, 28.00, 32.90">
+  <p class="try-task">O comparador está sem tipos e o compilador reclama de dois parâmetros implícitos. Anote
+  <code>a</code>, <code>b</code> e o retorno para a ordenação sair do menor para o maior, com os preços
+  formatados.</p>
+<pre class="ts">const precos = [32.9, 0.9, 28];
+
+function comparar(a, b) {
+  return a - b;
+}
+
+console.log(precos.sort(comparar).map((p) =&gt; p.toFixed(2)).join(', '));
+</pre>
+<pre class="out">
+diagnósticos
+  TS7006 · linha 3, coluna 19 · Parameter 'a' implicitly has an 'any' type.
+  TS7006 · linha 3, coluna 22 · Parameter 'b' implicitly has an 'any' type.
+js emitido
+  "use strict";
+  const precos = [32.9, 0.9, 28];
+  function comparar(a, b) {
+      return a - b;
+  }
+  console.log(precos.sort(comparar).map((p) =&gt; p.toFixed(2)).join(', '));
+rodou
+  0.90, 28.00, 32.90
+</pre>
+<pre class="solucao">const precos = [32.9, 0.9, 28];
+
+function comparar(a: number, b: number): number {
+  return a - b;
+}
+
+console.log(precos.sort(comparar).map((p) =&gt; p.toFixed(2)).join(', '));
+</pre>
+</div>
+
+<h2>6. Callback com tipo nomeado</h2>
+<p>Quando o callback tem nome, o erro fica mais fácil de ler. <code>type Ouvinte = (total: number) =&gt;
+void</code> e um parâmetro <code>aoFechar: Ouvinte</code> deixam a assinatura curta e a mensagem limpa: o
+compilador diz que a função passada não é compatível com <code>Ouvinte</code>, em vez de recitar a assinatura
+inteira. O nome também documenta o momento: "ouvinte" diz que a função é chamada quando algo acontece.</p>
+<p>O tipo nomeado revela uma regra que confunde: o callback não pode ter mais parâmetros do que o tipo promete.
+Se <code>Ouvinte</code> diz que a função recebe um total, uma arrow com dois parâmetros não cabe — o
+compilador responde <code>TS2345</code> com a frase "Target signature provides too few arguments". A regra é
+de segurança: a arrow esperaria uma taxa que ninguém vai passar, e receberia <code>undefined</code>.</p>
+<p>Existe uma exceção que já apareceu na aula de <code>void</code>: o retorno. Uma função que devolve valor
+cabe num tipo de callback que promete <code>void</code>, porque o valor é ignorado. Já um parâmetro a mais não
+cabe. A assimetria é intencional: retorno extra não causa problema, parâmetro extra espera dado que não
+existe.</p>
+
+<div class="tryts" data-goal="texto:TS2345">
+  <p class="try-task">A caixa compila limpa com o callback de um parâmetro. Acrescente um segundo parâmetro
+  <code>taxa</code> na arrow do <code>fecharPedido</code> e veja o compilador recusar: o tipo
+  <code>Ouvinte</code> promete um argumento só, e a meta pede o <code>TS2345</code> na tela.</p>
+<pre class="ts">type Ouvinte = (total: number) =&gt; void;
+
+function fecharPedido(total: number, aoFechar: Ouvinte): void {
+  console.log('Total: R$ ' + total.toFixed(2));
+  aoFechar(total);
+}
+
+fecharPedido(65.8, (total) =&gt; console.log('Fechado: R$ ' + total.toFixed(2)));
+</pre>
+<pre class="out">
+diagnósticos
+  nenhum — compila sem erro
+js emitido
+  "use strict";
+  function fecharPedido(total, aoFechar) {
+      console.log('Total: R$ ' + total.toFixed(2));
+      aoFechar(total);
+  }
+  fecharPedido(65.8, (total) =&gt; console.log('Fechado: R$ ' + total.toFixed(2)));
+rodou
+  Total: R$ 65.80
+  Fechado: R$ 65.80
+</pre>
+<pre class="solucao">type Ouvinte = (total: number) =&gt; void;
+
+function fecharPedido(total: number, aoFechar: Ouvinte): void {
+  console.log('Total: R$ ' + total.toFixed(2));
+  aoFechar(total);
+}
+
+fecharPedido(65.8, (total, taxa) =&gt; console.log('Taxa: ' + taxa));
+</pre>
+</div>
+
+<h2>7. void no callback, de novo</h2>
+<p>A posição de callback tem uma regra própria para <code>void</code>, e vale repetir porque ela aparece em
+toda API de lista. Quando o tipo do parâmetro diz que o callback devolve <code>void</code>, a função passada
+pode devolver qualquer coisa. <code>precos.forEach((p) =&gt; p * 2)</code> compila mesmo o
+<code>forEach</code> não usando o resultado. A regra existe para não obrigar você a embrulhar funções que já
+existem.</p>
+<p>Isso não significa que o valor vá para algum lugar. Ele é calculado e descartado. Se você queria montar
+uma lista nova, o <code>forEach</code> não é a ferramenta — é o <code>map</code>. Usar
+<code>forEach</code> com <code>push</code> numa lista externa funciona, mas é mais difícil de ler e de testar
+que um <code>map</code> direto. A escolha da função de lista certa evita a maior parte dos callbacks
+complicados.</p>
+<p>Você vai encontrar a marca em quase todo arquivo de tipos de biblioteca: ouvinte de evento, callback de
+temporizador, manipulador de promessa. Em todos, a leitura é a mesma — "passe a função que quiser, o retorno
+não me interessa". Quando a biblioteca se importa com o retorno, ela declara o tipo: o
+<code>map</code> pede <code>(valor) =&gt; U</code> e usa o <code>U</code>; o <code>filter</code> pede
+<code>(valor) =&gt; boolean</code> e decide com ele.</p>
+<p>Outro ponto: função de callback com <code>void</code> não deve ser usada em <code>await</code>. O
+<code>forEach</code> não espera callback assíncrono, e a seção 9 volta nisso. O tipo não avisa, porque
+<code>Promise&lt;void&gt;</code> cabe em <code>() =&gt; void</code> — o valor é ignorado, inclusive a
+promessa.</p>
+<p>Vale a pena ver o efeito com as mãos. <code>const lista = precos.map((p) =&gt; p * 2)</code> devolve lista
+nova, porque o <code>map</code> espera retorno. <code>const quantos = precos.forEach((p) =&gt; p * 2)</code>
+devolve <code>void</code>, e guardar em variável é aceito pelo compilador, mas a variável não serve para nada.
+Se você precisa do resultado, a escolha da função resolve — não o tipo do callback.</p>
+
+<h2>8. Callback opcional e callback que pode falhar</h2>
+<p>Callback pode ser opcional, como qualquer parâmetro: <code>aoFechar?: Ouvinte</code>. Dentro da função,
+chamar exige cuidado, porque o tipo agora inclui <code>undefined</code>:
+<code>aoFechar?.(total)</code> resolve em uma linha, e é o encadeamento opcional aplicado a chamada. A
+alternativa é o <code>if</code> explícito, que deixa o caminho de ausência visível e permite fazer outra
+coisa no lugar.</p>
+<p>Essa é uma decisão de API, não de sintaxe. Função de biblioteca costuma aceitar callback opcional para não
+obrigar quem não se importa com o evento. Função interna da loja costuma exigir o callback, porque quem
+chama sempre tem algo a fazer — e obrigar o argumento evita <code>undefined</code> esquecido no meio do
+fluxo.</p>
+<p>Se o callback pode lançar erro, quem chama precisa saber. O tipo não expressa "pode lançar"; isso fica na
+documentação, no nome ou no retorno de resultado. Em código de loja, a convenção da Ana é: callback que pode
+falhar recebe dois parâmetros, erro e valor, e o chamador decide o que fazer. O tipo fica
+<code>(erro: Error | null, valor?: number) =&gt; void</code>, e todo mundo que passa callback sabe o que
+esperar.</p>
+<p>Um detalhe de ordem: a chamada do callback acontece depois do efeito principal, nunca antes. Registrar o
+pedido e só então avisar quem pediu parece óbvio, e é a diferença entre um aviso verdadeiro e um aviso
+otimista. Quando o efeito principal pode falhar, avise depois do sucesso — e, se o aviso for obrigatório,
+trate a falha dele também.</p>
+<p>Com callback opcional, o cuidado extra é não chamar o que pode não existir. A forma curta
+<code>aoFechar?.(total)</code> compila e resolve; a forma longa <code>if (aoFechar) aoFechar(total)</code> deixa
+o caminho visível e permite fazer outra coisa no <code>else</code>, como gravar num log que ninguém ouviu. As
+duas servem; escolha a que deixa a intenção óbvia para quem ler depois.</p>
+
+<h2>9. Callback assíncrono</h2>
+<p>Callback assíncrono é função que devolve promessa. O tipo é
+<code>(item: number) =&gt; Promise&lt;void&gt;</code>, e ele é aceito onde se espera
+<code>(item: number) =&gt; void</code>, pela mesma regra de <code>void</code> da seção 7. Aceito, mas não
+esperado: o <code>forEach</code> chama todos os callbacks e segue em frente sem aguardar nenhum. Se a ordem
+importa, use <code>for...of</code> com <code>await</code>, ou <code>Promise.all</code> sobre um
+<code>map</code>.</p>
+<p>Uma forma de descobrir o problema em teste é medir o tempo: se o fechamento responde em milissegundos mas
+o banco leva segundos, alguma coisa não está sendo esperada. Instrumentar com um <code>console.log</code> no
+começo e no fim de cada callback mostra a ordem real, e a diferença com a ordem esperada aponta o culpado.</p>
+<p>Esse é um dos bugs mais silenciosos de JavaScript, e o TypeScript não o impede — porque tecnicamente está
+tudo certo. A promessa é criada, o <code>forEach</code> termina, a função seguinte roda antes do primeiro
+callback concluir. A defesa é conhecer o comportamento e escolher a função de lista certa. Tipo não substitui
+conhecimento de API.</p>
+<p>Vale anotar o retorno do callback assíncrono, mesmo que o contexto aceite qualquer coisa. A anotação
+<code>async (item: number): Promise&lt;void&gt; =&gt; { ... }</code> deixa claro para quem lê que há espera
+ali, e o editor mostra a promessa no <em>hover</em>. Em código de loja que fala com banco, essa pista
+economiza depuração.</p>
+<p>Um jeito de perceber o problema antes de rodar: se o callback tem <code>async</code> e a função de lista
+não devolve promessa, desconfie. <code>forEach</code>, <code>map</code>, <code>filter</code> e
+<code>sort</code> são síncronos: eles chamam, recebem o retorno na hora e seguem. Promessa dentro deles é
+promessa que fica solta, e erro dentro dela vira erro não tratado.</p>
+<p>Na prática, a Ana trocou três <code>forEach</code> assíncronos por duas construções. Quando a ordem importa,
+<code>for (const item of itens) { await gravar(item) }</code>, que espera um de cada vez. Quando a ordem não
+importa e a pressa importa, <code>await Promise.all(itens.map((item) =&gt; gravar(item)))</code>, que dispara
+todos e espera o conjunto. As duas dizem na leitura o que o código faz; o <code>forEach</code> assíncrono não
+dizia nada e não esperava nada.</p>
+
+<h2>10. Erros comuns com callback</h2>
+<p>O mais frequente é o <code>TS2345</code> ao passar função com assinatura diferente: parâmetro a mais,
+parâmetro de tipo errado ou retorno incompatível. A leitura é sempre comparar as duas assinaturas — a que o
+chamador promete e a que você escreveu — e adaptar com arrow. O segundo é o <code>TS7006</code> em callback
+nomeado sem anotação, que se resolve anotando os parâmetros. O terceiro é o <code>TS2554</code> na chamada
+interna do callback, quando a função receptora passa menos argumentos do que o tipo declara.</p>
+<p>Há também erros de desenho que os tipos não pegam: callback chamado duas vezes, callback guardado e
+chamado depois que o objeto morreu, callback que muda o array enquanto ele é percorrido. Em todos, a defesa é
+a mesma: mantenha o callback pequeno, sem efeito colateral escondido, e prefira funções que devolvem valor em
+vez de alterar estado. Tipo ajuda a costurar, mas o desenho é seu.</p>
+
+<div class="table-wrap">
+<table class="ref">
+<thead><tr><th>Código</th><th>O que aconteceu</th><th>Conserto</th></tr></thead>
+<tbody>
+<tr><td><code>TS2345</code></td><td>callback incompatível com o tipo</td><td>envolver em arrow</td></tr>
+<tr><td><code>TS7006</code></td><td>parâmetro do callback sem tipo</td><td>anotar o parâmetro</td></tr>
+<tr><td><code>TS2554</code></td><td>chamada interna com argumentos errados</td><td>conferir o tipo do callback</td></tr>
+<tr><td><code>TS2322</code></td><td>retorno incompatível no callback</td><td>devolver o tipo esperado</td></tr>
+</tbody>
+</table>
+</div>
+
+<div class="cenario">
+<p class="cen-titulo">A etiqueta saiu com o índice no lugar da moeda</p>
+<p>O código passava <code>mostrar</code> direto no <code>forEach</code>, e o segundo argumento que o
+<code>forEach</code> entrega é o índice. As linhas saíram como <code>0 32.90</code>, <code>1 0.90</code>,
+<code>2 28.00</code>. Com o modo estrito, o compilador recusou a chamada e o bug não chegou ao cliente. O
+conserto foi envolver numa arrow, que adapta os argumentos para a assinatura da função.</p>
+</div>
+
+<div class="cenario">
+<p class="cen-titulo">O sort ordenou como texto e o relatório ficou errado</p>
+<p>Sem comparador, o <code>sort</code> compara caractere por caractere. A lista <code>[100, 9, 20]</code> saiu
+como <code>[100, 20, 9]</code>, e o relatório de vendas ficou fora de ordem. O comparador
+<code>(a, b) =&gt; a - b</code> resolveu na hora. Na loja, a regra virou: todo <code>sort</code> de número
+tem comparador explícito, sem exceção.</p>
+</div>
+
+<div class="cenario">
+<p class="cen-titulo">O callback assíncrono no forEach não foi esperado</p>
+<p>O fechamento do pedido gravava cada item no banco com <code>forEach</code> assíncrono e respondia "pedido
+fechado" antes de as gravações terminarem. Em teste com um item, funcionava; com dez, metade não gravava. A
+correção foi trocar por <code>Promise.all</code> sobre um <code>map</code> e esperar o conjunto. O tipo não
+acusou nada, porque estava tudo certo: o problema era de expectativa.</p>
+</div>
+
+<h2>Resumo</h2>
+<p>Callback é função passada como argumento, e o tipo dele é a assinatura completa: parâmetros e retorno.
+Quem recebe declara o tipo, quem passa entrega uma função que caiba. As funções de lista entregam mais
+argumentos do que você costuma usar — <code>forEach</code>, <code>map</code> e <code>filter</code> passam
+valor, índice e array —, e é por isso que passar uma função de dois parâmetros direto no
+<code>forEach</code> dá <code>TS2345</code>: o segundo argumento seria o índice. Envolver numa arrow adapta a
+assinatura e é a solução padrão. Callback que devolve valor tem contrato no retorno: <code>map</code> devolve
+o novo item, <code>filter</code> devolve booleano, <code>sort</code> devolve número, e comparador nomeado
+precisa de anotação nos dois parâmetros. Na posição de callback, <code>void</code> aceita função que devolve
+qualquer coisa, mas não aceita parâmetro a mais. Tipar o callback com um <code>type</code> deixa a assinatura
+curta e o erro legível, e é o que você vai querer em código com vários ouvintes. Com objetos, funções tipadas e
+callbacks, você já tem as três peças que sustentam o resto do guia.</p>
+
+<div class="exercise">
+<p class="ex-titulo">Complete o tipo do callback</p>
+<div class="ex-code">type Ouvinte = (total: <input data-answer="number">) =&gt; <input data-answer="void">;
+
+function fecharPedido(total: number, aoFechar: Ouvinte): void {
+  console.log('Total: R$ ' + total.toFixed(2));
+  aoFechar(total);
+}
+
+fecharPedido(65.8, (total) =&gt; console.log('Fechado: R$ ' + total.toFixed(2)));</div>
+<p class="ex-dica">Dica: o callback recebe o total do pedido, que é número, e não devolve nada — ele só
+imprime. <code>void</code> na posição de retorno é o que permite passar uma arrow que devolve
+<code>console.log</code>.</p>
+</div>
+
+<div class="mc" data-answer="2"><p class="mc-q">1. Quem define o tipo dos parâmetros de uma arrow passada como
+callback?</p>
+<label><input type="radio" name="q1"> a própria arrow, que precisa anotar tudo</label>
+<label><input type="radio" name="q1"> a função que recebe o callback, pelo tipo do parâmetro</label>
+<label><input type="radio" name="q1"> o <code>console.log</code>, em tempo de execução</label>
+</div>
+<div class="mc" data-answer="3"><p class="mc-q">2. Por que <code>precos.forEach(mostrar)</code> dá
+<code>TS2345</code> quando <code>mostrar</code> recebe <code>(preco: number, moeda: string)</code>?</p>
+<label><input type="radio" name="q2"> porque <code>forEach</code> não aceita função nomeada</label>
+<label><input type="radio" name="q2"> porque o <code>forEach</code> passa só o valor e nada mais</label>
+<label><input type="radio" name="q2"> porque o segundo argumento do <code>forEach</code> é o índice, um
+número</label>
+</div>
+<div class="mc" data-answer="1"><p class="mc-q">3. O comparador do <code>sort</code> precisa devolver o
+quê?</p>
+<label><input type="radio" name="q3"> um número: negativo, zero ou positivo</label>
+<label><input type="radio" name="q3"> um booleano, como no <code>filter</code></label>
+<label><input type="radio" name="q3"> o item que vem primeiro, já ordenado</label>
+</div>
+
+<div class="pager"></div>
+</div>
+</main>
+</div>
+
+<script src="assets/site.js"></script>
+</body>
+</html>

@@ -1,0 +1,622 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>implements | Guia TypeScript</title>
+<meta name="description" content="implements no TypeScript: a classe que promete cumprir uma interface, o que o compilador cobra, como combinar extends e implements e como ler TS2420 e TS2416.">
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="assets/style.css">
+<script>(function(){try{var t=localStorage.getItem("tema");if(t)document.documentElement.setAttribute("data-theme",t);}catch(e){}})();</script>
+</head>
+<body>
+<div class="layout">
+<nav class="sidebar" id="sidebar" aria-label="Tópicos"></nav>
+<main class="main">
+<div class="content">
+<div class="pager"></div>
+
+<h1><span class="hl">implements</span></h1>
+<p class="intro">A Ana vende em três lugares: no balcão, no site e no aplicativo de entrega. Os três precisam
+calcular o preço final do produto, mas cada um tem a sua classe com o seu jeito de fazer a conta. O problema
+apareceu quando o aplicativo passou a chamar <code>precoFinal()</code> num produto que só tinha
+<code>total()</code>: o compilador não tinha como saber que os dois deveriam ter o mesmo método, porque
+nada dizia isso. <code>implements</code> é a palavra que cria esse combinado. Ela permite escrever
+“esta classe cumpre aquela interface”, e a partir daí o compilador cobra cada membro prometido, com o nome e o
+tipo certos. Nesta aula você vai ver como declarar, o que é cobrado, o que não é herdado e por que essa linha
+salva mais projeto do que parece.</p>
+
+<div class="note">
+<strong>Você vai aprender</strong>
+<ul>
+  <li>O que <code>implements</code> significa e o que ele obriga a classe a ter.</li>
+  <li>Como implementar uma e várias interfaces na mesma declaração.</li>
+  <li>Por que <code>implements</code> não herda código e o que isso muda em relação a <code>extends</code>.</li>
+  <li>Como combinar <code>extends</code> e <code>implements</code> na mesma classe.</li>
+  <li>Por que um campo <code>private</code> não cumpre contrato público.</li>
+  <li>Como ler <code>TS2420</code> e <code>TS2416</code> sem se perder na mensagem.</li>
+</ul>
+</div>
+
+<h2>1. O que é cumprir um contrato</h2>
+<p>Uma interface, sozinha, é uma lista de exigências que ninguém assinou. Você pode ter
+<code>interface Vendavel</code> no arquivo e nenhuma classe que a cumpra: nada acontece, o compilador não
+reclama, o código não roda diferente. O que dá sentido à interface é a declaração de quem se compromete com
+ela. É isso que <code>implements</code> faz: liga uma classe a um contrato e transforma a lista de exigências
+em obrigação conferida linha por linha.</p>
+<p>A leitura em voz alta ajuda: “a classe <code>Produto</code> implementa a interface
+<code>Vendavel</code>”. A partir dessa frase, o compilador passa a conferir uma coisa só — a instância de
+<code>Produto</code> tem todos os membros que <code>Vendavel</code> pede, com os tipos que ela pede? Se faltar
+um, ou se o tipo estiver diferente, o erro aparece na linha do <code>implements</code>, não na linha do método
+que falta. É por isso que a mensagem cita a interface: ela está dizendo qual contrato foi quebrado.</p>
+<p>Vale entender o que <code>implements</code> <em>não</em> faz. Ele não acrescenta campos, não copia
+métodos, não gera código e não aparece no JavaScript emitido. É uma checagem, do mesmo tipo que a anotação de
+uma variável. Se a interface pede <code>precoFinal(): number</code> e a classe não tem o método, o
+<code>implements</code> não cria um — ele denuncia a ausência.</p>
+<p>Também não é obrigatório. O TypeScript compara formatos sozinho: se a classe tiver os métodos certos, ela
+já serve onde a interface é pedida, mesmo sem escrever <code>implements</code>. A diferença é quem descobre o
+problema e quando. Sem a palavra, você descobre no lugar onde a interface é usada, possivelmente em outro
+arquivo; com ela, o erro aparece na própria classe, no momento em que alguém remove um método.</p>
+
+<dl class="anatomy">
+<dt>class Produto</dt>
+<dd>O molde que vai cumprir o contrato. A palavra <code>implements</code> vem depois do nome, nunca antes
+dele.</dd>
+<dt>implements</dt>
+<dd>A ligação com o contrato: “esta classe promete cumprir”. Não herda código e desaparece no JavaScript
+emitido.</dd>
+<dt>Vendavel</dt>
+<dd>O nome do contrato. Pode ser uma interface, um <code>type</code> que descreve objeto ou até outra
+classe, e o compilador usa a forma pública dele.</dd>
+<dt>, Identificavel</dt>
+<dd>Mais de um contrato na mesma declaração, separados por vírgula. Cada um é conferido por conta própria,
+e o erro aponta o que foi quebrado.</dd>
+<dt>{ … }</dt>
+<dd>O corpo da classe, agora com uma obrigação extra: todo membro exigido pelos contratos precisa estar
+aqui, público e com o tipo certo.</dd>
+</dl>
+
+<h2>2. A forma básica: class X implements Y</h2>
+<p>A sintaxe é curta: depois do nome da classe, a palavra <code>implements</code> e o nome da interface. A
+classe continua declarando os campos e os métodos como sempre; o <code>implements</code> não muda o corpo,
+só acrescenta a conferência. Se a interface pede três membros e a classe declara três com os tipos certos, a
+declaração compila. Se falta um, o compilador responde <code>TS2420</code> — “a classe implementa a interface
+de forma incorreta” — e a mensagem diz qual membro está faltando.</p>
+<p>Repare que a classe precisa dos membros de verdade. Ela não “ganha” nada da interface; ela tem de escrever
+cada campo e cada método. Isso parece redundante — a interface já disse que existe <code>preco</code>, por que
+declarar de novo? —, mas é a única forma de o TypeScript saber com que tipo o campo nasce e como o método
+calcula. A interface é a promessa; a classe é a execução.</p>
+<p>Uma consequência prática é que a ordem das seções da classe fica mais clara: primeiro os campos que o
+contrato pede, depois o construtor, depois os métodos. Quem revisa o código consegue comparar a classe com a
+interface de cima para baixo, e o que sobra é implementação específica, que não interessa ao contrato.</p>
+<p>Quando a classe implementa mais de uma interface, cada uma é conferida separadamente. E quando a mesma
+interface é implementada por cinco classes, cada uma é conferida por conta própria — o que garante que todas
+as cinco possam ser trocadas onde a interface é pedida. Esse é o ganho de verdade: não é burocracia, é a
+possibilidade de escrever uma função que aceita <code>Vendavel</code> e funciona com as cinco.</p>
+
+<div class="tryts" data-goal="ok:;;js:precoFinal() {">
+  <p class="try-task">A classe declara <code>implements Vendavel</code>, mas esqueceu o método
+  <code>precoFinal</code> que o contrato exige. Escreva o método devolvendo o preço com 10% de acréscimo.</p>
+<pre class="ts">interface Vendavel {
+  nome: string;
+  preco: number;
+  precoFinal(): number;
+}
+
+class Produto implements Vendavel {
+  nome: string;
+  preco: number;
+
+  constructor(nome: string, preco: number) {
+    this.nome = nome;
+    this.preco = preco;
+  }
+}
+
+const cafe = new Produto('Café', 32.9);
+
+console.log(cafe.nome + ' por R$ ' + cafe.precoFinal().toFixed(2));
+</pre>
+<pre class="out">
+diagnósticos
+  TS2420 · linha 7, coluna 7 · Class 'Produto' incorrectly implements interface 'Vendavel'. Property 'precoFinal' is missing in type 'Produto' but required in type 'Vendavel'.
+  TS2339 · linha 19, coluna 43 · Property 'precoFinal' does not exist on type 'Produto'.
+js emitido
+  "use strict";
+  class Produto {
+      nome;
+      preco;
+      constructor(nome, preco) {
+          this.nome = nome;
+          this.preco = preco;
+      }
+  }
+  const cafe = new Produto('Café', 32.9);
+  console.log(cafe.nome + ' por R$ ' + cafe.precoFinal().toFixed(2));
+rodou
+  ⨯ cafe.precoFinal is not a function
+</pre>
+<pre class="solucao">interface Vendavel {
+  nome: string;
+  preco: number;
+  precoFinal(): number;
+}
+
+class Produto implements Vendavel {
+  nome: string;
+  preco: number;
+
+  constructor(nome: string, preco: number) {
+    this.nome = nome;
+    this.preco = preco;
+  }
+
+  precoFinal(): number {
+    return this.preco * 1.1;
+  }
+}
+
+const cafe = new Produto('Café', 32.9);
+
+console.log(cafe.nome + ' por R$ ' + cafe.precoFinal().toFixed(2));
+</pre>
+</div>
+
+<p>Dois diagnósticos costumam aparecer juntos nesse caso: o <code>TS2420</code> na linha da classe, dizendo que
+falta o membro, e um <code>TS2339</code> na linha que chama o método, dizendo que ele não existe naquele tipo.
+São o mesmo problema visto de dois ângulos, e o primeiro é o que manda consertar.</p>
+
+<h2>3. O que o compilador cobra, exatamente</h2>
+<p>Três coisas, e todas com o mesmo peso. A primeira é a presença: todo membro exigido tem de existir na
+classe, com o mesmo nome. A segunda é o tipo do campo: se a interface diz <code>preco: number</code>, o campo
+tem de aceitar número — e só número. A terceira é a assinatura do método: quantidade de parâmetros, tipos dos
+parâmetros e tipo do retorno, tudo conferido.</p>
+<p>A assinatura é onde mais gente tropeça, porque a mensagem é comprida. Quando você escreve
+<code>aplicarDesconto(percentual: string)</code> numa interface que pede <code>number</code>, o compilador
+responde <code>TS2416</code>, explicando que a propriedade na classe não é atribuível à mesma propriedade no
+tipo base, e repete as duas assinaturas. É chato de ler, mas exato: as duas funções do trecho dizem o que cada
+lado espera.</p>
+<p>Há uma assimetria que confunde e vale entender: a classe pode ser mais generosa que a interface nos
+parâmetros? Não. O contrato é a promessa que quem chama vai usar; se a interface promete aceitar
+<code>number</code>, quem chama passa <code>number</code>, e a classe tem de aceitar número. Parâmetros
+extras opcionais são permitidos, porque não quebram a chamada antiga. Já no retorno, a classe pode devolver um
+tipo mais específico que o prometido — devolver <code>number</code> onde se prometeu <code>number</code> é
+óbvio, mas devolver um subtipo de objeto também vale.</p>
+<p>Esse princípio tem nome — substituição de Liskov — e este guia usa a versão curta: o que a classe entrega
+pode ser melhor, o que ela exige não pode ser mais difícil. Toda vez que você pensa em mudar uma assinatura
+de método que cumpre contrato, faça a pergunta: quem já chamava isso continua conseguindo chamar?</p>
+
+<div class="tryts" data-goal="nao:TS2416;;rodou:29.61">
+  <p class="try-task">A interface pede <code>aplicarDesconto(percentual: number)</code> e a classe declarou o
+  parâmetro como texto, o que gera <code>TS2416</code>. Ajuste a assinatura para número e tire a conversão.</p>
+<pre class="ts">interface Vendavel {
+  aplicarDesconto(percentual: number): number;
+}
+
+class Produto implements Vendavel {
+  preco: number;
+
+  constructor(preco: number) {
+    this.preco = preco;
+  }
+
+  aplicarDesconto(percentual: string): number {
+    return this.preco * (1 - Number(percentual) / 100);
+  }
+}
+
+const cafe = new Produto(32.9);
+
+console.log(cafe.aplicarDesconto(10));
+</pre>
+<pre class="out">
+diagnósticos
+  TS2416 · linha 12, coluna 3 · Property 'aplicarDesconto' in type 'Produto' is not assignable to the same property in base type 'Vendavel'. Type '(percentual: string) =&gt; number' is not assignable to type '(percentual: number) =&gt; number'. Types of parameters 'percentual' and 'percentual' are incompatible. Type 'number' is not assignable to type 'string'.
+  TS2345 · linha 19, coluna 34 · Argument of type 'number' is not assignable to parameter of type 'string'.
+js emitido
+  "use strict";
+  class Produto {
+      preco;
+      constructor(preco) {
+          this.preco = preco;
+      }
+      aplicarDesconto(percentual) {
+          return this.preco * (1 - Number(percentual) / 100);
+      }
+  }
+  const cafe = new Produto(32.9);
+  console.log(cafe.aplicarDesconto(10));
+rodou
+  29.61
+</pre>
+<pre class="solucao">interface Vendavel {
+  aplicarDesconto(percentual: number): number;
+}
+
+class Produto implements Vendavel {
+  preco: number;
+
+  constructor(preco: number) {
+    this.preco = preco;
+  }
+
+  aplicarDesconto(percentual: number): number {
+    return this.preco * (1 - percentual / 100);
+  }
+}
+
+const cafe = new Produto(32.9);
+
+console.log(cafe.aplicarDesconto(10));
+</pre>
+</div>
+
+<h2>4. implements não herda código</h2>
+<p>A confusão mais comum é esperar de <code>implements</code> o que <code>extends</code> faz. Herança de
+classe traz código: a filha recebe os métodos do pai prontos e pode chamar <code>super</code>. Contrato de
+interface traz obrigação: a classe precisa escrever cada método do zero, e não existe <code>super</code>
+para a interface, porque não há corpo lá para chamar.</p>
+<p>Pense em alvará e em receita. A interface é o alvará: diz o que o estabelecimento precisa ter para
+funcionar, e não constrói nada. A classe com <code>extends</code> é a receita herdada da mãe: você recebe o
+prato pronto e pode temperar diferente. Um projeto pode precisar dos dois — e frequentemente precisa, como a
+próxima seção mostra.</p>
+<p>É por isso que, em código de verdade, <code>implements</code> costuma aparecer em classes que já têm o
+comportamento e querem <em>declarar</em> que o comportamento serve para algo. Você escreve a classe, percebe
+que ela já cumpre a interface, e acrescenta a palavra para documentar e travar a promessa. O compilador então
+passa a avisar se alguém remover um método que o contrato exige.</p>
+
+<pre class="term" data-title="os dois lado a lado" data-cwd="~/loja">// extends: herda código e tipos
+class Perecivel extends Produto {
+  validade: string;
+
+  constructor(nome: string, preco: number, validade: string) {
+    super(nome, preco);     // executa o construtor da mãe
+    this.validade = validade;
+  }
+}
+
+// implements: só confere tipos, não traz código
+class Perecivel implements Vendavel {
+  nome: string;
+  preco: number;
+  validade: string;
+
+  constructor(nome: string, preco: number, validade: string) {
+    this.nome = nome;       // tudo escrito à mão
+    this.preco = preco;
+    this.validade = validade;
+  }
+
+  precoFinal(): number {
+    return this.preco * 1.1;
+  }
+}
+</pre>
+
+<p>Nada impede os dois na mesma classe — é o que a seção 6 mostra. O que muda é a expectativa: com
+<code>extends</code>, você conta com o pai para o comportamento; com <code>implements</code>, você assume que
+ninguém vai te dar nada.</p>
+
+<h2>5. Implementar várias interfaces</h2>
+<p>Uma classe pode cumprir vários contratos de uma vez, separados por vírgula: <code>class Produto implements
+Vendavel, Identificavel</code>. Cada interface é conferida separadamente, e a classe precisa satisfazer todas.
+Isso é o que permite compor capacidades sem inventar herança: <code>Vendavel</code> diz que sabe preço final,
+<code>Identificavel</code> diz que tem <code>id</code>, e uma terceira poderia dizer que sabe ser impressa.</p>
+<p>A vantagem aparece nas funções. Uma função que só precisa do identificador pede
+<code>Identificavel</code> e aceita qualquer classe que cumpra esse contrato, sem saber se vende, se estoca ou
+se é um funcionário. Interfaces pequenas, com um ou dois membros, são mais fáceis de cumprir e mais fáceis de
+usar como parâmetro. O nome disso é segregação de interface, e o efeito prático é que você não obriga ninguém
+a implementar dez métodos para usar um.</p>
+<p>O limite é o bom senso: uma interface com um campo só, usada uma vez, é ruído. O sinal de que vale separar
+é a repetição — quando três classes diferentes precisam do mesmo par de membros, a interface pequena nasce
+sozinha.</p>
+<div class="table-wrap">
+<table class="ref">
+<thead><tr><th>O que a palavra faz</th><th><code>extends</code></th><th><code>implements</code></th></tr></thead>
+<tbody>
+<tr><td>traz campos e métodos prontos</td><td>sim</td><td>não: a classe escreve tudo</td></tr>
+<tr><td>confere tipos na declaração</td><td>sim</td><td>sim, membro por membro</td></tr>
+<tr><td>permite <code>super(...)</code></td><td>sim</td><td>não existe <code>super</code> de interface</td></tr>
+<tr><td>aceita mais de um na mesma classe</td><td>não, só uma classe mãe</td><td>sim, separados por vírgula</td></tr>
+<tr><td>aparece no JavaScript emitido</td><td>sim, como herança de verdade</td><td>não, some na compilação</td></tr>
+</tbody>
+</table>
+</div>
+
+<p>Vale saber que <code>implements</code> aceita tanto <code>interface</code> quanto um <code>type</code> que
+descreve a forma de um objeto, e também uma classe — nesse caso a classe que implementa copia a forma pública
+daquela outra, sem herdar o código. É um recurso menos usado, e útil quando você quer a estrutura de uma
+classe sem a herança dela.</p>
+
+<div class="cenario">
+<p class="cen-titulo">A interface pequena que destravou os testes</p>
+<p>Os testes da Ana criavam <code>new Produto('Café', 32.9)</code> em vinte lugares só para passar um valor a
+uma função de formatação. Quando a função passou a pedir <code>Vendavel</code> inteiro, os testes quebraram
+todos de uma vez. O conserto foi a função pedir só <code>{ preco: number }</code>: o objeto literal
+<code>{ preco: 32.9 }</code> passou a servir, e o teste ficou de duas linhas. Contrato menor, teste mais
+barato.</p>
+</div>
+
+<h2>6. extends e implements na mesma classe</h2>
+<p>A ordem na declaração é fixa: primeiro <code>extends</code>, depois <code>implements</code>. A classe filha
+herda os campos e métodos do pai e ainda promete cumprir o contrato; o compilador confere os dois. Isso
+permite um desenho muito comum em projeto de verdade: uma classe base com o comportamento compartilhado e uma
+interface com o contrato que o resto do sistema usa.</p>
+<p>O detalhe que rende erro é que o contrato pode ser cumprido por membros herdados. Se o pai já tem
+<code>precoFinal()</code>, a filha não precisa reescrever; o compilador conta o método herdado como parte do
+cumprimento. É aí que <code>extends</code> e <code>implements</code> se combinam bem: o pai fornece o corpo, a
+interface fornece a promessa.</p>
+<p>Quando a interface pede algo que o pai não tem, a filha escreve. Quando a filha sobrescreve um método
+herdado, a assinatura tem de continuar compatível com o que o pai declarou — mudar o tipo do parâmetro na
+filha dá <code>TS2416</code>, o mesmo erro da seção 3, porque a regra de substituição vale para herança
+também.</p>
+<p>Um conselho de desenho: use <code>implements</code> na classe base, não em cada filha, quando o contrato
+vale para a família toda. A promessa fica num lugar só, e todas as filhas herdam a obrigação junto com o
+comportamento.</p>
+
+<pre class="term" data-title="main.ts — a base promete, a filha herda" data-cwd="~/loja">interface Vendavel {
+  nome: string;
+  preco: number;
+  precoFinal(): number;
+}
+
+class Item implements Vendavel {
+  nome: string;
+  preco: number;
+
+  constructor(nome: string, preco: number) {
+    this.nome = nome;
+    this.preco = preco;
+  }
+
+  precoFinal(): number {
+    return this.preco;
+  }
+}
+
+class Perecivel extends Item {
+  validade: string;
+
+  constructor(nome: string, preco: number, validade: string) {
+    super(nome, preco);
+    this.validade = validade;
+  }
+}
+
+const bolo = new Perecivel('Bolo', 18.9, '2025-12-10');
+
+console.log(bolo.precoFinal().toFixed(2));
+</pre>
+
+<h2>7. Contratos pequenos e honestos</h2>
+<p>A tentação, quando se descobre <code>implements</code>, é escrever uma interface gorda com tudo o que a
+loja faz e mandar todas as classes cumprirem. O resultado é previsível: metade das classes implementa vinte
+métodos vazios, ou lança “não implementado” em métodos que nunca serão chamados. Um contrato que ninguém
+consegue cumprir de verdade não protege nada — só cria barulho.</p>
+<p>O caminho oposto é melhor e menos glamouroso: comece com a interface mínima que uma função precisa e cresça
+quando aparecer a segunda função precisando de mais. Se a função só lê o preço, o contrato é
+<code>{ preco: number }</code>. Se ela precisa calcular o final, o contrato é <code>Vendavel</code> com um
+método. Se precisa de identificador e preço, são duas interfaces pequenas em vez de uma grande.</p>
+<p>Há um teste simples para saber se a interface está do tamanho certo: toda classe que a implementa tem
+algum método que não é usado por nenhum consumidor daquele contrato? Então a interface está maior do que o uso
+— divida. E o contrário: toda função que recebe a interface usa só dois dos dez membros? Então está na hora de
+criar a interface pequena e deixar a função pedir só o que precisa.</p>
+<p>Esse cuidado tem nome de princípio na literatura, mas o efeito no dia a dia é mais modesto e mais útil: a
+interface pequena pode ser cumprida por mais coisas, inclusive por objetos literais em testes, e isso reduz o
+custo de qualquer mudança.</p>
+
+<h2>8. private, readonly e o contrato</h2>
+<p>Um contrato de interface é público por definição: qualquer código que receba o tipo pode usar os membros
+listados. Por isso um campo <code>private</code> na classe não cumpre contrato público. O compilador responde
+<code>TS2420</code> com uma frase específica: “a propriedade é privada no tipo <code>Produto</code> mas não no
+tipo <code>Vendavel</code>”. Ele está dizendo que quem recebesse a classe pela interface esperaria poder ler o
+preço e não poderia.</p>
+<p>O caso do <code>readonly</code> é o oposto e costuma surpreender: a interface pode exigir
+<code>readonly id: string</code> e a classe pode declarar <code>id: string</code> sem o modificador. O
+compilador aceita, porque o contrato promete que quem usa <em>a interface</em> não escreve. A recíproca não
+vale: se a interface permite escrita e a classe proíbe, o contrato é quebrado e o erro aparece.</p>
+<p>A regra geral que resolve os dois casos: o que a interface promete é o mínimo que a classe precisa entregar
+publicamente. Esconder um membro exigido é quebrar a promessa; entregar mais do que a promessa não é problema.
+A confusão vem de pensar na interface como um “modelo da classe” — ela não é: é o pedaço da classe que o mundo
+pode usar.</p>
+
+<div class="tryts" data-goal="ok:;;rodou:36.19">
+  <p class="try-task">O <code>preco</code> é privado na classe, mas a interface <code>Vendavel</code> o exige
+  público, e o compilador responde <code>TS2420</code>. Torne o campo público para a classe cumprir o
+  contrato.</p>
+<pre class="ts">interface Vendavel {
+  nome: string;
+  preco: number;
+}
+
+class Produto implements Vendavel {
+  nome: string;
+  private preco: number;
+
+  constructor(nome: string, preco: number) {
+    this.nome = nome;
+    this.preco = preco;
+  }
+
+  precoFinal(): number {
+    return this.preco * 1.1;
+  }
+}
+
+const cafe = new Produto('Café', 32.9);
+
+console.log(cafe.precoFinal().toFixed(2));
+</pre>
+<pre class="out">
+diagnósticos
+  TS2420 · linha 6, coluna 7 · Class 'Produto' incorrectly implements interface 'Vendavel'. Property 'preco' is private in type 'Produto' but not in type 'Vendavel'.
+js emitido
+  "use strict";
+  class Produto {
+      nome;
+      preco;
+      constructor(nome, preco) {
+          this.nome = nome;
+          this.preco = preco;
+      }
+      precoFinal() {
+          return this.preco * 1.1;
+      }
+  }
+  const cafe = new Produto('Café', 32.9);
+  console.log(cafe.precoFinal().toFixed(2));
+rodou
+  36.19
+</pre>
+<pre class="solucao">interface Vendavel {
+  nome: string;
+  preco: number;
+}
+
+class Produto implements Vendavel {
+  nome: string;
+  preco: number;
+
+  constructor(nome: string, preco: number) {
+    this.nome = nome;
+    this.preco = preco;
+  }
+
+  precoFinal(): number {
+    return this.preco * 1.1;
+  }
+}
+
+const cafe = new Produto('Café', 32.9);
+
+console.log(cafe.precoFinal().toFixed(2));
+</pre>
+</div>
+
+<h2>9. Os erros desta aula</h2>
+<p>Dois códigos cobrem quase tudo: <code>TS2420</code> (“a classe implementa a interface de forma incorreta”)
+e <code>TS2416</code> (“a propriedade na classe não é atribuível à mesma propriedade no tipo base”). O primeiro
+é sobre presença ou visibilidade de um membro; o segundo é sobre a assinatura de um método ou o tipo de um
+campo. A mensagem sempre diz qual membro e por quê, e é ali que está o conserto.</p>
+
+<div class="table-wrap">
+<table class="ref">
+<thead><tr><th>O que a classe fez</th><th>Código</th><th>Conserto</th></tr></thead>
+<tbody>
+<tr><td>não declarou um membro que o contrato exige</td><td><code>TS2420</code></td><td>declarar o membro, com o tipo da interface</td></tr>
+<tr><td>declarou o membro como <code>private</code></td><td><code>TS2420</code></td><td>tornar público, ou mudar o contrato</td></tr>
+<tr><td>mudou o tipo do parâmetro do método</td><td><code>TS2416</code></td><td>voltar à assinatura da interface</td></tr>
+<tr><td>mudou o tipo do retorno para algo incompatível</td><td><code>TS2416</code></td><td>devolver o tipo prometido</td></tr>
+<tr><td>escreveu <code>private</code> dentro da interface</td><td><code>TS1070</code></td><td>tirar o modificador: contrato é público</td></tr>
+</tbody>
+</table>
+</div>
+
+<div class="cenario">
+<p class="cen-titulo">A classe que cumpria o contrato sem saber</p>
+<p>O time da Ana escreveu <code>Produto</code> primeiro e a interface <code>Vendavel</code> depois, para
+padronizar o aplicativo. A classe já tinha os três membros, então bastou acrescentar <code>implements
+Vendavel</code> — e o compilador imediatamente apontou duas outras classes que deveriam cumprir o contrato e
+não cumpriam. Nada mudou no comportamento naquele dia; o que mudou foi que a próxima remoção de método passou
+a ser barulhenta.</p>
+</div>
+
+<div class="cenario">
+<p class="cen-titulo">A interface gorda que ninguém cumpria</p>
+<p>A primeira versão de <code>Vendavel</code> tinha doze membros, incluindo <code>imprimirEtiqueta</code> e
+<code>calcularFrete</code>. Três classes implementaram, e todas as três deixaram quatro métodos lançando
+“ainda não”. Quando uma função de relatório passou a chamar <code>calcularFrete</code>, o programa quebrou em
+tempo de execução — o compilador estava satisfeito, porque o método existia. A solução foi dividir em três
+interfaces pequenas e implementar só o que cada classe realmente faz.</p>
+</div>
+
+<h2>10. Ler o diagnóstico</h2>
+<p>Diagnóstico de <code>implements</code> é fácil de ler se você começar pelo fim da mensagem. Em
+<code>TS2420</code>, o final costuma dizer “property <em>tal</em> is missing in type <em>X</em> but required in
+type <em>Y</em>”: o primeiro nome é o que falta, o segundo é o contrato que pediu. Em <code>TS2416</code>, a
+mensagem repete as duas assinaturas — a da classe e a do contrato — e o conserto é fazer a da classe parecer
+com a do contrato.</p>
+<p>Uma armadilha de leitura: quando a classe implementa várias interfaces, o erro aparece uma vez para cada
+contrato quebrado, e as mensagens parecem repetidas. Elas não são; cada uma aponta um contrato diferente. Leia
+o nome da interface no meio da frase antes de concluir que é o mesmo erro duas vezes.</p>
+
+<pre class="term" data-cwd="~/loja">$ npx tsc --noEmit
+
+main.ts:7:7 - error TS2420: Class 'Produto' incorrectly implements interface 'Vendavel'.
+  Property 'precoFinal' is missing in type 'Produto' but required in type 'Vendavel'.
+
+7 class Produto implements Vendavel {
+        ~~~~~~~
+Found 1 error in main.ts:7
+</pre>
+
+<p>Repare que a linha apontada é a da declaração da classe, não a do método ausente — não há método ausente
+para apontar. Por isso a convenção de listar primeiro os membros do contrato ajuda tanto na leitura do erro:
+você olha a classe, compara com a interface e vê o buraco em dez segundos.</p>
+
+<div class="exercise">
+<p class="ex-titulo">Complete a declaração</p>
+<div class="ex-code">interface Vendavel {
+  nome: string;
+  preco: number;
+  precoFinal(): number;
+}
+
+class Produto <input data-answer="implements"> Vendavel {
+  nome: string;
+  preco: number;
+
+  constructor(nome: string, preco: number) {
+    this.nome = nome;
+    this.preco = preco;
+  }
+
+  <input data-answer="precoFinal">(): number {
+    return this.preco * 1.1;
+  }
+}</div>
+<p class="ex-dica">Dica: a ligação entre classe e contrato é a palavra <code>implements</code> (não
+<code>extends</code>, que é para herdar código de outra classe). E o método precisa ter exatamente o nome que a
+interface exigiu.</p>
+</div>
+
+<div class="mc" data-answer="2"><p class="mc-q">1. O que <code>class Produto implements Vendavel</code> faz em
+tempo de execução?</p>
+<label><input type="radio" name="q1"> copia os métodos de <code>Vendavel</code> para dentro de
+<code>Produto</code></label>
+<label><input type="radio" name="q1"> nada: é conferência de tipos e desaparece no JavaScript emitido</label>
+<label><input type="radio" name="q1"> cria um objeto <code>Vendavel</code> que a classe referencia</label>
+</div>
+<div class="mc" data-answer="3"><p class="mc-q">2. A interface pede <code>precoFinal(): number</code> e a
+classe declara <code>precoFinal(): string</code>. Qual é o erro?</p>
+<label><input type="radio" name="q2"> <code>TS2540</code>, porque o retorno é somente leitura</label>
+<label><input type="radio" name="q2"> nenhum: o TypeScript aceita qualquer retorno</label>
+<label><input type="radio" name="q2"> <code>TS2416</code>, porque a assinatura não é compatível com o
+contrato</label>
+</div>
+<div class="mc" data-answer="1"><p class="mc-q">3. Quando <code>implements</code> é mais útil?</p>
+<label><input type="radio" name="q3"> quando várias classes precisam ser trocadas onde a interface é
+pedida</label>
+<label><input type="radio" name="q3"> quando se quer herdar o construtor de outra classe</label>
+<label><input type="radio" name="q3"> quando o campo precisa ser privado</label>
+</div>
+
+<h2>Resumo</h2>
+<p><code>implements</code> liga uma classe a um contrato e faz o compilador cobrar cada membro prometido, com
+nome, tipo e assinatura. Ele não herda código, não gera JavaScript e não é obrigatório — a comparação estrutural
+do TypeScript já aceitaria a classe sem a palavra —, mas escrevê-la coloca o erro na própria classe e trava a
+promessa contra remoções futuras. Vários contratos cabem numa declaração, separados por vírgula;
+<code>extends</code> vem antes e pode fornecer membros que contam como cumprimento. Contratos pequenos são mais
+fáceis de cumprir e mais fáceis de usar: se a função só precisa de um campo, peça só aquele campo. Um membro
+<code>private</code> não cumpre contrato público (<code>TS2420</code>), e uma assinatura diferente da interface
+gera <code>TS2416</code>. Na próxima aula o assunto vira lista fechada de opções: os enums, o jeito de dar nome
+a um conjunto de valores e o motivo de a loja da Ana ter começado a usá-los no lugar dos números soltos.</p>
+
+<div class="pager"></div>
+</div>
+</main>
+</div>
+
+<script src="assets/site.js"></script>
+</body>
+</html>

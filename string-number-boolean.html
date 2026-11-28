@@ -1,0 +1,467 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>string, number e boolean | Guia TypeScript</title>
+<meta name="description" content="string, number e boolean a fundo: métodos de texto, formatação de preço, ponto flutuante, conversões com Number, String e Boolean, e as comparações que o compilador recusa.">
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="assets/style.css">
+<script>(function(){try{var t=localStorage.getItem("tema");if(t)document.documentElement.setAttribute("data-theme",t);}catch(e){}})();</script>
+</head>
+<body>
+<div class="layout">
+<nav class="sidebar" id="sidebar" aria-label="Tópicos"></nav>
+<main class="main">
+<div class="content">
+<div class="pager"></div>
+
+<h1>string, number e <span class="hl">boolean</span></h1>
+<p class="intro">Todo formulário da loja da Ana termina num lugar só: três caixas invisíveis chamadas texto,
+número e verdadeiro/falso. O campo do preço chega como <code>string</code>, o total precisa ser
+<code>number</code> e a pergunta “tem desconto?” só pode responder <code>true</code> ou <code>false</code>.
+O TypeScript não converte nada disso sozinho — ele aponta onde a conversão falta. Esta aula é sobre essa
+fronteira: os métodos de texto que você usa todo dia, a conta que não fecha por causa de ponto flutuante, o
+jeito certo de converter com <code>Number</code>, <code>String</code> e <code>Boolean</code>, e por que
+comparar tipos diferentes com <code>===</code> virou erro de compilação.</p>
+
+<div class="note">
+<strong>Você vai aprender</strong>
+<ul>
+  <li>Os métodos de <code>string</code> que resolvem formulário, planilha e busca.</li>
+  <li>Template literal e a formatação de preço em real.</li>
+  <li>Os valores de <code>number</code> que ninguém escreve: <code>NaN</code>, <code>Infinity</code>, <code>-0</code>.</li>
+  <li>Por que <code>0.1 + 0.2</code> não dá <code>0.3</code> e como cobrar certo apesar disso.</li>
+  <li>O que é falsy em JavaScript e o que o tipo <code>boolean</code> aceita.</li>
+  <li><code>Number</code>, <code>String</code>, <code>Boolean</code>, <code>parseInt</code> e <code>parseFloat</code> com as bordas de cada um.</li>
+  <li>Comparar com <code>===</code> e o <code>TS2367</code> que aparece quando os tipos não se cruzam.</li>
+</ul>
+</div>
+
+<h2>1. Três caixas, dois mundos</h2>
+<p>Em JavaScript, texto e número vivem se misturando: <code>"24.90" * 2</code> dá <code>49.8</code> porque
+o operador converte o texto sozinho. Isso parece conveniência e é a origem de metade dos bugs de loja. O
+TypeScript separa os dois mundos: <code>number</code> é valor, <code>string</code> é representação, e
+<code>boolean</code> é decisão. A regra que vale para o resto do guia é simples — converta na fronteira, onde
+o dado entra no seu programa, e a partir dali confie no tipo.</p>
+<p>As fronteiras do sistema da Ana são conhecidas: o formulário do caixa, a planilha que ela importa, o JSON
+que vem da API de frete e o <code>localStorage</code> do navegador. Todos entregam texto. O banco entrega
+número quando a coluna é numérica, mas o <em>driver</em> às vezes entrega texto para coluna
+<code>decimal</code>, justamente para não perder precisão. Nenhuma dessas fontes sabe o que é
+<code>boolean</code>: um campo de “entrega disponível” chega como <code>true</code>, <code>"true"</code>,
+<code>1</code> ou <code>"sim"</code>, dependendo de quem escreveu o outro lado.</p>
+<p>Por isso esta aula insiste tanto nas funções de conversão. A anotação <code>number</code> não transforma
+texto em número — a aula de anotações já mostrou isso — e o compilador não tem como saber se o
+<code>"4,50"</code> que chegou é preço válido ou lixo. O que ele faz, e faz bem, é recusar a linha em que
+você esqueceu de converter.</p>
+
+<h2>2. string: os métodos do dia a dia</h2>
+<p>Texto é o tipo que mais aparece em código de loja, e um punhado de métodos resolve quase tudo.
+<code>trim()</code> tira espaço do começo e do fim — obrigatório em campo de formulário, porque
+<code>" café "</code> não é igual a <code>"café"</code> na busca. <code>toLowerCase()</code> e
+<code>toUpperCase()</code> normalizam para comparar sem depender de maiúscula. <code>includes()</code> diz se
+um trecho aparece, e <code>startsWith()</code> é o jeito de checar prefixo de cupom.</p>
+<p>Para transformar, <code>replace()</code> troca a primeira ocorrência e <code>replaceAll()</code> troca
+todas — detalhe importante: <code>"4,50,00".replace(",", ".")</code> devolve <code>"4.50,00"</code>, e o
+número que sai dali é <code>NaN</code>. Já <code>split()</code> quebra em array, e é como se lê uma linha de
+CSV: <code>linha.split(";")</code>. <code>padStart()</code> completa com zero à esquerda, útil para código de
+pedido com tamanho fixo.</p>
+<p>Um detalhe que vale entender cedo: nenhum desses métodos altera o texto original. String é imutável em
+JavaScript, então <code>nome.trim()</code> devolve um texto novo e <code>nome</code> continua como estava.
+Quem vem de linguagem com <em>strings</em> mutáveis esquece de guardar o resultado e passa meia hora
+depurando um <code>trim</code> que “não funcionou”.</p>
+<p>E <code>.length</code> é propriedade, não método: <code>nome.length</code>, sem parênteses. Ele conta
+unidades de código, o que dá o número certo para texto comum e pode surpreender com emoji. Para o que a loja
+faz — validar campo vazio, limitar apelido a 20 caracteres — é suficiente.</p>
+
+<h2>3. Template literal e o preço em real</h2>
+<p>A crase é a forma de montar texto com valor dentro. Em vez de <code>"R$ " + preco.toFixed(2)</code>, você
+escreve <code>`R$ ${preco.toFixed(2)}`</code>. O resultado é o mesmo tipo, <code>string</code>, mas a
+intenção fica legível, e o compilador confere o que está dentro das chaves como expressão de verdade. Dentro
+de <code>${…}</code> você pode chamar função, fazer conta e usar ternário.</p>
+<p>Repare que <code>toFixed(2)</code> devolve texto, não número. Isso importa: depois de
+<code>preco.toFixed(2)</code> você não consegue somar nada sem converter de volta. A divisão de
+responsabilidade é clara — conta em número, formatação em texto, e a conversão acontece no fim, na hora de
+mostrar.</p>
+<p>Para moeda brasileira, o caminho profissional é <code>Intl.NumberFormat</code>, que já existe no Node e em
+todo navegador: <code>new Intl.NumberFormat("pt-BR", { style: "currency", currency: "BRL"
+}).format(total)</code> devolve <code>"R$ 24,90"</code> com vírgula, ponto de milhar e o símbolo no lugar
+certo. O tipo do resultado é <code>string</code>, como não poderia deixar de ser. O detalhe é que
+<code>Intl</code> exige ambiente com dados de locale; o sandbox das caixas deste guia tem, e o Node moderno
+também.</p>
+<p>A armadilha clássica é a concatenação com <code>+</code>. <code>"R$ " + 4.5</code> devolve
+<code>"R$ 4.5"</code>, com ponto, porque a conversão automática não formata nada. Pior: se um dos lados for
+número e você somar dois “preços”, o <code>+</code> decide entre somar e concatenar olhando o tipo do lado
+esquerdo. Por isso o guia prefere crase a <code>+</code> em qualquer texto que tenha valor dentro.</p>
+
+<h2>4. number: os valores que ninguém escreve</h2>
+<p>Você escreve <code>4.5</code>, mas o tipo <code>number</code> abriga alguns valores que só aparecem como
+resultado de conta. <code>NaN</code> é o resultado de operação inválida, e contamina tudo o que toca: some
+<code>NaN</code> com qualquer coisa e o resultado é <code>NaN</code>. Para testar, use
+<code>Number.isNaN(valor)</code>; <code>valor === NaN</code> é sempre falso, porque <code>NaN</code> não é
+igual a nada. <code>Infinity</code> aparece em divisão por zero (<code>1 / 0</code>) e em número grande
+demais; <code>-Infinity</code> é o mesmo do outro lado.</p>
+<p>Existe ainda <code>-0</code>, que é diferente de <code>0</code> em uma comparação específica
+(<code>Object.is(0, -0)</code> é falso) e igual em todas as outras. Na loja, isso não muda nada; saber que
+existe evita susto ao ler saída de depurador. E existe o teto de precisão:
+<code>Number.MAX_SAFE_INTEGER</code> é <code>9007199254740991</code>, e acima dele a soma começa a errar por
+1. É para isso que existe <code>bigint</code>.</p>
+<p>A lição prática é que <code>number</code> não garante número válido. Ele garante que é do tipo número. Se a
+regra da loja é “preço maior que zero”, essa regra precisa de um <code>if</code> — e é bom que ela exista,
+porque <code>NaN</code> passa em qualquer anotação e faz a venda fechar com total zerado.</p>
+<p>Uma consequência de projeto: quando um cálculo pode falhar, prefira devolver <code>number | null</code> e
+deixar o chamador tratar, em vez de devolver <code>NaN</code> e esperar que alguém confira. O tipo passa a
+carregar a informação “pode não ter resultado”, e o compilador cobra o tratamento.</p>
+
+<h2>5. Dinheiro: a conta que não fecha</h2>
+<p>Abra o terminal e peça <code>0.1 + 0.2</code>. A resposta é <code>0.30000000000000004</code>. Não é bug do
+JavaScript: é ponto flutuante de 64 bits, o mesmo padrão de quase toda linguagem, e o motivo é que
+<code>0.1</code> não tem representação exata em binário. Em uma loja que vende pão a <code>0.35</code>, esses
+resíduos aparecem no total do cupom e alguém vai reclamar no balcão.</p>
+<p>O jeito seguro é trabalhar com centavos inteiros. Guarde <code>precoCentavos: number</code> valendo
+<code>450</code>, some e multiplique em inteiros, e converta para real só na hora de imprimir, dividindo por
+100. Inteiros até 9 quatrilhões são exatos, então a conta fecha. É o padrão que meio mundo usa, e o
+TypeScript ajuda a mantê-lo: o nome da variável com <code>Centavos</code> no fim é o combinado que impede
+alguém de dividir por 100 duas vezes.</p>
+<p><code>toFixed(2)</code> resolve a apresentação, não a conta. Ele arredonda na saída e devolve texto, então
+serve para mostrar e nunca para continuar calculando. E o arredondamento dele tem regra própria em casos de
+empate, o que só importa quando você precisa de precisão fiscal — aí a conversa é outra, com biblioteca
+dedicada a decimal.</p>
+
+<pre class="term">$ node -e "const total = 450 + 350; console.log(total, total / 100)"
+800 8
+
+$ node -e "console.log(0.1 + 0.2 === 0.3, 0.1 + 0.2)"
+false 0.30000000000000004
+</pre>
+<p>A primeira linha mostra a conta em inteiros: <code>800</code> centavos, que viram <code>8</code> reais na
+hora de imprimir. A segunda mostra por que a comparação direta com <code>0.3</code> falha: o valor real é
+<code>0.30000000000000004</code>, e <code>===</code> exige igualdade exata. Guardar centavos resolve as duas
+coisas de uma vez, e o tipo continua <code>number</code> — a diferença está na unidade, que o nome da
+variável documenta.</p>
+<p>Para comparar dois valores de ponto flutuante, esqueça <code>===</code> e use uma tolerância:
+<code>Math.abs(a - b) &lt; 0.005</code> para centavos. E, se você só quer saber qual dos dois é maior para
+ordenar uma lista, lembre que o comparador padrão de <code>sort</code> converte para texto:
+<code>[10, 9, 100].sort()</code> devolve <code>[10, 100, 9]</code>. O conserto é o comparador numérico
+<code>(a, b) =&gt; a - b</code>, e o TypeScript até ajuda, porque a callback recebe <code>number</code>.</p>
+
+<h2>6. boolean: o que conta como falso</h2>
+<p><code>boolean</code> é o tipo mais simples e o que mais gente subestima. Ele aceita dois valores, e o
+compilador recusa <code>1</code>, <code>0</code>, <code>"true"</code> e <code>"sim"</code>. Só que o
+JavaScript, por baixo, trata vários valores como falsos em um <code>if</code>: <code>false</code>,
+<code>0</code>, <code>-0</code>, <code>""</code>, <code>NaN</code>, <code>null</code> e
+<code>undefined</code>. São os valores <em>falsy</em>. Todo o resto é verdadeiro, inclusive
+<code>"false"</code> e <code>[]</code>.</p>
+<p>Essa diferença entre “é boolean” e “é falsy” é a origem de bugs famosos. O campo de cupom vazio
+(<code>""</code>) é falsy e passa no teste, o que funciona por acidente. Já o texto <code>"0"</code> é
+verdadeiro, e uma quantidade zero escrita como texto passa pelo <code>if (quantidade)</code>. O tipo nomeia o
+problema; a regra de negócio precisa ser escrita com todas as letras.</p>
+<p>Para virar boolean de verdade, use <code>Boolean(valor)</code> ou o atalho <code>!!valor</code>. Os dois
+aplicam a tabela de falsy, sem nenhuma esperteza: <code>Boolean("false")</code> é <code>true</code>, porque a
+string não está vazia. Quando o dado de fora vem como texto, vale escrever uma função
+<code>paraBoolean</code> que aceite <code>"true"</code>, <code>"1"</code> e <code>"sim"</code>, e devolva
+<code>false</code> para todo o resto — explícita, testável e sem surpresa.</p>
+<p>Com o tipo <code>boolean</code> nos dois lados, comparações sem sentido viram erro de compilação. Comparar
+<code>ativo === 1</code> é recusado, e isso é bom: em JavaScript puro essa linha roda e devolve
+<code>false</code>, escondendo o fato de que alguém guardou número onde devia guardar verdadeiro.</p>
+
+<h2>7. Converter na fronteira: Number, String, Boolean</h2>
+<p>As três funções globais são a porta de entrada e saída de tipos. <code>Number(texto)</code> devolve número
+ou <code>NaN</code>; <code>String(valor)</code> devolve texto; <code>Boolean(valor)</code> devolve verdadeiro
+ou falso pela tabela de falsy. Elas parecem irmãs, mas têm bordas bem diferentes, e é nessas bordas que o
+código da loja quebra.</p>
+<p><code>Number("")</code> é <code>0</code> — campo vazio vira zero, e uma venda sem preço passa a custar
+nada. <code>Number("4,50")</code> é <code>NaN</code>, porque vírgula não é separador decimal para o
+JavaScript. <code>Number(" 12 ")</code> é <code>12</code>, porque espaço nas pontas é ignorado.
+<code>Number(null)</code> é <code>0</code> e <code>Number(undefined)</code> é <code>NaN</code>, o que é uma
+inconsistência histórica e vale memorizar. Já <code>String(null)</code> devolve <code>"null"</code>, o
+texto, que na tela vira literalmente a palavra null.</p>
+<p>Por isso o guia recomenda conversores próprios, pequenos e explícitos, na fronteira do sistema: uma função
+que limpa o texto, troca vírgula por ponto, chama <code>Number</code> e devolve <code>number | null</code>,
+onde <code>null</code> significa “não deu para converter”. Com esse contrato, quem recebe é obrigado a
+tratar o fracasso, e o compilador cobra. É mais código do que <code>Number(campo)</code> e é a diferença
+entre uma loja que soma errado em silêncio e uma que recusa a venda inválida.</p>
+<p>Para sair de número para texto, cuidado com formatação: <code>String(4.5)</code> dá <code>"4.5"</code>,
+com ponto. Se o destino é tela de cliente, você quer <code>toFixed(2)</code> ou <code>Intl</code>. Se o
+destino é API, você quer o número cru com ponto. Confundir os dois é como o preço chega ao servidor como
+<code>"4,50"</code> e vira erro de validação do outro lado.</p>
+
+<h2>8. parseInt e parseFloat: leitura parcial</h2>
+<p><code>parseInt</code> e <code>parseFloat</code> são mais tolerantes que <code>Number</code> e é justamente
+por isso que elas existem. <code>parseInt("12px", 10)</code> devolve <code>12</code>, porque ela lê o que
+consegue e para no primeiro caractere inválido. <code>Number("12px")</code> devolve <code>NaN</code>, porque
+exige o texto inteiro válido. <code>parseFloat("4.50kg")</code> devolve <code>4.5</code>, e
+<code>parseInt("4.50")</code> devolve <code>4</code> — ela trunca, não arredonda.</p>
+<p>O segundo argumento de <code>parseInt</code> é a base, e o guia sempre passa <code>10</code>. Sem ele, um
+texto começando com <code>"0x"</code> é lido como hexadecimal, e código antigo com zero à esquerda já causou
+erro em produção por isso. É detalhe de uma linha que ninguém lembra e que aparece uma vez a cada cinco
+anos, sempre em 31 de dezembro.</p>
+<p>Na loja, o leitor de código de barras devolve coisas como <code>7891234567890</code> e, em algumas
+etiquetas, <code>7891234567890-CX</code>. <code>Number</code> recusaria o segundo, devolvendo
+<code>NaN</code>; <code>parseInt</code> lê os dígitos e para no hífen, devolvendo o número. Saber qual dos
+dois usar é decidir o que fazer com o sufixo: se ele significa “caixa fechada”, o certo é
+<code>split("-")</code> e tratar as duas partes como informação, não descartar em silêncio. Conversão
+tolerante é útil justamente quando você entende o que está sendo descartado.</p>
+<p>A regra prática: use <code>Number</code> quando o texto deve ser um número inteiro e válido do começo ao
+fim, e <code>parseInt</code>/<code>parseFloat</code> quando o texto tem sujeira conhecida — unidade, moeda,
+espaço. Nos dois casos, confira o resultado com <code>Number.isNaN</code> antes de usar, porque as duas
+funções devolvem <code>NaN</code> quando não acham número nenhum, e <code>NaN</code> é do tipo
+<code>number</code>: o compilador não vai te avisar.</p>
+
+<h2>9. Comparar sem susto</h2>
+<p>Use <code>===</code> sempre. O <code>==</code> faz conversão antes de comparar, então
+<code>0 == ""</code> é verdadeiro, <code>null == undefined</code> é verdadeiro e
+<code>"10" == 10</code> é verdadeiro. Em código de loja, isso transforma validação em loteria. O
+<code>===</code> compara tipo e valor, e é o operador que o compilador entende sem ambiguidade.</p>
+<p>Com tipos diferentes, o TypeScript reclama antes de o programa rodar: <code>TS2367</code>, “This
+comparison appears to be unintentional because the types 'string' and 'number' have no overlap”. Isso
+acontece quando você compara um preço que veio do formulário com uma constante numérica, e é um dos
+diagnósticos mais úteis do conjunto: ele aponta exatamente a conversão que faltou.</p>
+<p>Com texto, atenção ao que você compara: <code>"Café" === "café"</code> é falso, porque a comparação é
+sensível a maiúscula e acento. Normalize os dois lados antes, com <code>trim()</code> e
+<code>toLowerCase()</code>, e guarde o resultado numa constante para não repetir a normalização em cada
+comparação. Já com número de ponto flutuante, <code>===</code> exige igualdade exata, que quase nunca é o que
+você quer para dinheiro.</p>
+<p>Para objetos, arrays e funções, <code>===</code> compara referência, não conteúdo:
+<code>[1, 2] === [1, 2]</code> é falso, e <code>{ a: 1 } === { a: 1 }</code> também. Comparar conteúdo exige
+função própria ou biblioteca, e é um dos assuntos da aula de objetos.</p>
+
+<h2>10. Os erros que os três tipos produzem</h2>
+<p>Quatro códigos cobrem quase tudo nesta aula. <code>TS2322</code> é o desencontro direto: texto onde se
+espera número. <code>TS2362</code> e <code>TS2363</code> aparecem quando você faz conta com texto — o “lado
+esquerdo” e o “lado direito” da operação aritmética precisam ser número. <code>TS2367</code> é a comparação
+entre tipos que não se cruzam. E <code>TS2345</code> é o argumento de tipo errado numa chamada de
+função.</p>
+<p>A leitura é sempre a mesma: qual tipo o operador exige, qual tipo chegou e por que a conversão não
+aconteceu. Em 90% dos casos a resposta é “o dado veio de fora como texto e ninguém converteu”. Nos outros
+10%, é uma anotação larga demais, como <code>string | number</code>, que obriga você a estreitar antes de
+usar.</p>
+<p>O erro número um continua sendo escrever <code>const preco: number = campo.value</code> e esperar que o
+compilador faça a mágica. Ele não faz: recusa a linha, e a correção é sua. O segundo erro é o oposto —
+converter em todo lugar, menos na fronteira, e acabar com <code>Number(campo)</code> espalhado por sete
+arquivos, cada um com uma regra diferente para vírgula. Centralize a conversão numa função que devolve
+<code>number | null</code>, trate o nulo uma vez só, e o resto do sistema trabalha com número de verdade.</p>
+
+<pre class="term">$ node -e "console.log(0.1 + 0.2, Number('4,50'), Number(''), Number(' 12 '))"
+0.30000000000000004 NaN 0 12
+
+$ node -e "console.log(parseInt('12px', 10), Number('12px'), parseInt('4.50', 10))"
+12 NaN 4
+
+$ node -e "console.log(Boolean('false'), Boolean(''), Boolean('0'))"
+true false true
+</pre>
+<p>Esse terminal é o resumo do que dá errado em conversão. Vazio virando zero, vírgula virando
+<code>NaN</code>, texto com sujeira exigindo <code>parseInt</code>, e o <code>"false"</code> que o
+<code>Boolean</code> trata como verdadeiro. Decore os três primeiros casos e você deixa de perder tempo com
+os bugs mais comuns de formulário.</p>
+
+<div class="tryts" data-goal="ok:;;rodou:9">
+  <p class="try-task">O preço está como texto e a multiplicação força o compilador a recusar com
+  <code>TS2362</code>. Troque o valor por um número de verdade: a caixa compila e imprime <code>9</code>.</p>
+<pre class="ts">const preco = '4.5';
+const dobro = preco * 2;
+
+console.log(dobro);
+</pre>
+<pre class="out">
+diagnósticos
+  TS2362 · linha 2, coluna 15 · The left-hand side of an arithmetic operation must be of type 'any', 'number', 'bigint' or an enum type.
+js emitido
+  "use strict";
+  const preco = '4.5';
+  const dobro = preco * 2;
+  console.log(dobro);
+rodou
+  9
+</pre>
+<pre class="solucao">const preco = 4.5;
+const dobro = preco * 2;
+
+console.log(dobro);
+</pre>
+</div>
+
+<div class="tryts" data-goal="rodou:4.5 false">
+  <p class="try-task">O campo traz <code>"4,50"</code>, com vírgula, e <code>Number</code> devolve
+  <code>NaN</code> — o painel imprime <code>null true</code>. Troque a vírgula por ponto antes de converter:
+  a missão pede <code>4.5 false</code> na seção “rodou”.</p>
+<pre class="ts">const campo = '4,50';
+const preco = Number(campo);
+
+console.log(preco, Number.isNaN(preco));
+</pre>
+<pre class="out">
+diagnósticos
+  nenhum — compila sem erro
+js emitido
+  "use strict";
+  const campo = '4,50';
+  const preco = Number(campo);
+  console.log(preco, Number.isNaN(preco));
+rodou
+  null true
+</pre>
+<pre class="solucao">const campo = '4,50';
+const preco = Number(campo.replace(',', '.'));
+
+console.log(preco, Number.isNaN(preco));
+</pre>
+</div>
+
+<div class="tryts" data-goal="ok:;;rodou:true">
+  <p class="try-task">Comparar texto com número usando <code>===</code> não compila: o compilador responde
+  <code>TS2367</code>. Converta o lado esquerdo para que a comparação faça sentido e imprima
+  <code>true</code>.</p>
+<pre class="ts">const campo = '24.90';
+const total: number = 24.9;
+
+console.log(campo === total);
+</pre>
+<pre class="out">
+diagnósticos
+  TS2367 · linha 4, coluna 13 · This comparison appears to be unintentional because the types 'string' and 'number' have no overlap.
+js emitido
+  "use strict";
+  const campo = '24.90';
+  const total = 24.9;
+  console.log(campo === total);
+rodou
+  false
+</pre>
+<pre class="solucao">const campo = '24.90';
+const total: number = 24.9;
+
+console.log(Number(campo) === total);
+</pre>
+</div>
+
+<div class="table-wrap">
+<table class="ref">
+<thead><tr><th>Método ou função</th><th>O que faz</th><th>Devolve</th></tr></thead>
+<tbody>
+<tr><td><code>trim()</code></td><td>tira espaço das pontas</td><td><code>string</code></td></tr>
+<tr><td><code>replace(",", ".")</code></td><td>troca a primeira ocorrência</td><td><code>string</code></td></tr>
+<tr><td><code>replaceAll(",", ".")</code></td><td>troca todas</td><td><code>string</code></td></tr>
+<tr><td><code>split(";")</code></td><td>quebra em lista</td><td><code>string[]</code></td></tr>
+<tr><td><code>includes("café")</code></td><td>procura trecho</td><td><code>boolean</code></td></tr>
+<tr><td><code>padStart(6, "0")</code></td><td>completa à esquerda</td><td><code>string</code></td></tr>
+<tr><td><code>toFixed(2)</code></td><td>formata com duas casas</td><td><code>string</code></td></tr>
+</tbody>
+</table>
+</div>
+
+<div class="cenario">
+<p class="cen-titulo">O cupom de R$ 0,30 que virou R$ 0,30000000000000004</p>
+<p>A Ana somou três itens de <code>0.1</code> e o cupom impresso saiu com dezessete casas. Não era o
+TypeScript: era ponto flutuante. O conserto foi guardar centavos inteiros e dividir por 100 só na hora de
+imprimir. O tipo não mudou — continuou <code>number</code> —, mas a conta passou a ser exata.</p>
+</div>
+
+<div class="cenario">
+<p class="cen-titulo">A busca que não achava “café” com espaço</p>
+<p>O cliente digitou <code>" café "</code> e a lista veio vazia. O <code>includes("café")</code> comparou com
+o espaço na frente e não encontrou. Uma chamada a <code>trim()</code> antes de comparar resolveu, e a lição
+ficou: normalizar texto na entrada é mais barato do que normalizar em cada busca do sistema.</p>
+</div>
+
+<div class="cenario">
+<p class="cen-titulo">O total que concatenou em vez de somar</p>
+<p>O campo de quantidade voltou como <code>"3"</code> e o código fez <code>total + quantidade</code>: o
+resultado foi <code>"24.903"</code>. Em JavaScript puro, ninguém reclamaria. Com o tipo anotado em
+<code>number</code>, o erro aparece na linha da soma — e é por isso que o TypeScript vale o esforço
+justamente nas contas de dinheiro.</p>
+</div>
+
+<dl class="anatomy">
+<dt>Number(x)</dt>
+<dd>Converte para número exigindo o texto inteiro válido. <code>""</code> vira <code>0</code>,
+<code>"4,50"</code> vira <code>NaN</code>, <code>null</code> vira <code>0</code>.</dd>
+<dt>String(x)</dt>
+<dd>Converte para texto sem formatação. Número sai com ponto decimal, <code>null</code> sai como
+<code>"null"</code>.</dd>
+<dt>Boolean(x)</dt>
+<dd>Aplica a tabela de falsy: <code>""</code>, <code>0</code>, <code>NaN</code>, <code>null</code>,
+<code>undefined</code> viram <code>false</code>; o resto vira <code>true</code>.</dd>
+<dt>parseInt(x, 10)</dt>
+<dd>Lê o começo do texto como inteiro e para no primeiro caractere inválido. Trunca, não arredonda; devolve
+<code>NaN</code> se não achar dígito.</dd>
+<dt>parseFloat(x)</dt>
+<dd>Como <code>parseInt</code>, mas aceita casa decimal: <code>"4.50kg"</code> vira <code>4.5</code>.</dd>
+<dt>x.toFixed(2)</dt>
+<dd>Formata número com casas fixas e devolve <code>string</code>. Serve para mostrar, não para
+calcular.</dd>
+<dt>a === b</dt>
+<dd>Compara tipo e valor, sem conversão. É o operador que o compilador consegue conferir.</dd>
+</dl>
+
+<div class="table-wrap">
+<table class="ref">
+<thead><tr><th>Expressão</th><th>Resultado</th><th>Por quê</th></tr></thead>
+<tbody>
+<tr><td><code>Number("4,50")</code></td><td><code>NaN</code></td><td>vírgula não é separador decimal</td></tr>
+<tr><td><code>Number("")</code></td><td><code>0</code></td><td>texto vazio é lido como zero</td></tr>
+<tr><td><code>Number(" 12 ")</code></td><td><code>12</code></td><td>espaço nas pontas é ignorado</td></tr>
+<tr><td><code>parseInt("12px", 10)</code></td><td><code>12</code></td><td>lê até o caractere inválido</td></tr>
+<tr><td><code>Boolean("false")</code></td><td><code>true</code></td><td>a string não está vazia</td></tr>
+<tr><td><code>String(null)</code></td><td><code>"null"</code></td><td>o texto literal, não vazio</td></tr>
+<tr><td><code>"10" - 5</code></td><td>erro <code>TS2362</code></td><td>conta aritmética exige número</td></tr>
+</tbody>
+</table>
+</div>
+
+<div class="exercise">
+<p class="ex-titulo">Complete a limpeza do campo de preço</p>
+<div class="ex-code">const campo = "  4,50  ";
+const limpo = campo.<input data-answer="trim">();
+const preco = Number(limpo.<input data-answer="replace">(",", "."));
+const rotulo = `R$ ${preco.<input data-answer="toFixed">(2)}`;
+const achou = campo.<input data-answer="includes">("4,50");
+
+console.log(limpo, preco, rotulo, achou);</div>
+<p class="ex-dica">Dica: o primeiro método tira os espaços, o segundo troca a vírgula pelo ponto, o terceiro
+formata com duas casas — e devolve texto —, e o último procura um trecho e devolve boolean. Todos são métodos
+de string, então nenhum deles altera o <code>campo</code> original.</p>
+</div>
+
+<div class="mc" data-answer="3"><p class="mc-q">1. Qual é o resultado de <code>Boolean("false")</code>?</p>
+<label><input type="radio" name="q1"> <code>false</code>, porque o texto diz false</label>
+<label><input type="radio" name="q1"> o compilador recusa, porque texto não é boolean</label>
+<label><input type="radio" name="q1"> <code>true</code>, porque a string não está vazia</label>
+</div>
+<div class="mc" data-answer="2"><p class="mc-q">2. Por que <code>0.1 + 0.2</code> não dá
+<code>0.3</code>?</p>
+<label><input type="radio" name="q2"> porque o TypeScript perde precisão ao compilar</label>
+<label><input type="radio" name="q2"> porque ponto flutuante binário não representa 0.1 exatamente</label>
+<label><input type="radio" name="q2"> porque <code>+</code> concatenou os dois números</label>
+</div>
+<div class="mc" data-answer="1"><p class="mc-q">3. O que o compilador faz com <code>const total = "10" - 5</code>?</p>
+<label><input type="radio" name="q3"> recusa com <code>TS2362</code>, porque o lado esquerdo deveria ser número</label>
+<label><input type="radio" name="q3"> aceita e converte o texto em número</label>
+<label><input type="radio" name="q3"> aceita, mas avisa que o resultado será <code>NaN</code></label>
+</div>
+
+<h2>Resumo</h2>
+<p><code>string</code>, <code>number</code> e <code>boolean</code> são os três tipos que você vai escrever
+todos os dias, e o trabalho principal é converter na fronteira. Texto tem métodos que resolvem formulário —
+<code>trim</code>, <code>replace</code>, <code>split</code>, <code>includes</code> — e nenhum deles altera o
+original. <code>Number</code> exige o texto inteiro válido, <code>parseInt</code> e <code>parseFloat</code>
+leem o que conseguem, e todas devolvem <code>NaN</code> quando não acham número — e <code>NaN</code> é do
+tipo <code>number</code>, então o compilador não avisa. Ponto flutuante não representa centavos exatamente:
+trabalhe com centavos inteiros e formate no fim com <code>toFixed</code> ou <code>Intl.NumberFormat</code>.
+<code>boolean</code> aceita só <code>true</code> e <code>false</code>, mas a linguagem trata
+<code>""</code>, <code>0</code>, <code>NaN</code>, <code>null</code> e <code>undefined</code> como falsos, e
+<code>Boolean("false")</code> é <code>true</code> — escreva a regra de conversão à mão quando o dado vier de
+fora. Compare sempre com <code>===</code>: quando os tipos não se cruzam, o compilador responde
+<code>TS2367</code>. Na próxima aula você conhece os dois tipos que deixam o compilador quieto —
+<a href="any-e-unknown.html">any e unknown</a> — e aprende por que um deles é a saída e o outro é o
+problema.</p>
+
+<div class="pager"></div>
+</div>
+</main>
+</div>
+
+<script src="assets/site.js"></script>
+</body>
+</html>

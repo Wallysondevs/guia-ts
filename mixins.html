@@ -1,0 +1,623 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Mixins | Guia TypeScript</title>
+<meta name="description" content="Mixins no TypeScript: função que devolve classe, o tipo Construtor, combinar dois mixins, exigir contrato da base, o erro TS2545 e a alternativa com composição.">
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="assets/style.css">
+<script>(function(){try{var t=localStorage.getItem("tema");if(t)document.documentElement.setAttribute("data-theme",t);}catch(e){}})();</script>
+</head>
+<body>
+<div class="layout">
+<nav class="sidebar" id="sidebar" aria-label="Tópicos"></nav>
+<main class="main">
+<div class="content">
+<div class="pager"></div>
+
+<h1><span class="hl">Mixins</span></h1>
+<p class="intro">A loja da Ana vende café, pão e bolo, e cada um tem um jeito diferente de guardar: café tem
+torra, pão tem validade curta, bolo tem recheio. Só que todos precisam de estoque e de desconto. Herança
+resolve o que é comum a todos, mas não resolve o que aparece em alguns: se <code>Cafe</code> herda de
+<code>Item</code>, como dar a ele o comportamento de estoque sem dar o mesmo comportamento ao
+<code>Cliente</code>? A resposta do TypeScript é uma função que recebe uma classe e devolve outra classe — o
+mixin. Nesta aula você monta o primeiro do zero, combina dois, descobre por que o construtor é proibido
+dentro dele e vê a mensagem de erro mais estranha do compilador: aquela que fala de “Anonymous class”.</p>
+
+<div class="note">
+<strong>Você vai aprender</strong>
+<ul>
+  <li>O que é um mixin e por que a herança sozinha não resolve o catálogo da Ana.</li>
+  <li>A anatomia: <code>type Construtor</code>, o genérico <code>T extends Construtor</code> e
+  <code>class extends Base</code>.</li>
+  <li>Como combinar dois mixins e em que ordem as camadas se empilham.</li>
+  <li>Como exigir um método da classe base usando o tipo de instância.</li>
+  <li>Por que o mixin não pode ter construtor próprio e o que diz o <code>TS2545</code>.</li>
+  <li>Quando trocar mixin por composição com <code>Object.assign</code> e interfaces.</li>
+</ul>
+</div>
+
+<h2>1. O que é comum a todos e o que é comum a alguns</h2>
+<p>Herança serve para o que é comum a todos. Na loja, todo produto tem nome e preço, então isso mora na mãe
+<code>Item</code>. Estoque, porém, não é de todo produto: o bolo encomendado não tem, e cliente tem endereço. Se você colocar estoque em <code>Item</code>, o
+cliente não herda, mas o produto que não controla estoque herda um campo inútil. Se você fizer uma subclasse
+por combinação — <code>ItemComEstoque</code>, <code>ItemComValidade</code>, <code>ItemComEstoqueEValidade</code>
+—, a explosão é imediata: três comportamentos viram sete classes.</p>
+<p>O mixin resolve isso porque ele não é uma classe da hierarquia: ele é uma <em>transformação</em>. Você
+escreve uma função que recebe uma classe e devolve uma classe nova, com o comportamento extra. Aplicar o mixin
+em <code>Cafe</code> gera um <code>Cafe</code> com estoque; aplicar em <code>Bolo</code> gera um
+<code>Bolo</code> com estoque; aplicar em quem você quiser. Nada de hierarquia paralela, nada de classe vazia
+só para ocupar lugar.</p>
+<p>Vale dizer o que o mixin não é: não é <code>interface</code>, porque tem código; não é herança múltipla,
+porque o que acontece é uma cadeia de <code>extends</code> montada em tempo de execução; e não é mágica do
+TypeScript, porque a parte de execução é JavaScript puro. A parte que o compilador faz é acompanhar os tipos
+dessa cadeia — e é aí que mora a dificuldade da aula.</p>
+
+<p>Há ainda um motivo de manutenção: sendo genérico, o teste do mixin é escrito uma vez e vale para todas
+as classes em que ele for aplicado.</p>
+
+<h2>2. A anatomia: um tipo, uma função, uma classe anônima</h2>
+<p>Todo mixin tem três peças. A primeira é um tipo que descreve “algo que posso estender”: uma assinatura de
+construtor. O jeito curto é <code>type Construtor = new (...args: any[]) =&gt; object</code>, lido como “um
+construtor que aceita qualquer argumento e devolve um objeto”. A segunda é a função genérica: ela recebe
+<code>Base: T</code> com <code>T extends Construtor</code> e devolve uma classe. A terceira é a expressão
+<code>class extends Base { … }</code>, que pode ser anônima.</p>
+<p>Por que o genérico importa? Sem ele, o tipo da base se perde e o retorno vira uma classe genérica, sem os
+campos de <code>Cafe</code>. Com <code>&lt;T extends Construtor&gt;</code>, o compilador preserva o construtor
+recebido e soma a ele o que a classe interna declara. O resultado do mixin é uma interseção: os membros da base
+mais os membros novos.</p>
+<p>A expressão de classe é onde as pessoas tropeçam ao digitar. Não é <code>class ComEstoque extends
+Base</code> — é uma classe sem nome mesmo, devolvida na hora. Se você der nome, funciona igual, e ajuda a ler
+o arquivo emitido; se não der, o compilador chama de “classe anônima” nas mensagens de erro, e é por isso que
+a seção 8 existe.</p>
+
+<p>Por que não anotar <code>Base: typeof Cafe</code> direto? Porque aí o mixin só serve para uma classe, e
+você perde o motivo de ele existir. O tipo <code>Construtor</code> é o mínimo que todas as classes têm em
+comum: podem ser chamadas com <code>new</code>. É esse mínimo que o genérico exige, e é ele que faz o mesmo
+mixin servir para <code>Cafe</code>, <code>Bolo</code> e qualquer classe futura — inclusive as que ainda nem
+existem no seu projeto.</p>
+
+<dl class="anatomy">
+<dt>type Construtor = new (...args: any[]) =&gt; object</dt>
+<dd>O formato mínimo de uma classe que pode ser estendida. Também aparece como
+<code>abstract new (…) =&gt; object</code> quando a base é abstrata.</dd>
+<dt>T extends Construtor</dt>
+<dd>A restrição do genérico. Garante que <code>Base</code> pode receber <code>extends</code> e preserva a
+assinatura do construtor original.</dd>
+<dt>function comEstoque(Base: T)</dt>
+<dd>A fábrica de mixin. Recebe uma classe, devolve outra. É uma função de ordem superior, como qualquer
+outra.</dd>
+<dt>class extends Base</dt>
+<dd>A classe devolvida. Herda tudo da base e acrescenta o comportamento do mixin. Pode ser anônima.</dd>
+<dt>implements ComEstoque</dt>
+<dd>Dentro do mixin, obriga a classe devolvida a cumprir a interface. Serve de contrato para quem for manter
+o código depois.</dd>
+<dt>comEstoque(Cafe)</dt>
+<dd>O uso. Pode ir em <code>extends comEstoque(Cafe)</code> ou numa constante, e o tipo acompanha.</dd>
+</dl>
+
+<h2>3. O primeiro mixin da loja</h2>
+<p>Vamos aplicar o padrão ao estoque. A função recebe a base, devolve a classe com o campo
+<code>estoque</code> e o método <code>repor</code>. A classe <code>Cafe</code> continua sendo o que era; o
+mixin não mexe nela. Quem quiser a versão com estoque estende o resultado, e o tipo dessa nova classe já
+inclui <code>nome</code> e <code>estoque</code> juntos.</p>
+<p>Repare que o campo <code>estoque = 0</code> é inicializado pela classe interna, e o construtor da base
+continua sendo chamado com os argumentos de sempre. Isso funciona porque a classe interna não declara
+construtor — ela herda o da base. A regra parece arbitrária e não é: o TypeScript precisa garantir que a
+cadeia de <code>super</code> continue válida, e para isso exige que o mixin não troque a assinatura do
+construtor. A seção 7 mostra a mensagem exata e as saídas.</p>
+<p>Do lado de fora, nada muda na criação: <code>new CafeComEstoque('Café')</code> recebe o nome porque a base
+recebia. O que ganhou foi o campo e o método. Esse é o teste de um mixin bem feito: quem usa não precisa
+saber que ele existe para criar o objeto.</p>
+
+<p>Repare no que o mixin <em>não</em> faz: ele não altera <code>Cafe</code>. A classe original continua sem
+estoque, e isso é uma vantagem — quem não precisa do comportamento não paga por ele. Também é possível aplicar
+direto na declaração, <code>class CafeComEstoque extends comEstoque(Cafe) {}</code>, o que é útil quando a
+classe montada precisa de mais algum método próprio. O resultado do mixin é uma expressão de classe, e o
+TypeScript a trata como qualquer outra classe.</p>
+
+<div class="tryts" data-goal="ok:;;rodou:Café 12">
+  <p class="try-task">A fábrica devolve uma classe que não estende a base, então o café perde o nome e o
+  construtor. Faça o mixin receber <code>Base: T</code> com <code>T extends Construtor</code> e devolver
+  <code>class extends Base</code>: o painel tem de compilar e imprimir <code>Café 12</code>.</p>
+<pre class="ts">type Construtor = new (...args: any[]) =&gt; object;
+
+function comEstoque(Base: Construtor) {
+  return class {
+    estoque = 0;
+
+    repor(qtd: number) {
+      this.estoque += qtd;
+    }
+  };
+}
+
+class Cafe {
+  constructor(public nome: string) {}
+}
+
+class CafeComEstoque extends comEstoque(Cafe) {}
+
+const c = new CafeComEstoque('Café');
+c.repor(12);
+console.log(c.nome, c.estoque);
+</pre>
+<pre class="out">
+diagnósticos
+  TS2554 · linha 19, coluna 30 · Expected 0 arguments, but got 1.
+  TS2339 · linha 21, coluna 15 · Property 'nome' does not exist on type 'CafeComEstoque'.
+js emitido
+  "use strict";
+  function comEstoque(Base) {
+      return class {
+          estoque = 0;
+          repor(qtd) {
+              this.estoque += qtd;
+          }
+      };
+  }
+  class Cafe {
+      nome;
+      constructor(nome) {
+          this.nome = nome;
+      }
+  }
+  class CafeComEstoque extends comEstoque(Cafe) {
+  }
+  const c = new CafeComEstoque('Café');
+  c.repor(12);
+  console.log(c.nome, c.estoque);
+rodou
+   12
+</pre>
+<pre class="solucao">type Construtor = new (...args: any[]) =&gt; object;
+
+function comEstoque&lt;T extends Construtor&gt;(Base: T) {
+  return class extends Base {
+    estoque = 0;
+
+    repor(qtd: number) {
+      this.estoque += qtd;
+    }
+  };
+}
+
+class Cafe {
+  constructor(public nome: string) {}
+}
+
+class CafeComEstoque extends comEstoque(Cafe) {}
+
+const c = new CafeComEstoque('Café');
+c.repor(12);
+console.log(c.nome, c.estoque);
+</pre>
+</div>
+
+<h2>4. <code>implements</code> dentro do mixin</h2>
+<p>Um mixin sem contrato é fácil de quebrar: alguém renomeia <code>estoque</code> para <code>quantidade</code>
+e quem consome só descobre na hora de rodar. A defesa é declarar uma interface e usá-la no
+<code>implements</code> da classe devolvida. Aí o compilador cobra do mixin o que ele prometeu, e quem
+consome pode anotar a variável com a interface, sem se importar com a classe concreta.</p>
+<p>Essa interface também serve como documentação do comportamento. <code>interface ComEstoque { estoque:
+number; repor(qtd: number): void }</code> diz exatamente o que o mixin entrega, em três linhas, e não precisa
+de importação para ser lida. É o tipo de arquivo que o time abre quando quer saber “o que é um item com
+estoque”.</p>
+<p>Cuidado com uma confusão comum: implementar a interface dentro do mixin não faz a interface se propagar
+para a classe final automaticamente. O tipo final é a interseção do que a base tem com o que a classe interna
+declara; a interface só garante que o formato bate. Se você precisa que uma função aceite “qualquer coisa com
+estoque”, anote o parâmetro com <code>ComEstoque</code> e pronto — a classe montada satisfaz a interface
+estruturalmente.</p>
+
+<div class="cenario">
+<p class="cen-titulo">O mixin mudou o nome do campo e ninguém viu</p>
+<p>Alguém renomeou <code>estoque</code> para <code>qtd</code> dentro do mixin de estoque. Como não havia
+<code>implements</code>, o compilador não ligou os pontos: o mixin compilou, as classes compilaram, e o
+relatório de estoque passou a mostrar <code>undefined</code> em todas as linhas. Depois do susto, o time criou
+a interface <code>ComEstoque</code> e colou o <code>implements</code> no mixin. O erro voltou a aparecer no
+lugar certo.</p>
+</div>
+
+<h2>5. Dois mixins e a ordem das camadas</h2>
+<p>Compor é chamar uma função dentro da outra. <code>comValidade(comEstoque(Cafe))</code> significa “pegue
+<code>Cafe</code>, aplique estoque, depois aplique validade”. A classe final herda de uma classe que herda de
+<code>Cafe</code>: três elos, cada um somando um comportamento. A ordem muda a cadeia de
+<code>super</code>, e por isso importa quando dois mixins mexem no mesmo método.</p>
+<p>Se <code>comEstoque</code> sobrescreve <code>repor()</code> e <code>comValidade</code> também, o que
+estiver mais por fora vence na chamada direta, e pode chamar o de dentro com <code>super.repor()</code>. É a
+mesma regra de sobrescrita da herança normal, aplicada a uma cadeia que você montou na hora. Documentar a
+ordem no comentário da fábrica evita discussão de code review.</p>
+<p>Do lado dos tipos, o resultado é uma interseção de tudo: nome, estoque, validade. O autocompletar mostra os
+três. O <code>instanceof</code> continua funcionando para a base (<code>c instanceof Cafe</code> é
+<code>true</code>), porque a cadeia de protótipos é real. Isso é uma vantagem do mixin sobre a composição por
+<code>Object.assign</code>, que veremos na seção 9.</p>
+
+<p>A ordem vira problema de verdade quando dois mixins implementam o mesmo método. Suponha que
+<code>comEstoque</code> e <code>comReserva</code> declarem <code>disponivel()</code>. Na composição
+<code>comReserva(comEstoque(Cafe))</code>, a classe de fora vence na chamada direta, e a de dentro continua
+alcançável com <code>super.disponivel()</code>. É a mesma regra da herança normal, aplicada a uma cadeia que
+você montou na hora — e é por isso que documentar a ordem da composição não é preciosismo. Um comentário de
+uma linha em cima da constante resolve a dúvida de quem for ler depois.</p>
+
+<div class="tryts" data-goal="rodou:Café 0 2026-01-31">
+  <p class="try-task">O café foi montado só com o mixin de estoque, então <code>validade</code> sai
+  <code>undefined</code>. Aplique também <code>comValidade</code>, na ordem que fizer sentido, até o painel
+  imprimir <code>Café 0 2026-01-31</code>.</p>
+<pre class="ts">type Construtor = new (...args: any[]) =&gt; object;
+
+function comEstoque&lt;T extends Construtor&gt;(Base: T) {
+  return class extends Base {
+    estoque = 0;
+  };
+}
+
+function comValidade&lt;T extends Construtor&gt;(Base: T) {
+  return class extends Base {
+    validade = '2026-01-31';
+  };
+}
+
+class Cafe {
+  constructor(public nome: string) {}
+}
+
+const CafeCompleto = comEstoque(Cafe);
+
+const c = new CafeCompleto('Café');
+console.log(c.nome, c.estoque, c.validade);
+</pre>
+<pre class="out">
+diagnósticos
+  TS2339 · linha 22, coluna 34 · Property 'validade' does not exist on type 'comEstoque&lt;typeof Cafe&gt;.(Anonymous class) &amp; Cafe'.
+js emitido
+  "use strict";
+  function comEstoque(Base) {
+      return class extends Base {
+          estoque = 0;
+      };
+  }
+  function comValidade(Base) {
+      return class extends Base {
+          validade = '2026-01-31';
+      };
+  }
+  class Cafe {
+      nome;
+      constructor(nome) {
+          this.nome = nome;
+      }
+  }
+  const CafeCompleto = comEstoque(Cafe);
+  const c = new CafeCompleto('Café');
+  console.log(c.nome, c.estoque, c.validade);
+rodou
+  Café 0
+</pre>
+<pre class="solucao">type Construtor = new (...args: any[]) =&gt; object;
+
+function comEstoque&lt;T extends Construtor&gt;(Base: T) {
+  return class extends Base {
+    estoque = 0;
+  };
+}
+
+function comValidade&lt;T extends Construtor&gt;(Base: T) {
+  return class extends Base {
+    validade = '2026-01-31';
+  };
+}
+
+class Cafe {
+  constructor(public nome: string) {}
+}
+
+const CafeCompleto = comValidade(comEstoque(Cafe));
+
+const c = new CafeCompleto('Café');
+console.log(c.nome, c.estoque, c.validade);
+</pre>
+</div>
+
+<h2>6. Exigir um contrato da classe base</h2>
+<p>Alguns mixins só fazem sentido se a base tiver certos membros. O mixin de desconto precisa de
+<code>preco()</code>; o de relatório precisa de <code>nome</code>. Você declara essa exigência no tipo de
+instância do construtor: <code>type Construtor = new (...args: any[]) =&gt; { preco(): number }</code>. A
+partir daí, dentro da classe devolvida, <code>this.preco()</code> é conhecido, e quem tentar aplicar o mixin
+em uma classe sem <code>preco</code> recebe erro na hora da chamada.</p>
+<p>Esse é o ponto em que a maioria dos tutoriais erra. Se você escrever
+<code>T extends Construtor &amp; { preco(): number }</code>, o compilador reclama dentro do corpo do mixin:
+“a propriedade <code>preco</code> não existe no tipo <code>(Anonymous class)</code>”. O motivo é que o
+<code>this</code> dentro da classe anônima não conhece a restrição do parâmetro. Colocar o contrato no tipo de
+<em>instância</em> resolve, porque aí a classe que você estende já carrega esse formato.</p>
+<p>Quando o contrato não é cumprido, a mensagem é <code>TS2345</code> e é comprida: “o argumento do tipo
+<code>typeof Cliente</code> não é atribuível ao parâmetro do tipo <code>Construtor</code>… falta
+<code>preco</code> no tipo <code>Cliente</code>”. A parte útil está no fim. Leia de baixo para cima quando a
+mensagem for grande: o compilador costuma terminar dizendo o que falta.</p>
+
+<pre class="term">$ npx tsc --noEmit
+
+main.ts:8:23 - error TS2345: Argument of type 'typeof Cliente' is not assignable
+to parameter of type 'Construtor'.
+  Types of construct signatures are incompatible.
+    Type 'new (nome: string) =&gt; Cliente' is not assignable to type
+    'new (...args: any[]) =&gt; { preco(): number; }'.
+      Property 'preco' is missing in type 'Cliente' but required in type
+      '{ preco(): number; }'.
+
+8 const F = comDesconto(Cliente);
+                        ~~~~~~~
+
+Found 1 error in main.ts
+</pre>
+
+<p>O contrato também protege o retorno. Se o mixin promete <code>ComEstoque</code> e devolve uma classe sem
+<code>repor()</code>, o <code>implements</code> acusa na hora. Sem ele, o erro só apareceria em quem chama
+<code>repor()</code> em algum lugar distante, com uma mensagem que fala de classe anônima — a seção 8 mostra
+como essa mensagem aparece. Uma interface e uma linha de <code>implements</code> trocam esse mistério por um
+erro localizado.</p>
+
+<h2>7. Por que o mixin não pode ter construtor</h2>
+<p>Esta é a limitação que mais aparece na prática. Se a classe devolvida declarar um construtor com
+parâmetros próprios, o compilador recusa com <code>TS2545</code>: “uma classe mixin precisa ter um construtor
+com um único parâmetro rest do tipo <code>any[]</code>”. A regra existe para preservar a garantia de que a
+cadeia de <code>super</code> continue recebendo o que a base espera; se o mixin inventasse parâmetros, a
+chamada de <code>super()</code> ficaria ambígua.</p>
+<p>O contorno é simples na maioria dos casos: o mixin declara o campo com um valor padrão e oferece um método
+para ajustar depois da criação. <code>estoque = 0</code> mais <code>repor(qtd)</code> cobre o uso real sem
+tocar no construtor. Quando o valor precisa vir na criação, o caminho é uma fábrica que fecha sobre o valor —
+<code>function comEstoque(inicial: number)</code> devolvendo o mixin — e o campo nasce de
+<code>inicial</code>, sem parâmetro novo no construtor.</p>
+<p>Há um caso em que a restrição não incomoda: mixin sobre classe abstrata. Ali você declara
+<code>type Construtor = abstract new (...args: any[]) =&gt; object</code>, devolve uma classe abstrata e deixa
+o preenchimento para a classe concreta. É o padrão usado pelo guia na aula de classes abstratas, e ele compila
+sem nenhuma ginástica.</p>
+
+<div class="tryts" data-goal="erro:TS2545">
+  <p class="try-task">Agora provoque a limitação. O mixin funciona sem construtor; acrescente um
+  <code>constructor(estoque: number)</code> na classe devolvida e confira no painel o
+  <code>TS2545</code> explicando o parâmetro rest.</p>
+<pre class="ts">type Construtor = new (...args: any[]) =&gt; object;
+
+function comEstoque&lt;T extends Construtor&gt;(Base: T) {
+  return class extends Base {
+    estoque = 0;
+
+    repor(qtd: number) {
+      this.estoque += qtd;
+    }
+  };
+}
+
+class Cafe {
+  constructor(public nome: string) {}
+}
+
+const F = comEstoque(Cafe);
+const c = new F('Café');
+c.repor(12);
+console.log(c.nome, c.estoque);
+</pre>
+<pre class="out">
+diagnósticos
+  nenhum — compila sem erro
+js emitido
+  "use strict";
+  function comEstoque(Base) {
+      return class extends Base {
+          estoque = 0;
+          repor(qtd) {
+              this.estoque += qtd;
+          }
+      };
+  }
+  class Cafe {
+      nome;
+      constructor(nome) {
+          this.nome = nome;
+      }
+  }
+  const F = comEstoque(Cafe);
+  const c = new F('Café');
+  c.repor(12);
+  console.log(c.nome, c.estoque);
+rodou
+  Café 12
+</pre>
+<pre class="solucao">type Construtor = new (...args: any[]) =&gt; object;
+
+function comEstoque&lt;T extends Construtor&gt;(Base: T) {
+  return class extends Base {
+    estoque = 0;
+
+    constructor(estoque: number) {
+      super();
+      this.estoque = estoque;
+    }
+
+    repor(qtd: number) {
+      this.estoque += qtd;
+    }
+  };
+}
+
+class Cafe {
+  constructor(public nome: string) {}
+}
+
+const F = comEstoque(Cafe);
+const c = new F('Café');
+c.repor(12);
+console.log(c.nome, c.estoque);
+</pre>
+</div>
+
+<div class="cenario">
+<p class="cen-titulo">O estoque inicial virou zero em todas as lojas</p>
+<p>A Ana queria criar o café já com 40 unidades e tentou passar isso no construtor do mixin. Bateu no
+<code>TS2545</code>, insistiu, e acabou criando com zero e chamando <code>repor(40)</code> em algum lugar do
+código — em um lugar só, esquecido em dois. A correção foi a fábrica com valor fechado:
+<code>comEstoque(40)(Cafe)</code>, que cria a classe já sabendo o valor inicial. Uma linha, sem construtor
+novo.</p>
+</div>
+
+<h2>8. Como ler o erro quando aparece “Anonymous class”</h2>
+<p>A primeira vez que você vê <code>TS2339</code> com “a propriedade não existe no tipo
+<code>comEstoque&lt;typeof Cafe&gt;.(Anonymous class) &amp; Cafe</code>”, parece que o compilador pirou. Não
+pirou: ele está descrevendo a interseção entre a classe que o mixin devolveu e a base. O nome
+“(Anonymous class)” é literal — a classe devolvida por <code>class extends Base { … }</code> não tem nome, e
+o compilador não inventa um.</p>
+<p>A leitura útil é ignorar o prefixo até o <code>&amp;</code> e olhar o que vem depois: ali está a base, e é
+nela que falta o membro que você pediu. Se a base tem, então o problema é que o mixin não foi aplicado na
+ordem certa — você aplicou <code>comEstoque</code> e pediu uma propriedade de <code>comValidade</code>.
+Nomear as classes devolvidas, como <code>return class ComEstoque extends Base</code>, melhora a mensagem e
+custa uma palavra.</p>
+<p>Outro sintoma comum é o tipo aparecer como <code>object</code> em vez da classe. Isso acontece quando
+alguém anota o retorno do mixin com <code>object</code> ou com <code>any</code> para “resolver” um erro
+anterior. O mixin perde a informação toda, e o autocompletar fica vazio. Se a tentação aparecer, releia a
+seção 2: o genérico existe justamente para carregar o tipo da base até o fim.</p>
+
+<pre class="term">$ npx tsc main.ts &amp;&amp; sed -n '1,14p' main.js
+
+var comEstoque = function (Base) {
+    return class extends Base {
+        constructor() {
+            super(...arguments);
+            this.estoque = 0;
+        }
+        repor(qtd) { this.estoque += qtd; }
+    };
+};
+class Cafe {
+    constructor(nome) { this.nome = nome; }
+}
+</pre>
+<p>Tudo o que o mixin fazia em TypeScript continua ali, em JavaScript comum: uma função que recebe
+<code>Base</code> e devolve uma classe que a estende. Não há registro, não há mapa de mixins, não há
+metadado. É por isso que o custo em execução é praticamente zero e que a cadeia de protótipos funciona com
+<code>instanceof</code>.</p>
+
+<h2>9. A alternativa: composição com <code>Object.assign</code></h2>
+<p>Nem todo “comportamento extra” precisa ser herança. Se o mixin só acrescenta dados e funções que não
+dependem de <code>super</code> nem de cadeia de construtor, você pode compor por objeto:
+<code>Object.assign(base, { estoque: 0 })</code> com retorno tipado como
+<code>Cafe &amp; ComEstoque</code>. O resultado tem os dois lados, o tipo é uma interseção limpa e não existe
+classe anônima para atrapalhar a mensagem de erro.</p>
+<p>O preço é o <code>instanceof</code>: o objeto continua sendo um <code>Cafe</code>, não uma classe nova. Se
+algum código pergunta “isto é um item com estoque?” via <code>instanceof</code>, essa pergunta deixa de ter
+resposta. Em troca, você ganha simplicidade, e a maior parte do código de aplicação não precisa da resposta —
+precisa dos campos.</p>
+<p>Há também a camada puramente de tipos: interfaces que se somam com <code>&amp;</code>. Elas não geram
+código nenhum, não criam classe e não resolvem execução; servem para descrever o formato e são úteis como
+contrato de função. O erro de quem começa é achar que interface “dá” o comportamento. Não dá: ela só descreve
+o que alguém já deu.</p>
+
+<div class="cenario">
+<p class="cen-titulo">A interface não trouxe o método</p>
+<p>A Ana declarou <code>interface ComEstoque { repor(qtd: number): void }</code> e passou a anotar as funções
+com ela, esperando que o <code>repor</code> existisse nos objetos. Compilou, porque os objetos vinham do mixin.
+No dia em que um objeto veio de outro lugar, a chamada explodiu em tempo de execução. A lição: interface é
+promessa de forma; quem cumpre a promessa é o código, seja mixin ou implementação escrita à mão.</p>
+</div>
+
+<h2>10. Mixin, herança ou composição?</h2>
+<p>Três critérios resolvem quase toda decisão. Primeiro: o comportamento é comum a todos os objetos da
+hierarquia? Herança. Segundo: o comportamento é opcional e combina com outros, e a ordem das camadas
+importa? Mixin. Terceiro: você só precisa juntar dados e funções simples, sem <code>super</code> e sem
+<code>instanceof</code>? Composição com <code>Object.assign</code>.</p>
+<p>Um quarto critério, de manutenção: quantas pessoas vão depurar isso? Mixin é um recurso avançado, e a
+mensagem de erro fala de classe anônima. Em um time grande, um mixin mal documentado custa mais do que três
+classes com um pouco de repetição. O guia recomenda mixin quando a repetição é real e o comportamento é
+claramente transversal; caso contrário, escreva a classe e durma tranquilo.</p>
+<p>Há ainda a opção de guardar o comportamento em um objeto separado e injetá-lo no construtor — composição
+clássica. Ela é mais verbosa e mais fácil de testar, porque você troca a peça no teste. Quando o comportamento
+tem dependência externa, como acesso a banco, é quase sempre a melhor escolha.</p>
+<p>A regra final é do time da Ana: todo mixin tem nome, contrato em interface e um comentário de uma linha
+dizendo o que ele acrescenta. Com essas três coisas, qualquer pessoa lê a fábrica e entende. Sem elas, o
+mixin vira o lugar onde o código vai para se esconder — e aí o problema deixa de ser TypeScript.</p>
+
+<div class="table-wrap">
+<table class="ref">
+<thead><tr><th>Você precisa de…</th><th>Herança</th><th>Mixin</th><th>Composição</th></tr></thead>
+<tbody>
+<tr><td>compartilhar código com todos</td><td>sim</td><td>demais</td><td>não</td></tr>
+<tr><td>somar comportamentos opcionais</td><td>não escala</td><td>sim</td><td>sim, se simples</td></tr>
+<tr><td>cadeia de <code>super</code></td><td>sim</td><td>sim</td><td>não</td></tr>
+<tr><td><code>instanceof</code> funcionando</td><td>sim</td><td>sim</td><td>não</td></tr>
+<tr><td>custo em execução</td><td>zero</td><td>zero</td><td>uma cópia de campos</td></tr>
+<tr><td>mensagem de erro legível</td><td>sim</td><td>nem sempre</td><td>sim</td></tr>
+</tbody>
+</table>
+</div>
+
+<div class="table-wrap">
+<table class="ref">
+<thead><tr><th>O compilador diz</th><th>Em português</th><th>Conserto</th></tr></thead>
+<tbody>
+<tr><td><code>TS2545</code></td><td>mixin com construtor próprio</td><td>campo com padrão ou fábrica com valor fechado</td></tr>
+<tr><td><code>TS2345</code></td><td>a base não cumpre o contrato</td><td>exija o membro no tipo de instância</td></tr>
+<tr><td><code>TS2339</code> com <code>Anonymous class</code></td><td>o membro não está na interseção</td><td>aplique o mixin que traz o membro</td></tr>
+<tr><td><code>TS2415</code></td><td>a classe devolvida não estende direito</td><td>confira o <code>extends Base</code> no retorno</td></tr>
+<tr><td><code>TS2554</code></td><td>construtor pedindo argumentos a mais</td><td>respeite a assinatura da base</td></tr>
+</tbody>
+</table>
+</div>
+
+<div class="exercise">
+<p class="ex-titulo">Complete a fábrica de mixin</p>
+<div class="ex-code">type Construtor = new (...args: any[]) =&gt; object;
+
+function comDesconto&lt;T extends <input data-answer="Construtor">&gt;(Base: T) {
+  return class extends <input data-answer="Base"> {
+    comDesconto(): string {
+      return (this.preco() * 0.9).toFixed(2);
+    }
+  };
+}</div>
+<p class="ex-dica">Dica: o genérico precisa de uma restrição que diga “isto é uma classe que posso estender”.
+E a classe devolvida tem de estender o parâmetro recebido, com o mesmo nome que ele tem na
+assinatura.</p>
+</div>
+
+<div class="mc" data-answer="2"><p class="mc-q">1. O que um mixin devolve?</p>
+<label><input type="radio" name="q1"> uma interface com os membros extras</label>
+<label><input type="radio" name="q1"> uma classe nova que estende a classe recebida</label>
+<label><input type="radio" name="q1"> um objeto com os métodos copiados</label>
+</div>
+<div class="mc" data-answer="3"><p class="mc-q">2. Por que o mixin não pode ter construtor com parâmetros
+próprios?</p>
+<label><input type="radio" name="q2"> porque o JavaScript não permite construtor em classe anônima</label>
+<label><input type="radio" name="q2"> porque construtor só existe em classe abstrata</label>
+<label><input type="radio" name="q2"> porque a cadeia de <code>super</code> precisa continuar válida —
+  daí o <code>TS2545</code></label>
+</div>
+<div class="mc" data-answer="1"><p class="mc-q">3. O que muda quando você compõe com <code>Object.assign</code>
+em vez de mixin?</p>
+<label><input type="radio" name="q3"> o objeto não ganha uma classe nova, então <code>instanceof</code> não
+  reconhece o comportamento</label>
+<label><input type="radio" name="q3"> o tipo do objeto deixa de existir</label>
+<label><input type="radio" name="q3"> os métodos passam a ser estáticos</label>
+</div>
+
+<h2>Resumo</h2>
+<p>Mixin é uma função que recebe uma classe e devolve outra: <code>function comEstoque&lt;T extends
+Construtor&gt;(Base: T) { return class extends Base { … } }</code>, com
+<code>type Construtor = new (...args: any[]) =&gt; object</code>. Ele serve para o que é comum a alguns e não a
+todos — estoque, validade, desconto — sem multiplicar subclasses. O genérico preserva o tipo da base, então a
+classe final tem os membros dos dois lados; sem ele, você perde o construtor e o autocompletar. Vários mixins
+se compõem chamando um dentro do outro, e a ordem muda a cadeia de <code>super</code>; <code>instanceof</code>
+continua funcionando porque a herança é real. Para exigir um membro da base, coloque o contrato no tipo de
+instância do construtor; fora dele, o <code>this</code> da classe anônima não enxerga. Mixin não pode ter
+construtor com parâmetros (<code>TS2545</code>) — use campo com padrão ou uma fábrica que fecha sobre o valor.
+Quando só precisa juntar dados, composição com <code>Object.assign</code> e uma interseção de tipos é mais
+simples, ao custo de perder <code>instanceof</code>. E, em qualquer caso, dê nome ao mixin, escreva a interface
+e documente em uma linha o que ele acrescenta.</p>
+
+<div class="pager"></div>
+</div>
+</main>
+</div>
+
+<script src="assets/site.js"></script>
+</body>
+</html>

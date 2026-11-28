@@ -1,0 +1,496 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Projeto: publicação no npm | Guia TypeScript</title>
+<meta name="description" content="Projeto de publicação de uma biblioteca TypeScript no npm: package.json, declarações .d.ts, npm pack, ESM e CJS, semver e a versão que quebra quem instalou.">
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="assets/style.css">
+<script>(function(){try{var t=localStorage.getItem("tema");if(t)document.documentElement.setAttribute("data-theme",t);}catch(e){}})();</script>
+</head>
+<body>
+<div class="layout">
+<nav class="sidebar" id="sidebar" aria-label="Tópicos"></nav>
+<main class="main">
+<div class="content">
+<div class="pager"></div>
+
+<h1>Projeto: publicação no <span class="hl">npm</span></h1>
+<p class="intro">A biblioteca da Ana está pronta e já roda dentro da loja: <code>loja-formatos</code> formata
+preço, lista e centavos com tipos no lugar. Falta o passo que assusta mais do que parece: colocar isso no npm,
+onde qualquer pessoa instala com um comando e depende do que estiver escrito no <code>package.json</code>. Nesta
+aula ela monta o pacote de verdade — manifesto, declarações <code>.d.ts</code>, <code>npm pack</code> para ver
+o que vai junto, os dois formatos de módulo e o número de versão que decide se a atualização quebra ou não quem
+já instalou. Cada caixa roda no compilador real, mostrando o erro que o consumidor veria.</p>
+
+<div class="note">
+<strong>Você vai aprender</strong>
+<ul>
+  <li>Os campos de <code>package.json</code> que importam para uma biblioteca tipada.</li>
+  <li>Como gerar e conferir as declarações com <code>declaration</code> e <code>emitDeclarationOnly</code>.</li>
+  <li>Como inspecionar o pacote com <code>npm pack --dry-run</code> antes de publicar.</li>
+  <li>ESM, CJS e o campo <code>exports</code> com a condição <code>types</code> na ordem certa.</li>
+  <li>Semver aplicado a contrato: o que é patch, minor e major na prática.</li>
+  <li>O que fazer depois de publicar uma versão com erro.</li>
+</ul>
+</div>
+
+<h2>1. Publicar é congelar um contrato</h2>
+<p>Até aqui a biblioteca era código da casa: mudar o nome de uma opção custava um <em>find and replace</em>. No
+npm é diferente. No minuto em que a versão <code>1.4.2</code> fica pública, ela passa a existir para sempre, e
+alguém tem um <code>package.json</code> apontando para ela. Você não pode reescrever a história: só pode
+publicar uma versão nova. Por isso o cuidado com o manifesto e com os tipos é maior do que parece.</p>
+<p>Três coisas viajam no pacote. A primeira é o JavaScript que executa. A segunda são as declarações
+<code>.d.ts</code>, que dão ao editor do usuário a informação de tipo. A terceira é o <code>package.json</code>,
+que diz ao npm onde cada uma dessas coisas está. Se qualquer uma das três estiver errada, o sintoma aparece na
+máquina de outra pessoa — e o relato que você recebe é sempre vago: «não funciona».</p>
+<p>A boa notícia é que dá para conferir tudo antes de publicar. O <code>npm pack</code> monta o pacote
+exatamente como ele iria para o registro e mostra o conteúdo; o <code>tsc</code> gera as declarações; e um
+projeto de teste local instala o arquivo do pacote e roda com a mesma resolução de módulo do consumidor. Três
+comandos, cinco minutos, e a publicação deixa de ser aposta.</p>
+
+<dl class="anatomy">
+<dt>name</dt>
+<dd>O nome no registro. Minúsculo, sem espaço, com escopo quando houver: <code>@ana/loja-formatos</code>.
+Mudar depois é praticamente impossível: o nome é a identidade pública.</dd>
+<dt>version</dt>
+<dd>O número <code>maior.menor.correção</code>. Cada publicação precisa de um número novo; o npm recusa
+publicar o mesmo duas vezes.</dd>
+<dt>types</dt>
+<dd>O caminho do <code>.d.ts</code> principal. Sem esse campo, o editor do consumidor não encontra os tipos e
+o pacote vira <code>any</code> na prática.</dd>
+<dt>exports</dt>
+<dd>O mapa de entrada do pacote: qual arquivo serve o <code>import</code>, qual serve o
+<code>require</code> e qual serve os tipos, cada um com sua condição.</dd>
+</dl>
+
+<h2>2. O <code>package.json</code> de uma biblioteca</h2>
+<p>Manifesto de aplicativo e manifesto de biblioteca são bichos diferentes. Aplicativo quase não precisa de
+campo nenhum além de <code>name</code>, <code>version</code> e <code>dependencies</code>. Biblioteca precisa
+dizer onde está o código, onde estão os tipos, o que entra no pacote e qual é o formato de módulo. Sem isso, o
+npm tenta adivinhar e adivinha mal.</p>
+<p>Comece pelo essencial: <code>name</code>, <code>version</code>, <code>description</code>,
+<code>license</code>, <code>main</code> e <code>types</code>. O <code>main</code> aponta para o JavaScript que
+será carregado por <code>require</code>; o <code>types</code> aponta para o <code>.d.ts</code> correspondente.
+Depois entram <code>files</code>, que é uma lista branca do que vai para o pacote, e <code>exports</code>, que
+substitui o <code>main</code> em projetos modernos.</p>
+<p>O campo <code>files</code> é o mais subestimado. Sem ele, o npm inclui tudo que estiver na pasta, menos o que
+está no <code>.gitignore</code> e alguns nomes conhecidos. Isso quer dizer que os testes, as capturas de tela da
+documentação e às vezes o <code>node_modules</code> vão junto. A Ana publicou a primeira versão sem
+<code>files</code> e o pacote saiu com 38 MB, quase tudo arquivo de teste.</p>
+
+<div class="table-wrap">
+<table class="ref">
+<thead><tr><th>Campo</th><th>O que faz</th><th>Valor na <code>loja-formatos</code></th></tr></thead>
+<tbody>
+<tr><td><code>name</code></td><td>nome público no registro</td><td><code>loja-formatos</code></td></tr>
+<tr><td><code>version</code></td><td>versão publicada, em semver</td><td><code>1.4.2</code></td></tr>
+<tr><td><code>main</code></td><td>entrada para <code>require</code></td><td><code>./dist/index.cjs</code></td></tr>
+<tr><td><code>types</code></td><td>declarações do pacote</td><td><code>./dist/index.d.ts</code></td></tr>
+<tr><td><code>files</code></td><td>lista branca do que é publicado</td><td><code>["dist", "README.md"]</code></td></tr>
+<tr><td><code>publishConfig</code></td><td>ajustes só da publicação</td><td><code>{ "access": "public" }</code></td></tr>
+</tbody>
+</table>
+</div>
+
+<div class="cenario">
+<p class="cen-titulo">O pacote de 38 MB</p>
+<p>A primeira publicação da Ana levou o repositório inteiro: vinte e dois arquivos de teste, três vídeos de
+demonstração e a pasta de capturas. O <code>npm pack</code> mostrou o tamanho e ela despublicou — o npm permite
+isso nas primeiras 72 horas, e depois só com suporte. O conserto foi acrescentar
+<code>"files": ["dist", "README.md"]</code> e conferir o conteúdo do tarball antes de cada publicação. O pacote
+final tem 14 kB.</p>
+</div>
+
+<h2>3. As declarações são o produto</h2>
+<p>O JavaScript que a biblioteca publica é quase igual ao que você escreveu, menos os tipos. Quem consome não vê
+a assinatura em lugar nenhum a não ser nas declarações. Por isso a configuração de build precisa gerar
+<code>.d.ts</code> para cada arquivo público, e o campo <code>types</code> precisa apontar para o principal —
+senão o pacote fica tipado só na sua máquina.</p>
+<p>O caminho mais simples é um <code>tsconfig.build.json</code> com <code>declaration: true</code>,
+<code>emitDeclarationOnly: true</code> e <code>outDir: dist</code>. Um comando gera o JavaScript, outro gera as
+declarações, e os dois saem na mesma pasta. O <code>declarationMap: true</code> acrescenta um mapa que permite
+o editor do consumidor pular para o seu código original quando ele clica em «ir para definição» — detalhe que
+quem instala biblioteca percebe e agradece.</p>
+<p>A declaração também é onde se descobre vazamento de tipo interno. Se a assinatura pública menciona um tipo
+que não é exportado, o consumidor recebe um tipo fantasma: existe no editor, não pode ser importado. A
+publicação da Ana passou por isso na primeira versão e o conserto foi exportar <code>OpcoesDePreco</code>
+explicitamente, com <code>export type</code>.</p>
+
+<div class="tryts" data-goal="ok:;;rodou:32,90">
+  <p class="try-task">A função promete devolver <code>string</code> — é isso que o <code>.d.ts</code> vai
+  publicar — mas o corpo devolve número. Corrija o corpo e faça o painel imprimir <code>32,90</code>.</p>
+<pre class="ts">// a assinatura promete string: o .d.ts publicado vai dizer string
+function formatarPreco(valor: number): string {
+  return Number(valor.toFixed(2));
+}
+
+console.log(formatarPreco(32.9));
+</pre>
+<pre class="out">
+diagnósticos
+  TS2322 · linha 3, coluna 3 · Type 'number' is not assignable to type 'string'.
+js emitido
+  "use strict";
+  // a assinatura promete string: o .d.ts publicado vai dizer string
+  function formatarPreco(valor) {
+      return Number(valor.toFixed(2));
+  }
+  console.log(formatarPreco(32.9));
+rodou
+  32.9
+</pre>
+<pre class="solucao">// a assinatura promete string: o .d.ts publicado vai dizer string
+function formatarPreco(valor: number): string {
+  return valor.toFixed(2).replace('.', ',');
+}
+
+console.log(formatarPreco(32.9));
+</pre>
+</div>
+
+<p>O erro <code>TS2322</code> aqui não é sobre a linha 3: é sobre o que você prometeu publicar. Uma vez que a
+assinatura sai no <code>.d.ts</code> como <code>: string</code>, todo consumidor espera texto. Se o corpo
+devolver número, o erro é achado na sua casa, com o compilador do seu lado — e não na casa do cliente, três
+meses depois, com um <code>valor.toUpperCase is not a function</code> no console dele.</p>
+
+<dl class="anatomy">
+<dt>declaration: true</dt>
+<dd>Gera um <code>.d.ts</code> ao lado de cada <code>.js</code> emitido. Sem isso, o pacote é JavaScript puro
+para quem instala.</dd>
+<dt>emitDeclarationOnly</dt>
+<dd>Gera só as declarações. Serve quando o JavaScript é produzido por outra ferramenta — um empacotador, por
+exemplo — e você quer os dois builds no mesmo <code>dist</code>.</dd>
+<dt>declarationMap: true</dt>
+<dd>Cria o <code>.d.ts.map</code>, que faz o «ir para definição» do consumidor cair no seu código
+<code>.ts</code> original, e não no <code>.d.ts</code>.</dd>
+<dt>export type</dt>
+<dd>Exporta um tipo sem gerar valor em tempo de execução. É o que o consumidor importa com
+<code>import type</code>, e o que evita arrastar código morto para o build dele.</dd>
+</dl>
+
+<h2>4. <code>npm pack</code>: ver antes de publicar</h2>
+<p><code>npm pack --dry-run</code> é o ensaio geral. Ele monta o tarball que iria para o registro, lista cada
+arquivo com o tamanho e mostra o total, sem publicar nada. É a única forma barata de descobrir que o
+<code>dist</code> não foi gerado, que o README ficou de fora ou que o teste foi junto.</p>
+<p>Leia a saída com dois olhos. O primeiro procura o que <em>não</em> devia estar lá: pasta de teste, arquivo
+<code>.env</code>, imagem de documentação, mapa de código-fonte grande demais. O segundo procura o que
+<em>deveria</em> estar e não está: o <code>index.d.ts</code>, o README, a licença. Pacote publicado sem
+<code>.d.ts</code> é pacote que ninguém consegue usar em TypeScript sem escrever as declarações na mão.</p>
+<p>Vale também instalar o tarball gerado num projeto de teste. <code>npm install ../loja-formatos-1.4.2.tgz</code>
+instala o arquivo como o registro instalaria, e aí você abre o editor e confere se o autocompletar aparece. Se
+aparecer, o pacote está pronto; se não, o problema é no <code>types</code> ou no <code>exports</code>.</p>
+
+<pre class="term">$ cd /home/ana/formatos &amp;&amp; npm run build &amp;&amp; npm pack --dry-run
+
+npm notice Tarball Contents
+npm notice 1.1kB  dist/index.d.ts
+npm notice 2.4kB  dist/index.js
+npm notice 3.0kB  dist/index.js.map
+npm notice 1.9kB  README.md
+npm notice 1.1kB  LICENSE
+npm notice 1.2kB  package.json
+npm notice total files: 6
+npm notice package size: 3.2 kB
+npm notice unpacked size: 10.7 kB
+</pre>
+
+<p>Seis arquivos, 3,2 kB comprimidos: é esse o pacote inteiro. Nada de teste, nada de vídeo, nada de pasta de
+capturas. O <code>files</code> fez o trabalho, e o <code>npm pack</code> provou. Publicar sem esse passo é
+publicar no escuro — e, como a versão fica congelada, o escuro custa uma versão a mais.</p>
+
+<h2>5. ESM, CJS e o campo <code>exports</code></h2>
+<p>Existem dois formatos de módulo rodando hoje. O CommonJS, que usa <code>require</code> e
+<code>module.exports</code>, é o do Node antigo e de boa parte do ecossistema. O ESM, que usa
+<code>import</code> e <code>export</code>, é o padrão atual. Biblioteca publicada para os dois públicos precisa
+entregar os dois, e quem faz a ponte é o campo <code>exports</code>.</p>
+<p>A ordem das condições importa. O TypeScript procura <code>types</code> primeiro; se essa condição vier
+depois de <code>import</code>, o editor pode resolver o JavaScript e mostrar o pacote como <code>any</code>.
+Depois vêm <code>import</code> e <code>require</code>, cada um com seu arquivo. Um <code>default</code> no fim
+cobre ferramentas antigas que não entendem condição nenhuma.</p>
+<p>Dual package tem um risco conhecido: se o mesmo objeto for carregado uma vez como ESM e outra como CJS,
+existem duas instâncias e <code>instanceof</code> passa a mentir. Para uma biblioteca de funções puras, como a
+da Ana, o risco é zero. Para biblioteca com estado — cache, conexão, registro global —, já vale considerar
+publicar só ESM e deixar o CommonJS para quem precisa de uma versão antiga.</p>
+
+<div class="table-wrap">
+<table class="ref">
+<thead><tr><th>Condição em <code>exports</code></th><th>Arquivo apontado</th><th>Quem usa</th></tr></thead>
+<tbody>
+<tr><td><code>types</code></td><td><code>./dist/index.d.ts</code></td><td>o editor e o <code>tsc</code> de quem instalou</td></tr>
+<tr><td><code>import</code></td><td><code>./dist/index.js</code></td><td>projeto ESM, <code>"type": "module"</code></td></tr>
+<tr><td><code>require</code></td><td><code>./dist/index.cjs</code></td><td>projeto CommonJS, <code>require</code></td></tr>
+<tr><td><code>default</code></td><td><code>./dist/index.js</code></td><td>ferramenta antiga sem suporte a condições</td></tr>
+</tbody>
+</table>
+</div>
+
+<div class="cenario">
+<p class="cen-titulo">O <code>import</code> que quebrou no Node 20</p>
+<p>Um consumidor abriu issue: <code>Error [ERR_REQUIRE_ESM]: require() of ES Module</code>. A biblioteca só
+tinha saída ESM e o <code>main</code> apontava para ela. O conserto foi gerar também o
+<code>index.cjs</code> e declarar as três condições em <code>exports</code>, com <code>types</code> na frente.
+Depois disso, o mesmo pacote passou a funcionar nos dois mundos sem que o consumidor mudasse uma linha.</p>
+</div>
+
+<h2>6. Semver: a versão conta o que mudou</h2>
+<p>Versionamento semântico parece burocracia até a primeira vez que uma atualização de correção quebra o build
+de alguém. O contrato é simples e vale a pena respeitar: <code>1.4.2</code> são três números —
+<strong>maior</strong>, <strong>menor</strong> e <strong>correção</strong>. Correção (<em>patch</em>) é conserto
+que não muda contrato. Menor (<em>minor</em>) é recurso novo compatível. Maior (<em>major</em>) é mudança que
+quebra quem já usa.</p>
+<p>A pergunta prática é: o que conta como quebrar? Mudar o nome de uma função, remover uma exportação, tornar um
+parâmetro obrigatório, trocar o tipo de retorno. Publicar qualquer uma dessas em versão menor é o pecado
+clássico do npm, e o efeito é sempre o mesmo: o build de outra pessoa quebra sozinho, sem ela ter mudado nada.
+A caixa abaixo mostra o caso mais comum — transformar um parâmetro opcional em obrigatório.</p>
+<p>Mudança que só acrescenta é menor: nova função, nova opção opcional, novo tipo exportado. Mudança que só
+conserta é correção: cálculo errado, mensagem truncada, formatação sem o símbolo. E documentação, comentário e
+teste não mudam contrato nenhum — no máximo justificam uma correção, se a documentação estava mentindo.</p>
+
+<div class="tryts" data-goal="erro:TS2554">
+  <p class="try-task">Este é o ensaio da versão maior: torne <code>moeda</code> obrigatório e veja o compilador
+  acusar quem chamava com um argumento só. A meta aqui não é consertar — é o painel mostrar
+  <code>TS2554</code>.</p>
+<pre class="ts">function formatarPreco(valor: number, moeda = 'BRL'): string {
+  return moeda + ' ' + valor.toFixed(2).replace('.', ',');
+}
+
+console.log(formatarPreco(32.9));
+console.log(formatarPreco(32.9, 'USD'));
+</pre>
+<pre class="out">
+diagnósticos
+  nenhum — compila sem erro
+js emitido
+  "use strict";
+  function formatarPreco(valor, moeda = 'BRL') {
+      return moeda + ' ' + valor.toFixed(2).replace('.', ',');
+  }
+  console.log(formatarPreco(32.9));
+  console.log(formatarPreco(32.9, 'USD'));
+rodou
+  BRL 32,90
+  USD 32,90
+</pre>
+<pre class="solucao">function formatarPreco(valor: number, moeda: string): string {
+  return moeda + ' ' + valor.toFixed(2).replace('.', ',');
+}
+
+console.log(formatarPreco(32.9));
+console.log(formatarPreco(32.9, 'USD'));
+</pre>
+</div>
+
+<p><code>TS2554</code> é «número de argumentos errado»: <em>Expected 2 arguments, but got 1</em>. É exatamente o
+que o consumidor veria depois de atualizar, se a Ana publicasse essa assinatura com versão menor. O valor
+<code>undefined</code> na saída confirma o estrago em tempo de execução: sem o padrão, <code>moeda</code> vira
+<code>undefined</code> e a função concatena <code>undefined 32,90</code>. Tirar um valor padrão é mudança de
+versão maior, sem discussão.</p>
+
+<h2>7. README, licença e o exemplo que funciona</h2>
+<p>De nada serve um pacote perfeito com README vazio. Quem chega na página do npm decide em quinze segundos, e
+o que decide é o exemplo de cima. Ele precisa ser curto, copiável e verdadeiro: instalar, importar, chamar,
+imprimir. Se o exemplo não rodar exatamente como está escrito, o problema não é o usuário.</p>
+<p>A licença é campo obrigatório na prática, mesmo sendo opcional no formato. Sem <code>license</code> no
+manifesto e sem arquivo <code>LICENSE</code>, empresas bloqueiam a dependência no checklist jurídico e a
+biblioteca perde justamente os consumidores maiores. A Ana usa MIT, que é o mais comum para biblioteca pequena
+de utilidade.</p>
+<p>Vale também escrever uma seção de compatibilidade: qual versão do Node a biblioteca suporta, se funciona em
+navegador, se depende de <code>Intl</code> completo. O <code>engines.node</code> no manifesto transforma essa
+promessa em verificação — o npm avisa quem instalar num Node mais antigo. Prometer e não cumprir é o segundo
+motivo mais comum de issue em pacote pequeno, atrás só de documentação desatualizada.</p>
+
+<h2>8. Publicando: versão, tag e dois fatores</h2>
+<p>O fluxo de publicação tem ordem. Primeiro o build, depois o <code>npm pack</code>, depois a versão e por fim o
+<code>publish</code>. A versão não é digitada à mão no <code>package.json</code>: ela vem do
+<code>npm version</code>, que atualiza o manifesto, cria o commit e a etiqueta correspondente. Errar a versão é
+o erro mais caro do processo, porque versão publicada não volta atrás — no máximo é despublicada nas primeiras
+72 horas.</p>
+<p>Antes de publicar, confira em qual registro você está logado. Um <code>npm whoami</code> resolve, e um
+<code>npm config get registry</code> mostra para onde o comando vai. Publicar num registro privado por engano é
+chato; publicar um pacote de teste no registro público com nome bonito é pior, porque o nome fica ocupado.</p>
+<p>Autenticação com dois fatores é obrigatória para quem mantém pacote popular e recomendada para todo mundo.
+Ela transforma o token roubado em token inútil: o <code>publish</code> pede o código do aplicativo autenticador
+na hora. Vale manter também um token granular por automação, com permissão só de publicação do pacote
+específico, em vez de um token clássico que vale para tudo.</p>
+
+<pre class="term">$ cd /home/ana/formatos &amp;&amp; npm whoami
+ana-loja
+
+$ cd /home/ana/formatos &amp;&amp; npm version minor
+v1.5.0
+
+$ cd /home/ana/formatos &amp;&amp; npm publish
+npm notice Publishing to https://registry.npmjs.org/ with tag latest
++ loja-formatos@1.5.0
+</pre>
+
+<p>O <code>+ loja-formatos@1.5.0</code> é o único sinal de sucesso que importa. A partir dali a versão existe
+para o mundo, e o próximo passo é conferir a instalação num projeto limpo, com
+<code>npm i loja-formatos</code>, antes de divulgar. Quem publica e não testa a instalação descobre o problema
+pelo issue de outra pessoa.</p>
+
+<h2>9. Depois de publicar: compatibilidade contínua</h2>
+<p>Publicar é o começo. As próximas versões precisam de changelog, de plano para depreciar e de um jeito de
+avisar antes de quebrar. O npm tem o comando <code>npm deprecate</code>, que não apaga a versão: marca com uma
+mensagem que o npm mostra ao instalar. É a ferramenta certa para dizer «use a 2.x» sem quebrar quem ainda está
+na 1.x.</p>
+<pre class="term">$ cd /home/ana/loja &amp;&amp; npm i loja-formatos@1.5.0
+added 1 package in 412ms
+
+$ cd /home/ana/loja &amp;&amp; npx tsc --noEmit
+src/tela/preco.ts:3:10 - error TS2305: Module '"loja-formatos"' has no
+exported member 'formatarValor'.
+
+$ cd /home/ana/loja &amp;&amp; npm view loja-formatos versions --json
+["1.0.0","1.1.0","1.4.2","1.5.0"]
+</pre>
+
+<p>O primeiro terminal é o teste que a Ana faz depois de cada publicação: instalar no projeto da loja e rodar
+<code>tsc --noEmit</code>. O erro <code>TS2305</code> mostra o consumidor pedindo uma função que a versão nova
+não exporta — é exatamente o tipo de divergência que o changelog existe para evitar. O segundo terminal lista as
+versões publicadas, e o <code>npm view</code> serve também para conferir o <code>dist-tags</code> e a data de
+cada uma.</p>
+
+<p>O changelog não precisa de ferramenta: um arquivo com as versões em ordem, cada uma com três linhas de
+mudança, resolve. O que não pode é publicar sem registrar — o consumidor que abre o histórico precisa entender o
+que mudou entre a versão dele e a atual, e isso vale tanto quanto o código.</p>
+<p>Vale também manter uma política explícita de suporte: quantas versões maiores recebem correção, quanto tempo
+antes de uma depreciação. Bibliotecas pequenas escrevem isso em três linhas no README. Bibliotecas grandes
+escrevem uma página. Em ambos os casos, quem define a expectativa é você — e cumprir a expectativa é o que faz
+alguém escolher a sua biblioteca em vez de copiar a função para dentro do projeto.</p>
+
+<div class="tryts" data-goal="ok:;;js:function proximaVersao(versao, tipo)">
+  <p class="try-task">A função que calcula a próxima versão tem um <code>case 'menor'</code> que não existe no
+  tipo. Corrija para <code>'minor'</code> até a caixa compilar e reparar que o JavaScript emitido sai sem
+  anotação de tipo.</p>
+<pre class="ts">type TipoDeVersao = 'patch' | 'minor' | 'major';
+
+function proximaVersao(versao: string, tipo: TipoDeVersao): string {
+  const [maior, menor, correcao] = versao.split('.').map(Number);
+  switch (tipo) {
+    case 'patch': return maior + '.' + menor + '.' + (correcao + 1);
+    case 'menor': return maior + '.' + (menor + 1) + '.0';
+    case 'major': return (maior + 1) + '.0.0';
+  }
+}
+
+console.log(proximaVersao('1.4.2', 'minor'));
+</pre>
+<pre class="out">
+diagnósticos
+  TS2366 · linha 3, coluna 61 · Function lacks ending return statement and return type does not include 'undefined'.
+  TS2678 · linha 7, coluna 10 · Type '"menor"' is not comparable to type 'TipoDeVersao'.
+js emitido
+  "use strict";
+  function proximaVersao(versao, tipo) {
+      const [maior, menor, correcao] = versao.split('.').map(Number);
+      switch (tipo) {
+          case 'patch': return maior + '.' + menor + '.' + (correcao + 1);
+          case 'menor': return maior + '.' + (menor + 1) + '.0';
+          case 'major': return (maior + 1) + '.0.0';
+      }
+  }
+  console.log(proximaVersao('1.4.2', 'minor'));
+rodou
+  (sem saída no console)
+</pre>
+<pre class="solucao">type TipoDeVersao = 'patch' | 'minor' | 'major';
+
+function proximaVersao(versao: string, tipo: TipoDeVersao): string {
+  const [maior, menor, correcao] = versao.split('.').map(Number);
+  switch (tipo) {
+    case 'patch': return maior + '.' + menor + '.' + (correcao + 1);
+    case 'minor': return maior + '.' + (menor + 1) + '.0';
+    case 'major': return (maior + 1) + '.0.0';
+    default: {
+      const inesperado: never = tipo;
+      return inesperado;
+    }
+  }
+}
+
+console.log(proximaVersao('1.4.2', 'minor'));
+</pre>
+</div>
+
+<p>O painel mostra as duas metades de sempre: o erro <code>TS2678</code> («'menor' não é comparável com
+<code>TipoDeVersao</code>») e o JavaScript emitido, em que a função aparece como
+<code>function proximaVersao(versao, tipo)</code> — sem tipo nenhum. É essa ausência que explica a existência do
+<code>.d.ts</code>: o tipo não sobrevive à compilação, então ele viaja num arquivo separado. Quando esse arquivo
+falta no pacote, o consumidor recebe JavaScript comum e todo o trabalho de tipagem fica do lado de cá.</p>
+
+<div class="table-wrap">
+<table class="ref">
+<thead><tr><th>Mudança publicada</th><th>Versão que sobe</th><th>Exemplo na loja</th></tr></thead>
+<tbody>
+<tr><td>corrigir arredondamento</td><td>correção — <code>1.4.3</code></td><td>centavo que sumia no fechamento</td></tr>
+<tr><td>nova opção opcional</td><td>menor — <code>1.5.0</code></td><td><code>centavos?: boolean</code> em <code>formatarPreco</code></td></tr>
+<tr><td>novo tipo exportado</td><td>menor — <code>1.6.0</code></td><td>exportar <code>OpcoesDePreco</code></td></tr>
+<tr><td>parâmetro obrigatório</td><td>maior — <code>2.0.0</code></td><td><code>moeda</code> sem valor padrão</td></tr>
+<tr><td>renomear função</td><td>maior — <code>2.0.0</code></td><td><code>formatarPreco</code> vira <code>formatarValor</code></td></tr>
+</tbody>
+</table>
+</div>
+
+<div class="exercise">
+<p class="ex-titulo">Complete o manifesto da biblioteca</p>
+<div class="ex-code">{
+  "name": "loja-formatos",
+  "version": "1.5.0",
+  "main": "./dist/index.cjs",
+  "module": "./dist/index.js",
+  <input data-answer="types">: "./dist/index.d.ts",
+  "files": [<input data-answer="&quot;dist&quot;">, "README.md", "LICENSE"],
+  "typesVersions": {},
+  "scripts": {
+    "build": "tsc -p tsconfig.build.json",
+    "prepublishOnly": "npm run build &amp;&amp; npm test"
+  }
+}</div>
+<p class="ex-dica">Dica: o campo que aponta para as declarações chama-se <code>types</code> — sem ele, o editor do
+consumidor não encontra os tipos. E o <code>files</code> é a lista branca do que entra no pacote: nada
+que não esteja ali é publicado, então <code>"dist"</code> precisa estar escrito.</p>
+</div>
+
+<div class="mc" data-answer="2"><p class="mc-q">1. O que o campo <code>types</code> do
+<code>package.json</code> aponta?</p>
+<label><input type="radio" name="q1"> a pasta onde ficam os tipos do projeto</label>
+<label><input type="radio" name="q1"> o arquivo <code>.d.ts</code> que descreve o pacote</label>
+<label><input type="radio" name="q1"> a versão mínima de TypeScript suportada</label>
+</div>
+<div class="mc" data-answer="3"><p class="mc-q">2. Tornar um parâmetro opcional em obrigatório exige qual
+versão?</p>
+<label><input type="radio" name="q2"> correção, porque só mudou uma linha</label>
+<label><input type="radio" name="q2"> menor, porque a função continua funcionando</label>
+<label><input type="radio" name="q2"> maior, porque quebra quem já chamava com menos argumentos</label>
+</div>
+<div class="mc" data-answer="1"><p class="mc-q">3. Para que serve o <code>npm pack --dry-run</code>?</p>
+<label><input type="radio" name="q3"> mostrar o que entraria no pacote, sem publicar</label>
+<label><input type="radio" name="q3"> publicar uma versão de teste que expira em 72 horas</label>
+<label><input type="radio" name="q3"> gerar as declarações <code>.d.ts</code> do projeto</label>
+</div>
+
+<h2>Resumo</h2>
+<p>Publicar no npm é congelar um contrato. O <code>package.json</code> de biblioteca precisa de
+<code>name</code>, <code>version</code>, <code>main</code>, <code>types</code>, <code>files</code> e
+<code>exports</code>, e o <code>files</code> é o que impede o pacote de 38 MB. As declarações
+<code>.d.ts</code> são o produto: geradas com <code>declaration</code> (e <code>declarationMap</code> para o «ir
+para definição» funcionar no editor do consumidor), apontadas por <code>types</code> e conferidas no
+<code>npm pack --dry-run</code> antes de qualquer publicação. O campo <code>exports</code> resolve ESM e CJS com
+a condição <code>types</code> na frente de <code>import</code> e <code>require</code>. A versão conta o que
+mudou: correção, menor ou maior — e tirar um valor padrão de parâmetro é maior, como o <code>TS2554</code>
+mostrou. O fluxo final é build, pack, <code>npm version</code>, <code>publish</code> e teste de instalação num
+projeto limpo; depois, changelog, <code>npm deprecate</code> e uma política de suporte escrita. Com isso o nível
+de projetos fecha o ciclo: formulário validado, API com tipos, biblioteca, migração e publicação — sempre com a
+loja da Ana como laboratório e o compilador como revisor.</p>
+
+<div class="pager"></div>
+</div>
+</main>
+</div>
+
+<script src="assets/site.js"></script>
+</body>
+</html>

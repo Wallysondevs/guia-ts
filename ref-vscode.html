@@ -1,0 +1,375 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Atalhos e VS Code | Guia TypeScript</title>
+<meta name="description" content="Os atalhos e as configurações do VS Code que fazem o TypeScript render: F2, Ctrl+., inlay hints, o TypeScript do projeto, organize imports e o painel de problemas.">
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="assets/style.css">
+<script>(function(){try{var t=localStorage.getItem("tema");if(t)document.documentElement.setAttribute("data-theme",t);}catch(e){}})();</script>
+</head>
+<body>
+<div class="layout">
+<nav class="sidebar" id="sidebar" aria-label="Tópicos"></nav>
+<main class="main">
+<div class="content">
+<div class="pager"></div>
+
+<h1>Atalhos e <span class="hl">VS Code</span></h1>
+<p class="intro">A Ana passou a manhã consertando à mão um nome de campo que aparecia em onze arquivos da
+loja. Onze. Quando o sobrinho dela mostrou que existia <kbd>F2</kbd>, ela ficou com raiva — do tempo
+perdido, não do sobrinho. Esta página é a revanche: os atalhos, as configurações e os painéis do VS Code que
+fazem o TypeScript trabalhar por você, na ordem em que a Ana foi aprendendo. Nada aqui depende de extensão
+misteriosa: o VS Code já vem com o servidor de linguagem do TypeScript embutido, e é ele que pinta o erro,
+completa o nome, renomeia símbolo e mostra o tipo inferido quando você passa o mouse.</p>
+
+<h2>1. Quem confere o código enquanto você digita</h2>
+<p>Existem dois TypeScripts na sua vida e confundi-los dá uma tarde de diagnóstico errado. O primeiro é o
+que roda dentro do editor: o servidor de linguagem, que analisa o arquivo aberto, mantém o índice do
+projeto e responde às perguntas do VS Code — “qual é o tipo disto?”, “quem usa este símbolo?”, “o que o
+usuário quis dizer com <code>prec</code>?”. O segundo é o <code>tsc</code> que roda no terminal, no build e
+no CI, e que é o juiz final: é ele que gera o JavaScript e que reprova o commit. Os dois usam o mesmo motor,
+mas nem sempre a mesma versão, e nunca o mesmo <code>tsconfig</code> se você tiver mais de um por perto.</p>
+<p>A consequência prática é simples: o editor pode mostrar o erro mais rápido do que o build, jamais no
+lugar do build. Já vi projeto passando no terminal e aparecendo vermelho no editor porque o editor estava
+usando o TypeScript 5.0 embutido e o projeto tinha o 5.9.3 no <code>node_modules</code> — a mensagem
+<code>TS18048</code> aparecia em um e não no outro. E já vi o contrário: editor limpo e <code>npm run
+build</code> quebrando, porque o arquivo não estava salvo. Antes de culpar o compilador, salve, olhe a
+versão na barra de status e rode <code>npx tsc --noEmit</code> no terminal.</p>
+<p>O que o servidor de linguagem entrega de graça, sem plugin nenhum: sublinhado vermelho no erro de tipo,
+completar de propriedades e métodos, assinatura do parâmetro enquanto você digita, renomear símbolo
+respeitando escopo, ir para a definição, achar todas as referências, organizar imports, extrair função e
+mostrar o tipo inferido. Quem instala “extensão de TypeScript” de terceiro para isso está adicionando peso
+a um recurso que já está ali — as extensões que valem a pena nesta página são de formatação e lint, não de
+tipos.</p>
+
+<h2>2. Escolher a versão do TypeScript do projeto</h2>
+<p>Como o VS Code traz um TypeScript embutido, o padrão é ele ignorar o que está no seu
+<code>node_modules</code>. Em um projeto que fica meses sem atualizar, isso vira uma coleira: o editor
+reclama de sintaxe que a sua versão aceita, ou aceita o que a sua versão recusa. O conserto é um comando:
+<kbd>Ctrl+Shift+P</kbd>, digite <strong>TypeScript: Select TypeScript Version</strong> e escolha
+<strong>Use Workspace Version</strong>. A partir daí o editor usa exatamente o compilador que está
+instalado no projeto, e a versão aparece na barra de status quando você abre um arquivo <code>.ts</code>.</p>
+<p>Se o comando não listar a versão do workspace, é porque o pacote não está instalado localmente. Na loja
+da Ana o <code>package.json</code> tem <code>typescript</code> em <code>devDependencies</code>, e o comando
+passa a mostrar a versão com o caminho do <code>node_modules</code>. Em equipe, vale escrever a escolha no
+repositório: <code>.vscode/settings.json</code> com <code>"typescript.tsdk":
+"node_modules/typescript/lib"</code> deixa o editor apontar para a pasta certa sem ninguém precisar
+clicar. É o tipo de arquivo que entra no git e economiza três perguntas por semana.</p>
+<p>Uma ressalva: versão de editor e versão de build não precisam ser idênticas, mas precisam ser
+compatíveis. Se o time fixou <code>typescript@5.9</code> e o seu editor está no 4.9, o autocompletar vai
+sugerir menos e alguns tipos da biblioteca padrão vão parecer errados. A regra da Ana é uma só: o
+<code>package.json</code> manda, o editor obedece.</p>
+
+<p>Quem usa macOS troca <kbd>Ctrl</kbd> por <kbd>Cmd</kbd> em quase tudo, e a exceção que confunde é
+justamente esta página: <kbd>Ctrl+.</kbd> continua sendo <kbd>Ctrl</kbd>, <kbd>Ctrl+Space</kbd> costuma
+estar tomado pelo seletor de idioma do sistema e precisa ser reconfigurado em <strong>Keyboard Shortcuts</strong>,
+e <kbd>F12</kbd> só existe com <kbd>Fn</kbd> pressionado ou com “Use F1, F2 como teclas de função” ligado.
+O VS Code mostra o atalho da sua plataforma ao lado do nome do comando no <kbd>Ctrl+Shift+P</kbd>: quando a
+dica de um tutorial não funcionar, é ali que você descobre o nome verdadeiro e reconfigura.</p>
+
+<pre class="term">$ npx tsc -v
+Version 5.9.3
+
+$ npx tsc --noEmit
+sem erros
+</pre>
+
+<h2>3. Navegar sem sair do teclado</h2>
+<p>O ganho maior do editor não é escrever mais rápido, é <em>ler</em> mais rápido. <kbd>F12</kbd> leva à
+definição do símbolo sob o cursor; <kbd>Alt+F12</kbd> abre a mesma definição numa janelinha, sem perder a
+linha em que você estava — é o atalho que a Ana mais usa quando quer saber de onde veio aquele
+<code>Produto</code>. <kbd>Shift+F12</kbd> lista todas as referências, o que responde “se eu mudar isto,
+quantas telas quebram?” antes de mudar.</p>
+<p>Para arquivo grande, <kbd>Ctrl+Shift+O</kbd> abre a lista de símbolos do arquivo atual — funções,
+interfaces, classes, variáveis — e <kbd>Ctrl+T</kbd> procura símbolo no projeto inteiro. Digitar
+<code>#total</code> nessa busca filtra por tipo de símbolo, e <code>@</code> no <kbd>Ctrl+P</kbd> faz
+parecido. <kbd>Ctrl+G</kbd> vai para a linha pelo número, que é o que você precisa quando o compilador diz
+<code>linha 42</code>.</p>
+<p>O <kbd>F2</kbd> merece parágrafo próprio. Renomear com ele não é buscar e substituir: o editor pergunta
+ao servidor de linguagem quem é aquele símbolo, e troca só as referências dele — o campo
+<code>preco</code> de <code>Produto</code> muda, o <code>preco</code> de outro objeto no mesmo arquivo não.
+Buscar e substituir não sabe dessa diferença, e é assim que a Ana tinha quebrado a loja naquela manhã.</p>
+
+<p>Dois atalhos pequenos salvam em arquivo de 600 linhas. <kbd>Ctrl+Shift+\</kbd> pula para o
+colchete que fecha o bloco onde o cursor está — o jeito mais rápido de descobrir se a chave que sobrou é
+mesmo daquela função. <kbd>Ctrl+K</kbd> <kbd>Ctrl+0</kbd> dobra todos os blocos e deixa só a lista de
+funções visível; <kbd>Ctrl+K</kbd> <kbd>Ctrl+J</kbd> abre tudo de novo. Com a lista dobrada, o arquivo da
+loja da Ana cabe em uma tela, e achar a função certa deixa de ser rolagem.</p>
+
+<div class="table-wrap">
+<table class="ref">
+<thead><tr><th>Atalho (Windows e Linux)</th><th>O que faz</th><th>Quando salva o dia</th></tr></thead>
+<tbody>
+<tr><td><kbd>F12</kbd></td><td>vai à definição</td><td>descobrir de que tipo é aquele objeto</td></tr>
+<tr><td><kbd>Alt+F12</kbd></td><td>espia a definição numa janela</td><td>ler sem sair da linha</td></tr>
+<tr><td><kbd>Shift+F12</kbd></td><td>todas as referências</td><td>medir o estrago de uma mudança</td></tr>
+<tr><td><kbd>F2</kbd></td><td>renomeia o símbolo</td><td>renomear campo sem quebrar o resto</td></tr>
+<tr><td><kbd>Ctrl+Shift+O</kbd></td><td>símbolos do arquivo</td><td>pular para a função lá embaixo</td></tr>
+<tr><td><kbd>Ctrl+T</kbd></td><td>símbolo no projeto</td><td>achar a interface sem lembrar a pasta</td></tr>
+<tr><td><kbd>Ctrl+G</kbd></td><td>vai para a linha</td><td>chegar na linha que o tsc apontou</td></tr>
+</tbody>
+</table>
+</div>
+
+<h2>4. Consertar com <kbd>Ctrl+.</kbd></h2>
+<p>Quando o sublinhado vermelho aparece, o cursor em cima da linha e <kbd>Ctrl+.</kbd> abre a lâmpada: a
+lista de consertos que o compilador sabe aplicar. Mudar o tipo da variável para combinar com o valor,
+adicionar a propriedade que falta na interface, importar o símbolo que não foi encontrado, remover o
+import que ninguém usa, trocar <code>string</code> por <code>number</code>. Cada item é uma edição pronta,
+e todos vêm com a explicação do que vão fazer.</p>
+<p>O caso mais didático é o nome de propriedade errado. O compilador não diz só “não existe”: ele compara
+o que você escreveu com as chaves que existem e responde <code>TS2551</code>, “Property 'prec' does not
+exist… Did you mean 'preco'?”. A sugestão vem porque a distância entre os dois nomes é pequena, e o
+<kbd>Ctrl+.</kbd> aplica em um clique. É a diferença entre uma mensagem que acusa e uma que ajuda.</p>
+<p>Vale conhecer também <kbd>Ctrl+Shift+R</kbd>, o menu de refatoração: extrair para constante, extrair para
+função, converter em arrow function, mover para um novo arquivo. E <kbd>Ctrl+Space</kbd> força a lista de
+sugestões quando ela não apareceu sozinha; <kbd>Ctrl+Shift+Space</kbd> mostra a assinatura e o tipo de cada
+parâmetro da função que você está chamando. Quem passa o dia em código alheio aprende esses dois antes de
+qualquer outra coisa.</p>
+
+<div class="table-wrap">
+<table class="ref">
+<thead><tr><th>Conserto oferecido</th><th>Diagnóstico típico</th><th>O que ele muda</th></tr></thead>
+<tbody>
+<tr><td>Change spelling to 'preco'</td><td><code>TS2551</code></td><td>o nome da propriedade</td></tr>
+<tr><td>Add missing property</td><td><code>TS2741</code></td><td>cria o campo que o tipo exige</td></tr>
+<tr><td>Add import from "./loja"</td><td><code>TS2304</code></td><td>a linha de <code>import</code> que faltava</td></tr>
+<tr><td>Change type to <code>string</code></td><td><code>TS2322</code></td><td>a anotação, para combinar com o valor</td></tr>
+<tr><td>Remove unused declaration</td><td><code>TS6133</code></td><td>apaga o símbolo que ninguém usa</td></tr>
+</tbody>
+</table>
+</div>
+
+<div class="tryts" data-goal="ok:;;js:preco: 3.5">
+  <p class="try-task">A função lê <code>p.prec</code>, e a propriedade certa é <code>p.preco</code>. Rode
+  como está para ver o <code>TS2551</code> com a sugestão “Did you mean 'preco'?”; depois aplique o conserto
+  (o mesmo que o <kbd>Ctrl+.</kbd> faz) e faça a caixa compilar sem diagnóstico.</p>
+<pre class="ts">const produto = { nome: "Café", preco: 32.9 };
+
+function etiqueta(p: typeof produto): string {
+  return p.nome + ": R$ " + p.prec.toFixed(2);
+}
+
+console.log(etiqueta({ nome: "Pão", preco: 3.5 }));
+</pre>
+<pre class="out">
+diagnósticos
+  TS2551 · linha 4, coluna 31 · Property 'prec' does not exist on type '{ nome: string; preco: number; }'. Did you mean 'preco'?
+js emitido
+  "use strict";
+  const produto = { nome: "Café", preco: 32.9 };
+  function etiqueta(p) {
+      return p.nome + ": R$ " + p.prec.toFixed(2);
+  }
+  console.log(etiqueta({ nome: "Pão", preco: 3.5 }));
+rodou
+  ⨯ Cannot read properties of undefined (reading 'toFixed')
+</pre>
+<pre class="solucao">const produto = { nome: "Café", preco: 32.9 };
+
+function etiqueta(p: typeof produto): string {
+  return p.nome + ": R$ " + p.preco.toFixed(2);
+}
+
+console.log(etiqueta({ nome: "Pão", preco: 3.5 }));
+</pre>
+</div>
+
+<h2>5. Ver o tipo que o compilador inferiu</h2>
+<p>Passar o mouse sobre uma variável mostra uma caixinha com o tipo. É o jeito mais rápido de aprender
+inferência: escreva <code>const total = paes.reduce((s, p) =&gt; s + p.preco, 0)</code>, passe o mouse e
+leia <code>number</code> sem ter escrito <code>number</code> em lugar nenhum. Se o tipo mostrado é o que
+você ia anotar, a anotação é redundante; se é <code>any</code>, você achou o buraco.</p>
+<p>O mouse cansa, e para isso existem os <em>inlay hints</em>: aquele cinza claro que aparece depois do nome
+da variável com o tipo inferido. No VS Code, <kbd>Ctrl+Shift+P</kbd> e <strong>TypeScript: Toggle Inline
+Hints</strong>, ou a configuração <code>"typescript.inlayHints.variableTypes.enabled": true</code>. Há
+também hints para tipo de retorno, nome de parâmetro na chamada e tipo de propriedade. O nome em inglês
+“inlay” é o mesmo de “incrustar”: o texto não faz parte do arquivo, é desenhado por cima.</p>
+<p>A leitura do cinza é uma aula de graça. Em <code>const carrinho = []</code> o hint mostra
+<code>never[]</code> e você entende na hora por que nada entra na lista. Em
+<code>const taxa = condicao ? 0.03 : "isento"</code> aparece <code>number | string</code>, e você vê a
+união nascer antes de qualquer erro aparecer. Em uma função sem retorno anotado, o hint mostra exatamente o
+que o corpo devolve — inclusive quando devolve <code>void</code> sem você querer.</p>
+
+<div class="table-wrap">
+<table class="ref">
+<thead><tr><th>Onde olhar</th><th>O que aparece</th><th>Serve para</th></tr></thead>
+<tbody>
+<tr><td>mouse sobre o nome</td><td>tipo, documentação e origem</td><td>descobrir o tipo de um objeto</td></tr>
+<tr><td>inlay hint em cinza</td><td>tipo inferido na própria linha</td><td>decidir se a anotação é redundante</td></tr>
+<tr><td><kbd>Ctrl+Shift+Space</kbd></td><td>assinatura e tipos dos parâmetros</td><td>chamar a função certa</td></tr>
+<tr><td>painel Problemas</td><td>diagnóstico com <code>ts(…)</code></td><td>ver tudo que falta no arquivo</td></tr>
+</tbody>
+</table>
+</div>
+
+<h2>6. Formatar e organizar imports ao salvar</h2>
+<p>Duas configurações resolvem a maior parte da bagunça e não brigam entre si:
+<code>"editor.formatOnSave": true</code> e
+<code>"editor.codeActionsOnSave": { "source.organizeImports": "explicit" }</code>. A primeira roda o
+formatador na hora de salvar; a segunda manda o servidor de linguagem reordenar e apagar os
+<code>import</code> que ninguém usa. O valor <code>"explicit"</code> quer dizer “só quando eu salvar de
+propósito”; versões antigas aceitavam <code>true</code>, e é comum achar os dois jeitos em tutorial
+velho.</p>
+<p>Formatador é decisão de time, não de gosto pessoal. Se o projeto usa Prettier, ele formata e o formatador
+embutido do TypeScript fica desligado — dois formatadores no mesmo arquivo produzem uma queda de braço em
+que cada salvamento desfaz o anterior. Se o projeto não usa nada, o formatador do VS Code dá conta: ele é o
+mesmo que o <code>tsc</code> usa por baixo para reimprimir código. O que não pode é ficar sem nenhum, com
+linhas de 200 caracteres e aspas trocando a cada commit.</p>
+<p>Organizar imports no salvamento tem um efeito colateral pedagógico: quando você apaga uma função e o
+import dela some sozinho, o editor está provando que entendeu a estrutura do módulo, não o texto. E se um
+import desaparecer e o arquivo quebrar, é sinal de que ele só era usado por um tipo — o que pede
+<code>import type</code>, e não um import comum.</p>
+
+<div class="table-wrap">
+<table class="ref">
+<thead><tr><th>Configuração</th><th>Valor</th><th>Efeito</th></tr></thead>
+<tbody>
+<tr><td><code>editor.formatOnSave</code></td><td><code>true</code></td><td>formata a cada salvamento</td></tr>
+<tr><td><code>editor.codeActionsOnSave</code></td><td><code>source.organizeImports</code></td><td>ordena e apaga imports</td></tr>
+<tr><td><code>typescript.tsdk</code></td><td><code>node_modules/typescript/lib</code></td><td>usa o TypeScript do projeto</td></tr>
+<tr><td><code>typescript.inlayHints.variableTypes.enabled</code></td><td><code>true</code></td><td>mostra o tipo inferido em cinza</td></tr>
+<tr><td><code>editor.tabSize</code></td><td><code>2</code></td><td>indentação do projeto</td></tr>
+</tbody>
+</table>
+</div>
+
+<pre class="term">$ cat .vscode/settings.json
+{
+  "typescript.tsdk": "node_modules/typescript/lib",
+  "editor.formatOnSave": true,
+  "editor.codeActionsOnSave": {
+    "source.organizeImports": "explicit"
+  },
+  "typescript.inlayHints.variableTypes.enabled": true
+}
+</pre>
+
+<dl class="anatomy">
+<dt>"typescript.tsdk"</dt>
+<dd>A chave, entre aspas duplas, no formato <code>recurso.opcao</code>. Sempre em minúsculas e camelCase;
+o ponto separa o dono da opção.</dd>
+<dt>:</dt>
+<dd>Os dois pontos separam a chave do valor — é JSON, não é sinal de igual. Escrever
+<code>=</code> aqui faz o VS Code abrir o arquivo com um sublinhado vermelho e ignorar tudo.</dd>
+<dt>"valor"</dt>
+<dd>O valor. Texto entre aspas, número sem aspas, <code>true</code>/<code>false</code> para liga e
+desliga.</dd>
+<dt>,</dt>
+<dd>Vírgula entre uma configuração e a seguinte. A última não leva; sobrando uma, o JSON fica inválido.</dd>
+<dt>{ }</dt>
+<dd>Chaves abraçam o arquivo inteiro e também valores compostos, como
+<code>editor.codeActionsOnSave</code>.</dd>
+<dt>"[typescript]"</dt>
+<dd>Um bloco que vale só para uma linguagem: <code>"[typescript]": { "editor.tabSize": 2 }</code> não
+afeta o resto do projeto.</dd>
+</dl>
+
+<h2>7. O painel de problemas e os erros do projeto</h2>
+<p>Todo diagnóstico que o servidor encontra aparece no painel <strong>Problemas</strong>
+(<kbd>Ctrl+Shift+M</kbd>), com arquivo, linha, coluna, código e mensagem. <kbd>F8</kbd> salta para o próximo
+problema e <kbd>Shift+F8</kbd> volta — é a forma mais rápida de limpar um arquivo depois de uma
+refatoração. O número de erros e avisos fica na barra de status, no canto de baixo, e vale como termômetro:
+subiu muito de uma vez, alguma coisa estrutural mudou.</p>
+<p>Os avisos do TypeScript têm código igual ao do <code>tsc</code>: no painel e no mouse aparece
+<code>ts(2322)</code>, <code>ts(7006)</code>, <code>ts(18048)</code>. Esse número é o que você pesquisa
+quando a mensagem em inglês não faz sentido, e é o mesmo que o build imprime. Aproveite para diferenciar
+três origens: <code>ts(...)</code> é o TypeScript; problema sem código, com nome de regra, é o ESLint;
+parágrafo explicando formatação é o Prettier. Cada um se conserta de um jeito, e misturar os três é o
+motivo de gente achar que “o TypeScript reclama de tudo”.</p>
+<p>Quando o painel e o build discordarem, o terminal ganha. <code>npx tsc --noEmit</code> compila o projeto
+inteiro, inclusive arquivos que você nunca abriu, e é o que o CI vai rodar. Para acompanhar enquanto
+trabalha, <code>npx tsc --watch</code> recompila a cada salvamento e imprime os erros em sequência, com
+hora. Muitos times põem os dois no <code>package.json</code>: <code>typecheck</code> para a conferência
+única e <code>dev</code> com <code>watch</code> para o dia a dia.</p>
+
+<p>Quando são quarenta ocorrências do mesmo problema, uma por uma é tortura. O comando <strong>TypeScript:
+Fix all</strong>, na paleta, aplica o mesmo conserto em todas as ocorrências do arquivo de uma vez — trocar
+um nome de propriedade em vinte linhas, por exemplo. E a caixa de busca do painel aceita filtro: digitar
+<code>ts(7006)</code> mostra só os parâmetros sem tipo, o que transforma uma lista mista em uma tarefa com
+começo e fim. Faça isso antes de abrir o terminal; o <code>tsc --noEmit</code> é para conferir o resultado,
+não para descobrir onde está.</p>
+
+<div class="tryts" data-goal="nao:TS18048;;rodou:SEM BAIRRO">
+  <p class="try-task">O <code>bairro</code> é opcional, e a linha chama <code>toUpperCase()</code> direto
+  nele — o <code>TS18048</code> aparece e o programa quebra em execução. O conserto é o que o
+  <kbd>Ctrl+.</kbd> oferece: acesso opcional com <code>?.</code> e um valor de reserva com <code>??</code>.
+  A meta é o diagnóstico sumir e o console imprimir <code>SEM BAIRRO</code>.</p>
+<pre class="ts">type Endereco = { bairro?: string };
+
+const endereco: Endereco = {};
+const bairro = endereco.bairro.toUpperCase();
+
+console.log(bairro);
+</pre>
+<pre class="out">
+diagnósticos
+  TS18048 · linha 4, coluna 16 · 'endereco.bairro' is possibly 'undefined'.
+js emitido
+  "use strict";
+  const endereco = {};
+  const bairro = endereco.bairro.toUpperCase();
+  console.log(bairro);
+rodou
+  ⨯ Cannot read properties of undefined (reading 'toUpperCase')
+</pre>
+<pre class="solucao">type Endereco = { bairro?: string };
+
+const endereco: Endereco = {};
+const bairro = endereco.bairro?.toUpperCase() ?? "SEM BAIRRO";
+
+console.log(bairro);
+</pre>
+</div>
+
+<h2>8. Rodar e depurar a partir do editor</h2>
+<p>O VS Code não compila nada por conta própria: ele chama tarefas. <kbd>Ctrl+Shift+B</kbd> executa a
+tarefa de build, e a primeira vez oferece <strong>tsc: build - tsconfig.json</strong> ou <strong>tsc: watch
+- tsconfig.json</strong>, geradas a partir do seu <code>tsconfig.json</code>. Aceitar cria o
+<code>.vscode/tasks.json</code>, e daí em diante o build é um atalho. Se o projeto usa Vite, esbuild ou
+outro empacotador, é o script do <code>package.json</code> que manda, e a tarefa chama
+<code>npm run build</code>.</p>
+<p>Para depurar, o caminho mais curto é deixar o <code>tsc</code> emitir com <code>sourceMap</code> ligado e
+apontar o <code>launch.json</code> para o JavaScript gerado:
+<code>"program": "${workspaceFolder}/dist/main.js"</code>, <code>"outFiles":
+["${workspaceFolder}/dist/**/*.js"]</code> e <code>"preLaunchTask": "tsc: build - tsconfig.json"</code>. O
+depurador para na linha do <em>TypeScript</em>, mesmo rodando o JavaScript, porque o mapa liga um ao outro.
+Sem <code>sourceMap</code>, o ponto de parada cai no arquivo errado e a caixa de variáveis mostra nomes que
+não existem no seu código.</p>
+<p>Um lembrete que economiza confusão: o depurador executa o JavaScript emitido, não o TypeScript. Se o
+build está velho, você depura código de dez minutos atrás. Antes de apertar o play, olhe a hora do arquivo
+em <code>dist</code> ou use a tarefa com <code>watch</code>. E, quando o programa for de navegador, quem
+serve os arquivos é o servidor de desenvolvimento — abrir o HTML direto no disco faz o
+<code>import</code> falhar por CORS, um erro que não tem nada a ver com tipos.</p>
+
+<p>Na primeira vez que você aperta o play, o VS Code pergunta o ambiente. Para o código da loja, que roda
+em Node, a resposta é <strong>Node.js</strong>; para uma página, é <strong>Web App (Chrome)</strong> ou
+<strong>Edge</strong>, e aí o depurador abre o navegador com a porta de depuração. Se nenhuma das opções
+servir, o caminho manual continua valendo: <code>node --inspect-brk dist/main.js</code> no terminal e
+<strong>Attach</strong> no editor. O que não muda em nenhum dos casos é a lição da seção 1 — quem executa é
+o JavaScript, e o mapa só serve para o editor fingir que está no TypeScript.</p>
+
+<h2>Resumo</h2>
+<p>O VS Code já traz o servidor de linguagem do TypeScript, e ele é quem sublinha, completa, renomeia e
+mostra tipos; o <code>tsc</code> do terminal continua sendo o juiz final, então salve o arquivo e rode
+<code>npx tsc --noEmit</code> antes de culpar o editor. Aponte o editor para a versão do projeto com
+<strong>TypeScript: Select TypeScript Version</strong> ou com <code>"typescript.tsdk"</code> no
+<code>.vscode/settings.json</code>. Navegue com <kbd>F12</kbd>, <kbd>Alt+F12</kbd>,
+<kbd>Shift+F12</kbd> e <kbd>F2</kbd> — este último renomeia símbolo de verdade e substitui o buscar e
+substituir. Conserte com <kbd>Ctrl+.</kbd>, que aplica o conserto que o compilador já sabe qual é, inclusive
+o <code>Did you mean 'preco'?</code> do <code>TS2551</code>. Ligue os inlay hints para ver o tipo inferido
+em cinza e use isso para decidir onde anotar. Formate e organize imports ao salvar, com um formatador só.
+Acompanhe o painel de problemas com <kbd>F8</kbd> e confie no código <code>ts(…)</code> para pesquisar a
+mensagem. E configure uma tarefa de build e um <code>launch.json</code> com <code>sourceMap</code> para
+rodar e depurar sem sair do editor.</p>
+
+<div class="pager"></div>
+</div>
+</main>
+</div>
+
+<script src="assets/site.js"></script>
+</body>
+</html>

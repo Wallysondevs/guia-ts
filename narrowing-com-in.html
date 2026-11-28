@@ -1,0 +1,491 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Narrowing com in: descobrir a forma do objeto | Guia TypeScript</title>
+<meta name="description" content="Narrowing com in no TypeScript: usar o operador in para separar objetos de formatos diferentes, a diferença para typeof, o caso da propriedade opcional e o TS2322.">
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="assets/style.css">
+<script>(function(){try{var t=localStorage.getItem("tema");if(t)document.documentElement.setAttribute("data-theme",t);}catch(e){}})();</script>
+</head>
+<body>
+<div class="layout">
+<nav class="sidebar" id="sidebar" aria-label="Tópicos"></nav>
+<main class="main">
+<div class="content">
+<div class="pager"></div>
+
+<h1>Narrowing com <span class="hl">in</span></h1>
+<p class="intro">O carrinho da Ana passou a guardar duas coisas diferentes: produto, que tem
+<code>nome</code> e <code>preco</code>, e serviço de entrega, que tem <code>codigo</code> e
+<code>preco</code>. Na hora de imprimir o recibo, <code>item.nome</code> não compila — e o
+<code>typeof</code> não ajuda, porque os dois são objetos. A ferramenta certa é o operador <code>in</code>,
+que pergunta “esta chave existe neste objeto?”. O TypeScript entende a pergunta e estreita a união para os
+lados que têm aquela chave. Nesta aula você vai ver como o <code>in</code> estreita, o que ele
+<em>não</em> garante, e por que ele é o par natural de uma união de objetos com formas diferentes.</p>
+
+<div class="note">
+<strong>Você vai aprender</strong>
+<ul>
+  <li>O que o operador <code>in</code> faz no JavaScript e o que ele não verifica.</li>
+  <li>Como <code>'chave' in objeto</code> estreita uma união de objetos.</li>
+  <li>Por que o <code>typeof</code> não serve para separar formatos de objeto.</li>
+  <li>O caso da propriedade opcional: <code>in</code> diz presença, não valor.</li>
+  <li>Por que o lado direito precisa ser objeto, e o que dá quando você erra.</li>
+  <li>Quando trocar o <code>in</code> por um campo discriminante de tipo.</li>
+</ul>
+</div>
+
+<h2>1. O operador que pergunta “esta chave existe?”</h2>
+<p><code>in</code> é um operador do JavaScript, não uma invenção do TypeScript. Ele responde um booleano:
+a chave existe no objeto? <code>'nome' in produto</code> é <code>true</code> quando o objeto tem
+<code>nome</code>, e <code>false</code> quando não tem. Repare que a pergunta é sobre a <em>chave</em>, não
+sobre o valor: um <code>nome: undefined</code> ainda é uma chave presente. É por isso que ele combina com
+objetos e não com primitivos.</p>
+<p>O operador percorre a cadeia de protótipos, e isso tem consequência prática: <code>'toString' in
+produto</code> é <code>true</code> em qualquer objeto, mesmo que você nunca tenha escrito
+<code>toString</code>. Se a intenção for “chave própria”, a verificação certa é
+<code>Object.prototype.hasOwnProperty.call(produto, 'nome')</code> — mais longa, mais exata e sem
+estreitamento nenhum do compilador, porque o TypeScript não modela o retorno dessa chamada como
+predicado.</p>
+<p>Diferença importante para o que vem depois: em tempo de execução, o <code>in</code> é uma consulta
+barata, mas também é uma consulta ingênua. Ele não sabe se o valor está certo, não valida o tipo do campo e
+não checa campos extras. Ele só diz “existe”. A combinação entre essa pergunta simples e o sistema de
+tipos é o que faz dele uma ferramenta de narrowing tão útil.</p>
+
+<div class="cenario">
+<p class="cen-titulo">A chave herdada que passou no teste</p>
+<p>A Ana testava <code>if ('constructor' in item)</code> para descobrir se o item era um objeto criado
+pela loja. O teste dava <code>true</code> para qualquer objeto, porque <code>constructor</code> vem do
+protótipo. Passou um dia inteiro caçando o motivo até entender a cadeia de protótipos. Para validar o dado
+dela, a pergunta certa nunca era sobre o protótipo — era sobre os campos que a loja grava.</p>
+</div>
+
+<h2>2. <code>in</code> como narrowing de união de objetos</h2>
+<p>Quando o tipo é uma união de objetos, o compilador usa o <code>in</code> para separar os lados. Em
+<code>type Item = { nome: string; preco: number } | { codigo: string; preco: number }</code>, o teste
+<code>if ('nome' in item)</code> estreita <code>item</code> para o primeiro formato dentro do bloco, e para
+o segundo no <code>else</code>. A partir daí, <code>item.nome</code> compila no <code>if</code> e
+<code>item.codigo</code> compila no <code>else</code>, cada um no seu lugar.</p>
+<p>Sem o teste, o acesso falha com <code>TS2339</code> e a mensagem é reveladora: “Property 'nome' does not
+exist on type 'Item'. Property 'nome' does not exist on type '{ codigo: string; preco: number; }'”. Ela
+diz, em duas frases, que a propriedade existe em um dos lados e falta no outro. Esse é o retrato de uma
+união de objetos sem discriminante: nada garante qual formato está ali, então nada pode ser acessado sem
+prova.</p>
+<p>O estreitamento vale para os dois sentidos: <code>if (!('nome' in item))</code> também funciona, com o
+<code>else</code> ficando com o formato que tem <code>nome</code>. E funciona com mais de dois membros:
+cada teste remove os que não têm a chave, e no fim sobra um. É por isso que listas de três ou quatro
+formatos são tratáveis com uma sequência de <code>if</code>.</p>
+
+<dl class="anatomy">
+<dt>'nome' in item</dt>
+<dd>O teste de presença. Estreita a união para os membros que têm a chave <code>nome</code>. A chave vai
+entre aspas, como texto, porque é o nome do campo.</dd>
+<dt>if ('nome' in item) { … } else { … }</dt>
+<dd>As duas metades. O <code>if</code> fica com os formatos que têm a chave; o <code>else</code>, com os
+que não têm. Nos dois lados o tipo já está estreitado.</dd>
+<dt>!('nome' in item)</dt>
+<dd>A negação. Útil para sair cedo do caso que não interessa, deixando o corpo principal com o formato
+esperado.</dd>
+<dt>'nome' in valor</dt>
+<dd>Com <code>valor: unknown</code>, funciona depois de garantir que é objeto
+(<code>typeof valor === 'object' &amp;&amp; valor !== null</code>). Sem isso, o compilador recusa o
+<code>in</code>.</dd>
+<dt>in × hasOwnProperty</dt>
+<dd>O <code>in</code> considera a cadeia de protótipos e estreita; o <code>hasOwnProperty</code> só
+considera chaves próprias e não estreita. Use o segundo quando precisar da distinção.</dd>
+</dl>
+
+<h2>3. Por que o <code>typeof</code> não resolve</h2>
+<p>Depois da aula de <code>typeof</code>, a tentação é usar o operador para separar os dois formatos. Não
+funciona: <code>typeof</code> devolve <code>"object"</code> para os dois, então a condição é verdadeira
+sempre e não estreita nada. O compilador sabe disso e trata o teste como irrelevante — pior: em alguns
+casos ele nem reclama, e você fica com um <code>if</code> que parece uma verificação e não é.</p>
+<p>Com array a confusão é parecida, e a diferença é que existe uma função específica:
+<code>Array.isArray</code>. Ela estreita porque o TypeScript declarou essa função com um predicado de tipo.
+O <code>in</code> ocupa o mesmo papel para “qual formato de objeto”, e é o único dos três que você escreve
+sozinho, na hora, sem depender de uma função pronta.</p>
+<p>Vale entender o motivo técnico: o tipo de <code>typeof</code> é sempre uma união de primitivos, e o
+compilador só estreita objetos quando a condição fala de chaves ou de valores literais. Não há texto que o
+operador devolva para “produto com nome” ou “serviço com código”, e é por isso que ele não serve. Quem
+escreve <code>if (typeof item === 'object')</code> esperando separar formatos está pedindo ao operador algo
+que ele não sabe responder.</p>
+<p>A divisão de trabalho entre as ferramentas desta parte do guia vale a pena ser dita em uma frase:
+<code>typeof</code> para primitivos, <code>Array.isArray</code> para lista, <code>in</code> para formato
+de objeto, igualdade para literais e nulidade. Quem tenta usar <code>typeof</code> para objeto acaba com
+condição que sempre passa; quem tenta usar <code>in</code> para primitivo acaba com erro de compilação.
+Cada ferramenta tem seu domínio, e o compilador cobra quando você troca.</p>
+
+<div class="cenario">
+<p class="cen-titulo">O typeof que sempre dava true</p>
+<p>A Ana escreveu <code>if (typeof item === 'object')</code> para tratar o serviço de entrega e ficou
+espantada ao ver que o ramo do produto também entrava. Para o operador, os dois são objetos, então a
+condição é sempre verdadeira — e o compilador, que sabia disso, não estreitou nada. Trocar por
+<code>'codigo' in item</code> resolveu em uma linha o que o <code>typeof</code> nunca resolveria.</p>
+</div>
+
+<h2>4. Propriedade opcional: presença não é valor</h2>
+<p>Aqui está a pegadinha que quase todo mundo encontra. Se o tipo é
+<code>{ total: number; desconto?: number }</code>, o teste <code>'desconto' in pedido</code> estreita o
+tipo para… <code>number | undefined</code>. Por quê? Porque a propriedade é opcional, e o TypeScript não
+sabe se ela veio com valor ou veio como <code>undefined</code>. O <code>in</code> responde “a chave
+existe”, não “o valor existe”.</p>
+<p>O resultado prático é que o <code>TS18048</code> continua lá: “‘pedido.desconto’ is possibly
+‘undefined’”. Para resolver, é preciso testar o valor também —
+<code>if (pedido.desconto !== undefined)</code> resolve sozinho, sem <code>in</code> nenhum. O
+<code>in</code> só faz sentido quando a união tem formatos diferentes; com propriedade opcional de um
+formato só, a comparação é a ferramenta certa.</p>
+<p>Existe uma forma de fazer o compilador entender a presença: <code>in</code> combinado com a checagem de
+valor, como em <code>if ('desconto' in pedido &amp;&amp; pedido.desconto !== undefined)</code>. A primeira
+metade não acrescenta informação quando só existe um formato — o tipo já garante que a chave pode existir
+—, e a segunda resolve. Em código de time, o <code>in</code> ali vira ruído; em código que separa formatos
+diferentes, ele é essencial. Saber quando ele é decorativo é parte de escrever TypeScript legível.</p>
+<p>Essa distinção aparece muito em dado vindo de formulário: o campo existe no objeto, mas o valor é
+<code>undefined</code> porque o usuário não preencheu. Verificar a chave não ajuda; verificar o valor,
+sim. Quem confunde as duas perguntas escreve um <code>if</code> que parece tratar o caso vazio e não
+trata.</p>
+
+<h2>5. O lado direito tem de ser objeto</h2>
+<p>O <code>in</code> só aceita objeto do lado direito. Tentar usá-lo com texto — <code>'preco' in
+valor</code> onde <code>valor: string</code> — dá <code>TS2322</code> com a mensagem “Type 'string' is not
+assignable to type 'object'”. Em JavaScript puro a mesma linha compila e explode na execução com
+“Cannot use 'in' operator to search for 'preco' in café”. O TypeScript transforma esse estouro em erro de
+compilação, o que é uma melhoria e tanto.</p>
+<p>Quando o valor é <code>unknown</code>, o <code>in</code> só é liberado depois que você garante que é
+objeto: <code>typeof valor === 'object' &amp;&amp; valor !== null &amp;&amp; 'nome' in valor</code>. Essa
+condição composta é o idioma padrão de validação de dado externo, e você vai escrevê-la muitas vezes.
+Cada pedaço tem um papel: o <code>typeof</code> elimina primitivos, o <code>!== null</code> elimina o
+nulo, e o <code>in</code> confirma o campo.</p>
+<p>Com união que mistura primitivo e objeto — <code>number | { preco: number }</code> —, o
+<code>in</code> também é recusado, porque o lado esquerdo pode ser número. A solução é estreitar o
+primitivo antes com <code>typeof</code> e só então usar o <code>in</code>. É a composição das ferramentas
+que resolve, nunca uma delas sozinha.</p>
+
+<div class="tryts" data-goal="erro:TS2322;;texto:not assignable to type 'object'">
+  <p class="try-task">A função recebe só objeto e o teste <code>'preco' in valor</code> compila. Troque o
+  parâmetro para <code>string | { preco: number }</code> e rode: o <code>in</code> passa a ser recusado com
+  <code>TS2322</code> e a mensagem “not assignable to type 'object'”.</p>
+<pre class="ts">function temPreco(valor: { preco: number }): boolean {
+  return 'preco' in valor;
+}
+
+console.log(temPreco({ preco: 1 }));
+</pre>
+<pre class="out">
+diagnósticos
+  nenhum — compila sem erro
+js emitido
+  "use strict";
+  function temPreco(valor) {
+      return 'preco' in valor;
+  }
+  console.log(temPreco({ preco: 1 }));
+rodou
+  true
+</pre>
+<pre class="solucao">function temPreco(valor: string | { preco: number }): boolean {
+  return 'preco' in valor;
+}
+
+console.log(temPreco({ preco: 1 }));
+</pre>
+</div>
+
+<h2>6. Chave que não existe em lugar nenhum</h2>
+<p>O que acontece quando você testa uma chave que nenhum dos lados da união declara? O compilador aceita o
+teste — afinal, em tempo de execução a chave pode existir —, mas o valor resultante é
+<code>unknown</code>. Em <code>type Item = { nome: string } | { codigo: string }</code>, um teste
+<code>'preco' in item</code> não estreita nada e <code>item.preco</code> vira <code>unknown</code>. Usar
+esse valor numa conta dá <code>TS2322</code> com “Type 'unknown' is not assignable to type 'number'”.</p>
+<p>Esse comportamento é uma proteção, não um bug. Se a chave não está declarada, o compilador não sabe que
+tipo o valor tem — e <code>unknown</code> é a resposta honesta. O conserto é acrescentar a propriedade na
+união (com o tipo certo) ou parar de testar a chave errada. Em código que consome dado de API, esse erro
+costuma significar que o contrato está desatualizado: o campo passou a existir no servidor e ninguém
+acrescentou no tipo.</p>
+<p>Há um caso que surpreende: testar uma chave que existe em apenas um dos lados de uma união de três
+membros. O compilador remove os membros que não têm a chave e mantém os demais juntos — ou seja, o
+resultado ainda pode ser uma união, com dois formatos. Para chegar a um só, é preciso repetir o teste com
+outra chave. Não é limitação: é a mesma lógica de conjuntos de sempre, aplicada chave por chave.</p>
+<p>Repare que o estreitamento é sempre “para os membros que declaram a chave”. Acrescentar um campo numa
+interface muda o resultado de todos os <code>in</code> existentes no código, e é por isso que a mensagem
+de erro às vezes aparece longe da mudança. Um campo novo numa união é uma mudança de contrato, mesmo que
+pareça só um detalhe.</p>
+
+<div class="table-wrap">
+<table class="ref">
+<thead><tr><th>Você tem</th><th>Ferramenta</th><th>Resultado do estreitamento</th></tr></thead>
+<tbody>
+<tr><td><code>string | number</code></td><td><code>typeof v === 'string'</code></td><td>separar primitivos</td></tr>
+<tr><td><code>number | null</code></td><td><code>v !== null</code></td><td>remover a nulidade</td></tr>
+<tr><td><code>'P' | 'M' | 'G'</code></td><td><code>v === 'M'</code></td><td>fixar um literal da lista</td></tr>
+<tr><td><code>{ nome } | { codigo }</code></td><td><code>'nome' in v</code></td><td>escolher o formato pela chave</td></tr>
+<tr><td><code>Produto | Servico</code></td><td><code>v.tipo === 'produto'</code></td><td>escolher pelo campo discriminante</td></tr>
+<tr><td><code>unknown</code></td><td>todos os anteriores, em sequência</td><td>reduzir até um tipo conhecido</td></tr>
+</tbody>
+</table>
+</div>
+
+<h2>7. <code>for...in</code> não é a mesma coisa</h2>
+<p>O <code>for...in</code> percorre as chaves de um objeto, e a variável do laço é sempre
+<code>string</code>. Isso significa que indexar o objeto com ela exige uma assinatura de índice; sem isso,
+o compilador reclama com <code>TS7053</code>, “Element implicitly has an 'any' type because expression of
+type 'string' can't be used to index type…”. O <code>for...in</code> é uma ferramenta legítima para
+percorrer dicionários, e uma armadilha quando o objeto tem campos conhecidos.</p>
+<p>Para os objetos da loja, que têm campos fixos, o laço certo é <code>for (const item of lista)</code>
+sobre um array — não <code>for...in</code> sobre o objeto. A confusão entre os dois é comum em quem vem de
+outras linguagens: <code>for...in</code> parece “percorrer a lista”, mas percorre chaves, e a ordem não é
+garantida por especificação em todos os casos.</p>
+<p>Quando o dicionário é legítimo — preços por código de produto, por exemplo —, o tipo correto é
+<code>Record&lt;string, number&gt;</code>, que declara a assinatura de índice e faz o
+<code>for...in</code> compilar. Esse é um assunto do nível 2, mas a pista vale desde já: se o
+<code>for...in</code> dá <code>TS7053</code>, o problema é o tipo do objeto, não o laço.</p>
+
+<div class="tryts" data-goal="ok:;;rodou:código P-01">
+  <p class="try-task">Os itens têm dois formatos: um com <code>nome</code> e outro com <code>codigo</code>.
+  A função acessa <code>item.nome</code> direto e o painel mostra <code>TS2339</code>. Use
+  <code>'nome' in item</code> para escolher o rótulo, até a caixa compilar e imprimir
+  <code>código P-01</code>.</p>
+<pre class="ts">type Item = { nome: string; preco: number } | { codigo: string; preco: number };
+
+function rotulo(item: Item): string {
+  return item.nome;
+}
+
+console.log(rotulo({ codigo: 'P-01', preco: 10 }));
+</pre>
+<pre class="out">
+diagnósticos
+  TS2339 · linha 4, coluna 15 · Property 'nome' does not exist on type 'Item'. Property 'nome' does not exist on type '{ codigo: string; preco: number; }'.
+js emitido
+  "use strict";
+  function rotulo(item) {
+      return item.nome;
+  }
+  console.log(rotulo({ codigo: 'P-01', preco: 10 }));
+rodou
+  (sem saída no console)
+</pre>
+<pre class="solucao">type Item = { nome: string; preco: number } | { codigo: string; preco: number };
+
+function rotulo(item: Item): string {
+  if ('nome' in item) {
+    return item.nome;
+  }
+  return 'código ' + item.codigo;
+}
+
+console.log(rotulo({ codigo: 'P-01', preco: 10 }));
+</pre>
+</div>
+
+<pre class="term">$ npx tsc --noEmit
+
+main.ts:4:22 - error TS7053: Element implicitly has an 'any' type because expression of type 'string' can't be used to index type '{ cafe: number; pao: number; }'.
+
+4     console.log(chave, precos[chave]);
+                       ~~~~~~~~~~~~~~
+
+Found 1 error in the same file.
+</pre>
+<p>A mensagem é longa e o conserto é curto: declarar o objeto como
+<code>Record&lt;string, number&gt;</code>, que diz ao compilador que qualquer texto é chave válida e o valor
+é número. Ou percorrer uma lista com <code>for...of</code>, se o que você queria era a lista e não as
+chaves. O <code>TS7053</code> quase sempre aponta para uma dessas duas intenções trocadas.</p>
+
+<div class="cenario">
+<p class="cen-titulo">O campo novo que a API começou a mandar</p>
+<p>O servidor passou a mandar <code>codigoBarras</code> nos produtos. O tipo do front não foi atualizado, e
+o teste <code>'codigoBarras' in produto</code> — que existia para outra finalidade — continuou compilando,
+só que agora o valor saía como <code>unknown</code> e a impressão mostrava <code>undefined</code>. O
+<code>TS2322</code> na hora de usar o valor foi o que revelou o contrato desatualizado. A correção foi
+acrescentar o campo na interface, com o tipo do servidor.</p>
+</div>
+
+<h2>8. <code>in</code> ou campo discriminante?</h2>
+<p>Existem duas formas de separar objetos de formatos diferentes. A primeira é o <code>in</code>, que
+descobre pela presença de um campo. A segunda é o campo discriminante: cada formato declara
+<code>tipo: 'produto'</code> ou <code>tipo: 'servico'</code>, e a comparação
+<code>item.tipo === 'produto'</code> estreita. As duas funcionam; a segunda é mais legível e mais robusta,
+porque o campo existe para isso e o compilador confere os valores possíveis.</p>
+<p>O <code>in</code> tem a vantagem de não exigir mudança nos dados: funciona com objetos que já existem,
+vindos de uma API que você não controla. Também é a única opção quando os formatos vêm de fontes
+diferentes e ninguém pensou em um campo comum. A desvantagem é que ele depende da estrutura acidental:
+renomear <code>nome</code> para <code>titulo</code> quebra o teste de um jeito silencioso, porque a chave
+deixa de existir e o estreitamento muda de lado.</p>
+<p>A regra que a Ana adotou: se o dado é seu, use discriminante; se vem de fora e você não pode mudar,
+use <code>in</code>. Quando o dado de fora é importante, vale a pena converter para um formato interno com
+discriminante na fronteira — o código fica com um único padrão e o resto da loja não precisa saber que a
+API tem dois formatos.</p>
+
+<div class="tryts" data-goal="ok:;;rodou:R$ 90.00">
+  <p class="try-task">O <code>in</code> só confirma que a chave existe, e <code>desconto</code> é opcional:
+  o painel mostra <code>TS18048</code> na subtração. Teste o valor com
+  <code>pedido.desconto !== undefined</code> para a caixa compilar e imprimir <code>R$ 90.00</code>.</p>
+<pre class="ts">type Pedido = { total: number; desconto?: number };
+
+function final(pedido: Pedido): string {
+  if ('desconto' in pedido) {
+    return 'R$ ' + (pedido.total - pedido.desconto).toFixed(2);
+  }
+  return 'R$ ' + pedido.total.toFixed(2);
+}
+
+console.log(final({ total: 100, desconto: 10 }));
+</pre>
+<pre class="out">
+diagnósticos
+  TS18048 · linha 5, coluna 36 · 'pedido.desconto' is possibly 'undefined'.
+js emitido
+  "use strict";
+  function final(pedido) {
+      if ('desconto' in pedido) {
+          return 'R$ ' + (pedido.total - pedido.desconto).toFixed(2);
+      }
+      return 'R$ ' + pedido.total.toFixed(2);
+  }
+  console.log(final({ total: 100, desconto: 10 }));
+rodou
+  R$ 90.00
+</pre>
+<pre class="solucao">type Pedido = { total: number; desconto?: number };
+
+function final(pedido: Pedido): string {
+  if (pedido.desconto !== undefined) {
+    return 'R$ ' + (pedido.total - pedido.desconto).toFixed(2);
+  }
+  return 'R$ ' + pedido.total.toFixed(2);
+}
+
+console.log(final({ total: 100, desconto: 10 }));
+</pre>
+</div>
+
+<h2>9. Os erros desta aula</h2>
+<p>Três códigos aparecem com <code>in</code>. <code>TS2339</code> é o acesso sem estreitar, o ponto de
+partida de todo exemplo desta aula. <code>TS2322</code> é o <code>in</code> com lado direito que não é
+objeto, ou a atribuição de um <code>unknown</code> resultante de chave inexistente. E <code>TS18048</code>
+é a propriedade opcional que continua possivelmente <code>undefined</code> depois do teste — o caso mais
+confuso dos três, porque o <code>if</code> parece resolver.</p>
+<p>Há também o <code>TS7053</code> do <code>for...in</code>, que não é sobre narrowing mas aparece junto
+em código de objeto. E, se você usar união de primitivos com <code>in</code>, o erro vem antes: o
+compilador recusa a operação inteira, porque o lado esquerdo pode não ser objeto. Nesse caso não há
+estreitamento a fazer — há uma pergunta sem sentido a evitar.</p>
+<p>Uma dica de leitura: quando a mensagem falar de <code>unknown</code> depois de um <code>in</code>, quase
+sempre a chave testada não está declarada em nenhum membro da união. Confira a interface antes de mexer no
+teste; o problema está no tipo, não na condição.</p>
+
+<pre class="term">$ cat dentro.js
+const produto = { nome: 'Café', preco: 32.9 };
+console.log('nome' in produto);
+console.log('estoque' in produto);
+console.log('toString' in produto);
+
+$ node dentro.js
+true
+false
+true
+
+$ node -e "console.log('nome' in 'Café')"
+[eval]:1
+console.log('nome' in 'Café')
+
+TypeError: Cannot use 'in' operator to search for 'nome' in Café
+</pre>
+<p>Repare na terceira linha: <code>'toString'</code> existe em qualquer objeto por herança, o que mostra
+que o <code>in</code> não distingue chave própria de chave herdada. E repare no erro da última: com texto
+do lado direito, o operador nem funciona. São as duas armadilhas que o TypeScript converte em erro de
+compilação quando consegue — e que continuam existindo em tempo de execução quando o tipo é
+<code>any</code>.</p>
+
+<h2>10. Regras práticas</h2>
+<p>Use <code>in</code> quando a união tiver objetos de formatos diferentes e você não controlar o dado.
+Prefira um campo discriminante quando o dado for seu. Teste a chave que realmente distingue os formatos —
+a primeira propriedade exclusiva de um dos lados —, e não uma que exista em todos, porque testar o que
+todos têm não estreita nada. E, se a propriedade for opcional, teste o valor, não a chave.</p>
+<p>Combine as ferramentas na ordem certa: <code>typeof</code> primeiro, para eliminar primitivos e
+<code>unknown</code>; <code>=== null</code> em seguida, se houver nulo; <code>in</code> por último, para
+escolher o formato. Uma condição composta nessa ordem compila e é fácil de ler. Na ordem inversa, o
+compilador reclama e você perde tempo entendendo por quê.</p>
+<p>Por último, lembre que <code>in</code> não valida dado. Ele diz que a chave existe, não que o valor tem
+o tipo declarado. Um objeto com <code>preco: "caro"</code> passa no teste <code>'preco' in item</code> e
+quebra na conta. Validação de verdade é assunto de type guard — a próxima aula — e, mais adiante, de
+biblioteca de validação.</p>
+
+<div class="table-wrap">
+<table class="ref">
+<thead><tr><th>Situação</th><th>Use</th><th>Por quê</th></tr></thead>
+<tbody>
+<tr><td>união de objetos com campos diferentes</td><td><code>'nome' in item</code></td><td>estreita para os membros que têm a chave</td></tr>
+<tr><td>propriedade opcional de um formato só</td><td><code>valor !== undefined</code></td><td><code>in</code> não remove o <code>undefined</code></td></tr>
+<tr><td>chave que pode estar no protótipo</td><td><code>hasOwnProperty</code></td><td><code>in</code> considera a cadeia inteira</td></tr>
+<tr><td>dado de fora sem forma conhecida</td><td><code>typeof</code> + <code>!== null</code> + <code>in</code></td><td>cada teste elimina uma possibilidade</td></tr>
+<tr><td>formato definido pela própria loja</td><td>campo <code>tipo</code> com literal</td><td>mais legível e conferido pelo compilador</td></tr>
+<tr><td>primitivo do lado esquerdo</td><td>não use <code>in</code></td><td>a operação é recusada com <code>TS2322</code></td></tr>
+</tbody>
+</table>
+</div>
+
+<div class="exercise">
+<p class="ex-titulo">Complete o teste de presença</p>
+<div class="ex-code">type Item = { nome: string; preco: number } | { codigo: string; preco: number };
+
+function rotulo(item: Item): string {
+  if (<input data-answer="&quot;nome&quot;"> in item) {
+    return item.nome;
+  }
+  return "código " + item.codigo;
+}
+
+function comDesconto(p: { total: number; desconto?: number }): number {
+  if (p.desconto !== <input data-answer="undefined">) {
+    return p.total - p.desconto;
+  }
+  return p.total;
+}</div>
+<p class="ex-dica">Dica: a chave vai entre aspas dentro do <code>in</code>, porque é o nome do campo. Na
+propriedade opcional, o teste é do valor, não da chave — e o valor ausente em JavaScript é
+<code>undefined</code>.</p>
+</div>
+
+<div class="mc" data-answer="2"><p class="mc-q">1. Quando o <code>in</code> estreita uma união de
+objetos?</p>
+<label><input type="radio" name="q1"> sempre que a chave existir no objeto em tempo de execução</label>
+<label><input type="radio" name="q1"> quando a chave está declarada em pelo menos um dos membros da união</label>
+<label><input type="radio" name="q1"> só quando a união tem exatamente dois membros</label>
+</div>
+<div class="mc" data-answer="3"><p class="mc-q">2. Por que <code>'desconto' in pedido</code> não remove o
+<code>undefined</code> da propriedade opcional?</p>
+<label><input type="radio" name="q2"> porque o <code>in</code> não funciona com interfaces</label>
+<label><input type="radio" name="q2"> porque <code>undefined</code> não é um valor válido em TypeScript</label>
+<label><input type="radio" name="q2"> porque o teste confirma a chave, não o valor</label>
+</div>
+<div class="mc" data-answer="1"><p class="mc-q">3. O que acontece com <code>'preco' in valor</code> quando
+<code>valor: string</code>?</p>
+<label><input type="radio" name="q3"> erro de compilação <code>TS2322</code>: o lado direito tem de ser objeto</label>
+<label><input type="radio" name="q3"> compila e devolve <code>false</code></label>
+<label><input type="radio" name="q3"> compila e estreita <code>valor</code> para objeto</label>
+</div>
+
+<h2>Resumo</h2>
+<p>O operador <code>in</code> pergunta se uma chave existe e é a ferramenta de narrowing para uniões de
+objetos com formatos diferentes: <code>'nome' in item</code> deixa o bloco com os membros que têm a chave
+e o <code>else</code> com os que não têm. Ele considera a cadeia de protótipos, então
+<code>'toString' in objeto</code> é sempre verdadeiro; para chave própria, use
+<code>hasOwnProperty</code>, que não estreita. Também não confunda presença com valor: propriedade
+opcional continua possivelmente <code>undefined</code> depois do teste, e o conserto é comparar o valor. O
+lado direito precisa ser objeto, senão vem <code>TS2322</code>; com <code>unknown</code>, garanta
+<code>typeof valor === 'object' &amp;&amp; valor !== null</code> antes. Chave inexistente em todos os
+membros deixa o valor como <code>unknown</code>, o que costuma indicar contrato desatualizado. Quando o
+dado é seu, prefira um campo discriminante de tipo literal; o <code>in</code> fica para quando você não
+controla o formato. E lembre: <code>in</code> verifica a chave, não valida o valor — para isso existe o
+type guard, que é o assunto da próxima aula.</p>
+
+<div class="pager"></div>
+</div>
+</main>
+</div>
+
+<script src="assets/site.js"></script>
+</body>
+</html>

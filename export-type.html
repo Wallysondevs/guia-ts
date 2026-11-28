@@ -1,0 +1,470 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>export type | Guia TypeScript</title>
+<meta name="description" content="export type no TypeScript: separar tipos de valores, import type, isolatedModules, verbatimModuleSyntax, o que sobrevive ao JavaScript e os erros TS1361, TS1362 e TS1484.">
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="assets/style.css">
+<script>(function(){try{var t=localStorage.getItem("tema");if(t)document.documentElement.setAttribute("data-theme",t);}catch(e){}})();</script>
+</head>
+<body>
+<div class="layout">
+<nav class="sidebar" id="sidebar" aria-label="Tópicos"></nav>
+<main class="main">
+<div class="content">
+<div class="pager"></div>
+
+<h1>export <span class="hl">type</span></h1>
+<p class="intro">Na loja da Ana existe um arquivo que não faz nada quando o programa roda: o
+<code>tipos.ts</code>. Ele descreve a forma do produto, do pedido e do cliente, e não tem uma única linha
+que execute. Compilado, ele vira um <code>tipos.js</code> com uma linha só — <code>export {};</code> — e
+mesmo assim todo mundo importa dele. Essa confusão entre o que existe no papel e o que existe na memória é
+o assunto desta aula: o <code>export type</code>, a palavra que diz “isto aqui é só tipo, não venha me
+procurar em tempo de execução”. É a diferença entre um contrato assinado e a mercadoria na prateleira.</p>
+
+<div class="note">
+<strong>Você vai aprender</strong>
+<ul>
+  <li>Os dois espaços de nomes do TypeScript — tipo e valor — e como saber em qual você está.</li>
+  <li><code>export type { X }</code>, <code>export type * from …</code> e a pegadinha do
+  <code>export type X = …</code>.</li>
+  <li><code>import type</code> e o <code>type</code> dentro de um import misto.</li>
+  <li>Por que <code>isolatedModules</code> e <code>verbatimModuleSyntax</code> existem e o que eles cobram.</li>
+  <li>O que não dá para exportar como tipo: <code>enum</code>, <code>class</code> e <code>namespace</code>.</li>
+  <li>Como ler <code>TS1205</code>, <code>TS1484</code>, <code>TS1361</code> e <code>TS1362</code>.</li>
+</ul>
+</div>
+
+<h2>1. O arquivo que só tem tipos</h2>
+<p>A Ana separou os tipos da loja num arquivo só, o <code>tipos.ts</code>, e a decisão foi boa: em vez de
+cada arquivo descrever de novo o que é um produto, todo mundo aponta para um lugar. O arquivo tem
+<code>interface Produto</code>, <code>type Formato</code>, <code>interface Pedido</code> e mais nada — nem
+função, nem constante, nem <code>console.log</code>. Quando o <code>tsc</code> compila o projeto, esse
+arquivo produz um <code>tipos.js</code> com exatamente uma linha: <code>export {};</code>.</p>
+<p>Essa linha merece um parágrafo. Ela não exporta nada; ela só declara que o arquivo é um módulo. Se o
+compilador apagasse tudo e deixasse o arquivo vazio, ele viraria um <em>script</em>, e aí qualquer nome
+declarado ali iria para o escopo global. O <code>export {}</code> é o truque que mantém o arquivo fechado em
+si mesmo. Ou seja: o <code>tipos.js</code> existe, é um módulo de verdade, e não tem nada para dar.</p>
+<pre class="term">$ npx tsc --outDir dist --declaration
+$ cat dist/tipos.js
+export {};
+$ cat dist/precos.js
+export function etiqueta(p) {
+    return `${p.nome} — R$ ${p.preco.toFixed(2)}`;
+}
+</pre>
+
+<p>É por isso que <code>import { Produto } from './tipos'</code> incomoda. Lido em voz alta, o import pede
+um valor chamado <code>Produto</code> ao módulo <code>./tipos</code>; o módulo existe, mas não tem esse
+valor. Quem decide o que fazer com essa contradição é a ferramenta: o <code>tsc</code> entende a intenção e
+apaga a linha; um empacotador que compila um arquivo por vez pode apagar, pode manter, pode reclamar. O
+<code>export type</code> nasceu para acabar com essa dúvida, declarando no código o que antes era só uma
+convenção na cabeça de quem escreveu.</p>
+<p>O problema não é o arquivo de tipos existir: é a <em>porta</em> dele não dizer o que é tipo e o que é valor.</p>
+
+<div class="cenario">
+<p class="cen-titulo">O build quebrou e o editor estava limpo</p>
+<p>O projeto da Ana tinha <code>export { Produto } from './tipos'</code> no <code>index.ts</code> e compilava
+sem uma queixa no editor, porque o <code>tsconfig.json</code> não tinha <code>isolatedModules</code>. O
+preset que ela copiou para o CI trazia a opção ligada, e o mesmo commit passou a falhar com
+<code>TS1205</code>. Nada no código havia mudado: mudou o que o compilador tinha permissão de supor.</p>
+</div>
+
+<h2>2. Dois espaços: tipo e valor</h2>
+<p>Para entender <code>export type</code> é preciso aceitar uma ideia que o JavaScript não tem: todo nome em
+TypeScript vive em um de dois espaços, e alguns vivem nos dois. O espaço de <strong>valores</strong> é o do
+JavaScript que roda — variáveis, funções, classes, enums. O espaço de <strong>tipos</strong> é o que o
+compilador usa para conferir e depois joga fora — <code>interface</code>, <code>type</code>, parâmetros
+genéricos. São prateleiras separadas: um nome pode estar em uma, na outra, ou nas duas.</p>
+<p>A leitura é mecânica depois que você pega o jeito. Se o nome aparece à direita de dois pontos, numa
+anotação, ou entre sinais de menor e maior, você está no espaço de tipos. Se aparece depois de
+<code>new</code>, numa chamada de função, do lado direito de um <code>=</code> ou como argumento, está no
+espaço de valores. <code>const preco: Produto = criar()</code> usa os dois: <code>Produto</code> à direita
+dos dois pontos é tipo; <code>criar</code> antes dos parênteses é valor.</p>
+<p>Quem ocupa os dois espaços é a <code>class</code> — ela cria um valor (a função construtora) e um tipo (a
+forma da instância) — e o <code>enum</code>, que cria um objeto e o tipo dos seus membros.
+<code>interface</code> e <code>type</code> ocupam só o espaço de tipos. Uma <code>const</code> ocupa só o de
+valores. Guardar essa tabela na cabeça resolve metade dos erros desta aula, porque quase todos são alguém
+tentando usar um nome no espaço errado.</p>
+<p>Quando você escreve <code>export type { Produto }</code>, está dizendo: “ofereço <code>Produto</code>
+apenas como tipo”. Se o nome tivesse valor, o <code>export type</code> o esconderia; se não tivesse, nada
+muda. O efeito é sempre o mesmo: o nome só serve em posição de tipo e não aparece no JavaScript emitido.</p>
+
+<div class="tryts" data-goal="ok:;;nao:Produto">
+  <p class="try-task">Um <code>type</code> não tem construtor: a linha <code>new Produto()</code> é o
+  compilador dizendo que o nome existe só no espaço de tipos. Crie o café como objeto literal, mantendo a
+  anotação, e repare que a palavra <code>Produto</code> desaparece do painel inteiro — nem diagnóstico, nem
+  JavaScript emitido.</p>
+<pre class="ts">type Produto = { nome: string; preco: number };
+
+const cafe = new Produto();
+cafe.nome = 'Café';
+cafe.preco = 32.9;
+
+console.log(cafe.nome, cafe.preco);
+</pre>
+<pre class="out">
+diagnósticos
+  TS2693 · linha 3, coluna 18 · 'Produto' only refers to a type, but is being used as a value here.
+js emitido
+  "use strict";
+  const cafe = new Produto();
+  cafe.nome = 'Café';
+  cafe.preco = 32.9;
+  console.log(cafe.nome, cafe.preco);
+rodou
+  ⨯ Produto is not defined
+</pre>
+<pre class="solucao">type Produto = { nome: string; preco: number };
+
+const cafe: Produto = { nome: 'Café', preco: 32.9 };
+
+console.log(cafe.nome, cafe.preco);
+</pre>
+</div>
+
+<div class="cenario">
+<p class="cen-titulo">As duas interfaces que se fundiram sem ninguém pedir</p>
+<p>Um pacote de terceiros declarava <code>interface Pedido</code> no escopo global e a loja declarou a sua, com o mesmo nome, num <code>.d.ts</code>. As duas se fundiram e o tipo passou a exigir um campo <code>rastreio</code> que ninguém preenchia. O conserto foi trocar a declaração da loja por <code>type</code>, que não funde. Fusão de interface é ferramenta, não acidente.</p>
+</div>
+
+<h2>3. A sintaxe, sem susto</h2>
+<p>A forma mais comum é a lista de nomes: <code>export type { Produto, Pedido }</code>. Funciona como o
+<code>export</code> normal, com a diferença de que os nomes saem pelo espaço de tipos. Aceita apelido
+(<code>export type { Produto as ItemDaVitrine }</code>) e aceita vir direto de outro arquivo:
+<code>export type { Produto } from './tipos'</code>. Desde a versão 5.0 existe também o curinga,
+<code>export type * from './tipos'</code>, que reexporta só os tipos de um módulo — útil na fachada que a
+gente vê na seção 9.</p>
+<dl class="anatomy">
+<dt>export type { Produto };</dt>
+<dd>Reexporta um nome que já existe no arquivo, apenas no espaço de tipos. Nada sai no JavaScript emitido e
+quem importar não pode usar <code>Produto</code> como valor.</dd>
+<dt>export type { Produto } from './tipos';</dt>
+<dd>A mesma coisa, buscando o nome direto de outro módulo. É a forma que a fachada usa e a que o
+<code>isolatedModules</code> cobra.</dd>
+<dt>export type { Produto as Item };</dt>
+<dd>Com apelido. À esquerda o nome de dentro, à direita o nome que os outros arquivos enxergam — igual ao
+<code>export</code> normal.</dd>
+<dt>export type * from './tipos';</dt>
+<dd>O curinga só de tipos, a partir do TypeScript 5.0. Reexporta tudo o que o outro módulo exporta como tipo
+e ignora o que for valor.</dd>
+<dt>export type Produto = { … };</dt>
+<dd>Aqui o <code>type</code> é do alias, não uma marca de reexportação: este é um tipo novo. A pista é o
+sinal de igual — com <code>=</code> é declaração, sem <code>=</code> é reexportação.</dd>
+<dt>import { type Produto, carregar }</dt>
+<dd>A marca do lado de quem consome, dentro das chaves de um import misto. Só o nome marcado é apagado;
+<code>carregar</code> continua sendo valor.</dd>
+</dl>
+<p>Uma terceira forma que aparece sempre: <code>export interface Produto { ... }</code>. Interface já é só
+tipo, então o <code>export</code> sozinho basta e o JavaScript dela não sobra nada. Muita gente acha que
+precisa escrever <code>export type interface</code> — não existe; é erro de sintaxe. O que existe é o
+<code>type</code> no lado de quem importa, e essa é a próxima seção.</p>
+<p>Por fim, o que o <code>export type</code> não faz: ele não converte, não valida e não muda o valor de
+nada. Ele é uma etiqueta de prateleira. Se o nome tiver valor e você exportar como tipo, o valor fica
+inacessível para quem importa — o que às vezes é exatamente o que se quer, e às vezes é o bug da seção 7.</p>
+
+<h2>4. import type: a trava do outro lado</h2>
+<p>O espelho do <code>export type</code> é o <code>import type</code>. Escrever <code>import type { Produto }
+from './tipos'</code> faz duas coisas: diz ao compilador que o nome só será usado em posição de tipo, e
+garante que a linha não sobreviva ao JavaScript. O arquivo emitido não tem <code>import</code> nenhum para
+<code>./tipos</code>, o que significa que ele não carrega aquele módulo em tempo de execução — nem espera
+que ele exista.</p>
+<p>Quando o arquivo precisa das duas coisas, entra o modificador dentro das chaves:
+<code>import { carregar, type Produto } from './precos'</code>. A vírgula separa o que é valor do que é tipo,
+e cada nome ganha a sua marca. Essa forma mista é a que menos incomoda em projeto grande, porque não obriga a
+duas linhas de import para o mesmo módulo.</p>
+<p>A regra que o compilador cobra é dura: nome que entrou com <code>import type</code> não pode ser usado
+como valor. Tentar <code>new Produto()</code> depois de um <code>import type { Produto }</code> dá
+<code>TS1361</code>, “‘Produto’ cannot be used as a value because it was imported using ‘import type’”. A
+mensagem é literal e não deixa dúvida. O espelho dela é <code>TS1362</code>, que aparece do lado de quem
+exportou: “‘Produto’ cannot be used as a value because it was exported using ‘export type’”.</p>
+<p>Não existe motivo para decorar os números: os dois dizem “tipo e valor são coisas diferentes” com outras
+palavras. O conserto é sempre um dos dois — trocar o <code>export type</code> por <code>export</code> se o
+valor precisa ser público, ou construir o valor de outro jeito se ele nunca existiu.</p>
+
+<h2>5. Ferramentas que compilam arquivo por arquivo</h2>
+<p>O <code>tsc</code> olha o projeto inteiro: ele sabe que <code>Produto</code> é tipo porque leu o
+<code>tipos.ts</code>. As ferramentas que a gente usa no dia a dia não têm esse luxo. O esbuild, o swc, o
+Babel e o modo <code>--transpile-only</code> do ts-node compilam <em>um arquivo por vez</em>, sem consultar
+os vizinhos, porque é isso que os torna rápidos: cada arquivo é uma unidade independente, sem estado
+compartilhado, e dá para paralelizar.</p>
+<p>Só que compilar um arquivo sozinho deixa uma pergunta sem resposta: aquele <code>Produto</code> do import é tipo ou valor? A ferramenta aposta que é tipo quando o nome só aparece em posições de tipo — e às vezes erra. O sintoma é um <code>Produto is not defined</code> em tempo de execução, ou um import que ficou e um módulo que não exporta nada.</p>
+<p>O <code>isolatedModules</code> existe para transformar essa aposta em regra. Ligado, ele exige que todo
+arquivo possa ser compilado sem consultar os outros: reexportar um tipo passa a precisar de
+<code>export type</code>, e o <code>tsc</code> reclama com <code>TS1205</code> antes de o problema chegar ao
+navegador. Muitos projetos ligam essa opção sem saber, porque ela vem junto em vários <code>tsconfig</code>
+gerados por framework.</p>
+
+<pre class="term">$ npx tsc --noEmit
+index.ts:1:10 - error TS1205: Re-exporting a type when 'isolatedModules' is enabled requires using 'export type'.
+
+1 export { Produto } from './tipos';
+           ~~~~~~~
+
+$ npx tsc --noEmit
+pedidos.ts:1:10 - error TS1484: 'Produto' is a type and must be imported using a type-only import when 'verbatimModuleSyntax' is enabled.
+
+1 import { Produto } from './tipos';
+           ~~~~~~~
+Found 2 errors in 2 files.
+</pre>
+
+<h2>6. verbatimModuleSyntax: o que você escreve é o que sai</h2>
+<p>Se o <code>isolatedModules</code> avisa, o <code>verbatimModuleSyntax</code> obriga. Ligado, ele desliga
+toda a mágica de apagar imports: o que você escreveu é literalmente o que sai no JavaScript. Um
+<code>import { Produto }</code> sem a marca <code>type</code> vai para o arquivo final e o módulo precisa
+mesmo exportar um valor com esse nome; se for só tipo, o compilador recusa com <code>TS1484</code>, a
+mensagem do bloco acima. Para passar, você marca: <code>import type { Produto }</code> ou
+<code>import { type Produto, carregar }</code>.</p>
+<p>A vantagem é a previsibilidade. Some a categoria de bug “funciona no meu editor e quebra no build”,
+porque o editor e o build leem a mesma linha do mesmo jeito. A desvantagem é o barulho: todo tipo importado
+precisa da palavra <code>type</code>, e projeto antigo liga isso e recebe dezenas de erros de uma vez. Por
+isso a recomendação é ligar em projeto novo, e em projeto velho ligar, rodar <code>tsc --noEmit</code> e
+consertar aos poucos — o editor tem correção automática “Add ‘type’ to import” que resolve a maioria.</p>
+<p>Vale saber que existem três gerações dessa ideia no <code>tsconfig.json</code>. As opções antigas
+<code>importsNotUsedAsValues</code> e <code>preserveValueImports</code> foram aposentadas e o
+<code>verbatimModuleSyntax</code> tomou o lugar das duas. Se você encontrar um tutorial que manda usar as
+antigas, ele é de antes do TypeScript 5.0, e o compilador vai avisar que a opção foi removida.</p>
+<p>Um jeito de não sofrer com nenhum dos dois modos: marcar todo import de tipo desde o começo. Quem faz isso não precisa lembrar de configuração nenhuma.</p>
+
+<h2>7. O que não se apaga</h2>
+<p><code>export type</code> só funciona com nome que exista no espaço de tipos, e o inverso é o problema:
+nome que existe também no espaço de valores não deveria ser exportado como tipo. Um <code>enum</code> cria um
+objeto, uma <code>class</code> cria um construtor, um <code>namespace</code> cria um objeto. Marcar qualquer
+um deles como <code>export type</code> compila no arquivo que exporta e explode em quem importa, com
+<code>TS1362</code>. É o pior tipo de erro: o dano não está onde a linha foi escrita.</p>
+<p>O caso do <code>enum</code> é o mais traiçoeiro porque a fachada compila. Se o <code>index.ts</code> tem
+<code>export type { Formato } from './formato'</code>, o <code>tsc</code> aceita; o <code>index.js</code>
+vira <code>export {};</code> e o valor do enum simplesmente não passa por ali. Quem importa
+<code>Formato</code> da fachada e escreve <code>Formato.Simples</code> recebe o <code>TS1362</code>. A regra
+é simples: se o nome tem valor, exporte com <code>export</code> normal, mesmo que o seu uso principal seja
+como tipo.</p>
+<p>Há um uso legítimo do <code>export type</code> com classe, e ele é de biblioteca: exportar o tipo da
+instância sem exportar o construtor, para que o consumidor possa anotar variáveis mas não instanciar. Isso
+tem nome — tipo opaco, ou <em>branded</em> quando leva uma marca — e é assunto de nível 3. No dia a dia da
+loja, a resposta curta é: não faça, a não ser que você saiba exatamente por quê.</p>
+
+<div class="table-wrap">
+<table class="ref">
+<thead><tr><th>Declaração</th><th>Espaço de tipo</th><th>Espaço de valor</th><th>Sobra no JavaScript</th></tr></thead>
+<tbody>
+<tr><td><code>interface Produto</code></td><td>sim</td><td>não</td><td>nada</td></tr>
+<tr><td><code>type Formato</code></td><td>sim</td><td>não</td><td>nada</td></tr>
+<tr><td><code>class Produto</code></td><td>sim</td><td>sim</td><td>a classe</td></tr>
+<tr><td><code>enum Formato</code></td><td>sim</td><td>sim</td><td>o objeto do enum</td></tr>
+<tr><td><code>namespace Loja</code></td><td>sim</td><td>sim</td><td>o objeto do namespace</td></tr>
+<tr><td><code>const taxa = 0.1</code></td><td>não</td><td>sim</td><td>a constante</td></tr>
+</tbody>
+</table>
+</div>
+
+<div class="cenario">
+<p class="cen-titulo">A fachada escondeu o enum</p>
+<p>Para deixar a API da pasta mais limpa, a Ana trocou <code>export { Formato }</code> por <code>export type
+{ Formato }</code>. A loja compilou, o teste que só usava <code>Formato</code> como anotação passou, e a tela
+de caixa parou de funcionar: <code>Formato.ComDesconto</code> virou <code>undefined</code>, porque o
+<code>index.js</code> da fachada tinha só <code>export {};</code>. A lição é a tabela acima: o enum tem valor,
+então a marca <code>type</code> não podia estar ali.</p>
+</div>
+
+<div class="tryts" data-goal="ok:;;js:var Formato;">
+  <p class="try-task">Duas declarações no mesmo arquivo: um <code>type</code> e um <code>enum</code>. O
+  compilador recusa a string <code>'bolo'</code> porque ela não é um <code>Tipo</code> válido. Corrija o
+  valor para <code>'cafe'</code> e compare, no JavaScript emitido, quem sobreviveu: o <code>enum</code> virou
+  código, o <code>type</code> não deixou rastro.</p>
+<pre class="ts">type Tipo = 'cafe' | 'pao';
+
+enum Formato {
+  Simples,
+  ComDesconto,
+}
+
+const tipo: Tipo = 'bolo';
+const formato: Formato = Formato.ComDesconto;
+
+console.log(tipo, Formato[formato]);
+</pre>
+<pre class="out">
+diagnósticos
+  TS2322 · linha 8, coluna 7 · Type '"bolo"' is not assignable to type 'Tipo'.
+js emitido
+  "use strict";
+  var Formato;
+  (function (Formato) {
+      Formato[Formato["Simples"] = 0] = "Simples";
+      Formato[Formato["ComDesconto"] = 1] = "ComDesconto";
+  })(Formato || (Formato = {}));
+  const tipo = 'bolo';
+  const formato = Formato.ComDesconto;
+  console.log(tipo, Formato[formato]);
+rodou
+  bolo ComDesconto
+</pre>
+<pre class="solucao">type Tipo = 'cafe' | 'pao';
+
+enum Formato {
+  Simples,
+  ComDesconto,
+}
+
+const tipo: Tipo = 'cafe';
+const formato: Formato = Formato.ComDesconto;
+
+console.log(tipo, Formato[formato]);
+</pre>
+</div>
+
+<h2>8. Tipos derivados de valores</h2>
+<p>Existe uma família de tipos que só pode ser exportada como tipo, porque ela nasce de um valor: os tipos
+derivados com <code>typeof</code>. Na loja, a tabela de taxas é um objeto real, com valores reais, e a chave
+dele é um tipo: <code>type Chave = keyof typeof TAXAS</code>. Aqui <code>THAXAS</code> não aparece — é
+<code>TAXAS</code>, o valor, usado dentro do <code>typeof</code> para o compilador perguntar “qual é o tipo
+disso?”. A resposta é um tipo, e tipos podem ser exportados com <code>export type</code>.</p>
+<p>O ganho é não escrever a verdade duas vezes: se a lista de chaves estiver à mão em outro lugar, um dia você acrescenta <code>suco</code> na tabela e esquece da lista. Derivando, a tabela é a fonte e o tipo é consequência. O mesmo vale para o item de uma lista:
+<code>type Item = (typeof carrinho)[number]</code> — o <code>[number]</code> quer dizer “qualquer elemento
+desse array”.</p>
+<p>Dois detalhes práticos. O primeiro: <code>typeof</code> sem <code>as const</code> costuma dar tipos largos
+demais. <code>const TAXAS = { cafe: 0.1 }</code> tem <code>number</code> como tipo do valor, não
+<code>0.1</code>; com <code>as const</code> o valor vira literal e o <code>typeof</code> fica preciso. O
+segundo: esses tipos derivados combinam com <code>export type</code> perfeitamente, porque não descrevem
+nada que exista em tempo de execução — são um cálculo feito pelo compilador sobre um valor que só o arquivo
+de origem conhece.</p>
+<p>Por isso o <code>import type</code> é a forma certa de trazer <code>Chave</code> para outro arquivo: ele
+não precisa de <code>TAXAS</code> em tempo de execução, precisa só do resultado da conta que o compilador já
+fez. Quem importa o valor, importa o valor; quem importa o tipo derivado, importa a conclusão.</p>
+
+<h2>9. A fachada de tipos e a fusão de interfaces</h2>
+<p>Com <code>export type * from './tipos'</code> dá para montar a fachada da pasta oferecendo só o que é
+tipo. O <code>index.ts</code> da loja fica com duas linhas e um significado claro: esta linha é o que executa,
+aquela é o que descreve. E há um efeito colateral bom: import de tipo não cria ciclo. Um arquivo que só
+importa tipos não depende de ninguém em tempo de execução, então o problema de ciclo da aula anterior
+desaparece por construção.</p>
+<p>A outra metade da fachada é a fusão de interfaces. Duas declarações <code>interface Produto</code> com o
+mesmo nome, em arquivos diferentes, se juntam num tipo só — cada uma acrescenta os seus campos. Isso é
+deliberado e é o mecanismo que permite aumentar um tipo de biblioteca sem mexer no original. Já
+<code>type Produto</code> declarado duas vezes é <code>TS2300</code>, “Duplicate identifier”, sem conversa:
+alias não funde.</p>
+<p>A consequência prática para quem separa tipos em arquivos é direta. Se você quer que outra pessoa
+acrescente campos ao seu tipo — um plugin, um teste, a configuração de um cliente —, use
+<code>interface</code>. Se quer um tipo fechado, que não aceite acrescentar nada e não se confunda com um
+homônimo, use <code>type</code>. Nenhum dos dois é melhor; eles respondem perguntas diferentes.</p>
+<p>Vale o aviso contrário: o <code>tipos.ts</code> que vira depósito de tudo é um problema silencioso. Se um tipo só aparece na assinatura de uma função, deixe-o ao lado da função — centralizar tudo num arquivo de trezentas linhas parece organização e vira um arquivo que todo mundo importa e ninguém entende.</p>
+
+<div class="tryts" data-goal="ok:;;rodou:Café 32.9">
+  <p class="try-task">Aqui o tipo foi declarado duas vezes com <code>type</code> — e alias não funde, então o
+  compilador acusa identificador duplicado. Troque as duas declarações por <code>interface</code>, que se
+  juntam num tipo só, e veja o café sair completo na saída.</p>
+<pre class="ts">type Produto = { nome: string };
+type Produto = { preco: number };
+
+const cafe: Produto = { nome: 'Café', preco: 32.9 };
+
+console.log(cafe.nome, cafe.preco);
+</pre>
+<pre class="out">
+diagnósticos
+  TS2300 · linha 1, coluna 6 · Duplicate identifier 'Produto'.
+  TS2300 · linha 2, coluna 6 · Duplicate identifier 'Produto'.
+  TS2353 · linha 4, coluna 39 · Object literal may only specify known properties, and 'preco' does not exist in type 'Produto'.
+  TS2339 · linha 6, coluna 29 · Property 'preco' does not exist on type 'Produto'.
+js emitido
+  "use strict";
+  const cafe = { nome: 'Café', preco: 32.9 };
+  console.log(cafe.nome, cafe.preco);
+rodou
+  Café 32.9
+</pre>
+<pre class="solucao">interface Produto { nome: string }
+interface Produto { preco: number }
+
+const cafe: Produto = { nome: 'Café', preco: 32.9 };
+
+console.log(cafe.nome, cafe.preco);
+</pre>
+</div>
+
+<h2>10. Os erros, um por um</h2>
+<p>Quatro códigos cobrem quase tudo nesta aula, e todos falam de tipo e valor com palavras diferentes.
+<code>TS1205</code> aparece quando você reexporta um tipo sem a palavra <code>type</code> e o projeto tem
+<code>isolatedModules</code> ligado. <code>TS1484</code> é o mesmo problema na entrada, com
+<code>verbatimModuleSyntax</code> ligado. <code>TS1361</code> e <code>TS1362</code> são o uso como valor de
+um nome que entrou ou saiu como tipo. Nenhum dos quatro é sobre sintaxe difícil: todos são sobre a mesma
+fronteira.</p>
+<p>A leitura útil de qualquer um deles é a mesma pergunta: <em>aqui eu quero o valor ou quero o papel?</em> Se quero o valor — instanciar, chamar, comparar —, a marca <code>type</code> está no lugar errado. Se quero o papel — anotar uma variável, descrever um parâmetro —, a marca está faltando. Em ambos os casos a mensagem nomeia o identificador e o lado culpado.</p>
+<p>Há ainda o <code>TS2693</code>, “only refers to a type, but is being used as a value here”, que é o erro
+gêmeo quando o nome nunca teve valor. Ele não fala de import nem de export: fala de uma declaração de tipo
+usada em posição de valor, como <code>new</code> ou chamada de função. É o que aparece na primeira caixa
+desta aula, e é o mesmo raciocínio em todos os casos.</p>
+
+<div class="table-wrap">
+<table class="ref">
+<thead><tr><th>Código</th><th>Onde nasce</th><th>Conserto</th></tr></thead>
+<tbody>
+<tr><td><code>TS1205</code></td><td>reexport de tipo sem <code>type</code>, com <code>isolatedModules</code></td><td><code>export type { X } from …</code></td></tr>
+<tr><td><code>TS1484</code></td><td>import de tipo sem <code>type</code>, com <code>verbatimModuleSyntax</code></td><td><code>import type { X }</code></td></tr>
+<tr><td><code>TS1361</code></td><td>nome importado como tipo, usado como valor</td><td>importar sem <code>type</code>, se houver valor</td></tr>
+<tr><td><code>TS1362</code></td><td>nome exportado como tipo, usado como valor</td><td>exportar sem <code>type</code></td></tr>
+<tr><td><code>TS2693</code></td><td>declaração de tipo usada em posição de valor</td><td>criar o valor de outro jeito</td></tr>
+</tbody>
+</table>
+</div>
+
+<div class="mc" data-answer="2"><p class="mc-q">1. O que o compilador faz com <code>export type { Produto
+}</code> no JavaScript emitido?</p>
+<label><input type="radio" name="q1"> gera uma verificação de tipo em tempo de execução</label>
+<label><input type="radio" name="q1"> não gera nada: o nome não existe no arquivo final</label>
+<label><input type="radio" name="q1"> gera um objeto vazio chamado <code>Produto</code></label>
+</div>
+<div class="mc" data-answer="3"><p class="mc-q">2. Por que <code>isolatedModules</code> exige
+<code>export type</code> na reexportação de um tipo?</p>
+<label><input type="radio" name="q2"> porque o <code>tsc</code> fica mais rápido assim</label>
+<label><input type="radio" name="q2"> porque tipos não podem ser reexportados de outro arquivo</label>
+<label><input type="radio" name="q2"> porque ferramentas que compilam um arquivo por vez não sabem se o nome é tipo ou valor</label>
+</div>
+<div class="mc" data-answer="1"><p class="mc-q">3. Você quer que outra pessoa acrescente campos ao seu tipo,
+sem editar o arquivo original. O que usar?</p>
+<label><input type="radio" name="q3"> <code>interface</code>, que funde com outra declaração do mesmo nome</label>
+<label><input type="radio" name="q3"> <code>type</code>, que também funde quando os campos não se repetem</label>
+<label><input type="radio" name="q3"> <code>enum</code>, que aceita campos novos em qualquer arquivo</label>
+</div>
+
+<div class="exercise">
+<p class="ex-titulo">Marque o que é tipo e o que é valor</p>
+<div class="ex-code">// tipos.ts — só declarações de tipo
+export <input data-answer="interface"> Produto { nome: string; preco: number }
+export <input data-answer="type"> Formato = 'simples' | 'comdesconto';
+
+// pedidos.ts — o consumidor
+import <input data-answer="type"> { Produto } from './tipos';
+import { carregar, <input data-answer="type"> Pedido } from './pedidos';</div>
+<p class="ex-dica">Dica: as duas primeiras linhas são declarações, cada uma com a sua palavra-chave. A
+terceira precisa deixar claro que o import inteiro é de tipo; a quarta marca só um nome dentro de um import
+que também traz um valor — a palavra é a mesma nos dois casos.</p>
+</div>
+
+<h2>Resumo</h2>
+<p>TypeScript tem dois espaços de nomes. <code>interface</code> e <code>type</code> vivem só no espaço de
+tipos e somem do JavaScript; <code>class</code>, <code>enum</code> e <code>namespace</code> vivem nos dois e
+deixam código para trás; <code>const</code> e <code>function</code> vivem só no espaço de valores.
+<code>export type { X }</code> publica um nome apenas como tipo, e <code>import type { X }</code> consome um
+nome apenas como tipo — nos dois casos a linha não sobrevive ao arquivo emitido. A armadilha da sintaxe é
+confundir <code>export type { X }</code> (reexportação) com <code>export type X = …</code> (alias novo); o
+sinal de igual denuncia. <code>isolatedModules</code> e <code>verbatimModuleSyntax</code> existem porque
+esbuild, swc e Babel compilam um arquivo por vez e não têm como consultar os outros: um avisa
+(<code>TS1205</code>), o outro obriga (<code>TS1484</code>). Usar nome de tipo como valor dá
+<code>TS1361</code> ou <code>TS1362</code>, e usar uma declaração de tipo onde se espera valor dá
+<code>TS2693</code>. Tipos derivados com <code>typeof</code> são exportados como tipo sem esforço, porque
+são o resultado de uma conta que só o compilador faz. Na fachada da pasta, <code>export type * from
+'./tipos'</code> separa o que executa do que descreve — e, de quebra, um import de tipo nunca cria ciclo. Na
+próxima aula, o formato que carrega esses módulos: os módulos ES.</p>
+
+<div class="pager"></div>
+</div>
+</main>
+</div>
+
+<script src="assets/site.js"></script>
+</body>
+</html>

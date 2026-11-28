@@ -1,0 +1,479 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Build com esbuild | Guia TypeScript</title>
+<meta name="description" content="Build com esbuild na loja da Ana: empacotar TypeScript em milissegundos, conferir tipos em paralelo com o tsc, entender --bundle, --target, --define e os erros do bundler.">
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="assets/style.css">
+<script>(function(){try{var t=localStorage.getItem("tema");if(t)document.documentElement.setAttribute("data-theme",t);}catch(e){}})();</script>
+</head>
+<body>
+<div class="layout">
+<nav class="sidebar" id="sidebar" aria-label="Tópicos"></nav>
+<main class="main">
+<div class="content">
+<div class="pager"></div>
+
+<h1>Build com <span class="hl">esbuild</span></h1>
+<p class="intro">A Ana vende café, pão e bolo no balcão e agora também na internet. O projeto dela em
+<code>/home/ana/loja</code> tem sessenta arquivos TypeScript e um script de build que roda <code>tsc</code>,
+depois um minificador, depois um concatenador — e leva quarenta segundos. Quarenta segundos para mudar uma
+palavra na página de produto e esperar. Nesta aula ela troca esse encanamento pelo <strong>esbuild</strong>,
+um empacotador escrito em Go que resolve o mesmo trabalho em menos de um segundo, e aprende a parte que
+ninguém conta: o esbuild <em>não confere tipos</em>, e é por isso que ele é rápido. Quem confere continua
+sendo o <code>tsc</code>, em paralelo, e as duas ferramentas juntas formam o build que ela vai levar para
+produção.</p>
+
+<div class="note">
+<strong>Você vai aprender</strong>
+<ul>
+  <li>O que um empacotador (bundler) faz e por que ele não é a mesma coisa que o compilador.</li>
+  <li>Como rodar o primeiro build com <code>npx esbuild</code> e o que cada opção faz.</li>
+  <li>Por que o esbuild apaga os tipos sem reclamar deles — e o que isso custa.</li>
+  <li>Como montar o build em duas etapas: esbuild para empacotar, <code>tsc</code> para conferir.</li>
+  <li>Como tipar as opções do build para pegar erro de digitação antes de rodar.</li>
+  <li>Como substituir constantes com <code>--define</code> e por que o <code>process.env</code> não existe no navegador.</li>
+  <li>Como ler as mensagens de erro do esbuild e o que fazer com cada uma.</li>
+</ul>
+</div>
+
+<h2>1. O build que demorava quarenta segundos</h2>
+<p>O build da Ana tinha três etapas em fila. A primeira era <code>tsc</code>, que lia os sessenta arquivos,
+conferia os tipos e escrevia sessenta arquivos <code>.js</code> em <code>dist/</code>. A segunda era um
+minificador, que lia aqueles sessenta arquivos e escrevia outros sessenta, menores. A terceira era um
+script caseiro de concatenação, que juntava tudo num arquivo só porque o navegador do cliente reclamava de
+sessenta requisições. Cada etapa relia o disco inteiro, e a soma dava quarenta segundos. No papel o
+resultado era bom; no dia a dia, insuportável: a Ana mudava o texto do botão de comprar e ia tomar um café
+enquanto o terminal trabalhava.</p>
+<p>O problema não era o TypeScript — era o desenho. Compilar, minificar e juntar podem acontecer numa
+passada só, sem arquivos intermediários, se a ferramenta ler todos os arquivos de uma vez em vez de um por
+um. Um empacotador faz exatamente isso: começa pelo arquivo de entrada, segue cada <code>import</code> até
+achar o arquivo correspondente, monta um grafo de tudo que é usado e escreve um número pequeno de arquivos
+no fim. O esbuild faz esse trabalho com código escrito em Go, que é bem mais rápido que JavaScript para
+varrer texto.</p>
+<p>A outra metade da explicação é menos glamourosa e mais importante: o esbuild não tem verificador de
+tipos. Ele entende a sintaxe do TypeScript — sabe onde começa e onde termina uma anotação —, mas joga a
+anotação fora sem perguntar se ela está certa. Conferir tipo exige olhar o programa inteiro, montar o grafo
+de dependências entre tipos e resolver cada chamada; é caro, e é justamente o que o <code>tsc</code> faz.
+Separar as duas coisas é o que dá velocidade: o esbuild cuida do texto, o <code>tsc</code> cuida do
+significado.</p>
+
+<h2>2. O que o esbuild faz e o que ele não faz</h2>
+<p>O esbuild é três ferramentas num binário só: um <em>transpilador</em>, que converte sintaxe nova em
+antiga; um <em>empacotador</em>, que resolve os <code>import</code> e junta os arquivos; e um
+<em>minificador</em>, que encurta nomes e tira espaço. Você escolhe pelas opções: sem
+<code>--bundle</code> ele é um compilador de um arquivo só; com <code>--bundle</code>, segue os imports e
+escreve o pacote final. As opções que aparecem em todo build estão no quadro abaixo, e vale ler cada uma
+pensando no que ela muda no arquivo que o navegador baixa.</p>
+
+<dl class="anatomy">
+<dt>esbuild src/main.ts</dt>
+<dd>O primeiro argumento é o ponto de entrada: o arquivo por onde o grafo começa. Tudo que não for
+alcançável a partir dele fica de fora do pacote — inclusive código morto que ninguém importa.</dd>
+<dt>--bundle</dt>
+<dd>Liga o empacotamento: segue os <code>import</code>, resolve os caminhos e junta tudo num arquivo.
+Sem essa opção, cada arquivo vira um <code>.js</code> separado e os imports continuam no texto.</dd>
+<dt>--outfile=dist/main.js</dt>
+<dd>Onde escrever o resultado. Só vale quando há um ponto de entrada. Com dois ou mais, use
+<code>--outdir=dist</code> e o esbuild nomeia cada arquivo de saída.</dd>
+<dt>--target=es2020</dt>
+<dd>Até onde o JavaScript de saída pode usar sintaxe nova. É a opção que decide se uma classe vira classe
+ou vira função, e se um <code>??</code> vira uma conta com <code>null</code>.</dd>
+<dt>--format=esm</dt>
+<dd>O formato do módulo de saída: <code>esm</code> para navegador e Node moderno, <code>cjs</code> para
+Node antigo, <code>iife</code> para um <code>&lt;script&gt;</code> sem módulo.</dd>
+<dt>--minify</dt>
+<dd>Encurta nomes de variáveis locais, remove espaço e comentário. Não muda o comportamento do código,
+mas muda os nomes que aparecem no depurador — motivo de metade das reclamações de quem minifica sem mapa.</dd>
+<dt>--sourcemap</dt>
+<dd>Gera o arquivo <code>.map</code> ao lado do pacote, ligando a posição no arquivo final à posição no
+<code>.ts</code> original. Sem ele, um erro em produção aponta para a linha 1 de um arquivo minificado.</dd>
+</dl>
+
+<p>Tão importante quanto a lista acima é a do que o esbuild não faz: não confere tipos, não gera
+<code>.d.ts</code>, não entende <code>const enum</code> entre arquivos, não produz metadados de decorator e
+não rebaixa <code>class</code> para ES5 — com <code>--target=es5</code> e uma classe no arquivo, ele
+responde com erro. São escolhas coerentes com a promessa de velocidade, e você precisa conhecê-las antes de
+tirar o <code>tsc</code> do build.</p>
+
+<h2>3. O primeiro build, no terminal</h2>
+<p>Na pasta do projeto, o primeiro build não precisa de configuração nenhuma. O comando abaixo é o que a
+Ana rodou depois de instalar o esbuild como dependência de desenvolvimento, e ele já mostra o essencial:
+entrada, empacotamento, alvo, mapa e saída. Repare no tempo total — o número que aparece no fim não é
+enfeite, é a razão de a aula existir.</p>
+
+<pre class="term">ana@notebook:~/loja$ npx esbuild src/main.ts --bundle --format=esm --target=es2020 --sourcemap --outfile=dist/main.js
+
+  dist/main.js      28.4kb
+  dist/main.js.map  61.2kb
+
+⚡ Done in 41ms</pre>
+
+<p>Leia a saída como um recibo. O esbuild diz o tamanho de cada arquivo que escreveu e o tempo que levou.
+<code>dist/main.js</code> é o pacote com o seu código e o de todas as dependências que ele importa;
+<code>dist/main.js.map</code> é o mapa, que só o depurador lê. Quarenta e um milissegundos é o tempo de um
+build completo — do projeto inteiro, com a biblioteca de terceiros.</p>
+<p>Para não digitar isso toda vez, o normal é guardar o comando no <code>package.json</code>, na seção de
+scripts, e rodar <code>npm run build</code>. Para desenvolvimento existe <code>--watch</code>, que fica
+olhando os arquivos e refaz o build a cada salvamento — o tempo de 41 ms é o que faz o <code>--watch</code>
+valer, porque a tela atualiza antes de você tirar o dedo da tecla.</p>
+<p>Duas opções merecem atenção desde o começo. A primeira é <code>--outdir</code> no lugar de
+<code>--outfile</code> quando você tem mais de um ponto de entrada: o esbuild preserva os nomes e evita que
+um sobrescreva o outro. A segunda é limpar <code>dist/</code> antes do build — o esbuild sobrescreve o que
+escreve, mas não apaga arquivo antigo, e é assim que um pacote velho continua no ar por semanas.</p>
+
+<h2>4. Ele apaga os tipos sem olhar para eles</h2>
+<p>Aqui está a diferença que muda o seu dia. Na caixa abaixo, o código guarda o preço em centavos numa
+variável anotada como <code>number</code>, e a missão pede que o valor seja texto. Faça o que a missão pede e
+observe o painel: ele mostra o diagnóstico <code>TS2322</code> do compilador <em>e</em>, embaixo, o
+JavaScript emitido do mesmo jeito, com a linha já sem a anotação. Essa é a fotografia exata do que o esbuild
+faz com o seu arquivo — só que ele nem chega a produzir o diagnóstico.</p>
+
+<div class="tryts" data-goal="erro:TS2322;;js:const precoCentavos = '450'">
+  <p class="try-task">Troque o valor de <code>precoCentavos</code> por um texto, mantendo a anotação
+  <code>number</code>. A caixa cumpre a meta quando aparece o erro <code>TS2322</code> e o JavaScript
+  emitido traz a linha sem o tipo — que é o que o esbuild empacotaria sem reclamar.</p>
+<pre class="ts">const precoCentavos: number = 450;
+
+console.log(precoCentavos);
+</pre>
+<pre class="out">
+diagnósticos
+  nenhum — compila sem erro
+js emitido
+  "use strict";
+  const precoCentavos = 450;
+  console.log(precoCentavos);
+rodou
+  450
+</pre>
+<pre class="solucao">const precoCentavos: number = '450';
+
+console.log(precoCentavos);
+</pre>
+</div>
+
+<p>O que acabou de acontecer na tela é o argumento inteiro desta seção. O <code>tsc</code> reclamou, mas
+emitiu. O esbuild nem reclama: ele lê <code>const precoCentavos: number = '450'</code>, entende que
+<code>: number</code> é anotação, apaga os dois pontos e o tipo, e escreve <code>const precoCentavos =
+'450'</code> no pacote. O navegador recebe uma string onde o resto do programa espera número. Se esse valor
+for para uma conta de desconto, o resultado é <code>NaN</code>; se for para um <code>toFixed(2)</code>, o
+erro estoura em produção com uma mensagem que não fala de tipo nenhum.</p>
+<p>É por isso que a frase “o esbuild compila TypeScript” precisa de um grão de sal. Ele <em>transforma</em>
+TypeScript em JavaScript; compilar, no sentido de conferir se o programa faz sentido, é o outro trabalho. O
+esbuild é o rapaz da gráfica que imprime o cartaz exatamente como você mandou, inclusive com o telefone
+errado; o <code>tsc</code> é o revisor que lê o cartaz antes de imprimir. A regra que vale guardar:
+<strong>tipo não chega ao navegador</strong>. O destino da anotação é o lixo — a diferença entre as
+ferramentas é só se alguém confere antes de jogar fora.</p>
+
+<h2>5. Conferir tipos sem abrir mão da velocidade</h2>
+<p>A pergunta inevitável: se o esbuild não confere, como a Ana continua protegida? Rodando as duas coisas,
+em paralelo. O <code>tsc</code> tem a opção <code>--noEmit</code>, que faz ele conferir tudo e não escrever
+arquivo nenhum — a operação mais barata que existe para saber se o projeto está são. No
+<code>package.json</code> dela ficaram dois scripts: <code>"typecheck": "tsc --noEmit"</code> e
+<code>"build": "esbuild ..."</code>. No CI, os dois rodam e o build só publica se o typecheck passar.</p>
+<p>Existe uma versão mais confortável dessa ideia, que é rodar os dois ao mesmo tempo com um pacote de
+scripts paralelos. Como o <code>tsc</code> leva dois segundos e o esbuild leva cinquenta milissegundos, o
+total é o tempo do mais lento — e você ganha o conforto de um comando só. O que não vale é colocar o
+<code>tsc</code> para emitir e depois jogar fora o que ele emitiu: aí você paga duas vezes pelo mesmo
+trabalho.</p>
+<p>A conferência pode ficar separada sem risco porque o <code>tsc</code> não precisa emitir JavaScript
+para saber se os tipos batem: ele olha o <code>.ts</code> e os <code>.d.ts</code> das bibliotecas. O editor
+já faz essa mesma conta enquanto você digita. O build só precisa que alguém a tenha feito antes de o pacote
+ser publicado — e esse alguém é o CI.</p>
+
+<div class="table-wrap">
+<table class="ref">
+<thead><tr><th>Tarefa</th><th>esbuild</th><th>tsc</th></tr></thead>
+<tbody>
+<tr><td>apagar as anotações de tipo</td><td>sim, em qualquer arquivo</td><td>sim, ao emitir</td></tr>
+<tr><td>reclamar de tipo errado</td><td>nunca</td><td>sempre</td></tr>
+<tr><td>gerar <code>.d.ts</code></td><td>não</td><td>sim, com <code>declaration</code></td></tr>
+<tr><td>juntar vários arquivos num só</td><td>sim, com <code>--bundle</code></td><td>não</td></tr>
+<tr><td>minificar</td><td>sim, com <code>--minify</code></td><td>não</td></tr>
+<tr><td>rebaixar <code>class</code> para ES5</td><td>não, dá erro</td><td>sim</td></tr>
+<tr><td>gerar source map</td><td>sim, com <code>--sourcemap</code></td><td>sim, com <code>sourceMap</code></td></tr>
+</tbody>
+</table>
+</div>
+
+<div class="cenario">
+<p class="cen-titulo">O build de 80 ms subiu com o preço como texto</p>
+<p>A Ana trocou o <code>tsc</code> pelo esbuild num projeto em que ninguém rodava o typecheck no CI. O build
+ficou rápido e passou. Na terça, o formulário de produto passou a enviar <code>preco</code> como texto e
+alguma coisa no caminho deixou de converter; o esbuild empacotou sem uma palavra e o total da loja virou
+<code>NaN</code>. O conserto não foi voltar para o <code>tsc</code> no build: foi acrescentar
+<code>tsc --noEmit</code> ao CI, que é onde esse erro deveria ter aparecido — antes do deploy, e não no
+caixa.</p>
+</div>
+
+<h2>6. As opções do build também têm tipo</h2>
+<p>Um detalhe que quase ninguém aproveita: as opções do build são dados como quaisquer outros, então também
+merecem tipo. Quando a Ana foi escrever a configuração do esbuild num arquivo <code>build.mjs</code>, a
+primeira versão dela tinha <code>formato: 'module'</code>, porque era o nome que ela lembrava do
+<code>tsconfig</code>. O esbuild só foi reclamar na hora de rodar, com uma mensagem em inglês sobre valor
+inválido. Se a configuração estivesse num arquivo <code>.ts</code> com o tipo certo, o erro teria aparecido
+no editor, na hora da digitação.</p>
+<p>Na caixa abaixo está o exercício em miniatura. O tipo <code>Formato</code> é uma união de três textos
+possíveis — <code>'esm'</code>, <code>'cjs'</code> e <code>'iife'</code> — e o objeto de opções promete
+respeitar esse tipo. Escrever <code>'module'</code> viola a promessa, e o compilador aponta a propriedade
+exata, com a linha e a coluna. Corrija para o valor que o esbuild aceita e confira no painel que o
+JavaScript emitido ficou idêntico: a união de textos não existe em tempo de execução, ela some junto com
+todo o resto.</p>
+
+<div class="tryts" data-goal="ok:;;rodou:esm">
+  <p class="try-task">O objeto <code>opcoes</code> promete um <code>Formato</code> válido, mas recebeu
+  <code>'module'</code>. Troque pelo valor que o esbuild aceita para o formato de módulo do navegador, até a
+  caixa compilar sem diagnóstico e imprimir <code>esm</code>.</p>
+<pre class="ts">type Formato = 'esm' | 'cjs' | 'iife';
+
+interface OpcoesDeBuild {
+  entrada: string;
+  saida: string;
+  formato: Formato;
+  minificar: boolean;
+}
+
+const opcoes: OpcoesDeBuild = {
+  entrada: 'src/main.ts',
+  saida: 'dist/main.js',
+  formato: 'module',
+  minificar: true,
+};
+
+console.log(opcoes.formato);
+</pre>
+<pre class="out">
+diagnósticos
+  TS2322 · linha 13, coluna 3 · Type '"module"' is not assignable to type 'Formato'.
+js emitido
+  "use strict";
+  const opcoes = {
+      entrada: 'src/main.ts',
+      saida: 'dist/main.js',
+      formato: 'module',
+      minificar: true,
+  };
+  console.log(opcoes.formato);
+rodou
+  module
+</pre>
+<pre class="solucao">type Formato = 'esm' | 'cjs' | 'iife';
+
+interface OpcoesDeBuild {
+  entrada: string;
+  saida: string;
+  formato: Formato;
+  minificar: boolean;
+}
+
+const opcoes: OpcoesDeBuild = {
+  entrada: 'src/main.ts',
+  saida: 'dist/main.js',
+  formato: 'esm',
+  minificar: true,
+};
+
+console.log(opcoes.formato);
+</pre>
+</div>
+
+<p>No projeto de verdade você não escreve esse tipo à mão: o pacote <code>esbuild</code> já publica a
+interface <code>BuildOptions</code>, e basta anotar <code>const opcoes: BuildOptions = {...}</code> para ter a
+mesma proteção, com os valores válidos no autocompletar. E cuidado: escrever <code>'esm' as Formato</code> só
+para calar o compilador não resolve, porque a ferramenta também valida em execução.</p>
+
+<h2>7. Constantes de build e o --define</h2>
+<p>Toda loja tem código que só faz sentido em desenvolvimento: um painel de depuração, um log detalhado, um
+endereço de API local. A tentação é perguntar ao ambiente — <code>process.env.NODE_ENV</code> — mas no
+navegador não existe <code>process</code>: esse objeto é do Node, e o pacote quebra na primeira linha com
+<code>process is not defined</code>. O esbuild resolve isso com <code>--define</code>, que troca um nome por
+um literal <em>durante o build</em>, antes de o código chegar ao navegador.</p>
+
+<pre class="term">ana@notebook:~/loja$ npx esbuild src/main.ts --bundle --outfile=dist/main.js \
+  --define:__VERSAO__='"1.4.0"' \
+  --define:process.env.NODE_ENV='"production"'
+
+  dist/main.js  27.9kb
+
+⚡ Done in 38ms</pre>
+
+<p>A sintaxe assusta na primeira vez: o valor vai entre aspas simples, e as aspas duplas de dentro fazem
+parte do texto substituído. O esbuild troca o nome pelo literal — toda ocorrência de <code>__VERSAO__</code>
+vira <code>"1.4.0"</code>. Como isso acontece antes de o JavaScript ser analisado, o minificador elimina os
+trechos que ficaram com condição falsa, e é por isso que o painel de depuração não sai no pacote final.</p>
+<p>Para o compilador, porém, <code>__VERSAO__</code> é um nome que não existe — e ele reclama com
+<code>TS2304</code>, “Cannot find name '__VERSAO__'”. A solução é declarar o nome sem gerar código, com
+<code>declare</code>, o mesmo recurso dos arquivos <code>.d.ts</code>. A caixa abaixo faz isso e acrescenta
+uma proteção: em vez de usar a constante direto, pergunta <code>typeof __VERSAO__ === 'string'</code> antes.
+Em produção o esbuild substitui pelo literal e a pergunta é otimizada; num teste, o nome não existe e
+<code>typeof</code> é a única forma segura de tocar num identificador indefinido.</p>
+
+<div class="tryts" data-goal="ok:;;rodou:dev">
+  <p class="try-task">O arquivo usa <code>__VERSAO__</code>, uma constante que o esbuild injetaria no
+  build, mas o compilador não sabe que ela existe. Declare a constante e proteja o acesso com
+  <code>typeof</code>, até o painel compilar sem erro e imprimir <code>dev</code>.</p>
+<pre class="ts">console.log(__VERSAO__);
+</pre>
+<pre class="out">
+diagnósticos
+  TS2304 · linha 1, coluna 13 · Cannot find name '__VERSAO__'.
+js emitido
+  "use strict";
+  console.log(__VERSAO__);
+rodou
+  ⨯ __VERSAO__ is not defined
+</pre>
+<pre class="solucao">declare const __VERSAO__: string;
+
+function versaoDoBuild(): string {
+  return typeof __VERSAO__ === 'string' ? __VERSAO__ : 'dev';
+}
+
+console.log(versaoDoBuild());
+</pre>
+</div>
+
+<p>A saída <code>dev</code> é a melhor parte da caixa: aqui dentro não existe esbuild, a constante não foi
+substituída, e o código funcionou em vez de estourar. Num build de verdade a mesma função imprimiria
+<code>1.4.0</code>. Guarde o padrão — <code>declare</code> para o compilador, <code>typeof</code> para o
+mundo real — porque ele vale para qualquer constante injetada. E cuidado com o tipo: declarar
+<code>number</code> para um literal de texto faz o compilador autorizar contas que produzem
+<code>NaN</code>. O <code>declare</code> é promessa sua; mantenha o tipo igual ao literal injetado.</p>
+
+<h2>8. Watch, external e o bundle que não incha</h2>
+<p>Com o build rápido, observar arquivos vira rotina: <code>npx esbuild src/main.ts --bundle
+--outfile=dist/main.js --watch</code> fica rodando e refaz o pacote a cada salvamento. Existe também
+<code>--serve</code>, que sobe um servidor local com recarga automática — útil para testar num celular na
+mesma rede.</p>
+<p>O assunto que dá dinheiro é <code>--external</code>. Quando a Ana foi empacotar a página de administração,
+o pacote ficou com 800 KB: o React estava dentro dele. Só que o React já vinha de um <code>&lt;script&gt;</code>
+no HTML, baixado do CDN. Resultado: dois Reacts na mesma página, dois estados globais e um erro de hook
+impossível de debugar. A solução é dizer ao esbuild para não seguir aquele import, deixando-o no texto:
+<code>--external:react --external:react-dom</code>. O pacote fica pequeno e a responsabilidade de fornecer
+a biblioteca passa para quem monta o HTML.</p>
+<p>Para projetos que rodam no Node existe a versão automática da ideia: <code>--packages=external</code>
+deixa de fora <em>todas</em> as dependências do <code>package.json</code>, e o pacote fica só com o código
+da casa — o que você quer ao publicar uma biblioteca.</p>
+
+<div class="table-wrap">
+<table class="ref">
+<thead><tr><th>Opção</th><th>Para que serve</th><th>Erro comum</th></tr></thead>
+<tbody>
+<tr><td><code>--watch</code></td><td>refaz o build a cada salvamento</td><td>deixar rodando no CI e nunca terminar</td></tr>
+<tr><td><code>--external:react</code></td><td>não empacotar a biblioteca</td><td>esquecer o <code>react-dom</code> e ficar com dois</td></tr>
+<tr><td><code>--packages=external</code></td><td>deixar todas as dependências de fora</td><td>usar no navegador e faltar arquivo no fim</td></tr>
+<tr><td><code>--splitting</code></td><td>dividir o pacote em pedaços compartilhados</td><td>usar com <code>--outfile</code> ou formato <code>cjs</code></td></tr>
+<tr><td><code>--loader:.png=file</code></td><td>ensinar como tratar um tipo de arquivo</td><td>importar imagem sem loader e o build parar</td></tr>
+</tbody>
+</table>
+</div>
+
+<div class="cenario">
+<p class="cen-titulo">Dois Reacts na mesma página</p>
+<p>Depois de trocar o build, o painel da Ana começou a dar “Invalid hook call” em todas as telas. O código
+estava certo: o pacote tinha o React empacotado e a página também carregava o React do CDN. Duas cópias da
+biblioteca significam dois contextos, e um componente de uma cópia não enxerga o estado da outra. O conserto
+foi uma linha de <code>--external:react</code> e uma revisão do HTML. Se o pacote encolheu 800 KB de uma vez,
+desconfie: pode ser que você esteja empacotando o que deveria ser externo.</p>
+</div>
+
+<h2>9. Quando o bundle quebra: as mensagens do esbuild</h2>
+<p>As mensagens do esbuild são curtas e, na maioria das vezes, dizem onde está o problema. Vale conhecer
+as quatro que mais aparecem no começo. A primeira é <em>Could not resolve "./pedido"</em>: o caminho do
+<code>import</code> não existe. Confira maiúsculas — o Linux diferencia <code>Pedido.ts</code> de
+<code>pedido.ts</code> — e veja se o arquivo não ficou fora do projeto por causa de um
+<code>.gitignore</code> mal escrito.</p>
+<p>A segunda é <em>No loader is configured for ".png" files</em>: você importou um arquivo que não é
+JavaScript e o esbuild não sabe o que fazer com ele. A resposta é <code>--loader:.png=file</code>, que
+copia a imagem para <code>dist</code> e troca o import pela URL final. A terceira é a mais didática:
+<em>Transforming class syntax to the configured target environment ("es5") is not supported yet</em>. Ela
+aparece quando alguém pede <code>--target=es5</code> num arquivo com classe. Não é bug: o esbuild
+simplesmente não implementa o rebaixamento de classe, e a decisão de projeto é falhar em vez de gerar
+JavaScript ruim. Se você precisa mesmo de ES5, compile essa parte com o <code>tsc</code>; se não precisa,
+suba o alvo.</p>
+<p>A quarta é <em>Big integer literals are not available in the configured target environment</em>, que
+aparece quando o código usa <code>1050n</code> e o alvo é anterior a 2020. O conserto é o mesmo: alvo mais
+novo ou número comum. O padrão se repete — o esbuild prefere dizer “não sei fazer isso neste alvo” a gerar
+um código que talvez funcione, postura bem diferente da do <code>tsc</code>.</p>
+
+<div class="cenario">
+<p class="cen-titulo">O erro em produção apontava para a linha 1</p>
+<p>O build de produção da Ana usava <code>--minify</code> e não usava <code>--sourcemap</code>. Quando um
+cliente reclamou que o botão de finalizar pedido não funcionava, o console do navegador mostrou
+<code>TypeError: t is not a function</code> em <code>main.js:1:48213</code>. Uma linha, uma coluna, nenhuma
+pista. Acrescentar <code>--sourcemap</code> custa um arquivo a mais no deploy e devolve o nome original da
+função, o arquivo <code>.ts</code> e a linha certa. Sem mapa, depurar produção é adivinhação.</p>
+</div>
+
+<h2>10. Erros comuns de quem começa com esbuild</h2>
+<p>O primeiro e mais caro é achar que o esbuild confere tipos. Ele não confere e não vai conferir: é
+decisão de arquitetura, não versão incompleta. Se o seu único build é o esbuild, você não tem verificação de
+tipos em lugar nenhum — e o sintoma é um erro em produção que o editor já sublinhava meses antes.</p>
+<p>O segundo é usar <code>--outfile</code> com mais de um ponto de entrada. O esbuild aceita a opção e
+depois avisa que não dá para escrever dois pacotes num arquivo só; o certo é <code>--outdir</code>. O
+terceiro é esquecer o <code>--target</code>: sem ele, o esbuild assume uma versão bem recente de
+JavaScript e o navegador do cliente antigo recebe sintaxe que não entende, com erro de sintaxe na primeira
+linha do pacote. O sintoma é cruel porque o código está certo — só é novo demais.</p>
+<p>O quarto é rodar o build em cima de um <code>dist/</code> velho sem limpar. Como o esbuild só
+sobrescreve o que gera, um arquivo que deixou de ser produzido continua lá, e o servidor continua
+entregando. O quinto é usar <code>--define</code> com o valor sem as aspas internas: o esbuild entende o
+valor como expressão e o resultado no pacote não é o que você esperava. E o sexto, bem comum, é minificar
+em produção sem mapa e depois passar a tarde tentando ler um erro de uma função chamada <code>t</code>.</p>
+<p>Nenhum desses erros é de iniciante: são erros de quem monta build, e com o esbuild aparecem rápido. É
+por isso que a Ana mantém build e typecheck separados, e um CI que roda os dois antes de publicar.</p>
+
+<h2>Resumo</h2>
+<p>O esbuild é um empacotador escrito em Go: lê o ponto de entrada, segue os <code>import</code>,
+transforma TypeScript em JavaScript, minifica e escreve um ou poucos arquivos, tudo numa passada e em
+milissegundos. Ele não confere tipos, não gera <code>.d.ts</code>, não rebaixa classe para ES5 e não produz
+metadados de decorator — e é por não fazer nada disso que é rápido. A conferência continua sendo trabalho do
+<code>tsc</code> com <code>--noEmit</code>, rodando em paralelo no terminal e no CI. As opções do build são
+dados e merecem tipo: anotá-las com uma união de literais, ou com o <code>BuildOptions</code> do pacote,
+troca um erro que apareceria no terminal por um erro sublinhado no editor. Constantes entram por
+<code>--define</code>, com <code>declare</code> para o compilador e <code>typeof</code> para o mundo real.
+Bibliotecas que já estão na página ficam de fora com <code>--external</code>, evitando o clássico “dois
+Reacts”. Na próxima aula, a Ana junta servidor de desenvolvimento, build e os dois motores numa ferramenta
+só: o Vite.</p>
+
+<div class="exercise">
+<p class="ex-titulo">Complete o comando de build</p>
+<div class="ex-code">npx esbuild src/main.ts <input data-answer="--bundle"> --format=esm --target=es2020 <input data-answer="--sourcemap"> --outfile=dist/main.js
+
+npm run <input data-answer="typecheck">   # roda tsc --noEmit, só confere</div>
+<p class="ex-dica">Dica: a primeira lacuna é a opção que segue os <code>import</code> e junta tudo num
+arquivo só. A segunda é a que gera o <code>.map</code> ao lado do pacote. A terceira é o nome do script que
+confere os tipos sem escrever nada — o par do build rápido.</p>
+</div>
+
+<div class="mc" data-answer="3"><p class="mc-q">1. Por que o esbuild consegue ser tão mais rápido que o
+<code>tsc</code>?</p>
+<label><input type="radio" name="q1"> porque usa uma versão simplificada do compilador do TypeScript</label>
+<label><input type="radio" name="q1"> porque escreve menos arquivos no disco</label>
+<label><input type="radio" name="q1"> porque não confere tipos: só transforma o texto</label>
+</div>
+
+<div class="mc" data-answer="3"><p class="mc-q">2. Você usou <code>--target=es5</code> e o esbuild falhou
+com “Transforming class syntax … is not supported yet”. Qual é a leitura correta?</p>
+<label><input type="radio" name="q2"> o arquivo tem um erro de sintaxe TypeScript</label>
+<label><input type="radio" name="q2"> falta instalar o plugin de classes</label>
+<label><input type="radio" name="q2"> o esbuild não rebaixa classe: mude o alvo ou use o tsc</label>
+</div>
+
+<div class="mc" data-answer="1"><p class="mc-q">3. Como manter a verificação de tipos com o esbuild no
+build?</p>
+<label><input type="radio" name="q3"> rodar <code>tsc --noEmit</code> em paralelo, no terminal e no CI</label>
+<label><input type="radio" name="q3"> passar <code>--check-types</code> para o esbuild</label>
+<label><input type="radio" name="q3"> anotar todas as variáveis com <code>as const</code></label>
+</div>
+
+<div class="pager"></div>
+</div>
+</main>
+</div>
+
+<script src="assets/site.js"></script>
+</body>
+</html>

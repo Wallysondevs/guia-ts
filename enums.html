@@ -1,0 +1,494 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Enums | Guia TypeScript</title>
+<meta name="description" content="Enums no TypeScript: enum numérico com numeração automática, mapeamento reverso, enum de texto, Object.values e por que o enum numérico aceita número solto.">
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="assets/style.css">
+<script>(function(){try{var t=localStorage.getItem("tema");if(t)document.documentElement.setAttribute("data-theme",t);}catch(e){}})();</script>
+</head>
+<body>
+<div class="layout">
+<nav class="sidebar" id="sidebar" aria-label="Tópicos"></nav>
+<main class="main">
+<div class="content">
+<div class="pager"></div>
+
+<h1><span class="hl">Enums</span></h1>
+<p class="intro">Durante duas semanas o código da loja da Ana identificou o tamanho do café com números: 1 para
+pequeno, 2 para médio, 3 para grande. Funcionou até o dia em que alguém gravou 4 numa planilha antiga e o
+programa passou a cobrar o preço de um tamanho que não existe — sem erro, sem aviso, só um café de graça. O
+enum existe para dar nome a essas listas fechadas: em vez de <code>2</code> espalhado pelo código, você escreve
+<code>Tamanho.Medio</code>, e o compilador passa a saber que aquele valor só pode ser um dos três. Nesta aula
+você vai ver como declarar um enum, o que ele vira no JavaScript, por que o enum de texto é mais seguro e qual
+é a armadilha do enum numérico que pega quase todo mundo.</p>
+
+<div class="note">
+<strong>Você vai aprender</strong>
+<ul>
+  <li>Por que número solto no código é um problema e como o enum resolve.</li>
+  <li>Como funciona o enum numérico e a numeração automática a partir de zero.</li>
+  <li>O que é mapeamento reverso e por que ele só existe no enum numérico.</li>
+  <li>Como declarar um enum de texto e por que ele é a escolha padrão hoje.</li>
+  <li>O que <code>Object.values</code> devolve em cada tipo de enum.</li>
+  <li>Os erros <code>TS2322</code>, <code>TS2820</code> e <code>TS2345</code> aplicados a enum.</li>
+</ul>
+</div>
+
+<h2>1. O problema do número solto</h2>
+<p>Número solto no meio do código é o que se chama de número mágico: <code>if (tamanho === 2)</code> não diz
+nada a quem lê, e nada impede que alguém escreva <code>3</code> querendo dizer a mesma coisa. Em JavaScript
+puro, a saída clássica é uma constante — <code>const MEDIO = 2</code> —, o que melhora a leitura mas não
+resolve o essencial: o tipo continua sendo <code>number</code>, então qualquer número entra, inclusive
+<code>4</code>.</p>
+<p>O enum resolve os dois lados. Ele dá nome aos valores e cria um tipo que só aceita aqueles nomes. Quando a
+Ana escreve <code>enum Tamanho { Pequeno, Medio, Grande }</code>, passa a existir um tipo <code>Tamanho</code>,
+e uma função que recebe <code>tamanho: Tamanho</code> deixa o compilador recusar qualquer coisa que não venha
+do enum — com a ressalva importante do enum numérico que a seção 6 mostra.</p>
+<p>Vale entender o que o enum é por baixo: um objeto que existe quando o programa roda, criado por uma função
+que o compilador gera. Não é um tipo abstrato como a interface; é código de verdade, com propriedades e
+valores. É por isso que ele pode ser usado em <code>Object.values</code>, em laço, em JSON — e é por isso
+também que ele custa alguns bytes no arquivo final, ao contrário da interface, que não custa nenhum.</p>
+<p>Enum é uma construção do TypeScript que o JavaScript não tem. Isso tem duas consequências práticas: o
+código emitido é maior do que você escreveu, e outras linguagens que consomem o seu JavaScript não sabem o que
+é aquilo. A aula seguinte discute quando vale a pena usar enum e quando uma união de literais resolve melhor;
+aqui o foco é entender como ele funciona por dentro.</p>
+
+<h2>2. O enum numérico e a numeração automática</h2>
+<p>A forma mais antiga é o enum numérico. Sem valores explícitos, o compilador numera de zero para baixo:
+<code>Pequeno</code> é 0, <code>Medio</code> é 1, <code>Grande</code> é 2. Se você der um valor a um membro, os
+seguintes continuam a partir dele — <code>Medio = 10</code> faz <code>Grande</code> ser 11. Essa numeração
+automática é conveniente e é também a origem de um problema clássico: quem grava o valor num arquivo e depois
+insere um membro no meio do enum muda o significado de todos os dados antigos.</p>
+<p>O uso legal do enum numérico é quando o número tem significado estável, definido fora do seu código: código
+de status HTTP, código de erro de um protocolo, bit de permissão. Nesses casos, escrever o número explícito —
+<code>NaoEncontrado = 404</code> — deixa o valor documentado e o enum serve como dicionário.</p>
+<p>O uso ilegal é usar enum numérico como lista de opções de tela. Foi o que a Ana fez no começo e o que
+quase todo mundo faz: a ordem do enum virou o valor gravado, e qualquer reordenação quebrou os pedidos
+antigos. Se ninguém precisa do número, não deixe o número existir: use enum de texto, que a seção 4 mostra.</p>
+<p>Um detalhe de leitura: enum numérico não é uma lista de constantes independentes, é um tipo com subtipos
+literais. O compilador sabe que <code>Tamanho.Pequeno</code> é o literal 0 e aceita isso onde se pede
+<code>Tamanho</code>. Ele também aceita, por compatibilidade histórica, qualquer número — e é esse o buraco da
+seção 6.</p>
+
+<dl class="anatomy">
+<dt>enum</dt>
+<dd>A palavra que declara a lista fechada. Vem no começo da linha, antes do nome, e não aceita modificador
+de acesso.</dd>
+<dt>Tamanho</dt>
+<dd>O nome do tipo e também o nome do objeto que existe em tempo de execução. Convenção: maiúscula
+inicial, como nas classes.</dd>
+<dt>{ … }</dt>
+<dd>A lista de membros. Cada membro é uma propriedade do objeto gerado, e o tipo aceita apenas esses
+valores.</dd>
+<dt>Pequeno = 'pequeno'</dt>
+<dd>Um membro com valor explícito. Com texto, o valor é o dado gravado; com número, é o índice que o
+mapeamento reverso devolve.</dd>
+<dt>,</dt>
+<dd>A vírgula entre membros. O último também aceita, e o time do guia prefere deixar: acrescentar um membro
+no fim não muda a linha anterior.</dd>
+</dl>
+
+<h2>3. O mapeamento reverso</h2>
+<p>O enum numérico tem uma propriedade que confunde na primeira vez: além de <code>Tamanho.Grande</code> valer
+2, o objeto também tem <code>Tamanho[2]</code> valendo <code>'Grande'</code>. Isso se chama mapeamento reverso
+e vem de o compilador gerar as duas direções na mesma função. É útil para depuração e para mostrar o nome de um
+valor recebido de fora — e é inútil (ou pior) no enum de texto.</p>
+<p>Repare no efeito colateral: o objeto do enum numérico tem seis propriedades para três membros. Se você
+passar esse objeto para uma serialização, o resultado terá nomes e números misturados. Foi por isso que a Ana
+descobriu, num log, um <code>{"0":"Pequeno","Pequeno":0}</code> que não fazia sentido para ninguém.</p>
+<p>No enum de texto, o mapeamento reverso não existe. <code>Situacao['pago']</code> não é o caminho de volta;
+o compilador recusa com <code>TS2551</code>, dizendo que a propriedade não existe naquele tipo e sugerindo o
+nome correto. Se você precisa do caminho de volta num enum de texto, precisa de um <code>Record</code> ou de
+uma função que faça a tradução — e essa é uma diferença de custo real entre os dois tipos.</p>
+<p>Um conselho: use o mapeamento reverso só para exibir. Nunca grave o número achando que ele é estável e
+nunca compare com número solto. A regra que evita 90% dos bugs de enum numérico é não misturar o nome e o
+número no mesmo fluxo de dados.</p>
+
+<pre class="term" data-title="main.ts" data-cwd="~/loja">enum Tamanho {
+  Pequeno,
+  Medio,
+  Grande
+}
+
+console.log(Tamanho.Medio);   // 1
+console.log(Tamanho[2]);      // 'Grande'  ← mapeamento reverso
+console.log(Tamanho);         // 0,1,2 e os nomes, tudo junto
+
+enum Situacao {
+  Pago = 'pago',
+  Pendente = 'pendente'
+}
+
+console.log(Situacao.Pago);   // 'pago'
+console.log(Situacao['pago']); // TS2551: não existe caminho de volta
+</pre>
+
+<h2>4. O enum de texto</h2>
+<p>O enum de texto dá valor explícito a cada membro e, na prática, você escolhe o valor igual ao nome em
+minúsculas. A vantagem é que o valor é legível em qualquer lugar: no JSON, no log, no banco, na resposta da
+API. Um pedido gravado com <code>"pago"</code> faz sentido para quem abrir a planilha; gravado com
+<code>0</code>, ninguém sabe dizer se é pago, pendente ou cancelado.</p>
+<p>A segunda vantagem é que o valor não muda sozinho. Inserir um membro no meio da lista não afeta os outros,
+porque cada um carrega o seu texto. Essa é a razão principal de o guia recomendar enum de texto como padrão: a
+ordem deixa de ser parte do dado.</p>
+<p>A terceira é o diagnóstico melhor. Quando alguém escreve o texto solto em vez do membro, o compilador
+responde <code>TS2820</code> com uma sugestão explícita: “did you mean <code>Situacao.Pago</code>?”. É uma das
+mensagens mais prestativas do TypeScript, e ela só existe porque o enum de texto tem valores comparáveis com o
+literal que o programador digitou.</p>
+<p>O custo é que o enum de texto não tem mapeamento reverso e ocupa um pouco mais de bytes. Em compensação, o
+arquivo gerado é literalmente um objeto com três strings, fácil de ler e de depurar.</p>
+
+<div class="tryts" data-goal="ok:;;rodou:pago">
+  <p class="try-task">O código escreve o texto <code>'Pago'</code> em vez de usar o membro do enum, e o
+  compilador responde <code>TS2820</code>. Use <code>Situacao.Pago</code> para a caixa compilar e imprimir o
+  valor do enum.</p>
+<pre class="ts">enum Situacao {
+  Pago = 'pago',
+  Pendente = 'pendente'
+}
+
+const atual: Situacao = 'Pago';
+
+console.log(atual);
+</pre>
+<pre class="out">
+diagnósticos
+  TS2820 · linha 6, coluna 7 · Type '"Pago"' is not assignable to type 'Situacao'. Did you mean 'Situacao.Pago'?
+js emitido
+  "use strict";
+  var Situacao;
+  (function (Situacao) {
+      Situacao["Pago"] = "pago";
+      Situacao["Pendente"] = "pendente";
+  })(Situacao || (Situacao = {}));
+  const atual = 'Pago';
+  console.log(atual);
+rodou
+  Pago
+</pre>
+<pre class="solucao">enum Situacao {
+  Pago = 'pago',
+  Pendente = 'pendente'
+}
+
+const atual: Situacao = Situacao.Pago;
+
+console.log(atual);
+</pre>
+</div>
+
+<div class="cenario">
+<p class="cen-titulo">A planilha que ficou com números sem dono</p>
+<p>O relatório mensal exportava o enum numérico e gravava <code>1</code> no lugar de “médio”. Quando a Ana
+acrescentou o tamanho “gigante” no começo do enum, todos os relatórios antigos passaram a dizer outra coisa: o
+que era médio virou pequeno. Ninguém tinha mudado o relatório; a numeração automática havia mudado o
+significado. A migração para enum de texto levou uma tarde e acabou com o problema para sempre.</p>
+</div>
+
+<h2>5. O que o enum vira no JavaScript</h2>
+<p>Ver o código gerado é o jeito mais rápido de entender o enum. O compilador cria uma variável e uma função
+que preenche o objeto nas duas direções. Para o enum numérico, cada membro gera duas atribuições — o nome
+apontando para o número e o número apontando para o nome. Para o enum de texto, uma só. Depois disso, o enum é
+um objeto comum, com propriedades.</p>
+<p>A consequência boa é que o enum funciona em tempo de execução: você pode iterar, serializar, comparar e
+imprimir. A consequência ruim é que ele aparece no arquivo final e que <code>Object.values</code> nem sempre
+devolve o que você espera. No enum numérico, <code>Object.values</code> traz os nomes e os números; no de
+texto, só os valores. É a diferença entre uma lista com seis itens e uma com três.</p>
+<p>Existe ainda a variante <code>const enum</code>, que o compilador substitui pelo valor no momento da
+compilação: em vez de gerar o objeto, ele troca <code>Tamanho.Medio</code> por <code>'M'</code> no código
+final. O arquivo fica menor e a comparação mais rápida, mas o enum deixa de existir em tempo de execução —
+nada de <code>Object.values</code>, nada de laço. Também é uma construção que algumas ferramentas de build não
+entendem bem, porque elas compilam arquivo por arquivo e não conseguem enxergar o enum de outro arquivo.</p>
+<p>Para o dia a dia da loja, <code>enum</code> normal já é suficiente. <code>const enum</code> fica para
+biblioteca pequena e fechada, onde o ganho de bytes importa e ninguém vai iterar sobre o enum.</p>
+
+<pre class="term" data-title="main.js — o que o tsc escreve" data-cwd="~/loja">var Tamanho;
+(function (Tamanho) {
+    Tamanho[Tamanho["Pequeno"] = 0] = "Pequeno";
+    Tamanho[Tamanho["Medio"] = 1] = "Medio";
+    Tamanho[Tamanho["Grande"] = 2] = "Grande";
+})(Tamanho || (Tamanho = {}));
+
+var Situacao;
+(function (Situacao) {
+    Situacao["Pago"] = "pago";
+    Situacao["Pendente"] = "pendente";
+})(Situacao || (Situacao = {}));
+</pre>
+
+<div class="tryts" data-goal="ok:;;rodou:pequeno, medio, grande">
+  <p class="try-task">O enum é numérico e <code>Object.values</code> devolve os nomes e os números misturados.
+  Troque os membros para valores de texto — <code>'pequeno'</code>, <code>'medio'</code> e
+  <code>'grande'</code> — para a lista sair limpa.</p>
+<pre class="ts">enum Tamanho {
+  Pequeno,
+  Medio,
+  Grande
+}
+
+const valores = Object.values(Tamanho);
+
+console.log(valores.join(', '));
+</pre>
+<pre class="out">
+diagnósticos
+  nenhum — compila sem erro
+js emitido
+  "use strict";
+  var Tamanho;
+  (function (Tamanho) {
+      Tamanho[Tamanho["Pequeno"] = 0] = "Pequeno";
+      Tamanho[Tamanho["Medio"] = 1] = "Medio";
+      Tamanho[Tamanho["Grande"] = 2] = "Grande";
+  })(Tamanho || (Tamanho = {}));
+  const valores = Object.values(Tamanho);
+  console.log(valores.join(', '));
+rodou
+  Pequeno, Medio, Grande, 0, 1, 2
+</pre>
+<pre class="solucao">enum Tamanho {
+  Pequeno = 'pequeno',
+  Medio = 'medio',
+  Grande = 'grande'
+}
+
+const valores = Object.values(Tamanho);
+
+console.log(valores.join(', '));
+</pre>
+</div>
+
+<h2>6. A armadilha do enum numérico</h2>
+<p>Aqui está o motivo de este guia preferir enum de texto. O TypeScript aceita atribuir qualquer número a um
+tipo de enum numérico. Escrever <code>const t: Tamanho = 2</code> compila, e escrever
+<code>preco(2)</code> numa função que pede <code>Tamanho</code> também. A justificativa histórica é a
+compatibilidade com código que recebe números de fora — de um banco, de uma API, de um formulário —, mas o
+efeito é que o enum numérico deixa passar exatamente o erro que ele deveria impedir.</p>
+<p>Com enum de texto, o mesmo código dá <code>TS2345</code>: “o argumento do tipo 2 não é atribuível ao
+parâmetro do tipo <code>Tamanho</code>”. O número não entra, e a mensagem obriga a usar
+<code>Tamanho.Medio</code>. É uma diferença de segurança enorme entre dois tipos que parecem primos.</p>
+<p>Vale conhecer também o enum heterogêneo, que mistura texto e número: <code>enum X { A = 0, B = 'b' }</code>.
+Compila, é aceito e é praticamente sempre um erro de modelagem. Se você precisa de valores de tipos diferentes,
+o enum não é a ferramenta — use uma união de literais, assunto da próxima aula.</p>
+<p>Um cuidado final: comparar valor de enum com literal de texto solto não dá erro no enum de texto, porque o
+valor é o mesmo texto. <code>if (situacao === 'pago')</code> compila e funciona — mas perde a navegação do
+editor e a proteção contra renomear. Prefira sempre <code>Situacao.Pago</code>, mesmo em comparação.</p>
+
+<div class="tryts" data-goal="erro:TS2345;;texto:Tamanho">
+  <p class="try-task">Aqui o enum é numérico, então <code>preco(2)</code> compila sem aviso. Troque os membros
+  para valores de texto (<code>'pequeno'</code>, <code>'medio'</code>, <code>'grande'</code>) e veja o
+  compilador passar a recusar o número.</p>
+<pre class="ts">enum Tamanho {
+  Pequeno,
+  Medio,
+  Grande
+}
+
+function preco(t: Tamanho): number {
+  return t === Tamanho.Pequeno ? 5 : t === Tamanho.Medio ? 7 : 9;
+}
+
+console.log(preco(2));
+</pre>
+<pre class="out">
+diagnósticos
+  nenhum — compila sem erro
+js emitido
+  "use strict";
+  var Tamanho;
+  (function (Tamanho) {
+      Tamanho[Tamanho["Pequeno"] = 0] = "Pequeno";
+      Tamanho[Tamanho["Medio"] = 1] = "Medio";
+      Tamanho[Tamanho["Grande"] = 2] = "Grande";
+  })(Tamanho || (Tamanho = {}));
+  function preco(t) {
+      return t === Tamanho.Pequeno ? 5 : t === Tamanho.Medio ? 7 : 9;
+  }
+  console.log(preco(2));
+rodou
+  9
+</pre>
+<pre class="solucao">enum Tamanho {
+  Pequeno = 'pequeno',
+  Medio = 'medio',
+  Grande = 'grande'
+}
+
+function preco(t: Tamanho): number {
+  return t === Tamanho.Pequeno ? 5 : t === Tamanho.Medio ? 7 : 9;
+}
+
+console.log(preco(2));
+</pre>
+</div>
+
+<h2>7. Enum, objeto e união: três jeitos de listar</h2>
+<p>Antes de fechar a aula, vale ver o enum ao lado das duas alternativas que fazem a mesma coisa. Um objeto
+literal com <code>as const</code> guarda os valores e permite derivar o tipo com <code>keyof typeof</code>. Uma
+união de literais descreve os valores possíveis sem gerar objeto nenhum. O enum é o único dos três que cria
+nome e objeto ao mesmo tempo.</p>
+
+<div class="table-wrap">
+<table class="ref">
+<thead><tr><th></th><th>enum numérico</th><th>enum de texto</th><th>união de literais</th></tr></thead>
+<tbody>
+<tr><td>existe em tempo de execução</td><td>sim</td><td>sim</td><td>não</td></tr>
+<tr><td>aceita número solto</td><td>sim, sem aviso</td><td>não</td><td>não</td></tr>
+<tr><td>mapeamento reverso</td><td>sim</td><td>não</td><td>não</td></tr>
+<tr><td><code>Object.values</code> limpo</td><td>não</td><td>sim</td><td>não se aplica</td></tr>
+<tr><td>custo no JavaScript emitido</td><td>objeto com 2× membros</td><td>objeto com N propriedades</td><td>zero</td></tr>
+</tbody>
+</table>
+</div>
+
+<p>Com a tabela na mão, a escolha fica mais fácil. Se o valor precisa ser lido em tempo de execução — para
+iterar numa tela de seleção, por exemplo —, enum de texto resolve e é legível. Se o número vem de fora e tem
+significado fixo, enum numérico com valores explícitos serve. Se você só quer que o tipo aceite três textos e
+não precisa de objeto nenhum, a união é a mais barata.</p>
+<p>Repare que a união de literais não ocupa espaço nenhum no arquivo final, mas também não oferece
+nenhuma lista para iterar em tempo de execução: se a tela precisa montar as opções, alguém tem de escrever a
+lista de novo. Esse é o único critério que costuma decidir a favor do enum em projeto pequeno.</p>
+<p>O pior dos mundos é usar enum numérico como lista de opções de tela, que é justamente o caso mais comum em
+quem está começando. O código fica com números que ninguém entende, a tela precisa do mapeamento reverso, e
+qualquer reordenação muda o significado do que está gravado.</p>
+
+<div class="cenario">
+<p class="cen-titulo">O objeto de configuração que virou fonte da verdade</p>
+<p>A Ana precisava das categorias de produto e criou <code>enum Categoria { Cafe, Pao, Bolo }</code>. Na
+primeira reordenação alfabética, os relatórios antigos passaram a dizer que pão era café. O conserto foi trocar
+o enum por <code>const CATEGORIAS = { cafe: 'cafe', pao: 'pao', bolo: 'bolo' } as const</code> e derivar o tipo
+com <code>keyof typeof</code>: o valor gravado virou texto e a ordem deixou de importar.</p>
+</div>
+
+<h2>8. Erros comuns</h2>
+<p>Três códigos aparecem quando se começa a usar enum. <code>TS2322</code> é atribuir um valor que não é do
+enum — no caso do enum de texto, quase sempre um texto solto. <code>TS2820</code> é o primo próximo: o texto
+digitado corresponde a um valor do enum, mas não é o membro, e a mensagem sugere <code>Situacao.Pago</code>.
+<code>TS2345</code> é passar número para uma função que espera enum de texto.</p>
+<p>Há um quarto caso, silencioso, que não gera erro e por isso é o mais caro: passar número para enum numérico.
+O compilador aceita, o programa roda, e o valor pode não existir no enum. Se você depende de enum, trate a
+entrada numérica na fronteira, conferindo se o número é um dos válidos antes de usar como <code>Tamanho</code>.</p>
+
+<div class="table-wrap">
+<table class="ref">
+<thead><tr><th>Código</th><th>O que aconteceu</th><th>Conserto</th></tr></thead>
+<tbody>
+<tr><td><code>TS2820</code></td><td>texto igual ao valor, mas não é o membro do enum</td><td>usar <code>Enum.Membro</code></td></tr>
+<tr><td><code>TS2322</code></td><td>valor de outro tipo atribuído ao enum</td><td>usar um membro ou converter na fronteira</td></tr>
+<tr><td><code>TS2345</code></td><td>número passado onde se espera enum de texto</td><td>passar <code>Enum.Membro</code></td></tr>
+<tr><td><code>TS2551</code></td><td>leitura reversa em enum de texto</td><td>não existe: use um <code>Record</code></td></tr>
+<tr><td>nenhum</td><td>número solto em enum numérico</td><td>conferir na fronteira ou trocar para texto</td></tr>
+</tbody>
+</table>
+</div>
+
+<div class="cenario">
+<p class="cen-titulo">O café com tamanho 4</p>
+<p>A integração com o aplicativo de entrega mandava o tamanho como número. Como o enum era numérico, o
+compilador não viu problema, e o programa calculou o preço de um tamanho inexistente caindo no
+<code>default</code> da função — que devolvia o preço do grande. Durante uma semana, o tamanho 4 foi vendido
+como grande. Com enum de texto e conversão na fronteira, o valor desconhecido seria recusado na entrada, com
+uma mensagem clara para quem integrou.</p>
+</div>
+
+<h2>9. Ler o diagnóstico de enum</h2>
+<p>Sempre comece pelo nome do tipo citado na mensagem. Se for o nome do enum, o problema é o valor que você
+passou: ele não pertence ao conjunto. Se for o nome de um membro, o problema é de leitura: você está tentando
+ler uma propriedade que o enum não tem, geralmente no mapeamento reverso do enum de texto.</p>
+<p>Vale também olhar a linha apontada: em atribuição, o compilador marca o nome da variável e descreve
+os dois lados na mensagem; em chamada de função, marca o argumento. Nos dois casos, o que se procura é o tipo
+esperado — o nome do enum — e o tipo que chegou.</p>
+<p>Um detalhe que confunde é que o enum numérico e o de texto geram mensagens diferentes para o mesmo erro
+conceitual. No numérico, atribuir <code>5</code> compila; no de texto, dá <code>TS2322</code>. Se você está
+migrando um enum de numérico para texto e o número de erros explode, isso é sinal de que havia número solto
+passando pelo código — e é exatamente o que a migração queria revelar.</p>
+
+<pre class="term" data-cwd="~/loja">$ npx tsc --noEmit
+
+main.ts:6:7 - error TS2820: Type '"Pago"' is not assignable to type 'Situacao'.
+  Did you mean 'Situacao.Pago'?
+
+6 const atual: Situacao = 'Pago';
+        ~~~~~
+Found 1 error in main.ts:6
+</pre>
+
+<p>Quando o erro falar de enum e você não encontrar o membro citado, desconfie de dois arquivos declarando o
+mesmo nome. O compilador escolhe uma das declarações e a mensagem cita a que ele viu; a outra continua no
+projeto, invisível, e costuma ser a que o editor está usando no autocomplete. Um <code>grep</code> pelo nome do
+enum resolve em segundos e evita meia hora de confusão.</p>
+<p>Essa mensagem é um dos melhores exemplos de diagnóstico que ensina: ela aponta o tipo, dá a sugestão certa
+e não deixa dúvida sobre o conserto. Quando o compilador oferecer uma sugestão dessas, aceite — e se a
+sugestão não fizer sentido, é sinal de que o modelo está confuso em outro lugar.</p>
+
+<h2>10. Enum em código de verdade</h2>
+<p>Depois de entender os dois tipos, a pergunta é onde usar. Enum de texto funciona bem para estados de
+processo — pedido pago, pendente, cancelado —, para categorias fixas de produto e para chaves de configuração
+que precisam existir em tempo de execução. Enum numérico com valores explícitos funciona bem para códigos
+definidos por terceiros, onde o número é a verdade e o nome é só conforto de leitura.</p>
+<p>Enum não funciona bem para lista que muda com frequência: cada membro novo é uma mudança de código, e a
+lista de categorias da loja muda mais do que o time gostaria. Para isso, o caminho é dado vindo do banco e tipo
+gerado a partir dele, assunto de níveis mais avançados.</p>
+<p>Também vale evitar enum para valor único — tipo <code>enum Config { Padrao = 'padrao' }</code> —, porque aí
+uma constante com tipo literal faz o mesmo sem criar um objeto. E evitar enum de números que você mesmo
+inventou e depois grava em arquivo: é a receita da seção 1.</p>
+
+<div class="exercise">
+<p class="ex-titulo">Complete o enum</p>
+<div class="ex-code"><input data-answer="enum"> Tamanho {
+  Pequeno = <input data-answer="'pequeno'">,
+  Medio = 'medio',
+  Grande = 'grande'
+}
+
+function preco(t: Tamanho): number {
+  return t === <input data-answer="Tamanho.Medio"> ? 7 : 9;
+}
+
+console.log(preco(Tamanho.Medio));</div>
+<p class="ex-dica">Dica: a palavra que declara o enum vem antes do nome; o primeiro membro recebe o texto
+<code>'pequeno'</code> para combinar com os vizinhos; e a comparação usa o membro do enum, nunca o texto
+solto.</p>
+</div>
+
+<div class="mc" data-answer="2"><p class="mc-q">1. O que <code>console.log(Tamanho[2])</code> imprime num enum
+numérico com três membros sem valores?</p>
+<label><input type="radio" name="q1"> 2</label>
+<label><input type="radio" name="q1"> o nome do terceiro membro, porque o mapeamento reverso existe</label>
+<label><input type="radio" name="q1"> <code>undefined</code>, porque enum não aceita índice</label>
+</div>
+<div class="mc" data-answer="3"><p class="mc-q">2. Por que o enum de texto é considerado mais seguro que o
+numérico?</p>
+<label><input type="radio" name="q2"> porque ocupa menos bytes no arquivo final</label>
+<label><input type="radio" name="q2"> porque aceita tanto número quanto texto na atribuição</label>
+<label><input type="radio" name="q2"> porque o compilador recusa número solto onde se espera o enum</label>
+</div>
+<div class="mc" data-answer="1"><p class="mc-q">3. O que <code>Object.values</code> devolve para um enum
+numérico com três membros?</p>
+<label><input type="radio" name="q3"> os nomes e os números, porque o objeto tem as duas direções</label>
+<label><input type="radio" name="q3"> só os números, na ordem de declaração</label>
+<label><input type="radio" name="q3"> uma lista vazia, porque enum não é objeto enumerável</label>
+</div>
+
+<h2>Resumo</h2>
+<p>Enum dá nome a uma lista fechada de valores e cria um tipo que o compilador confere. O enum numérico numera
+de zero, permite valor explícito, gera mapeamento reverso e — esta é a armadilha — aceita qualquer número na
+atribuição, o que anula boa parte da proteção. O enum de texto exige valor explícito, não tem mapeamento
+reverso, deixa o dado legível no JSON e recusa número solto com <code>TS2345</code>, além de sugerir o membro
+certo quando alguém digita o valor solto (<code>TS2820</code>). <code>Object.values</code> mostra a diferença:
+nomes e números no numérico, só valores no de texto. <code>const enum</code> some do JavaScript e troca membros
+por literais, com a contrapartida de não existir em execução. Prefira enum de texto como padrão e reserve o
+numérico para códigos definidos fora do seu código. Na próxima aula a comparação direta: enum ou união de
+literais, com o custo e o ganho de cada um.</p>
+
+<div class="pager"></div>
+</div>
+</main>
+</div>
+
+<script src="assets/site.js"></script>
+</body>
+</html>

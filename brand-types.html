@@ -1,0 +1,484 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Brand Types | Guia TypeScript</title>
+<meta name="description" content="Brand types em TypeScript: como impedir a mistura de reais e centavos com interseção e unique symbol, o construtor como portão, e o custo de usar.">
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="assets/style.css">
+<script>(function(){try{var t=localStorage.getItem("tema");if(t)document.documentElement.setAttribute("data-theme",t);}catch(e){}})();</script>
+</head>
+<body>
+<div class="layout">
+<nav class="sidebar" id="sidebar" aria-label="Tópicos"></nav>
+<main class="main">
+<div class="content">
+<div class="pager"></div>
+
+<h1>Brand <span class="hl">types</span></h1>
+<p class="intro">A pior conta que a Ana já viu na loja não foi um erro de soma: foi uma soma certa com a
+unidade errada. O total do pedido estava em reais, a taxa do cartão estava em centavos, e o
+<code>+</code> juntou os dois sem reclamar. Para o TypeScript, os dois eram <code>number</code>, e
+<code>number</code> é <code>number</code> — não existe “número de centavos”. Nesta aula ela aprende a criar
+tipos que o compilador não deixa misturar, os <em>brand types</em>, que custam uma linha de tipo e uma
+função construtora e pegam exatamente essa família de bug. As caixas rodam o compilador de verdade, então
+você vê o <code>TS2345</code> aparecer quando os dois números se encontram.</p>
+
+<div class="note">
+<strong>Você vai aprender</strong>
+<ul>
+  <li>Por que dois <code>number</code> diferentes são o mesmo tipo para o compilador.</li>
+  <li>A forma do brand: interseção com uma propriedade que ninguém consegue produzir.</li>
+  <li>O construtor como único portão de entrada — e onde o <code>as</code> pode morar.</li>
+  <li>Marcas à prova de falsificação com <code>unique symbol</code>.</li>
+  <li>Brands em texto: identificadores de pedido, de produto e slugs.</li>
+  <li>O custo real: JSON, bibliotecas, casts e quando <em>não</em> usar.</li>
+</ul>
+</div>
+
+<h2>1. Dois números que parecem o mesmo</h2>
+<p>O TypeScript compara tipos por forma: se duas coisas têm a mesma estrutura, são o mesmo tipo. Um preço em
+reais e um preço em centavos têm a mesma forma — <code>number</code> —, então o compilador os trata como
+intercambiáveis. Isso é uma qualidade na maior parte do tempo: você passa um objeto com
+<code>{ nome, preco }</code> para uma função que pede <code>{ nome, preco }</code> e tudo funciona sem
+declaração de interface em comum.</p>
+<p>Mas há famílias de valor em que a forma é igual e o significado é diferente. Reais e centavos. Graus
+Celsius e Fahrenheit. Quilogramas e gramas. Identificador de pedido e identificador de produto — esses são
+os piores, porque os dois são <code>string</code> e a troca não gera nem um <code>NaN</code> para denunciar.
+A função devolve <code>undefined</code>, o pedido some, alguém passa a tarde procurando.</p>
+<p>O bug clássico da loja: <code>totalDoPedido()</code> devolve <code>3290</code> (centavos) e a tela formata
+com <code>formatarPreco()</code>, que espera reais. Sai <code>R$ 3.290,00</code> em vez de
+<code>R$ 32,90</code>. Nenhum erro, nenhum aviso: o valor é um número perfeitamente válido. O cliente vê o
+preço errado e reclama no WhatsApp.</p>
+<p>Testes de unidade pegam alguns desses casos, mas só os que alguém pensou em escrever. O que você quer é
+uma regra geral: se este valor é de centavos, ele não entra onde se espera reais. E é exatamente isso que um
+brand type faz — dá um nome ao significado, não só à forma.</p>
+
+<h2>2. A ideia: uma marca que ninguém produz sem querer</h2>
+<p>O truque é transformar <code>number</code> em uma interseção: o número <em>mais</em> uma propriedade que
+nenhum número comum tem. <code>type Centavos = number &amp; { readonly __marca: "centavos" }</code>. Um
+número literal como <code>450</code> não tem essa propriedade, então não é atribuível a
+<code>Centavos</code>; a função que pede <code>Centavos</code> recusa <code>450</code> e reclama com
+<code>TS2345</code>.</p>
+<p>A propriedade nunca existe em tempo de execução. É uma marca fantasma, que vive só no mundo dos tipos —
+como a anotação, ela é apagada na compilação. No JavaScript final, <code>Centavos</code> é
+<code>number</code> e a conta é a mesma. O ganho é todo na conferência.</p>
+<p>O nome “brand” vem do inglês <em>branding</em>, marcar gado a ferro. As outras formas de chamar são
+<em>opaque type</em>, <em>nominal type</em> e <em>tagged type</em>; no fundo são a mesma receita. Há duas
+maneiras de escrever: com a chave string (<code>__marca</code>), mais simples e comum, ou com
+<code>unique symbol</code>, que impede falsificação, como você vê na seção 5.</p>
+<p>Repare que o brand não cria um tipo novo por herança nem por classe. Ele continua sendo
+<code>number</code> em tudo: <code>toFixed</code>, <code>&lt;</code>, <code>Math.round</code> funcionam
+normalmente, porque a interseção carrega todas as propriedades do número. O que muda é só a atribuição: para
+virar <code>Centavos</code>, o valor precisa passar pelo construtor.</p>
+
+<h2>3. Anatomia de um brand</h2>
+<p>Um brand completo tem quatro peças: o tipo com a marca, a função que cria valores daquele tipo, o lugar
+onde o <code>as</code> aparece (uma vez só) e as operações que devolvem o brand em vez de perder a marca.
+Escrever as quatro separa um brand sério de um enfeite que não protege nada.</p>
+<p>A primeira peça é o tipo. A segunda é o construtor — uma função de <code>number</code> para
+<code>Centavos</code> que arredonda e valida, e que devolve o valor com <code>as</code>. A terceira é a
+regra de time: <code>as Centavos</code> só pode aparecer dentro do construtor; em qualquer outro lugar do
+código, é proibido. A quarta é o conjunto de funções que operam sobre o brand: <code>somar</code>,
+<code>aplicarDesconto</code>, <code>paraReal</code>. Cada uma recebe e devolve <code>Centavos</code>,
+porque a marca não se propaga sozinha pela aritmética.</p>
+<p>Essa última parte é a que pega todo mundo. <code>a + b</code>, com <code>a</code> e <code>b</code>
+tipados como <code>Centavos</code>, devolve <code>number</code> — o operador soma não sabe da marca. Você
+precisa embrulhar o resultado no construtor outra vez. É chato na primeira função e óbvio na terceira:
+aritmética de unidade é justamente o lugar onde você quer um único ponto que decide.</p>
+
+<dl class="anatomy">
+<dt>type Centavos = number &amp; { … }</dt>
+<dd>A marca: o tipo base mais uma propriedade impossível. Nenhum número comum tem
+<code>__marca</code>, então nenhum número comum entra sem passar pelo construtor.</dd>
+<dt>readonly __marca: "centavos"</dt>
+<dd>A propriedade fantasma. <code>readonly</code> impede que alguém tente atribuir; o literal entre aspas
+distingue uma marca da outra.</dd>
+<dt>function centavos(v: number): Centavos</dt>
+<dd>O construtor, único lugar autorizado a fazer o cast. É onde a validação e o arredondamento
+acontecem.</dd>
+<dt>as Centavos</dt>
+<dd>A ponte entre o mundo dos números e o mundo das marcas. Se aparecer fora do construtor, o brand virou
+decoração.</dd>
+<dt>[marca]: true</dt>
+<dd>A variante com <code>unique symbol</code>: a chave é um símbolo declarado no módulo e nenhum outro
+arquivo consegue escrever uma igual.</dd>
+<dt>(a + b) as Centavos</dt>
+<dd>Como reconquistar a marca depois de uma operação. A aritmética devolve <code>number</code>; quem devolve
+sentido é a sua função.</dd>
+</dl>
+
+<h2>4. O construtor é o portão</h2>
+<p>O brand só vale se existir um único lugar que fabrica valores daquele tipo. Se qualquer parte do código
+escreve <code>as Centavos</code>, o tipo deixa de significar “isto é centavos” e passa a significar “alguém
+prometeu que é centavos” — a mesma promessa vazia do <code>as</code> solto. A regra de ouro: um
+<code>as</code> por brand, dentro do construtor.</p>
+<p>Com o portão no lugar, o construtor vira o lugar natural para as invariantes. Preço em centavos é
+inteiro: então <code>Math.round</code> mora ali. Preço não é negativo: então a validação mora ali. Quilograma
+não é zero: idem. Toda a bagunça de “e se vier 32.9 no lugar de 3290?” fica resolvida em uma função de três
+linhas, em vez de espalhada por vinte chamadas.</p>
+<p>Há uma decisão de projeto embutida: o construtor pode falhar? Se a entrada é <code>number</code> cru,
+talvez faça sentido lançar erro para negativo ou devolver um resultado do tipo “deu certo / deu errado” —
+assunto da próxima aula. Para começar, a maioria dos times usa o construtor que normaliza (arredonda,
+absolutiza) e deixa a validação estrita para a fronteira onde o dado entra.</p>
+<p>O construtor também é o lugar para as conversões: <code>reaisParaCentavos(valor: number): Centavos</code> e
+<code>centavosParaReais(valor: Centavos): number</code>. Repare no retorno da segunda: sai sem marca, porque
+um valor em reais que segue para formatação não precisa andar protegido. O brand fica onde há risco de
+mistura; sai onde a unidade já está resolvida.</p>
+
+<div class="tryts" data-goal="ok:;;rodou:800">
+  <p class="try-task">O brand está pronto, mas a chamada passa dois números crus e o construtor foi ignorado.
+  Faça a soma compilar usando o portão, e confira no painel que o resultado continua sendo
+  <code>800</code>.</p>
+<pre class="ts">type Centavos = number &amp; { readonly __marca: "centavos" };
+
+function centavos(valor: number): Centavos {
+  return Math.round(valor) as Centavos;
+}
+
+function somar(a: Centavos, b: Centavos): Centavos {
+  return (a + b) as Centavos;
+}
+
+console.log(somar(450, 350));
+</pre>
+<pre class="out">
+diagnósticos
+  TS2345 · linha 11, coluna 19 · Argument of type 'number' is not assignable to parameter of type 'Centavos'. Type 'number' is not assignable to type '{ readonly __marca: "centavos"; }'.
+js emitido
+  "use strict";
+  function centavos(valor) {
+      return Math.round(valor);
+  }
+  function somar(a, b) {
+      return (a + b);
+  }
+  console.log(somar(450, 350));
+rodou
+  800
+</pre>
+<pre class="solucao">type Centavos = number &amp; { readonly __marca: "centavos" };
+
+function centavos(valor: number): Centavos {
+  return Math.round(valor) as Centavos;
+}
+
+function somar(a: Centavos, b: Centavos): Centavos {
+  return (a + b) as Centavos;
+}
+
+console.log(somar(centavos(450), centavos(350)));
+</pre>
+</div>
+
+<h2>5. Marcas com <code>unique symbol</code></h2>
+<p>A marca com chave string tem um furo: qualquer pessoa pode escrever
+<code>{ __marca: "centavos" }</code> e a estrutura casa. Na prática ninguém faz isso por acaso, mas em
+biblioteca publicada isso vira brecha. A solução é usar um <code>unique symbol</code> como chave: o símbolo
+é declarado uma vez, não tem valor em tempo de execução (é <code>declare</code>) e nenhum outro código
+consegue produzir a mesma chave.</p>
+<p>A escrita é <code>declare const marca: unique symbol</code> seguida de
+<code>type Centavos = number &amp; { readonly [marca]: true }</code>. O <code>declare</code> diz ao
+compilador “existe algo com este nome, confie em mim” — e, como nada é gerado no JavaScript, o símbolo não
+pesa no bundle. O efeito é uma marca que só o seu módulo pode dar, porque a chave é privada dele.</p>
+<p>O preço é verbosidade: cada brand precisa do seu <code>declare const</code>, e o tipo fica ilegível no
+editor (o <em>hover</em> mostra <code>typeof marca</code> em vez de um nome bonito). Times grandes
+resolvem isso com um tipo utilitário — <code>type Marca&lt;T, N extends string&gt; = T &amp; { readonly
+__marca: N }</code> — e aceitam a brecha teórica da chave string em troca de legibilidade. É uma troca
+legítima: o objetivo é pegar o bug acidental, não impedir um ataque.</p>
+<p>Uma vantagem prática do símbolo: ele sobrevive a <code>keyof</code> de forma previsível e não aparece em
+autocomplete de objeto, porque a chave não é uma string. Já a marca string aparece em <code>keyof
+Centavos</code> e pode poluir mapped types se você não tomar cuidado. Para a maioria dos projetos de
+aplicação, o símbolo é o caminho; para código de exemplo didático, a string é mais fácil de ler.</p>
+
+<h2>6. Operar sem perder a marca</h2>
+<p>Depois de criar o brand, a rotina é descobrir onde a marca evapora. Soma, subtração, multiplicação,
+divisão e comparação devolvem <code>number</code>. <code>JSON.parse</code> devolve <code>any</code>.
+<code>Number(x)</code> devolve <code>number</code>. Um spread de objeto perde a marca se você não declarar o
+tipo de novo. Toda operação é uma oportunidade de voltar ao número cru.</p>
+<p>A resposta é encapsular a aritmética em funções pequenas e tipadas. Em vez de
+<code>total + taxa</code> espalhado, você tem <code>somar(a: Centavos, b: Centavos): Centavos</code> e
+<code>aplicarPercentual(valor: Centavos, taxa: Percentual): Centavos</code>. A conta continua igual; o que
+muda é que o resultado carrega a unidade e o compilador cobra coerência em cada chamada. É o mesmo movimento
+de quando você troca <code>number</code> por objeto: dá mais trabalho agora, economiza investigação depois.</p>
+<p>Para comparar, não precisa de função: <code>a &lt; b</code> funciona porque os dois são números. O
+cuidado é com a comparação entre unidades diferentes — o TypeScript não reclama de
+<code>centavos &lt; reais</code>, porque a comparação relacional aceita <code>number</code> dos dois lados.
+Se isso for um risco real, o caminho é comparar sempre via função que exige a mesma marca.</p>
+<p>Uma consequência boa: o <em>hover</em> do editor passa a mostrar <code>Centavos</code> onde antes mostrava
+<code>number</code>. Quem lê o código entende a unidade sem abrir a documentação, e quem revisa a PR vê a
+diferença no diff. Brand type é documentação que o compilador confere.</p>
+
+<h2>7. Brands em texto: IDs, slugs e códigos</h2>
+<p>O caso mais comum em aplicação real não é número, é texto. <code>IdPedido</code>,
+<code>IdProduto</code>, <code>IdCliente</code>, <code>Sku</code>, <code>Slug</code> — todos são
+<code>string</code> e nenhum compilador reclama quando você troca um pelo outro. A chamada
+<code>buscarPedido(idDoProduto)</code> compila, roda, e devolve nada.</p>
+<p>A receita é a mesma: <code>type IdPedido = string &amp; { readonly __marca: "IdPedido" }</code>, com uma
+função <code>idPedido(valor: string): IdPedido</code> que valida o formato (por exemplo, o prefixo
+<code>ped_</code>). Ganha-se a proibição de troca e, de brinde, um lugar único para conferir o formato do
+identificador — coisa que hoje costuma estar espalhada em três regex diferentes.</p>
+<p>Um detalhe que morde: brand de string perde a marca em <code>template strings</code>. <code>`ped_${n}`</code>
+é <code>string</code>, não <code>IdPedido</code>. Isso é bom, na verdade: obriga você a passar pelo
+construtor depois de montar o identificador, e é lá que a validação roda. O mesmo vale para
+<code>.toLowerCase()</code>, <code>.trim()</code> e <code>split</code> — todos devolvem
+<code>string</code>.</p>
+<p>Para bibliotecas de terceiros que pedem <code>string</code> (um SDK de pagamento, por exemplo), o brand
+entra sem atrito porque <code>IdPedido</code> é atribuível a <code>string</code>. O contrário não vale: para
+passar uma <code>string</code> qualquer onde se espera <code>IdPedido</code>, tem de haver construtor ou
+validação. Essa assimetria é a graça do recurso — sair é fácil, entrar é que exige prova.</p>
+
+<div class="tryts" data-goal="erro:TS2345;;texto:not assignable to parameter of type 'IdPedido'">
+  <p class="try-task">O brand está no lugar e a linha que mistura os dois identificadores está comentada.
+  Tire o comentário e veja o compilador recusar: é essa recusa que prova que a marca funciona.</p>
+<pre class="ts">declare const marcaPedido: unique symbol;
+declare const marcaProduto: unique symbol;
+
+type IdPedido = string &amp; { readonly [marcaPedido]: true };
+type IdProduto = string &amp; { readonly [marcaProduto]: true };
+
+function buscarPedido(id: IdPedido): string {
+  return "pedido " + id;
+}
+
+const id: IdProduto = "cafe-1" as IdProduto;
+
+// buscarPedido(id);
+console.log(buscarPedido("ped_1" as IdPedido));
+</pre>
+<pre class="out">
+diagnósticos
+  nenhum — compila sem erro
+js emitido
+  "use strict";
+  function buscarPedido(id) {
+      return "pedido " + id;
+  }
+  const id = "cafe-1";
+  // buscarPedido(id);
+  console.log(buscarPedido("ped_1"));
+rodou
+  pedido ped_1
+</pre>
+<pre class="solucao">declare const marcaPedido: unique symbol;
+declare const marcaProduto: unique symbol;
+
+type IdPedido = string &amp; { readonly [marcaPedido]: true };
+type IdProduto = string &amp; { readonly [marcaProduto]: true };
+
+function buscarPedido(id: IdPedido): string {
+  return "pedido " + id;
+}
+
+const id: IdProduto = "cafe-1" as IdProduto;
+
+buscarPedido(id);
+console.log(buscarPedido("ped_1" as IdPedido));
+</pre>
+</div>
+
+<h2>8. Brand com invariante</h2>
+<p>Até aqui a marca separa unidades. O passo seguinte é usá-la para carregar uma garantia: “este número é
+positivo”, “esta string não é vazia”, “este percentual está entre 0 e 100”. O tipo
+<code>Positivo = number &amp; { readonly __marca: "positivo" }</code> só existe se o construtor conferiu o
+sinal. Depois disso, toda função que recebe <code>Positivo</code> pode confiar — e não precisa repetir o
+<code>if (valor &lt;= 0)</code>.</p>
+<p>É a versão TypeScript do “parse, don't validate”: converta o dado bruto em um tipo que já carrega a
+garantia, na fronteira, e o resto do programa trabalha com dados confiáveis. Sem brand, cada função refaz a
+validação (ou esquece de refazer); com brand, a validação acontece uma vez e o compilador propaga a
+informação.</p>
+<p>O limite é a honestidade do construtor. Se ele aceita qualquer coisa e só faz o <code>as</code>, a
+garantia é falsa e você criou uma mentira bem tipada. Se ele valida de verdade, o brand vira um contrato
+forte. A pergunta de revisão é sempre a mesma: “quem pode criar um valor deste tipo, e o que essa pessoa
+conferiu?”.</p>
+<p>Também vale saber o que o brand <em>não</em> faz: ele não protege contra valor que chega da rede. O JSON
+do servidor é <code>any</code> ou <code>unknown</code>; converter para <code>Centavos</code> exige passar
+pelo construtor, e é por isso que a validação de fronteira (a aula de Zod) e o brand se completam: um
+confere o formato, o outro carrega o significado.</p>
+
+<h2>9. O custo, as armadilhas e quando não usar</h2>
+<p>Brand type não é de graça. O primeiro custo é cerimônia: cada unidade nova pede tipo e construtor, e cada
+operação pede embrulho. Em uma base pequena, com um único arquivo de preço, isso é exagero — a marca vira
+ruído e o time começa a escrever <code>as Centavos</code> em qualquer lugar para calar o compilador, o que
+destrói o valor.</p>
+<p>O segundo custo é a fronteira de serialização. JSON não guarda marca; ao salvar e ler de volta, o valor
+volta como <code>number</code> ou <code>string</code> e precisa passar pelo construtor outra vez. Se você
+recebe dados de API com frequência, o construtor vira parte do parser — o que é ótimo, desde que esteja
+claro para o time.</p>
+<p>O terceiro é a interação com utility types. <code>Partial&lt;Centavos&gt;</code> transforma a marca em
+opcional e permite <code>{}</code>; <code>keyof Centavos</code> inclui <code>__marca</code>;
+<code>Omit</code> pode remover justamente a marca. A regra é não aplicar utility type no brand em si, e sim
+no objeto que o contém: <code>Partial&lt;{ total: Centavos }&gt;</code> é seguro,
+<code>Partial&lt;Centavos&gt;</code> não é.</p>
+<p>O quarto é a equipe. Brand type muda a assinatura de funções públicas; quem consome passa a precisar do
+construtor. Se a biblioteca é publicada, isso é uma decisão de API, e vale documentar. Por último, o
+critério de quando usar: há duas unidades que já se misturaram em produção, ou há um identificador que já foi
+trocado? Então vale. Se o risco é teórico, espere o primeiro bug — ele chega rápido.</p>
+
+<div class="tryts" data-goal="ok:;;rodou:3390">
+  <p class="try-task">A marca evaporou na conta: somar <code>100</code> a um <code>Centavos</code> devolve
+  <code>number</code> e a atribuição é recusada. Reconquiste a marca com o construtor, sem perder o
+  valor.</p>
+<pre class="ts">type Centavos = number &amp; { readonly __marca: "centavos" };
+
+function centavos(valor: number): Centavos {
+  return Math.round(valor) as Centavos;
+}
+
+const preco = centavos(3290);
+const total: Centavos = preco + 100;
+
+console.log(total);
+</pre>
+<pre class="out">
+diagnósticos
+  TS2322 · linha 8, coluna 7 · Type 'number' is not assignable to type 'Centavos'. Type 'number' is not assignable to type '{ readonly __marca: "centavos"; }'.
+js emitido
+  "use strict";
+  function centavos(valor) {
+      return Math.round(valor);
+  }
+  const preco = centavos(3290);
+  const total = preco + 100;
+  console.log(total);
+rodou
+  3390
+</pre>
+<pre class="solucao">type Centavos = number &amp; { readonly __marca: "centavos" };
+
+function centavos(valor: number): Centavos {
+  return Math.round(valor) as Centavos;
+}
+
+const preco = centavos(3290);
+const total: Centavos = centavos(preco + 100);
+
+console.log(total);
+</pre>
+</div>
+
+<h2>10. Brands na loja da Ana</h2>
+<p>A Ana começou pelo caso que doeu: <code>Centavos</code> e <code>Reais</code>. O módulo de preço passou a
+expor <code>centavos()</code>, <code>reais()</code>, <code>somar()</code> e <code>formatar()</code>, e
+nenhuma outra parte do código tem permissão de escrever <code>as Centavos</code> — a regra entrou no guia de
+revisão e no lint, com uma regra simples de <code>grep</code> no CI. O segundo passo foi
+<code>IdPedido</code> e <code>IdProduto</code>, depois de um sábado perdido com a API de logística.</p>
+<p>Onde aplicar primeiro? Nas fronteiras que cruzam módulos: o formato de preço que o carrinho entrega ao
+caixa, o identificador que o checkout entrega à logística, a unidade que o relatório entrega ao contador.
+Dentro de uma função de dez linhas, o brand não paga; na assinatura pública, paga na hora.</p>
+<p>Como testar? Com as ferramentas da aula de testes de tipo. Uma afirmação
+<code>Igual&lt;Parameters&lt;typeof somar&gt;[0], Centavos&gt;</code> garante que a assinatura não regrediu
+para <code>number</code> na próxima refatoração, e um <code>@ts-expect-error</code> em cima de
+<code>somar(450, 350)</code> prova que a proteção continua ativa. São três linhas que impedem alguém de
+“simplificar” o brand no futuro.</p>
+<p>Por fim, o resumo do ganho em uma frase: o brand não impede o erro por mágica, ele obriga a conversão a
+ser explícita. Todo valor que chega com a unidade certa passou por um lugar onde alguém pensou nisso. É a
+diferença entre “espero que esteja em centavos” e “o compilador só aceita se estiver”.</p>
+
+<div class="cenario">
+<p class="cen-titulo">O pedido de R$ 32,90 virou R$ 3.290,00</p>
+<p>O carrinho passou a guardar tudo em centavos, para evitar erro de ponto flutuante. Uma função antiga de
+relatório continuou esperando reais e recebeu <code>3290</code>. A tela mostrou
+<code>R$ 3.290,00</code>, o cliente reclamou no WhatsApp e o suporte devolveu o dinheiro. Com
+<code>Centavos</code> e <code>Reais</code> como brands, o erro seria <code>TS2345</code> na chamada do
+relatório, no momento do merge, sem passar pelo cliente.</p>
+</div>
+
+<div class="cenario">
+<p class="cen-titulo">Os dois IDs que ninguém distingue</p>
+<p>A função <code>buscarPedido(id)</code> recebeu o identificador do produto porque os dois são
+<code>string</code> e os nomes das variáveis eram parecidos. Compilou, rodou, devolveu <code>undefined</code>
+e o painel do cliente ficou vazio. Depois de <code>IdPedido</code> e <code>IdProduto</code>, a mesma troca
+virou <code>TS2345</code>, com a mensagem dizendo que falta a propriedade da marca de pedido.</p>
+</div>
+
+<div class="cenario">
+<p class="cen-titulo">O <code>as</code> que desligou o brand</p>
+<p>Para cumprir prazo, alguém escreveu <code>valor as Centavos</code> em nove lugares fora do construtor. O
+brand virou comentário: protegido só na aparência. O lint passou a proibir o cast fora do arquivo de preço,
+e a revisão voltou a ter sentido. A lição é a da seção 4: um <code>as</code> por brand, dentro do
+construtor.</p>
+</div>
+
+<h2>Resumo</h2>
+<p>Brand type é um tipo que carrega significado, não só forma: <code>Centavos</code> é
+<code>number &amp; { readonly __marca: "centavos" }</code> e por isso não aceita um <code>number</code> cru.
+A marca é apagada na compilação — em execução o valor é o mesmo número de antes — e o ganho está em impedir
+que duas unidades compatíveis se misturem. Um brand completo tem o tipo, o construtor como único portão, um
+<code>as</code> só dentro do construtor e funções de operação que devolvem a marca. <code>unique
+symbol</code> deixa a marca infalsificável, ao preço de um <code>declare const</code> por brand. Em texto, o
+recurso resolve ID trocado; em número, resolve reais contra centavos; com invariante, transporta “positivo”
+e “não vazio” pelo programa. O custo é cerimônia, fronteira de serialização e interação chata com
+<code>Partial</code> e <code>keyof</code> — vale quando o bug já aconteceu ou é provável. Na próxima aula
+você vê como representar falhas sem <code>throw</code>, com um tipo de resultado que obriga o tratamento de
+cada caso.</p>
+
+<div class="table-wrap">
+<table class="ref">
+<thead><tr><th>Brand</th><th>Garante</th><th>Bug que evita</th></tr></thead>
+<tbody>
+<tr><td><code>Centavos</code></td><td>inteiro em centavos</td><td>somar reais com centavos</td></tr>
+<tr><td><code>Reais</code></td><td>valor em reais para exibir</td><td>formatar centavos como reais</td></tr>
+<tr><td><code>IdPedido</code></td><td>identificador com prefixo válido</td><td>passar id de produto na busca de pedido</td></tr>
+<tr><td><code>Positivo</code></td><td>maior que zero</td><td>divisão por zero silenciosa</td></tr>
+<tr><td><code>Percentual</code></td><td>entre 0 e 100</td><td>desconto de 250%</td></tr>
+</tbody>
+</table>
+</div>
+
+<div class="table-wrap">
+<table class="ref">
+<thead><tr><th>Sintoma</th><th>Causa</th><th>Conserto</th></tr></thead>
+<tbody>
+<tr><td><code>TS2345</code> com “not assignable to Centavos”</td><td>falta passar pelo construtor</td><td>use <code>centavos(450)</code></td></tr>
+<tr><td>brand não protege nada</td><td><code>as</code> espalhado pelo código</td><td>um cast só, dentro do construtor</td></tr>
+<tr><td><code>Partial&lt;Centavos&gt;</code> aceita <code>{}</code></td><td>utility type aplicado no brand</td><td>aplique no objeto que contém o brand</td></tr>
+<tr><td>valor volta “sem tipo” do banco</td><td>JSON não guarda marca</td><td>reconstrua pelo construtor na leitura</td></tr>
+</tbody>
+</table>
+</div>
+
+<div class="exercise">
+<p class="ex-titulo">Feche o brand de centavos</p>
+<div class="ex-code">type Centavos = number &amp; { readonly __marca: "centavos" };
+
+function centavos(valor: number): <input data-answer="Centavos"> {
+  return Math.round(valor) <input data-answer="as Centavos">;
+}
+
+function somar(a: Centavos, b: Centavos): Centavos {
+  return (a + b) <input data-answer="as Centavos">;
+}
+
+console.log(somar(<input data-answer="centavos(450)">, centavos(350)));</div>
+<p class="ex-dica">Dica: o retorno do construtor é o próprio tipo com marca; a aritmética devolve
+<code>number</code>, então precisa do cast para voltar a ser <code>Centavos</code>; e a chamada de
+<code>somar</code> recebe valores criados pelo construtor, nunca números crus.</p>
+</div>
+
+<div class="mc" data-answer="1"><p class="mc-q">1. Por que <code>const a: Centavos = 450</code> não
+compila?</p>
+<label><input type="radio" name="q1"> porque o literal não tem a propriedade da marca que o tipo exige</label>
+<label><input type="radio" name="q1"> porque números literais não podem ser anotados</label>
+<label><input type="radio" name="q1"> porque <code>Centavos</code> é uma interface</label>
+</div>
+<div class="mc" data-answer="3"><p class="mc-q">2. O que sobra de um brand no JavaScript emitido?</p>
+<label><input type="radio" name="q2"> um objeto <code>{ __marca: "centavos" }</code></label>
+<label><input type="radio" name="q2"> um <code>Symbol</code> criado no bundle</label>
+<label><input type="radio" name="q2"> nada: o valor é o mesmo número de sempre</label>
+</div>
+<div class="mc" data-answer="2"><p class="mc-q">3. O que a soma de dois <code>Centavos</code> devolve?</p>
+<label><input type="radio" name="q3"> <code>Centavos</code>, porque a marca se propaga</label>
+<label><input type="radio" name="q3"> <code>number</code>, e a marca precisa ser reconquistada</label>
+<label><input type="radio" name="q3"> <code>never</code>, porque não se soma unidade marcada</label>
+</div>
+
+<div class="pager"></div>
+</div>
+</main>
+</div>
+
+<script src="assets/site.js"></script>
+</body>
+</html>

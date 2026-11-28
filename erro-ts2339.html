@@ -1,0 +1,448 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>TS2339: propriedade não existe | Guia TypeScript</title>
+<meta name="description" content="TS2339 no TypeScript: por que a propriedade não existe no tipo, a diferença entre digitação e contrato, como acrescentar o campo e quando o erro é do tipo errado.">
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="assets/style.css">
+<script>(function(){try{var t=localStorage.getItem("tema");if(t)document.documentElement.setAttribute("data-theme",t);}catch(e){}})();</script>
+</head>
+<body>
+<div class="layout">
+<nav class="sidebar" id="sidebar" aria-label="Tópicos"></nav>
+<main class="main">
+<div class="content">
+<div class="pager"></div>
+
+<h1>TS2339: propriedade <span class="hl">não existe</span></h1>
+<p class="intro">A Ana passou a manhã cadastrando estoque. Escreveu <code>cafe.estoque = 10</code>, rodou o
+programa e recebeu <code>TS2339 · Property 'estoque' does not exist on type 'Produto'</code>. O objeto
+existe, a propriedade existe no JavaScript e o programa até funcionaria — mas o <em>tipo</em> que a Ana
+declarou não prevê esse campo, e é o tipo que manda. Esta aula é sobre esse erro de catálogo: o compilador
+dizendo que aquele nome não está na lista de propriedades conhecidas do tipo. Você vai ver quando é
+digitação, quando é contrato desatualizado e quando o problema é o tipo estar errado desde o começo.</p>
+
+<div class="note">
+<strong>Você vai aprender</strong>
+<ul>
+  <li>O que significa “a propriedade não existe no tipo” e por que o objeto não é o culpado.</li>
+  <li>Como a mensagem aponta o nome e, às vezes, sugere o certo com TS2551.</li>
+  <li>Por que anotar uma variável faz o compilador esquecer as propriedades extras.</li>
+  <li>A escolha entre <code>estoque: number</code> e <code>estoque?: number</code>.</li>
+  <li>Como resolver TS2339 quando o valor é uma união de tipos.</li>
+  <li>Quando usar index signature e quando ela esconde o problema.</li>
+</ul>
+</div>
+
+<h2>1. O que o TS2339 está dizendo</h2>
+<p>O TS2339 quer dizer que o nome que você escreveu depois do ponto não está na lista de propriedades do
+tipo daquela variável. O compilador não olha o objeto que existe em memória: ele olha o tipo declarado. Se a
+variável é do tipo <code>Produto</code> e <code>Produto</code> tem só <code>nome</code> e <code>preco</code>,
+então <code>cafe.estoque</code> é uma propriedade desconhecida, mesmo que o objeto real tenha sido criado com
+o campo. Essa separação entre tipo e valor é o coração do erro — e o motivo de ele parecer injusto na
+primeira vez.</p>
+<p>Repare no formato da mensagem: <code>Property 'estoque' does not exist on type 'Produto'</code>, “a
+propriedade não existe no tipo”. Não diz “no objeto”, não diz “em JavaScript”. É convite para você olhar a
+declaração do tipo, e não o valor. Na loja da Ana, isso significa abrir a interface <code>Produto</code> e
+ver se o campo está lá — e, quando não está, decidir se ele deve estar.</p>
+<p>Vale já distinguir de dois vizinhos que aparecem na mesma linha de raciocínio. Quando o tipo é
+<code>unknown</code>, o erro é TS18046, “é do tipo desconhecido”, porque o compilador nem sabe se ali cabe um
+ponto. Quando o tipo é <code>Produto | null</code>, o erro é de nulidade, não de propriedade. E quando a
+propriedade existe mas é opcional, o erro vira TS18048 na hora de usar o valor. Nenhum desses é TS2339: o
+2339 é sempre “este nome não está no catálogo”.</p>
+
+<h2>2. A mensagem e o que ela mostra</h2>
+<p>Além do nome recusado e do tipo, a mensagem costuma trazer duas informações úteis. A primeira é o tipo
+inteiro, escrito por extenso quando ele é um objeto literal: <code>'{ nome: string; preco: number; }'</code>
+— e aí você vê, na hora, que <code>estoque</code> não foi declarado. A segunda aparece quando existe um nome
+parecido: o compilador responde com outro código, <strong>TS2551</strong>, e acrescenta
+<code>Did you mean 'length'?</code>. Ou seja: erro de digitação com candidato óbvio nem é TS2339.</p>
+<p>Isso é uma pista de leitura importante. Se o seu erro é TS2551, o conserto é quase sempre corrigir a
+grafia. Se é TS2339, o compilador não achou nada parecido e a conversa é outra: ou o campo não existe no
+tipo, ou o tipo não é o que você pensa. Olhe a frase seguinte da mensagem — ela costuma dizer o tipo do
+valor que você está tentando acessar, e é ali que mora a resposta.</p>
+
+<pre class="term">$ npx tsc --noEmit
+
+main.ts:8:6 - error TS2339: Property 'estoque' does not exist on
+type 'Produto'.
+
+8 cafe.estoque = 10;
+       ~~~~~~~
+
+main.ts:3:19 - error TS2551: Property 'lenght' does not exist on type
+'string[]'. Did you mean 'length'?
+
+3 console.log(nomes.lenght);
+                      ~~~~~~
+
+Found 2 errors in 1 file.
+</pre>
+<p>Os dois erros acima são irmãos e a diferença entre eles é só a sugestão. O primeiro aponta o nome
+inteiro, <code>estoque</code>, porque não há nada parecido no tipo. O segundo aponta <code>lenght</code> e
+oferece <code>length</code>. Em ambos, a sublinha cobre exatamente o nome da propriedade — não a variável, não
+a linha —, o que faz desse diagnóstico um dos mais fáceis de localizar no editor.</p>
+
+<dl class="anatomy">
+<dt>Property 'estoque'</dt>
+<dd>O nome que você tentou acessar, entre aspas simples. Copie da mensagem: é literalmente o texto que
+precisa existir (ou parar de existir) na declaração do tipo.</dd>
+<dt>does not exist on type</dt>
+<dd>“não existe no tipo”. Sempre no tipo, nunca no valor. Se o objeto tem o campo em tempo de execução, o
+tipo é que está desatualizado.</dd>
+<dt>'Produto'</dt>
+<dd>O tipo da variável. Se for um objeto literal escrito por extenso, você vê os campos ali na mensagem; se
+for um nome de interface, é lá que você vai mexer.</dd>
+<dt>Did you mean 'length'?</dt>
+<dd>A sugestão de nome parecido, que vem junto com o código TS2551. Aceitar a sugestão do editor resolve;
+insistir na grafia errada mantém o erro.</dd>
+<dt>~~~ (circunflexos)</dt>
+<dd>Cobrem só o nome da propriedade. É a marca mais precisa do compilador: dá para ver de relance qual
+acesso falhou numa cadeia longa.</dd>
+<dt>'32.9'</dt>
+<dd>Um caso especial: quando a variável vem de <code>const preco = 32.9</code>, o tipo inferido é o literal
+<code>32.9</code>, e <code>preco.length</code> dá TS2339 dizendo “não existe no tipo '32.9'”.</dd>
+</dl>
+
+<h2>3. Digitação ou contrato?</h2>
+<p>Existem duas causas e elas pedem consertos opostos. A primeira é <strong>digitação</strong>: você quis
+escrever <code>preco</code> e escreveu <code>precos</code>. O compilador não tem como saber sua intenção, mas
+costuma sugerir; quando sugere, o código é TS2551 e a resposta é aceitar a sugestão do editor. A segunda é
+<strong>contrato desatualizado</strong>: o campo é novo, existe no banco, existe no formulário, e a interface
+do TypeScript ficou para trás.</p>
+<p>Antes de escolher, faça a pergunta óbvia: o campo existe no dado real? Rode um <code>console.log</code> do
+objeto, olhe o JSON da API, abra a tabela. Se existe, o conserto é no tipo. Se não existe, o conserto é no
+acesso — e às vezes o campo “existia” só na cabeça de quem escreveu o código antigo, que funcionava por
+coincidência porque ninguém tinha adicionado validação.</p>
+<p>Há uma terceira causa, mais sutil, que é o <strong>tipo errado</strong>. Você acessa
+<code>pedido.cliente.nome</code> e o TS2339 reclama de <code>nome</code>. O problema não é
+<code>cliente</code> nem <code>nome</code>: é que <code>cliente</code> foi tipado como <code>string</code> em
+vez de objeto. A mensagem aponta o último ponto da cadeia, mas a causa está no primeiro elo. Cadeias longas
+com erro no fim quase sempre têm o tipo torto no começo.</p>
+
+<div class="tryts" data-goal="erro:TS2339;;js:nomes.tamnaho">
+  <p class="try-task">Aqui o código está certo. Provoque o erro: troque <code>nomes.length</code> por
+  <code>nomes.tamnaho</code> (o mesmo tipo de digitação que a pressa produz) e confirme no painel o TS2339
+  apontando o nome. O compilador não vai sugerir nada, porque a palavra é inventada.</p>
+<pre class="ts">const nomes: string[] = ['Café', 'Pão'];
+
+console.log(nomes.length);
+
+console.log(nomes.join(', '));
+</pre>
+<pre class="out">
+diagnósticos
+  nenhum — compila sem erro
+js emitido
+  "use strict";
+  const nomes = ['Café', 'Pão'];
+  console.log(nomes.length);
+  console.log(nomes.join(', '));
+rodou
+  2
+  Café, Pão
+</pre>
+<pre class="solucao">const nomes: string[] = ['Café', 'Pão'];
+
+console.log(nomes.tamnaho);
+
+console.log(nomes.join(', '));
+</pre>
+</div>
+
+<div class="cenario">
+<p class="cen-titulo">O campo novo que ninguém declarou</p>
+<p>O sistema ganhou “estoque mínimo” e a Ana regravou o formulário inteiro. O banco aceitou, a tela mostrou,
+e a interface <code>Produto</code> continuou com quatro campos. O TS2339 apareceu no relatório de reposição,
+longe do formulário. Já o vizinho, que usou <code>as any</code>, não viu erro nenhum — e descobriu em
+produção, com o relatório todo zerado.</p>
+</div>
+
+<h2>4. O objeto literal que “esquece” propriedades</h2>
+<p>Existe uma surpresa clássica: você cria um objeto com um campo extra, não anota nada, e tudo funciona.
+Depois alguém anota a variável com um tipo e o mesmo acesso começa a dar TS2339. Não é bruxaria. Sem
+anotação, o compilador infere o tipo a partir do valor, campo por campo: <code>const cafe = { nome: 'Café',
+preco: 32.9, estoque: 10 }</code> tem três propriedades, e <code>cafe.estoque</code> é válido. Com a
+anotação <code>const cafe: Produto</code>, a conferência passa a usar o tipo declarado — e o tipo manda.</p>
+<p>Isso tem nome: o excesso de propriedade em objeto literal é checado na hora da atribuição. Se você anota
+e o literal tem campo que o tipo não conhece, o compilador reclama ali mesmo, com TS2353 (“object literal may
+only specify known properties”). Se o objeto entra por outro caminho — uma variável intermediária, uma
+função —, a checagem de excesso não roda e o campo extra simplesmente desaparece do tipo. É por isso que
+muita gente jura que “o campo existe” e o compilador jura que não.</p>
+<p>A consequência prática é uma regra de estilo: se o objeto é um dado do domínio, anote com a interface. Se
+é um objeto descartável de três linhas, deixe a inferência. O problema surge no meio — objetos grandes,
+anotados pela metade, que ganham campos em um lugar e perdem no outro.</p>
+
+<div class="tryts" data-goal="ok:;;rodou:Café 10">
+  <p class="try-task">O cadastro de estoque esbarra no tipo <code>Produto</code>, que não tem o campo. O
+  conserto é no contrato: acrescente <code>estoque: number</code> à interface e ajuste o objeto. A meta pede
+  o painel limpo e <code>Café 10</code> na saída.</p>
+<pre class="ts">interface Produto {
+  nome: string;
+  preco: number;
+}
+
+const cafe: Produto = { nome: 'Café', preco: 32.9 };
+
+cafe.estoque = 10;
+
+console.log(cafe.nome, cafe.estoque);
+</pre>
+<pre class="out">
+diagnósticos
+  TS2339 · linha 8, coluna 6 · Property 'estoque' does not exist on type 'Produto'.
+  TS2339 · linha 10, coluna 29 · Property 'estoque' does not exist on type 'Produto'.
+js emitido
+  "use strict";
+  const cafe = { nome: 'Café', preco: 32.9 };
+  cafe.estoque = 10;
+  console.log(cafe.nome, cafe.estoque);
+rodou
+  Café 10
+</pre>
+<pre class="solucao">interface Produto {
+  nome: string;
+  preco: number;
+  estoque: number;
+}
+
+const cafe: Produto = { nome: 'Café', preco: 32.9, estoque: 10 };
+
+console.log(cafe.nome, cafe.estoque);
+</pre>
+</div>
+
+<h2>5. Acrescentar ao tipo: obrigatório ou opcional</h2>
+<p>Decidir que o campo entra no tipo é a metade; a outra é decidir se ele é obrigatório. Se <code>estoque:
+number</code> entra como obrigatório, todos os objetos daquele tipo passam a precisar do campo — inclusive os
+que já existiam no código e os que vêm de dados antigos no banco. O compilador vai listar cada um, e isso é
+bom: obriga você a decidir o que acontece quando o estoque não foi cadastrado.</p>
+<p>Se entra como <code>estoque?: number</code>, todo mundo continua compilando e a conta aparece na hora de
+usar: <code>cafe.estoque</code> passa a ser <code>number | undefined</code>, e o primeiro
+<code>.toFixed(2)</code> gera TS18048. Ou seja, opcional não é “mais fácil”: é adiar a decisão para o ponto
+de uso, onde você trata o caso ausente com <code>?? 0</code> ou com um <code>if</code>. A regra prática da
+Ana é: campo que sempre existe no negócio entra obrigatório; campo que pode não ter sido preenchido entra
+opcional, e o tratamento vai junto.</p>
+<p>Existe ainda o meio-termo que muita gente esquece: declarar o campo como obrigatório e dar valor padrão
+na criação, num único lugar — uma função <code>novoProduto()</code> que devolve o objeto completo. Assim o
+tipo não fica opcional e o resto do código não precisa se preocupar com ausência de campo. É a solução
+preferida em código de loja, onde “estoque zero” é um valor real e “estoque indefinido” é bug.</p>
+
+<div class="table-wrap">
+<table class="ref">
+<thead><tr><th>Como o campo entra no tipo</th><th>Quem quebra na hora</th><th>O que você escreve no uso</th></tr></thead>
+<tbody>
+<tr><td><code>estoque: number</code></td><td>todo objeto que não tem o campo passa a dar TS2322</td><td><code>cafe.estoque</code> direto</td></tr>
+<tr><td><code>estoque?: number</code></td><td>ninguém: compila tudo o que compilava</td><td><code>cafe.estoque ?? 0</code></td></tr>
+<tr><td><code>estoque: number | null</code></td><td>quem monta o objeto à mão</td><td><code>if (cafe.estoque !== null)</code></td></tr>
+<tr><td>obrigatório com valor padrão</td><td>só a função que cria o produto</td><td><code>cafe.estoque</code> direto</td></tr>
+</tbody>
+</table>
+</div>
+
+<h2>6. Union: a propriedade existe só de um lado</h2>
+<p>Quando o tipo é uma união, o TS2339 aparece com uma mensagem de duas partes. Se
+<code>valor</code> é <code>string | number</code> e você chama <code>valor.toFixed(2)</code>, a mensagem diz
+que a propriedade não existe em <code>string | number</code> e repete que não existe em
+<code>string</code>. Leia como “não dá para chamar isso sem saber qual dos dois é”. Acesso a propriedade em
+união só é permitido quando todos os lados têm a propriedade — <code>nome</code> em dois objetos que ambos
+têm <code>nome</code>, por exemplo.</p>
+<p>O conserto é estreitar antes de usar, com <code>typeof</code> para primitivos, <code>in</code> para
+propriedades e <code>===</code> para campo discriminante. Depois do <code>if</code>, o compilador sabe qual
+lado está na mão e libera o acesso. Esse é o assunto das aulas de narrowing do nível 1; aqui o que importa é
+que o TS2339 em união não pede para você alargar nada, e sim para separar os casos.</p>
+<p>Tem uma pegadinha: <code>let codigo: string | number = 42</code> seguido de <code>codigo.toFixed(2)</code>
+não dá erro nenhum, porque o compilador estreitou o tipo pela atribuição e sabe que ali é número. O TS2339
+de união aparece quando o valor chega por parâmetro ou por função — onde a atribuição não pode ser
+observada. Se o seu erro não aparece onde você esperava, é sinal de que o narrowing já aconteceu antes.</p>
+
+<div class="tryts" data-goal="nao:TS2339;;rodou:32.90">
+  <p class="try-task">A função formata um valor que pode ser texto ou número e chama <code>toFixed</code> em
+  cima da união — o painel mostra o TS2339. Separe os dois casos com <code>typeof</code> para o painel ficar
+  limpo e imprimir <code>32.90</code>.</p>
+<pre class="ts">function formatar(valor: string | number): string {
+  return valor.toFixed(2);
+}
+
+console.log(formatar(32.9));
+</pre>
+<pre class="out">
+diagnósticos
+  TS2339 · linha 2, coluna 16 · Property 'toFixed' does not exist on type 'string | number'. Property 'toFixed' does not exist on type 'string'.
+js emitido
+  "use strict";
+  function formatar(valor) {
+      return valor.toFixed(2);
+  }
+  console.log(formatar(32.9));
+rodou
+  32.90
+</pre>
+<pre class="solucao">function formatar(valor: string | number): string {
+  return typeof valor === 'number' ? valor.toFixed(2) : valor;
+}
+
+console.log(formatar(32.9));
+</pre>
+</div>
+
+<h2>7. Index signature: quando qualquer chave vale</h2>
+<p>Há tipos que aceitam qualquer nome de propriedade de propósito: são os que têm index signature, escritos
+como <code>{ [nome: string]: number }</code> ou, mais curto, <code>Record&lt;string, number&gt;</code>. Neles,
+<code>precos.pao</code> e <code>precos['bolo']</code> compilam sem TS2339, porque o contrato diz “todo texto é
+uma chave válida”. É o tipo certo para uma tabela de preços por código de produto, onde as chaves nascem
+depois do deploy.</p>
+<p>O preço dessa liberdade é que o compilador não sabe quais chaves existem de verdade, então não avisa
+quando você consulta uma que nunca foi cadastrada. Ele diz que o valor é <code>number</code>, e em tempo de
+execução pode ser <code>undefined</code>. Com <code>noUncheckedIndexedAccess</code> ligado no
+<code>tsconfig</code>, o tipo do acesso passa a ser <code>number | undefined</code> e o erro vira TS18048 —
+mais honesto, mais chato, e recomendado em código que lê dados de fora.</p>
+<p>O meio-termo é combinar a index signature com um tipo de chave conhecido: <code>Record&lt;'cafe' | 'pao' |
+'bolo', number&gt;</code>. Aí o compilador volta a conhecer os nomes e o TS2339 volta a proteger você: chave
+digitada errada dá erro, chave nova exige mudança explícita no tipo. É mais verboso e quase sempre vale a
+pena.</p>
+
+<div class="table-wrap">
+<table class="ref">
+<thead><tr><th>Situação</th><th>Acesso</th><th>Resultado</th></tr></thead>
+<tbody>
+<tr><td><code>Produto</code> sem o campo</td><td><code>cafe.estoque</code></td><td>TS2339: não existe no tipo</td></tr>
+<tr><td>nome parecido com um existente</td><td><code>nomes.lenght</code></td><td>TS2551: “did you mean length?”</td></tr>
+<tr><td>tipo <code>unknown</code></td><td><code>dado.nome</code></td><td>TS18046: é do tipo desconhecido</td></tr>
+<tr><td>tipo <code>Produto | null</code></td><td><code>cafe!.preco</code></td><td>erro de nulidade, não de propriedade</td></tr>
+<tr><td>campo opcional</td><td><code>cafe.estoque.toFixed()</code></td><td>TS18048: possivelmente undefined</td></tr>
+<tr><td>objeto literal com campo a mais</td><td><code>{ ..., estoque: 10 }</code></td><td>TS2353: propriedade desconhecida</td></tr>
+<tr><td><code>Record&lt;string, number&gt;</code></td><td><code>precos.bolo</code></td><td>compila; pode ser <code>undefined</code> na prática</td></tr>
+</tbody>
+</table>
+</div>
+
+<h2>8. Os primos do TS2339</h2>
+<p>Vale guardar a família toda porque as mensagens se parecem e o conserto é diferente em cada uma. O
+<strong>TS2551</strong> é TS2339 com sugestão: mesma causa, nome digitado errado. O <strong>TS18046</strong>
+aparece quando o tipo é <code>unknown</code> — o compilador não tem catálogo nenhum para consultar e pede que
+você prove o tipo antes. O <strong>TS18047</strong> e o <strong>TS18048</strong> são de nulidade: a
+propriedade existe, mas o objeto pode ser <code>null</code> ou <code>undefined</code>. O
+<strong>TS2353</strong> é o excesso de propriedade em objeto literal.</p>
+<p>A pergunta que separa todos eles é simples: o compilador sabe qual é o tipo? Se não sabe
+(<code>unknown</code>), é 18046. Se sabe e o nome não está lá, é 2339 ou 2551. Se sabe e o nome está lá mas a
+propriedade é opcional, é 18048 na hora de usar o valor. Saber em qual dessas quatro caixas o seu erro cai
+economiza a busca na internet e evita o conserto errado, que quase sempre é o <code>any</code>.</p>
+
+<h2>9. <code>any</code> e a propriedade fantasma</h2>
+<p>Quando o tipo é <code>any</code>, o TS2339 não existe: qualquer nome depois do ponto compila. Isso cria a
+pior categoria de bug, a propriedade fantasma. A Ana recebeu um JSON, anotou como <code>any</code> para
+“destravar” e escreveu <code>resposta.preco</code>. A API mandava <code>precos</code>, no plural. O
+compilador não disse nada, o programa imprimiu <code>undefined</code> e o caixa fechou com total errado sem
+nenhum erro vermelho na tela.</p>
+<p>Sair do <code>any</code> é o conserto estrutural. Duas receitas funcionam bem. A primeira é declarar a
+interface do que você espera e validar o que chega antes de usar — checar campo por campo, ou usar uma
+biblioteca de validação. A segunda é usar <code>unknown</code> em vez de <code>any</code>: aí o compilador
+não deixa você acessar nada sem estreitar, e o erro aparece na fronteira, que é o lugar barato.</p>
+<p>Existe também o <code>any</code> indireto, que engana mais: uma função sem anotação de retorno que devolve
+<code>qualquer coisa</code>; um objeto criado com <code>JSON.parse</code>; um <code>as any</code> no meio de
+uma cadeia. Quando o TS2339 aparece “do nada” num arquivo que compilava ontem, procure o
+<code>any</code> que entrou hoje — o compilador só voltou a conferir porque em algum lugar o tipo ficou
+concreto.</p>
+
+<div class="cenario">
+<p class="cen-titulo">O relatório que lia <code>preco</code> de um texto</p>
+<p>O relatório de vendas percorria os itens e fazia <code>item.produto.preco</code>. Num passo anterior
+alguém gravou <code>produto</code> como o nome do produto, em texto. O TS2339 estourou em
+<code>preco</code>, mas o problema estava em <code>produto</code>. A leitura certa é de trás para frente:
+qual é o tipo de <code>item.produto</code>? A resposta estava na interface <code>ItemVenda</code>, e o
+conserto foi renomear o campo para <code>nomeProduto</code> e criar <code>produto: Produto</code>.</p>
+</div>
+
+<div class="cenario">
+<p class="cen-titulo">O estoque que veio do banco sem o campo</p>
+<p>A consulta antiga do banco não trazia <code>estoque</code>, e a Ana marcou o campo como opcional para
+parar de brigar. Uma semana depois o relatório somou <code>undefined</code> com números e imprimiu
+<code>NaN</code>. O TS18048 tinha avisado no ponto de uso, mas o aviso foi calado com <code>!</code>. O
+conserto final foi trazer o campo na consulta e tratá-lo como obrigatório — o tipo estava certo em reclamar.</p>
+</div>
+
+<h2>10. Um roteiro de trinta segundos</h2>
+<p>Quatro perguntas, na ordem. Primeira: o código é TS2339 ou TS2551? Se tem sugestão, é digitação, e o
+conserto é aceitar. Segunda: qual tipo a mensagem cita? Se é um objeto literal escrito por extenso, você
+enxerga os campos ali; se é um nome, abra a declaração. Terceira: o campo existe no dado real? Se existe, o
+tipo está desatualizado; se não, o acesso está errado. Quarta: o campo deve ser obrigatório ou opcional, e
+onde o caso ausente vai ser tratado?</p>
+<p>Se a resposta da segunda pergunta for <code>any</code> ou <code>unknown</code>, pare tudo e tipe de
+verdade. No <code>any</code>, o TS2339 vai embora e o bug fica. No <code>unknown</code>, você ganha um TS18046
+que é fácil de resolver com uma checagem. Nenhum dos dois se resolve com mais um <code>as</code>.</p>
+
+<pre class="term">$ npx tsc --noEmit
+$ node main.js
+Café 10
+32.90
+</pre>
+<p>Depois do conserto, o terminal fica assim: nada de diagnóstico e a saída certa. Repare que o
+<code>tsc</code> não escreve “sucesso” — o silêncio é o recibo. A Ana aprendeu a rodar os dois comandos
+juntos, <code>tsc --noEmit &amp;&amp; node main.js</code>, porque o segundo só roda se o primeiro aprovar, e
+isso evita testar um programa que nem compila.</p>
+
+<div class="exercise">
+<p class="ex-titulo">Complete a interface</p>
+<div class="ex-code">interface Produto {
+  nome: string;
+  preco: number;
+  estoque: <input data-answer="number">;
+  fornecedor?: <input data-answer="string">;
+}
+
+const cafe: Produto = { nome: 'Café', preco: 32.9, estoque: 10 };
+
+console.log(cafe.<input data-answer="estoque">.toFixed(0));
+
+function formatar(valor: string | number): string {
+  return <input data-answer="typeof valor === 'number'"> ? valor.toFixed(2) : valor;
+}</div>
+<p class="ex-dica">Dica: <code>estoque</code> é contado em unidades inteiras mas o tipo continua
+<code>number</code>; <code>fornecedor</code> tem o ponto de interrogação, então pode ou não vir. O acesso no
+<code>console.log</code> é o campo que você acabou de declarar. E a função precisa estreitar a união antes de
+chamar um método que só existe em um dos lados.</p>
+</div>
+
+<div class="mc" data-answer="2"><p class="mc-q">1. O objeto tem <code>estoque</code> em tempo de execução,
+mas o TS2339 aparece. Por quê?</p>
+<label><input type="radio" name="q1"> porque o TypeScript não enxerga propriedades de objetos</label>
+<label><input type="radio" name="q1"> porque o tipo declarado não tem a propriedade, e o tipo manda</label>
+<label><input type="radio" name="q1"> porque o campo foi criado depois da compilação</label>
+</div>
+<div class="mc" data-answer="3"><p class="mc-q">2. Qual é o conserto quando o campo é novo e passou a existir
+no negócio?</p>
+<label><input type="radio" name="q2"> acessar com colchetes: <code>cafe['estoque']</code></label>
+<label><input type="radio" name="q2"> apagar a anotação da variável</label>
+<label><input type="radio" name="q2"> acrescentar o campo à interface, obrigatório ou opcional</label>
+</div>
+<div class="mc" data-answer="1"><p class="mc-q">3. O que muda quando o erro sai como TS2551 em vez de
+TS2339?</p>
+<label><input type="radio" name="q3"> o compilador achou um nome parecido e sugere a correção</label>
+<label><input type="radio" name="q3"> o erro é de nulidade e não de propriedade</label>
+<label><input type="radio" name="q3"> o objeto é <code>any</code> e o acesso está liberado</label>
+</div>
+
+<h2>Resumo</h2>
+<p>TS2339 é “esta propriedade não existe neste tipo”: o compilador consulta o catálogo do tipo e o nome não
+está lá. O tipo manda, não o objeto — por isso o erro parece injusto quando o campo existe em memória mas não
+na interface. As causas são três: digitação (que costuma virar TS2551, com sugestão), contrato desatualizado
+(campo novo que ninguém declarou) e tipo errado em algum elo anterior da cadeia. Os consertos acompanham:
+corrigir a grafia, acrescentar o campo ao tipo — obrigatório quando sempre existe, opcional quando pode
+faltar, sempre com o tratamento do caso ausente — e, quando o valor é uma união, estreitar com
+<code>typeof</code>, <code>in</code> ou campo discriminante antes de acessar. Index signature e
+<code>Record</code> liberam qualquer chave, mas desligam a proteção; use com chaves conhecidas quando puder.
+E lembre da família de códigos: 2551 é 2339 com sugestão, 18046 é tipo <code>unknown</code>, 18047 e 18048 são
+nulidade, 2353 é campo a mais em objeto literal. Na próxima aula, o TS7006: o erro que aparece quando o
+parâmetro de uma função não tem tipo nenhum.</p>
+
+<div class="pager"></div>
+</div>
+</main>
+</div>
+
+<script src="assets/site.js"></script>
+</body>
+</html>

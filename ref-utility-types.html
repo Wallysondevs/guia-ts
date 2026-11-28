@@ -1,0 +1,402 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Cheatsheet de utility types | Guia TypeScript</title>
+<meta name="description" content="Consulta dos utility types do TypeScript: Partial, Required, Pick, Omit, Readonly, Record, Exclude, Extract, ReturnType, Parameters e Awaited, com exemplos e erros.">
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="assets/style.css">
+<script>(function(){try{var t=localStorage.getItem("tema");if(t)document.documentElement.setAttribute("data-theme",t);}catch(e){}})();</script>
+</head>
+<body>
+<div class="layout">
+<nav class="sidebar" id="sidebar" aria-label="Tópicos"></nav>
+<main class="main">
+<div class="content">
+<div class="pager"></div>
+
+<h1>Cheatsheet de utility <span class="hl">types</span></h1>
+<p class="intro">A Ana tem uma interface <code>Produto</code> com quatro campos e descobriu que precisa de cinco
+formas diferentes dela: uma para o formulário de cadastro, uma para a atualização parcial, uma para a vitrine sem o
+custo, uma para criar sem o identificador e uma para o relatório congelado. Copiar a interface cinco vezes é o
+caminho que enche o arquivo de regra repetida e de erro quando o preço muda de nome. Esta folha é a consulta dos
+utility types — os tipos prontos que <em>recebem</em> um tipo e devolvem outro —, com o que cada um faz, o que ele
+custa e os quatro erros que aparecem quando a chave está errada.</p>
+
+<h2>1. O que é um utility type</h2>
+<p>Um utility type é um tipo que recebe outro tipo como argumento, do mesmo jeito que uma função recebe um valor.
+<code>Partial&lt;Produto&gt;</code> não é o <code>Produto</code>: é uma forma nova, calculada a partir dele, em que
+todos os campos ficaram opcionais. O compilador monta essa forma na hora da conferência e joga fora depois — não
+sobra nenhuma linha no JavaScript emitido e nenhuma checagem em tempo de execução. Se a Ana escrever
+<code>Readonly&lt;Produto&gt;</code> e mandar o objeto para um servidor, nada é congelado de verdade: quem congela
+em execução é <code>Object.freeze</code>, e essa é uma diferença que se cobra caro em revisão de código.</p>
+<p>Os utility types vêm na biblioteca padrão do TypeScript, na forma de tipos genéricos com condicionais e mapped
+types. Você não instala nada, não importa nada e não declara nada: <code>Partial</code>, <code>Pick</code>,
+<code>Omit</code> e companhia já estão no vocabulário global, do mesmo jeito que <code>Array</code>. A lista
+inteira tem menos de vinte nomes, e uns oito cobrem quase todo o código de aplicação. Os outros aparecem em
+biblioteca, em definição de tipo de framework e no dia em que você precisa extrair o retorno de uma função que não
+é sua.</p>
+<p>A leitura em voz alta ajuda a não errar a ordem dos argumentos. <code>Pick&lt;Produto, 'nome' | 'preco'&gt;</code>
+diz “pegue de Produto os campos nome e preço”. <code>Omit&lt;Produto, 'custo'&gt;</code> diz “omita de Produto o
+custo, mantenha o resto”. <code>Record&lt;Tamanho, number&gt;</code> diz “registro com chave de tamanho e valor
+numérico”. Se a frase em português sai torta, o argumento está na ordem errada — e o compilador reclama com um
+código que a gente vê na seção 8.</p>
+
+<h2>2. Partial e Required: a forma inteira opcional</h2>
+<p><code>Partial&lt;Produto&gt;</code> percorre os campos e põe <code>?</code> em todos. A aplicação clássica é a
+função de atualização: a Ana recebe do formulário só o que o usuário mexeu, então <code>{ preco: 34.9 }</code> é
+uma mudança válida e completa. Sem <code>Partial</code>, a chamada falha com <code>TS2345</code> reclamando de
+<code>nome</code> e <code>estoque</code> ausentes — e é exatamente esse o erro da primeira caixa desta página.
+Com <code>Partial</code>, o mesmo objeto passa, e o corpo da função resolve o resto com spread.</p>
+<p>O preço dessa flexibilidade aparece na primeira leitura. Cada campo de <code>Partial&lt;Produto&gt;</code> tem
+tipo <code>number | undefined</code>, porque ele pode não ter vindo. Somar <code>p.preco</code> direto dá
+<code>TS18048</code>, “‘p.preco’ is possibly ‘undefined’”, e o conserto não é <code>!</code>: é tratar o caso, com
+<code>?? 0</code> ou com uma checagem antes. Muita gente acha que <code>Partial</code> “deixou o campo opcional e
+por isso o compilador relaxou”; é o contrário: ele ficou mais exigente na leitura, porque o campo pode faltar.</p>
+<p><code>Required&lt;Produto&gt;</code> faz o inverso: tira o <code>?</code> de todos os campos. É o tipo certo para
+a função que <em>completa</em> um rascunho — ela recebe <code>Partial&lt;Produto&gt;</code> e devolve
+<code>Required&lt;Produto&gt;</code>, prometendo que nada ficou faltando. Na prática, <code>Required</code>
+aparece bem menos, porque a maioria das interfaces já nasce com os campos obrigatórios e só os marca opcionais
+quando o dado realmente pode faltar. Se você está usando <code>Required</code> para desfazer um
+<code>Partial</code> que virou obrigatório no meio do caminho, vale revisar a interface original.</p>
+
+<pre class="term">$ cat main.ts
+interface Produto { nome: string; preco: number }
+
+function comDesconto(p: Partial&lt;Produto&gt;) {
+  return p.preco * 0.9;
+}
+
+$ npx tsc --noEmit
+main.ts:4:10 - error TS18048: 'p.preco' is possibly 'undefined'.
+
+Found 1 error in main.ts:4
+</pre>
+<p>A mensagem não diz que <code>Partial</code> está errado: diz que a leitura precisa de cuidado. As duas saídas
+honestas são <code>p.preco ?? 0</code>, quando zero faz sentido como padrão, ou uma checagem
+<code>if (p.preco === undefined) return 0;</code> antes da conta. O <code>!</code> no fim da expressão também
+cala o compilador, mas cala o erro sem tratar o caso — e no dia em que o formulário mandar só o nome, a conta
+imprime <code>NaN</code> no lugar do preço.</p>
+
+<h2>3. Pick e Omit: escolher o que entra</h2>
+<p><code>Pick</code> monta uma forma com os campos que você listar, e a lista é uma união de nomes literais:
+<code>Pick&lt;Produto, 'nome' | 'preco'&gt;</code>. É o tipo da vitrine da loja, que mostra nome e preço e não tem
+por que carregar custo, estoque e código fiscal. O ganho não é só de tamanho: a função que recebe
+<code>Pick&lt;Produto, 'nome' | 'preco'&gt;</code> não pode mexer no custo, porque o custo não existe naquele
+tipo. Isso é encapsulamento feito só de tipo, sem classe e sem <code>private</code>.</p>
+<p><code>Omit</code> é o irmão preguiçoso: em vez de listar o que fica, você lista o que sai.
+<code>Omit&lt;Produto, 'id'&gt;</code> é a forma do payload de criação, quando o banco ainda vai gerar o
+identificador. É prático, e é por isso que aparece tanto — mas tem um custo: quem lê o tipo precisa saber o que é
+<code>Produto</code> para descobrir o que sobrou. Em interfaces grandes, prefira <code>Pick</code> quando a tela
+mostra três campos e <code>Omit</code> quando ela mostra todos menos um. A regra prática é simples: liste o menor
+conjunto.</p>
+<p>Os dois exigem que a chave exista. Escrever <code>Pick&lt;Produto, 'estoqi'&gt;</code> não devolve uma forma
+vazia com um campo que nunca vai existir: o compilador responde <code>TS2344</code>, “Type ‘"estoqi"’ does not
+satisfy the constraint ‘keyof Produto’”, e a mensagem já entrega o conserto ao dizer que a chave tem de ser uma das
+de <code>keyof Produto</code>. Esse é o tipo de erro que parece assustador e resolve-se em dois segundos quando
+você reconhece o código.</p>
+
+<p>Juntando as quatro formas no vocabulário da loja, fica fácil ver qual serve para cada tela:</p>
+
+<div class="table-wrap">
+<table class="ref">
+<thead><tr><th>Forma derivada</th><th>Campos que sobram</th><th>Uso na loja</th><th>O que fica de fora</th></tr></thead>
+<tbody>
+<tr><td><code>Produto</code></td><td>todos</td><td>depósito e relatório</td><td>nada</td></tr>
+<tr><td><code>Pick&lt;Produto, 'nome' | 'preco'&gt;</code></td><td>nome, preço</td><td>vitrine e busca</td><td>custo, estoque, id</td></tr>
+<tr><td><code>Omit&lt;Produto, 'id'&gt;</code></td><td>todos menos id</td><td>criar produto novo</td><td>o id, que o banco gera</td></tr>
+<tr><td><code>Omit&lt;Produto, 'custo'&gt;</code></td><td>todos menos custo</td><td>API pública</td><td>o custo, que é segredo</td></tr>
+<tr><td><code>Partial&lt;Omit&lt;Produto, 'id'&gt;&gt;</code></td><td>todos menos id, opcionais</td><td>formulário em rascunho</td><td>o id e a obrigação de preencher</td></tr>
+</tbody>
+</table>
+</div>
+
+<h2>4. Readonly e Record: congelar e mapear</h2>
+<p><code>Readonly&lt;Produto&gt;</code> marca todos os campos como <code>readonly</code>, e a consequência é que
+atribuir a qualquer um deles passa a ser erro de compilação. O uso natural é a função que só lê: ao anotar o
+parâmetro como <code>Readonly&lt;Produto&gt;</code>, você documenta que não vai alterar nada e impede o deslize de
+escrever <code>p.preco = 0</code> no meio do cálculo. Duas ressalvas importantes. Primeiro, é congelamento
+<strong>raso</strong>: se <code>Produto</code> tiver um campo <code>detalhes</code> que é um objeto, o
+<code>Readonly</code> impede trocar o objeto, mas não impedir alterar <code>detalhes.peso</code>. Segundo, é só em
+tempo de compilação: <code>Object.freeze</code> é outra coisa e continua sendo necessário quando o objeto passa
+para código que não é seu.</p>
+<p><code>Record&lt;K, V&gt;</code> descreve o objeto usado como dicionário: chaves do tipo <code>K</code>, valores
+do tipo <code>V</code>. A Ana usa dois formatos. <code>Record&lt;Tamanho, number&gt;</code> é o mapa de preço por
+tamanho de copo: como <code>Tamanho</code> é uma união de literais, o compilador exige todos os tamanhos e recusa
+uma chave inventada. <code>Record&lt;string, Produto&gt;</code> é o catálogo por código de barras: qualquer chave
+entra, e o valor é sempre um produto. É a mesma ideia de assinatura de índice, com uma diferença de intenção: a
+assinatura de índice descreve campos soltos dentro de uma interface; o <code>Record</code> descreve o objeto
+inteiro.</p>
+<p>Uma pegadinha de <code>Record</code>: a chave <code>string</code> não garante que a chave exista. Ler
+<code>catalogo['123']</code> devolve <code>Produto</code>, sem <code>undefined</code>, mesmo que o código não
+esteja lá — em execução, vem <code>undefined</code>. Quem quer essa proteção usa
+<code>Record&lt;string, Produto | undefined&gt;</code>, ou liga a flag <code>noUncheckedIndexedAccess</code> no
+<code>tsconfig</code>, que faz o compilador tratar toda leitura por índice como possivelmente ausente.</p>
+
+<p>O resumo das duas seções anteriores, com a coluna que mais importa: o que cada uma <em>não</em> protege.</p>
+
+<div class="table-wrap">
+<table class="ref">
+<thead><tr><th>Escrita</th><th>Bloqueia</th><th>Não bloqueia</th><th>Quem protege em execução</th></tr></thead>
+<tbody>
+<tr><td><code>readonly preco: number</code></td><td>trocar o preço</td><td>nada além disso</td><td>ninguém: é só tipo</td></tr>
+<tr><td><code>Readonly&lt;Produto&gt;</code></td><td>trocar qualquer campo do primeiro nível</td><td>alterar objeto aninhado</td><td><code>Object.freeze</code> raso</td></tr>
+<tr><td><code>Record&lt;Tamanho, number&gt;</code></td><td>esquecer um tamanho, inventar chave</td><td>valor negativo</td><td>validação na fronteira</td></tr>
+<tr><td><code>Record&lt;string, Produto&gt;</code></td><td>valor de tipo errado</td><td>chave inexistente</td><td>checar <code>undefined</code></td></tr>
+<tr><td><code>Map&lt;string, Produto&gt;</code></td><td>valor de tipo errado</td><td>chave inexistente</td><td><code>map.get</code> devolve <code>undefined</code></td></tr>
+</tbody>
+</table>
+</div>
+
+<h2>5. Exclude, Extract e NonNullable: trabalhar na união</h2>
+<p>Estes três não montam forma de objeto: eles filtram membros de uma união. <code>Exclude&lt;Tamanho, 'GG'&gt;</code>
+devolve a união sem o membro listado — útil para o cálculo de desconto que só vale nos tamanhos antigos.
+<code>Extract&lt;Tamanho, 'P' | 'M'&gt;</code> faz o contrário: mantém apenas o que aparece na lista. É o par
+“menos isto” e “só isto”, e a diferença entre eles é a mesma que existe entre <code>Omit</code> e
+<code>Pick</code> no mundo dos objetos.</p>
+<p><code>Nullable</code> não existe; o que existe é a negação dele.
+<code>NonNullable&lt;string | null | undefined&gt;</code> devolve <code>string</code> e é a forma canônica de dizer
+“depois da validação, isto não é mais nulo”. Ele aparece muito em código que recebe configuração opcional e
+normaliza no começo do módulo, e também em tipagem de <code>Map.get</code>, que devolve <code>V | undefined</code>.
+Se você se pegar escrevendo <code>NonNullable</code> em todo campo, provavelmente a fronteira do sistema está mal
+tipada: o ideal é que o nulo seja resolvido uma vez, na entrada, e não espalhado por trinta anotações.</p>
+<p>Há um caso em que <code>Extract</code> brilha: a união discriminada. Se <code>EventoLoja</code> é
+<code>PedidoCriado | PedidoPago | PedidoCancelado</code>, e cada um tem o campo <code>tipo</code> com um literal
+diferente, <code>Extract&lt;EventoLoja, { tipo: 'PedidoPago' }&gt;</code> devolve exatamente o tipo do evento de
+pagamento. É a forma de nomear um membro específico da união sem repetir a interface do evento — e o nome
+acompanha a interface quando ela mudar, o que a cópia manual não faz. Guarde esse uso: ele resolve o tipo de um
+manipulador de evento específico sem <code>as</code> nenhum.</p>
+
+<div class="table-wrap">
+<table class="ref">
+<thead><tr><th>Utility</th><th>O que faz</th><th>Exemplo</th><th>Quando usar</th></tr></thead>
+<tbody>
+<tr><td><code>Partial&lt;T&gt;</code></td><td>todos os campos opcionais</td><td><code>Partial&lt;Produto&gt;</code></td><td>atualização parcial, rascunho</td></tr>
+<tr><td><code>Required&lt;T&gt;</code></td><td>todos obrigatórios</td><td><code>Required&lt;Filtro&gt;</code></td><td>depois de completar o rascunho</td></tr>
+<tr><td><code>Pick&lt;T, K&gt;</code></td><td>mantém as chaves K</td><td><code>Pick&lt;Produto, 'nome'&gt;</code></td><td>vitrine, resumo de tela</td></tr>
+<tr><td><code>Omit&lt;T, K&gt;</code></td><td>remove as chaves K</td><td><code>Omit&lt;Produto, 'id'&gt;</code></td><td>payload de criação</td></tr>
+<tr><td><code>Readonly&lt;T&gt;</code></td><td>campos só de leitura</td><td><code>Readonly&lt;Produto&gt;</code></td><td>parâmetro que não muda</td></tr>
+<tr><td><code>Record&lt;K, V&gt;</code></td><td>dicionário K para V</td><td><code>Record&lt;Tamanho, number&gt;</code></td><td>mapa de preço, catálogo</td></tr>
+<tr><td><code>Exclude&lt;T, U&gt;</code></td><td>tira da união</td><td><code>Exclude&lt;Tamanho, 'GG'&gt;</code></td><td>desconto só em alguns casos</td></tr>
+<tr><td><code>Extract&lt;T, U&gt;</code></td><td>deixa só o que casa</td><td><code>Extract&lt;Evento, { tipo: 'Pago' }&gt;</code></td><td>membro de união discriminada</td></tr>
+</tbody>
+</table>
+</div>
+
+<div class="tryts" data-goal="ok:;;nao:TS2345">
+  <p class="try-task">A função de atualização exige um produto inteiro, mas o formulário manda só o campo que
+  mudou. Troque o tipo de <code>mudanca</code> por <code>Partial&lt;Produto&gt;</code> para a caixa compilar sem
+  <code>TS2345</code>.</p>
+<pre class="ts">interface Produto {
+  nome: string;
+  preco: number;
+  estoque: number;
+}
+
+function atualizar(p: Produto, mudanca: Produto): Produto {
+  return { ...p, ...mudanca };
+}
+
+const cafe: Produto = { nome: 'Café', preco: 32.9, estoque: 10 };
+
+console.log(atualizar(cafe, { preco: 34.9 }).preco);
+</pre>
+<pre class="out">
+diagnósticos
+  TS2345 · linha 13, coluna 29 · Argument of type '{ preco: number; }' is not assignable to parameter of type 'Produto'. Type '{ preco: number; }' is missing the following properties from type 'Produto': nome, estoque
+js emitido
+  "use strict";
+  function atualizar(p, mudanca) {
+      return { ...p, ...mudanca };
+  }
+  const cafe = { nome: 'Café', preco: 32.9, estoque: 10 };
+  console.log(atualizar(cafe, { preco: 34.9 }).preco);
+rodou
+  34.9
+</pre>
+<pre class="solucao">interface Produto {
+  nome: string;
+  preco: number;
+  estoque: number;
+}
+
+function atualizar(p: Produto, mudanca: Partial&lt;Produto&gt;): Produto {
+  return { ...p, ...mudanca };
+}
+
+const cafe: Produto = { nome: 'Café', preco: 32.9, estoque: 10 };
+
+console.log(atualizar(cafe, { preco: 34.9 }).preco);
+</pre>
+</div>
+
+<h2>6. ReturnType, Parameters e Awaited</h2>
+<p>Estes três não remodelam objeto nem união: eles leem o que uma função já declarou. <code>ReturnType</code>
+devolve o tipo do retorno. Para isso você passa o <em>tipo</em> da função, e é aí que a palavra
+<code>typeof</code> entra: <code>type Retorno = ReturnType&lt;typeof totalDoPedido&gt;</code>. Escrever
+<code>ReturnType&lt;totalDoPedido&gt;</code> sem <code>typeof</code> dá <code>TS2749</code>, “‘totalDoPedido’
+refers to a value, but is being used as a type here. Did you mean ‘typeof totalDoPedido’?” — a mensagem é longa e
+o conserto está dentro dela.</p>
+<p><code>Parameters</code> faz o mesmo com os parâmetros e devolve uma tupla.
+<code>Parameters&lt;typeof atualizar&gt;</code> é <code>[p: Produto, mudanca: Partial&lt;Produto&gt;]</code>, e
+<code>Parameters&lt;typeof atualizar&gt;[1]</code> é o tipo do segundo argumento. Isso é ouro quando você escreve
+um auxiliar genérico — um <code>log</code> que recebe a função e os mesmos argumentos — sem duplicar a lista. E
+<code>Awaited&lt;T&gt;</code> desembrulha promessa: se a função devolve <code>Promise&lt;number&gt;</code> e você
+quer o número, <code>Awaited&lt;ReturnType&lt;typeof buscarPreco&gt;&gt;</code> resolve sem repetir
+<code>number</code> em lugar nenhum.</p>
+<p>A regra que vale para os três: use quando o tipo já existe em algum lugar e repeti-lo cria risco de
+divergência. Em código de aplicação, o caso mais comum é <code>ReturnType</code> sobre uma função de biblioteca
+cujo retorno é enorme, e <code>Awaited</code> dentro de um tipo genérico. Em código simples, anotar
+<code>number</code> na mão é mais legível do que uma cadeia de três utility types — e legibilidade ganha de
+esperteza em revisão de código.</p>
+
+<div class="tryts" data-goal="rodou:22.5;;nao:TS2322">
+  <p class="try-task">O tipo <code>Retorno</code> foi copiado da função com <code>ReturnType</code>, então ele é
+  número — e a variável recebeu texto. Troque o valor por uma chamada de
+  <code>totalDoPedido([4.5, 6, 12])</code> para o painel imprimir <code>22.5</code> sem <code>TS2322</code>.</p>
+<pre class="ts">function totalDoPedido(itens: number[]): number {
+  return itens.reduce((soma, p) =&gt; soma + p, 0);
+}
+
+type Retorno = ReturnType&lt;typeof totalDoPedido&gt;;
+
+const total: Retorno = 'caro';
+
+console.log(total);
+</pre>
+<pre class="out">
+diagnósticos
+  TS2322 · linha 7, coluna 7 · Type 'string' is not assignable to type 'number'.
+js emitido
+  "use strict";
+  function totalDoPedido(itens) {
+      return itens.reduce((soma, p) =&gt; soma + p, 0);
+  }
+  const total = 'caro';
+  console.log(total);
+rodou
+  caro
+</pre>
+<pre class="solucao">function totalDoPedido(itens: number[]): number {
+  return itens.reduce((soma, p) =&gt; soma + p, 0);
+}
+
+type Retorno = ReturnType&lt;typeof totalDoPedido&gt;;
+
+const total: Retorno = totalDoPedido([4.5, 6, 12]);
+
+console.log(total);
+</pre>
+</div>
+
+<div class="table-wrap">
+<table class="ref">
+<thead><tr><th>Utility</th><th>Do que precisa</th><th>Devolve</th><th>Erro típico</th></tr></thead>
+<tbody>
+<tr><td><code>ReturnType&lt;F&gt;</code></td><td>tipo de função</td><td>o retorno</td><td><code>TS2749</code> sem <code>typeof</code></td></tr>
+<tr><td><code>Parameters&lt;F&gt;</code></td><td>tipo de função</td><td>tupla dos parâmetros</td><td><code>TS2344</code> se não for função</td></tr>
+<tr><td><code>Awaited&lt;T&gt;</code></td><td>promessa</td><td>o valor de dentro</td><td>—</td></tr>
+<tr><td><code>InstanceType&lt;C&gt;</code></td><td>construtor</td><td>a instância</td><td><code>TS2344</code> se não for construtor</td></tr>
+<tr><td><code>ConstructorParameters&lt;C&gt;</code></td><td>construtor</td><td>tupla do construtor</td><td>—</td></tr>
+<tr><td><code>Uppercase&lt;S&gt;</code></td><td>literal de texto</td><td>texto em maiúscula</td><td><code>string</code> continua <code>string</code></td></tr>
+</tbody>
+</table>
+</div>
+
+<h2>7. Os de string e os de classe</h2>
+<p>Existe uma família de quatro que trabalha com texto: <code>Uppercase</code>, <code>Lowercase</code>,
+<code>Capitalize</code> e <code>Uncapitalize</code>. Eles só fazem algo útil quando o argumento é um literal,
+porque o compilador não tem como transformar o tipo <code>string</code> em maiúsculas. Se a Ana tem
+<code>type Tamanho = 'p' | 'm' | 'g'</code>, então <code>Uppercase&lt;Tamanho&gt;</code> é exatamente
+<code>'P' | 'M' | 'G'</code>; se o tipo fosse <code>string</code>, o resultado seria <code>string</code> e o
+trabalho teria sido perdido. Esses quatro pipocam em biblioteca que monta nome de evento, como
+<code>`on${Capitalize&lt;T&gt;}`</code>.</p>
+<p>Os de classe são menos frequentes mas não têm mistério. <code>InstanceType&lt;T&gt;</code> devolve o tipo da
+instância a partir do construtor — útil quando você recebe uma classe como argumento de fábrica.
+<code>ConstructorParameters&lt;T&gt;</code> devolve a tupla de argumentos do construtor, e
+<code>ThisParameterType&lt;T&gt;</code> extrai o tipo do <code>this</code> de uma função, o que só aparece em
+tipagem de framework. <code>ThisType&lt;T&gt;</code>, por outro lado, não é um operador de leitura: ele marca o
+tipo de <code>this</code> dentro de um objeto literal, e é a engrenagem que faz a opção <code>methods</code> do
+Vue 3 ser tipada.</p>
+<p>Há ainda os nomes de nicho que valem reconhecer sem decorar: <code>OmitThisParameter</code>,
+<code>NoInfer</code> (introduzido para impedir que o compilador infira um genérico por um argumento específico) e
+<code>Awaited</code>, que já apareceu na seção anterior. Se você abrir a definição de qualquer um deles no editor
+— Ctrl+clique em <code>Partial</code> — vai encontrar um mapped type de quatro linhas. Vale a pena fazer isso uma
+vez: perde o medo e você percebe que o mecanismo por trás dos utility types é o mesmo que você já usa em
+<code>keyof</code> e em tipo condicional.</p>
+
+<h2>8. Quando o utility type atrapalha</h2>
+<p>O limite é de legibilidade, e ele aparece rápido. <code>Omit&lt;Partial&lt;Pick&lt;Produto, 'nome' | 'preco'
+| 'estoque'&gt;&gt;, never&gt;</code> é um tipo válido e uma péssima ideia: ninguém lê isso em revisão, e a
+mensagem de erro passa a citar a cadeia inteira. Quando a forma é importante, dê um nome:
+<code>type ProdutoParaCadastro = Omit&lt;Produto, 'id'&gt;</code> e use o nome em todo lugar. O erro passa a falar
+<code>ProdutoParaCadastro</code>, o editor mostra o nome no hover, e a definição fica num lugar só.</p>
+<p>Outro limite: <code>Partial</code> é raso. Ele não desce para os objetos de dentro, e o
+<code>DeepPartial</code> que todo mundo procura não vem na biblioteca padrão — cada projeto escreve o seu ou usa a
+versão de uma biblioteca. Se você se pegar tentando <code>Partial</code> dentro de <code>Partial</code> na mão, é
+sinal de que o formulário está pedindo uma forma própria: vale declarar o tipo do formulário campo por campo, com
+os campos que ele realmente tem, em vez de derivar de uma entidade de banco.</p>
+<p>E o último limite, o mais importante: utility type não valida nada em execução. <code>Partial&lt;Produto&gt;</code>
+aceita <code>{ preco: "caro" }</code>? Aceita, se o tipo de <code>preco</code> for <code>number</code> — não,
+recusa; mas aceita <code>{ preco: -1 }</code>, porque o tipo não sabe o que é preço negativo. A conferência é de
+forma, não de regra de negócio. Validação de verdade entra na fronteira, com código ou biblioteca, e o tipo só
+descreve o resultado depois que a validação passou.</p>
+
+
+<dl class="anatomy">
+<dt>Omit</dt>
+<dd>O nome do utility, escrito exatamente assim e sempre em maiúscula na primeira letra. Vem da biblioteca padrão;
+não há <code>import</code> a fazer.</dd>
+<dt>&lt; … , … &gt;</dt>
+<dd>Os sinais de menor e maior delimitam os argumentos de tipo. O primeiro é sempre o tipo de entrada; o segundo é
+a chave, a união ou o tipo auxiliar, conforme o utility.</dd>
+<dt>Produto</dt>
+<dd>O tipo de entrada, que pode ser interface, type alias ou até uma união. <code>Partial</code> distribui sobre
+objetos; <code>Exclude</code> e <code>Extract</code> distribuem sobre uniões.</dd>
+<dt>'preco'</dt>
+<dd>A chave, entre aspas, porque é um tipo literal. Sem aspas, o compilador procura uma variável chamada
+<code>preco</code> e falha com “Cannot find name”.</dd>
+<dt>keyof Produto</dt>
+<dd>O que o segundo argumento tem de satisfazer em <code>Pick</code> e <code>Omit</code>. É a restrição que produz
+o <code>TS2344</code> quando a chave não existe.</dd>
+<dt>typeof f</dt>
+<dd>Como passar uma função existente para <code>ReturnType</code> e <code>Parameters</code>: eles querem o tipo,
+e <code>typeof</code> transforma o valor no tipo dele.</dd>
+</dl>
+
+<pre class="term">$ cat main.ts
+interface Produto { nome: string; preco: number }
+type Vitrine = Pick&lt;Produto, 'estoqi'>;
+
+$ npx tsc --noEmit
+main.ts:2:31 - error TS2344: Type '"estoqi"' does not satisfy the constraint 'keyof Produto'.
+
+Found 1 error in main.ts:2
+</pre>
+<p>A linha 2 e a coluna 31 apontam para a chave, não para o tipo. A leitura útil é sempre a mesma: o primeiro tipo
+citado é o que o compilador espera, o segundo é o que chegou. Aqui ele espera <code>keyof Produto</code>, que é
+<code>'nome' | 'preco'</code>, e chegou <code>'estoqi'</code>, que não está na lista. Digitou <code>estoque</code>
+com <code>i</code> e a interface não tem esse campo — o compilador só percebeu porque foi obrigado a validar a
+chave.</p>
+
+<h2>Resumo</h2>
+<p>Utility type é tipo que recebe tipo. <code>Partial</code> deixa tudo opcional e cobra o tratamento de
+<code>undefined</code> na leitura; <code>Required</code> faz o contrário e aparece quando a função completa o
+rascunho. <code>Pick</code> mantém as chaves listadas, <code>Omit</code> remove as listadas, e a chave precisa
+existir, senão vem <code>TS2344</code> com a dica de <code>keyof</code>. <code>Readonly</code> congela só o
+primeiro nível e só em tempo de compilação; <code>Record</code> descreve dicionário e não garante que a chave
+existe em execução. <code>Exclude</code> e <code>Extract</code> filtram uniões, e <code>Extract</code> é o jeito
+limpo de nomear um membro de união discriminada. <code>ReturnType</code> e <code>Parameters</code> leem a função e
+exigem <code>typeof</code>; <code>Awaited</code> desembrulha promessa. Os quatro de string só funcionam sobre
+literal. E o conselho que fecha a folha: dê nome ao resultado quando ele for importante, não empilhe três
+utility types numa linha e lembre que nada disso roda — quem valida preço negativo é código, não tipo.</p>
+
+<div class="pager"></div>
+</div>
+</main>
+</div>
+
+<script src="assets/site.js"></script>
+</body>
+</html>

@@ -1,0 +1,508 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Unions discriminadas | Guia TypeScript</title>
+<meta name="description" content="Unions discriminadas: o campo de tipo literal que deixa o compilador estreitar cada membro, a checagem com never e os erros TS2339 e TS2678 explicados.">
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="assets/style.css">
+<script>(function(){try{var t=localStorage.getItem("tema");if(t)document.documentElement.setAttribute("data-theme",t);}catch(e){}})();</script>
+</head>
+<body>
+<div class="layout">
+<nav class="sidebar" id="sidebar" aria-label="Tópicos"></nav>
+<main class="main">
+<div class="content">
+<div class="pager"></div>
+
+<h1>Unions <span class="hl">discriminadas</span></h1>
+<p class="intro">A Ana vende café, pão e bolo, e o caixa dela aceita três formas de pagamento: pix, cartão e
+dinheiro. Cada forma guarda uma informação diferente — a chave do pix, os quatro últimos dígitos do cartão,
+o troco do dinheiro —, e todas chegam na mesma função. Escrever três funções separadas funciona até a
+segunda semana; escrever uma função só, com uma union, é o que escala. Nesta aula você aprende o padrão que
+faz uma union valer a pena: um campo com tipo literal que diz ao compilador qual membro está na sua frente.
+É o mesmo recurso que você vai usar em toda resposta de API, todo status de pedido e todo estado de tela.
+Tudo compila e roda de verdade nas caixas, com o mesmo compilador do seu terminal.</p>
+
+<div class="note">
+<strong>Você vai aprender</strong>
+<ul>
+  <li>Por que uma union de dois objetos recusa o acesso a um campo que só existe em um deles.</li>
+  <li>O que é o <em>discriminante</em>: um campo com tipo literal, igual em todos os membros do union.</li>
+  <li>Por que <code>tipo: string</code> não estreita nada e <code>tipo: 'pix'</code> estreita tudo.</li>
+  <li>Como ler os erros <code>TS2339</code>, <code>TS2678</code> e o <code>TS2322</code> que nasce do <code>never</code>.</li>
+  <li>A checagem de exaustividade: o <code>default</code> que quebra a compilação quando falta um caso.</li>
+  <li>Onde esse padrão aparece na loja e por que ele não valida dado que vem de fora.</li>
+</ul>
+</div>
+
+<h2>1. O problema: dois formatos no mesmo parâmetro</h2>
+<p>Comece pela cena mais comum. A Ana tem uma função que imprime o resumo de um pagamento para o cupom. No
+começo ela escreveu o tipo na mão, com dois objetos que não têm nada em comum: um com <code>chave</code>,
+outro com <code>final</code>. É a tradução direta do que ela sabe em JavaScript — “ou vem isso, ou vem
+aquilo”. A função recebe esse tipo e tenta ler <code>p.chave</code> para montar o texto.</p>
+<p>O compilador recusa, e a mensagem assusta na primeira vez: <code>Property 'chave' does not exist on type
+'Pagamento'</code>. A tradução honesta é: “não posso deixar você ler <code>chave</code>, porque o
+<code>Pagamento</code> pode ser o outro formato, e o outro formato não tem esse campo”. Repare que o
+raciocínio é o inverso do que a gente costuma esperar. O TypeScript não está dizendo que o campo não
+existe — ele está dizendo que o campo não existe <em>em todos os formatos possíveis</em>. Enquanto um dos
+membros da union não tiver a propriedade, o acesso é inseguro, e o compilador prefere reclamar agora do que
+deixar você descobrir no caixa.</p>
+<p>Há duas saídas ruins e uma boa. Ruim: escrever <code>any</code> no parâmetro e seguir a vida. Ruim: usar
+<code>as</code> para afirmar que o objeto tem o campo. Boa: ensinar ao compilador como distinguir os
+formatos. Para isso você precisa de um campo que exista nos dois e que tenha um valor diferente em cada um
+— e é isso que a próxima seção constrói.</p>
+
+<h2>2. O campo que diz qual é qual</h2>
+<p>A ideia é simples e poderosa: dê a cada formato uma etiqueta. No pix, um campo <code>tipo</code> com o
+valor <code>'pix'</code>; no cartão, o mesmo campo <code>tipo</code> com o valor <code>'cartao'</code>. O
+valor não é uma variável: é o próprio texto escrito no código. O TypeScript chama isso de <em>tipo
+literal</em>: o tipo <code>'pix'</code> é o conjunto que contém exatamente um valor, aquele texto. Uma
+propriedade anotada com <code>'pix'</code> só aceita <code>'pix'</code> — nem <code>'Pix'</code>, nem
+<code>'PIX'</code>, nem <code>'pix '</code> com espaço no fim.</p>
+<p>Agora o passo que faz a mágica. Quando a union é <code>Pix | Cartao</code> e você pergunta
+<code>p.tipo === 'pix'</code>, o compilador percebe que só o primeiro membro pode entrar naquele
+<code>if</code>. Dentro do bloco, o tipo de <code>p</code> deixa de ser a union e passa a ser apenas
+<code>Pix</code>; no <code>else</code>, passa a ser <code>Cartao</code>. Isso tem nome técnico — análise de
+fluxo de controle —, mas o efeito prático é o que interessa: o compilador estreita o tipo pelo caminho que o
+seu código percorre, e você ganha acesso aos campos específicos de cada formato sem escrever uma asserção
+sequer.</p>
+<p>O detalhe que separa o padrão de um quase-padrão é o tipo do discriminante. Se você anotar
+<code>tipo: string</code> em cada membro, a comparação não estreita nada, porque qualquer texto cabe em
+<code>string</code> e o compilador não consegue eliminar nenhum membro: os dois continuam possíveis, e
+<code>p.chave</code> volta a ser erro. Só o literal — o valor escrito no tipo, entre aspas — permite a
+eliminação. É por isso que o padrão se chama <em>union discriminada</em> e não “union com um campo
+qualquer”.</p>
+
+<dl class="anatomy">
+<dt>type Pagamento = Pix | Cartao</dt>
+<dd>O nome guarda-chuva do union. Não é um objeto: é a promessa de que o valor será um dos membros, e só
+um. Fica melhor com um nome no plural de ideias (“Pagamento”, “Evento”, “Resultado”) do que com um nome
+técnico.</dd>
+<dt>type Pix = { tipo: 'pix'; chave: string }</dt>
+<dd>O membro. Todo membro tem o campo <code>tipo</code> com o mesmo nome e um literal diferente. Os outros
+campos podem variar à vontade: é justamente aí que está a informação que você quer acessar com
+segurança.</dd>
+<dt>tipo: 'pix'</dt>
+<dd>O discriminante. Precisa ser literal — aspas simples ou duplas em volta do valor, sem anotação
+<code>string</code>. Use sempre o mesmo nome (<code>tipo</code>, <code>kind</code> ou <code>tag</code>) em
+todos os membros.</dd>
+<dt>if (p.tipo === 'pix')</dt>
+<dd>O teste que estreita. Também funciona com <code>switch (p.tipo)</code>, com <code>===</code> e com
+comparação de duas propriedades. Dentro do bloco, <code>p</code> é <code>Pix</code>; fora dele, volta a ser
+a union.</dd>
+<dt>switch (p.tipo) { case 'pix': … }</dt>
+<dd>A forma que escala. Cada <code>case</code> abre um membro; o compilador confere que o valor do
+<code>case</code> existe na union e estreita o tipo dentro do bloco correspondente.</dd>
+<dt>const nunca: never = p</dt>
+<dd>A checagem de exaustividade. No <code>default</code>, se todos os casos foram tratados, o tipo de
+<code>p</code> é <code>never</code> e a linha compila. Se faltar um caso, o compilador reclama ali — e é
+esse aviso que impede o bug de chegar em produção.</dd>
+</dl>
+
+<h2>3. Por que o literal estreita e a string não</h2>
+<p>Vale entender o mecanismo, porque ele reaparece em toda union do guia. O compilador guarda, para cada
+variável, um conjunto de tipos possíveis naquele ponto do código. No começo, <code>p</code> é
+<code>Pix | Cartao</code>. Ao encontrar <code>p.tipo === 'pix'</code>, ele compara o valor esperado com o
+tipo do discriminante em cada membro: em <code>Pix</code>, o campo é <code>'pix'</code>, que é compatível;
+em <code>Cartao</code>, é <code>'cartao'</code>, que não é. O membro incompatível sai do conjunto, e o que
+sobra é <code>Pix</code>.</p>
+<p>Se o campo fosse <code>string</code> nos dois membros, a comparação seria compatível com os dois — e
+nenhum sairia do conjunto. Aí o acesso a <code>p.chave</code> continuaria proibido, e a mensagem de erro
+seria idêntica à do começo, o que dá a impressão de que “o TypeScript não entendeu”. Ele entendeu: o que
+faltou foi informação no tipo. Esse é o ponto que mais separa quem usa unions de verdade de quem só as
+declara.</p>
+<p>Outro detalhe: o estreitamento não é permanente. Ele vale de acordo com o caminho do código. Se você
+atribui outro valor a <code>p</code> no meio da função, o compilador volta a considerar a union inteira. Se
+você passa <code>p</code> para outra função, lá dentro o tipo volta a ser a union — a informação do
+<code>if</code> não atravessa a fronteira da chamada. É por isso que, em código real, o padrão costuma vir
+acompanhado de funções pequenas que recebem <code>Pix</code>, e não <code>Pagamento</code>.</p>
+
+<pre class="term">$ npx tsc --noEmit
+
+main.ts:4:12 - error TS2339: Property 'chave' does not exist on type 'Pagamento'.
+  Property 'chave' does not exist on type '{ final: string; }'.
+
+4   return p.chave;
+             ~~~~~
+
+Found 1 error.
+</pre>
+<p>A segunda linha da mensagem é a parte que a gente aprende a pular e não devia: ela diz <em>em qual
+membro</em> a propriedade falta. Quando o union tem dez membros, é essa linha que aponta o culpado. A
+tradução para o português do dia a dia: “o campo existe em um dos formatos e não no outro; trate os dois
+casos”. E o "<code>Found 1 error</code>" no fim é só o resumo — o que importa é o código e o sublinhado.</p>
+<p>Depois de corrigir, vale olhar o JavaScript gerado. As declarações <code>type</code> somem por inteiro e
+o <code>if</code> continua igual, comparando texto com texto. O navegador nunca soube que existia um
+discriminante; quem usou a informação foi o compilador, na hora de conferir o arquivo.</p>
+
+<pre class="term">$ npx tsc main.ts
+$ cat main.js
+"use strict";
+function resumo(p) {
+    if (p.tipo === 'pix')
+        return p.chave;
+    return p.final;
+}
+console.log(resumo({ tipo: 'pix', chave: 'ana@loja.test' }));
+</pre>
+
+<h2>4. Acesso seguro dentro de cada membro</h2>
+<p>Com o discriminante no lugar, a função fica parecida com o que você já escreveria em JavaScript, só que
+com garantia. No ramo do pix, você lê <code>p.chave</code>; no ramo do cartão, <code>p.final</code>. Se
+alguém trocar os campos de lugar, o compilador acusa na hora, porque dentro do <code>if</code> o tipo é
+exatamente <code>Pix</code>. Esse é o ganho concreto: o erro de digitação deixa de ser um
+<code>undefined</code> na tela do cliente e passa a ser uma linha vermelha no editor.</p>
+<p>Campos comuns a todos os membros podem ser lidos antes do teste. Se todo pagamento tem
+<code>valor</code>, coloque <code>valor: number</code> em cada membro e leia <code>p.valor</code> fora do
+<code>if</code>: o compilador deixa, porque a propriedade existe em todos. A repetição nos membros é
+proposital — é mais fácil de ler do que um tipo base com interseção.</p>
+<p>O que não se pode fazer é usar o discriminante como se fosse um booleano qualquer. <code>if
+(p.tipo)</code> compila, mas não estreita nada útil: todo texto é verdadeiro, menos a string vazia. O teste
+precisa comparar com um valor específico, e <code>===</code> é a comparação do time da Ana.</p>
+
+<div class="tryts" data-goal="ok:;;js:p.tipo === 'pix'">
+  <p class="try-task">A função <code>resumo</code> recebe um pagamento que pode ser pix ou cartão e tenta ler
+  <code>p.chave</code>, campo que só existe no pix. Acrescente o campo <code>tipo</code> com o literal de
+  cada formato e trate os dois casos com um <code>if</code>, até a caixa compilar sem diagnóstico nenhum.</p>
+<pre class="ts">type Pagamento = { chave: string } | { final: string };
+
+function resumo(p: Pagamento): string {
+  return p.chave;
+}
+
+console.log(resumo({ chave: 'ana@loja.test' }));
+</pre>
+<pre class="out">
+diagnósticos
+  TS2339 · linha 4, coluna 12 · Property 'chave' does not exist on type 'Pagamento'. Property 'chave' does not exist on type '{ final: string; }'.
+js emitido
+  "use strict";
+  function resumo(p) {
+      return p.chave;
+  }
+  console.log(resumo({ chave: 'ana@loja.test' }));
+rodou
+  ana@loja.test
+</pre>
+<pre class="solucao">type Pix = { tipo: 'pix'; chave: string };
+type Cartao = { tipo: 'cartao'; final: string };
+type Pagamento = Pix | Cartao;
+
+function resumo(p: Pagamento): string {
+  if (p.tipo === 'pix') return p.chave;
+  return p.final;
+}
+
+console.log(resumo({ tipo: 'pix', chave: 'ana@loja.test' }));
+</pre>
+</div>
+
+<h2>5. O <code>switch</code> e a checagem de exaustividade</h2>
+<p>Com dois formatos, um <code>if</code> resolve. Com três ou quatro, o <code>switch</code> fica melhor e
+abre uma porta que o <code>if</code> não abre: a checagem de exaustividade. A ideia é colocar no
+<code>default</code> uma linha que só compila se <code>p</code> tiver sido reduzido a <code>never</code> —
+ou seja, se todos os casos já foram tratados. A linha clássica é <code>const nunca: never = p;</code>. Se
+faltar um caso, o tipo de <code>p</code> ainda é o membro que sobrou, e o compilador reclama com
+<code>TS2322</code>: “Type 'Dinheiro' is not assignable to type 'never'”.</p>
+<p>Traduzindo: “existe um formato de pagamento que este <code>switch</code> não trata”. Você recebe esse
+aviso no momento em que adiciona o dinheiro ao union — não no dia em que o primeiro cliente paga em
+dinheiro e o cupom sai vazio. Esse é o tipo de erro que o TypeScript pega e o JavaScript não: o novo caso
+aparece longe de onde a decisão foi tomada, e o compilador faz a ponte entre os dois lugares.</p>
+<p>Duas armadilhas comuns. A primeira é usar <code>default</code> para devolver um valor de fallback em vez
+do <code>never</code>; aí o código compila hoje e continua compilando quando o union crescer, e o novo caso
+cai silenciosamente no fallback. A segunda é escrever o <code>never</code> sem o <code>return</code> depois,
+deixando a função terminar com <code>undefined</code> — em modo estrito com <code>noImplicitReturns</code>
+isso vira erro, e mesmo sem ele o cupom sai incompleto. O jeito seguro é <code>return nunca;</code> ou
+lançar uma exceção, que nunca acontece em tempo de execução.</p>
+
+<div class="tryts" data-goal="rodou:Dinheiro troco 5;;nao:TS2322">
+  <p class="try-task">O <code>switch</code> conhece o pix e o cartão, mas esqueceu o dinheiro; o
+  <code>never</code> do <code>default</code> acusa isso com <code>TS2322</code>. Complete o caso que falta
+  sem tirar a checagem de exaustividade — a caixa só passa quando o painel não tiver mais
+  <code>TS2322</code> e o console imprimir o resumo do pagamento em dinheiro.</p>
+<pre class="ts">type Pix = { tipo: 'pix'; chave: string };
+type Cartao = { tipo: 'cartao'; final: string };
+type Dinheiro = { tipo: 'dinheiro'; troco: number };
+type Pagamento = Pix | Cartao | Dinheiro;
+
+function forma(p: Pagamento): string {
+  switch (p.tipo) {
+    case 'pix': return 'Pix ' + p.chave;
+    case 'cartao': return 'Cartão final ' + p.final;
+    default: {
+      const nunca: never = p;
+      return nunca;
+    }
+  }
+}
+
+console.log(forma({ tipo: 'dinheiro', troco: 5 }));
+</pre>
+<pre class="out">
+diagnósticos
+  TS2322 · linha 11, coluna 13 · Type 'Dinheiro' is not assignable to type 'never'.
+js emitido
+  "use strict";
+  function forma(p) {
+      switch (p.tipo) {
+          case 'pix': return 'Pix ' + p.chave;
+          case 'cartao': return 'Cartão final ' + p.final;
+          default: {
+              const nunca = p;
+              return nunca;
+          }
+      }
+  }
+  console.log(forma({ tipo: 'dinheiro', troco: 5 }));
+rodou
+  {"tipo":"dinheiro","troco":5}
+</pre>
+<pre class="solucao">type Pix = { tipo: 'pix'; chave: string };
+type Cartao = { tipo: 'cartao'; final: string };
+type Dinheiro = { tipo: 'dinheiro'; troco: number };
+type Pagamento = Pix | Cartao | Dinheiro;
+
+function forma(p: Pagamento): string {
+  switch (p.tipo) {
+    case 'pix': return 'Pix ' + p.chave;
+    case 'cartao': return 'Cartão final ' + p.final;
+    case 'dinheiro': return 'Dinheiro troco ' + p.troco;
+    default: {
+      const nunca: never = p;
+      return nunca;
+    }
+  }
+}
+
+console.log(forma({ tipo: 'dinheiro', troco: 5 }));
+</pre>
+</div>
+
+<h2>6. Comparar com um valor que não existe</h2>
+<p>Quem vem de JavaScript escreve <code>case 'paga'</code> sem pensar duas vezes, e o compilador responde
+com <code>TS2678</code>: <code>Type '"paga"' is not comparable to type 'Situacao'</code>. A leitura é
+literal: o valor <code>'paga'</code> não faz parte do conjunto <code>'novo' | 'pago'</code>. Esse erro é um
+presente, porque o <code>case</code> nunca seria executado — em JavaScript, o <code>switch</code> cairia no
+<code>default</code> e ninguém notaria até um cliente reclamar do cupom.</p>
+<p>O <code>TS2678</code> também aparece quando o discriminante é comparado com um valor de outro tipo, como
+<code>case 1</code> num campo que só aceita texto. E aparece quando você renomeia um valor do union e
+esquece de atualizar um <code>case</code> antigo: o compilador aponta cada sobra. Em código grande, essa é a
+forma mais barata de fazer uma renomeação com segurança — muito melhor do que procurar a string no projeto
+inteiro e torcer.</p>
+<p>Vale notar a diferença entre <code>==</code> e <code>===</code> aqui. O TypeScript estreita os dois, mas
+só o <code>===</code> é confiável para literais, porque o <code>==</code> converte tipos e pode casar coisas
+que você não esperava. O time da Ana combinou de usar <code>===</code> em todas as comparações de
+discriminante, sem exceção, e essa convenção some com uma categoria inteira de dúvida.</p>
+
+<div class="tryts" data-goal="nao:TS2678">
+  <p class="try-task">O <code>switch</code> tem um <code>case 'paga'</code>, escrito sem o “o” final. Rode
+  como está, leia o <code>TS2678</code> e troque o valor por um dos que existem em <code>Situacao</code>. A
+  meta exige que o código do erro não apareça mais no painel.</p>
+<pre class="ts">type Situacao = 'novo' | 'pago';
+
+function rotulo(s: Situacao): string {
+  switch (s) {
+    case 'pago': return 'Pago';
+    case 'paga': return 'Pago';
+  }
+  return 'Em aberto';
+}
+
+console.log(rotulo('novo'));
+</pre>
+<pre class="out">
+diagnósticos
+  TS2678 · linha 6, coluna 10 · Type '"paga"' is not comparable to type 'Situacao'.
+js emitido
+  "use strict";
+  function rotulo(s) {
+      switch (s) {
+          case 'pago': return 'Pago';
+          case 'paga': return 'Pago';
+      }
+      return 'Em aberto';
+  }
+  console.log(rotulo('novo'));
+rodou
+  Em aberto
+</pre>
+<pre class="solucao">type Situacao = 'novo' | 'pago';
+
+function rotulo(s: Situacao): string {
+  switch (s) {
+    case 'pago': return 'Pago';
+    case 'novo': return 'Em aberto';
+  }
+  return 'Em aberto';
+}
+
+console.log(rotulo('novo'));
+</pre>
+</div>
+
+<h2>7. As formas de union e o que cada uma libera</h2>
+<p>Nem toda union de objetos é discriminada, e a diferença aparece no que você consegue fazer sem
+asserção. A tabela abaixo resume as quatro variações que você vai encontrar em código de verdade. Ela serve
+como referência rápida: quando um acesso a campo falhar com <code>TS2339</code>, olhe a segunda coluna e
+descubra se o problema é o discriminante ausente, o discriminante com tipo largo ou simplesmente a falta de
+um teste.</p>
+
+<div class="table-wrap">
+<table class="ref">
+<thead><tr><th>Declaração</th><th>O que dá para ler sem teste</th><th>Diagnóstico típico</th></tr></thead>
+<tbody>
+<tr><td><code>{ chave: string } | { final: string }</code></td><td>nada além de <code>Object</code></td><td><code>TS2339</code> ao ler <code>chave</code></td></tr>
+<tr><td><code>{ tipo: string; chave: string } | { tipo: string; final: string }</code></td><td>só <code>tipo</code>, e como <code>string</code></td><td><code>TS2339</code> mesmo depois do <code>if</code></td></tr>
+<tr><td><code>{ tipo: 'pix'; chave: string } | { tipo: 'cartao'; final: string }</code></td><td><code>tipo</code>, e cada membro dentro do seu ramo</td><td>nenhum, se todos os ramos voltarem</td></tr>
+<tr><td>o mesmo, com <code>switch</code> e <code>const x: never = p</code></td><td>tudo, com garantia de que nenhum membro ficou de fora</td><td><code>TS2322</code> quando falta um caso</td></tr>
+<tr><td><code>{ tipo: 'pix' } | { final: string }</code></td><td>nada: o discriminante falta em um membro</td><td><code>TS2339</code> em <code>p.tipo</code></td></tr>
+</tbody>
+</table>
+</div>
+<p>A última linha é a que engana mais gente: o discriminante precisa existir em <em>todos</em> os membros,
+inclusive nos que parecem óbvios. Um membro sem o campo faz o compilador tratar
+<code>p.tipo</code> como possivelmente <code>undefined</code> e desliga a eliminação. Se o campo é opcional
+(<code>tipo?: 'pix'</code>), o efeito é parecido: existe um terceiro estado — ausente — que precisa ser
+tratado, e a maioria dos <code>switch</code> não trata.</p>
+
+<h2>8. Quando o discriminante vem de fora</h2>
+<p>Este é o aviso que vale a aula inteira. Uma union discriminada descreve o que o seu programa espera; ela
+não valida o que chega. Se a resposta da API manda <code>{ "tipo": "PIX" }</code> em maiúsculas, ou manda
+<code>"tipo": "boleto"</code> porque o servidor ganhou um formato novo, o TypeScript não tem como saber. Ele
+confia na anotação que você escreveu. Escrever <code>const p = dados as Pagamento</code> é uma promessa, não
+uma conferência: em tempo de execução o valor é o que veio, e o <code>switch</code> cai no
+<code>default</code> com um <code>never</code> que na verdade é um objeto qualquer.</p>
+<p>O caminho honesto tem duas etapas. Primeiro validar: checar que o campo existe, que é texto e que está
+entre os valores conhecidos. Segundo, só então, deixar o valor entrar no sistema tipado. Em projeto
+pequeno, a validação é um <code>if</code> com três comparações; em projeto grande, é uma biblioteca de
+validação. O importante é a ordem: validar antes de anotar, nunca depois.</p>
+<p>Há um efeito colateral bom nesse arranjo: quando o servidor passa a mandar um formato novo, o
+<code>never</code> do <code>switch</code> transforma o esquecimento em erro de compilação — mas só se o valor
+validado fizer parte do union.</p>
+
+<div class="cenario">
+<p class="cen-titulo">O cupom saiu com o campo errado</p>
+<p>A função de impressão lia <code>p.chave</code> para todo pagamento. No pix funcionava; no cartão, saía
+<code>undefined</code> no cupom. Em JavaScript isso passa batido; com a union discriminada, o compilador
+recusa a leitura antes de o código rodar. A correção foi de dez minutos: criar <code>Pix</code> e
+<code>Cartao</code>, mover cada campo para o seu membro e tratar os dois no <code>if</code>.</p>
+</div>
+
+<div class="cenario">
+<p class="cen-titulo">O formato novo entrou sem ninguém ver</p>
+<p>O servidor passou a aceitar boleto. O union do front continuava com pix, cartão e dinheiro. Como o
+<code>switch</code> tinha <code>default</code> devolvendo “Outro”, o boleto caiu lá e ninguém percebeu por
+duas semanas. A correção foi trocar o fallback pelo <code>never</code>: agora, no dia em que o boleto
+entra no union, a compilação quebra naquele ponto e obriga a escrever o caso.</p>
+</div>
+
+<div class="cenario">
+<p class="cen-titulo">O discriminante mudou de nome em um membro só</p>
+<p>Um refactor trocou <code>tipo</code> por <code>kind</code> apenas no membro do pix. O resultado foi um
+<code>TS2339</code> em um arquivo distante, falando de uma propriedade que “não existe”. Quando o
+discriminante não está em todos os membros, o compilador deixa de reconhecer o padrão e o estreitamento
+desaparece — o erro aparece longe da causa. Manter o nome do campo igual em todos os membros é parte do
+contrato.</p>
+</div>
+
+<h2>9. O padrão na loja da Ana</h2>
+<p>Depois de aprender o mecanismo, você começa a ver unions discriminadas em todo lugar. Toda tela que
+carrega dado tem três estados; todo pedido tem um ciclo de vida; todo pagamento tem um formato. O que muda
+é o nome do campo e a quantidade de informação que cada membro carrega. A tabela abaixo é o mapa que a Ana
+desenhou no caderno e que virou o vocabulário do projeto dela.</p>
+
+<div class="table-wrap">
+<table class="ref">
+<thead><tr><th>Tipo</th><th>Discriminante</th><th>Valores</th><th>O que existe só em alguns membros</th></tr></thead>
+<tbody>
+<tr><td><code>Pagamento</code></td><td><code>tipo</code></td><td><code>'pix'</code>, <code>'cartao'</code>, <code>'dinheiro'</code></td><td><code>chave</code>, <code>final</code>, <code>troco</code></td></tr>
+<tr><td><code>Pedido</code></td><td><code>estado</code></td><td><code>'novo'</code>, <code>'pago'</code>, <code>'cancelado'</code></td><td><code>pagoEm</code> só em pago; <code>motivo</code> só em cancelado</td></tr>
+<tr><td><code>Busca</code></td><td><code>estado</code></td><td><code>'carregando'</code>, <code>'pronto'</code>, <code>'erro'</code></td><td><code>itens</code> em pronto; <code>mensagem</code> em erro</td></tr>
+<tr><td><code>Entrega</code></td><td><code>modalidade</code></td><td><code>'retirada'</code>, <code>'entrega'</code></td><td><code>endereco</code> só na entrega; <code>balcao</code> só na retirada</td></tr>
+</tbody>
+</table>
+</div>
+<p>Repare que dois tipos usam <code>estado</code> como discriminante. Isso é convenção, não obrigação: o
+compilador não exige nome nenhum, só que o campo exista em todos os membros com literais distintos. O time
+da Ana escolheu <code>estado</code> para coisas que mudam com o tempo e <code>tipo</code> para coisas que
+não mudam — um pagamento não vira outro pagamento; um pedido muda de estado.</p>
+<p>Em outras linguagens, o mesmo recurso se chama <em>tagged union</em> ou <em>sum type</em>. O TypeScript
+não tem palavra-chave para isso: é uma union de objetos com um campo literal, e o analisador de fluxo faz o
+resto.</p>
+
+<h2>10. Os erros que mais aparecem</h2>
+<p>O primeiro e mais caro é anotar o discriminante como <code>string</code>. Compila, parece certo, e o
+estreitamento simplesmente não acontece. O sintoma é sempre o mesmo: um <code>TS2339</code> que você jura
+que deveria ter sumido, mesmo com o <code>if</code> no lugar. O conserto é tirar a anotação e deixar o
+literal: <code>tipo: 'pix'</code>, não <code>tipo: 'pix' as string</code>, nem
+<code>tipo: 'pix' | string</code> — que é pior ainda, porque volta a ser <code>string</code>.</p>
+<p>O segundo é esquecer um membro. Union com quatro formatos e <code>switch</code> com três casos: o
+<code>never</code> pega, mas só se você o escreveu.</p>
+<p>O terceiro é tentar acessar campo de um membro fora do ramo dele, contando com a “boa vontade” do
+compilador. Não existe boa vontade: fora do ramo, o tipo é a union, e o acesso é recusado.</p>
+<p>O quarto é usar <code>as</code> para “resolver” o erro. Asserção não estreita nem valida: ela só cala o
+compilador, que é a ferramenta que você veio usar. Quando a asserção parece a solução, quase sempre o tipo
+está mal desenhado.</p>
+
+<div class="exercise">
+<p class="ex-titulo">Complete a union do frete</p>
+<div class="ex-code">type Retirada = { <input data-answer="tipo">: <input data-answer="'retirada'">; loja: string };
+type Entrega = { tipo: 'entrega'; <input data-answer="endereco">: string };
+
+type Frete = <input data-answer="Retirada \| Entrega">;
+
+function custo(f: Frete): number {
+  if (f.tipo === 'retirada') return 0;
+  return f.endereco.length;
+}</div>
+<p class="ex-dica">Dica: o nome do campo do discriminante é sempre o mesmo nos dois membros, e o valor vai
+entre aspas simples, porque é literal. O tipo do frete é a união dos dois membros, com a barra vertical entre
+eles.</p>
+</div>
+
+<div class="mc" data-answer="2"><p class="mc-q">1. Por que <code>type Pagamento = { tipo: string; chave:
+string } | { tipo: string; final: string }</code> não estreita nada no <code>if (p.tipo === 'pix')</code>?</p>
+<label><input type="radio" name="q1"> porque o <code>if</code> precisa ser um <code>switch</code></label>
+<label><input type="radio" name="q1"> porque <code>string</code> aceita qualquer texto, então os dois membros continuam possíveis</label>
+<label><input type="radio" name="q1"> porque o campo <code>tipo</code> não pode se repetir nos membros</label>
+</div>
+<div class="mc" data-answer="3"><p class="mc-q">2. O que significa <code>const nunca: never = p</code> no
+<code>default</code> de um <code>switch</code> sobre o discriminante?</p>
+<label><input type="radio" name="q2"> que o valor <code>p</code> é sempre <code>null</code> no fim</label>
+<label><input type="radio" name="q2"> que a função pode devolver qualquer coisa ali</label>
+<label><input type="radio" name="q2"> que todos os casos foram tratados; se faltar um, o compilador reclama com TS2322</label>
+</div>
+<div class="mc" data-answer="1"><p class="mc-q">3. O compilador acusou <code>TS2678</code> em um
+<code>case 'paga'</code>. O que isso quer dizer?</p>
+<label><input type="radio" name="q3"> que <code>'paga'</code> não faz parte do union do discriminante</label>
+<label><input type="radio" name="q3"> que o <code>switch</code> não aceita texto</label>
+<label><input type="radio" name="q3"> que falta um <code>default</code> no <code>switch</code></label>
+</div>
+
+<h2>Resumo</h2>
+<p>Uma union discriminada é uma union de objetos com um campo comum cujo valor é um literal diferente em
+cada membro — o discriminante. É esse campo que permite ao compilador eliminar membros ao longo do código:
+dentro de <code>if (p.tipo === 'pix')</code>, <code>p</code> é <code>Pix</code> e os campos daquele formato
+ficam liberados; fora, o tipo volta a ser a union inteira. Se o discriminante for <code>string</code>, nada
+é eliminado, e o <code>TS2339</code> continua aparecendo por mais testes que você escreva.</p>
+<p>Com três ou mais membros, o <code>switch</code> organiza melhor e abre espaço para a checagem de
+exaustividade: no <code>default</code>, <code>const nunca: never = p</code> transforma “esqueci um caso” em
+erro de compilação, com <code>TS2322</code> nomeando o membro que sobrou. Comparar o discriminante com um
+valor que não existe é <code>TS2678</code>, outro erro que o JavaScript não daria e que evita um
+<code>case</code> morto.</p>
+<p>O padrão resolve o desenho do seu código, não a fronteira com o mundo. Dado que chega de API, formulário
+ou banco continua sendo texto até você validar; <code>as Pagamento</code> não valida nada. Valide primeiro,
+anote depois. Na próxima aula você aprende o outro lado do acesso a dado que pode faltar:
+<code>?.</code>, <code>?.[]</code> e <code>??</code>, as ferramentas que substituem as cadeias de
+<code>&amp;&amp;</code> e deixam o tipo <code>| undefined</code> explícito no lugar de escondido.</p>
+
+<div class="pager"></div>
+</div>
+</main>
+</div>
+
+<script src="assets/site.js"></script>
+</body>
+</html>

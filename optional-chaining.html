@@ -1,0 +1,453 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Optional chaining | Guia TypeScript</title>
+<meta name="description" content="Optional chaining no TypeScript: o que ?. protege e o que não protege, ?.[] e ?.(), a diferença entre ?? e ||, o JS emitido no alvo ES5 e o erro TS18048.">
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="assets/style.css">
+<script>(function(){try{var t=localStorage.getItem("tema");if(t)document.documentElement.setAttribute("data-theme",t);}catch(e){}})();</script>
+</head>
+<body>
+<div class="layout">
+<nav class="sidebar" id="sidebar" aria-label="Tópicos"></nav>
+<main class="main">
+<div class="content">
+<div class="pager"></div>
+
+<h1>Optional <span class="hl">chaining</span></h1>
+<p class="intro">Todo dia chega na loja da Ana um pedido sem cliente cadastrado, um carrinho sem item ou um
+cupom sem valor mínimo. Em JavaScript, cada um desses vazios vira a mesma tela vermelha:
+<code>Cannot read properties of undefined</code>. A Ana aprendeu a se defender com cadeias de
+<code>&amp;&amp;</code>, do tipo <code>pedido.cliente &amp;&amp; pedido.cliente.nome</code>, e viveu assim por
+um tempo — até a cadeia ficar com quatro elos e a linha virar um quebra-cabeça. Nesta aula você conhece o
+<code>?.</code>, que faz esse trabalho em um caractere, e principalmente os seus limites: ele não é
+validação, não conserta o dado que faltou e não protege o lado esquerdo de nada. As caixas compilam e rodam
+no seu navegador com o compilador de verdade.</p>
+
+<div class="note">
+<strong>Você vai aprender</strong>
+<ul>
+  <li>Por que <code>pedido.cliente.nome</code> explode quando o cliente não veio, e como o compilador avisa antes.</li>
+  <li>O que o <code>?.</code> faz exatamente: quem ele testa, o que ele devolve e quando ele para.</li>
+  <li>As três formas — <code>?.prop</code>, <code>?.[chave]</code> e <code>?.()</code> — e o que cada uma cobre.</li>
+  <li>Por que o curto-circuito vale para o resto da cadeia à direita, e não para a esquerda.</li>
+  <li>A diferença entre <code>??</code> e <code>||</code>, com os valores que a loja usa de verdade.</li>
+  <li>O que o JavaScript emitido mostra e como o padrão antigo de <code>&amp;&amp;</code> se compara.</li>
+</ul>
+</div>
+
+<h2>1. A cadeia que quebra no meio</h2>
+<p>A cena é conhecida. O pedido tem um campo <code>cliente</code> opcional, porque venda no balcão não
+precisa de cadastro. A função de impressão do cupom lê <code>pedido.cliente.nome</code> para colocar o nome
+no topo da via. No dia em que o cliente é anônimo, o JavaScript percorre a expressão em dois passos: pega
+<code>pedido.cliente</code>, que devolve <code>undefined</code>, e depois tenta ler <code>.nome</code> de
+<code>undefined</code>. O resultado é a exceção em tempo de execução e o cupom que não sai.</p>
+<p>O TypeScript não impede o erro por mágica: ele simplesmente sabe, pelo tipo, que aquele
+<code>undefined</code> é possível. Com <code>strictNullChecks</code> ligado — que é o padrão em projeto
+novo —, o compilador recusa a linha com <code>TS18048</code>: <code>'pedido.cliente' is possibly
+'undefined'</code>. A tradução é direta: “esse pedaço pode não existir, e você está lendo uma propriedade
+dele sem conferir”. O sublinhado costuma aparecer embaixo do trecho exato, que é a informação mais útil da
+mensagem.</p>
+<p>Repare que esse erro é diferente do erro de tipo comum. Não há nada de errado com <code>.nome</code>:
+todo cliente tem nome. O problema é o caminho até ele. É por isso que a correção não é mudar o tipo do campo
+— é tratar a ausência no meio do caminho. Existem três ferramentas para isso: um <code>if</code> que
+confere antes, um valor padrão com <code>??</code> e o <code>?.</code> que faz as duas coisas em uma
+expressão. As três aparecem nesta aula, na ordem em que você vai precisar delas.</p>
+
+<h2>2. A sintaxe: um ponto e uma interrogação</h2>
+<p><code>pedido.cliente?.nome</code> lê-se assim: “se <code>pedido.cliente</code> for <code>null</code> ou
+<code>undefined</code>, pare e me dê <code>undefined</code>; senão, siga e leia <code>.nome</code>”. O teste
+é feito uma vez, no elo onde você colocou a interrogação. Se o valor existir, o acesso acontece normalmente;
+se não existir, a expressão inteira vira <code>undefined</code> e nada à direita é avaliado.</p>
+<p>O detalhe que separa quem entendeu de quem decorou: <code>?.</code> só olha para <code>null</code> e
+<code>undefined</code>. Não olha para <code>0</code>, <code>''</code>, <code>false</code> nem
+<code>NaN</code>. Um cupom com desconto zero existe, é um número válido, e o <code>?.</code> segue em
+frente. Isso é uma diferença importante em relação ao velho <code>&amp;&amp;</code>, que trata qualquer
+valor <em>falsy</em> como “pare”. Na loja, desconto zero e total zero são casos reais, e a diferença
+aparece no cupom.</p>
+<p>Também vale dizer o que o operador <em>não</em> é: ele não é o ternário. O ternário usa
+<code>condição ? a : b</code> e precisa dos dois pontos; o encadeamento opcional usa <code>?.</code> colado
+no ponto, sem espaço no meio. Escrever <code>pedido.cliente? nome</code> é erro de sintaxe, e o compilador
+reclama de forma pouco amigável — vale conhecer a confusão antes de cometê-la.</p>
+
+<dl class="anatomy">
+<dt>obj?.prop</dt>
+<dd>A forma principal. Testa <code>obj</code> e lê <code>prop</code> se ele existir. O tipo do resultado
+ganha <code>| undefined</code>, mesmo que <code>prop</code> seja obrigatória no tipo original.</dd>
+<dt>obj?.[chave]</dt>
+<dd>Para acesso por colchetes. Use quando a chave é uma variável ou quando o alvo é um array:
+<code>itens?.[0]</code>. Sem o ponto antes do colchete, é erro de sintaxe.</dd>
+<dt>fn?.()</dt>
+<dd>Para chamada. Se <code>fn</code> for <code>null</code> ou <code>undefined</code>, a chamada não
+acontece e o resultado é <code>undefined</code>. Se existir mas não for função, dá erro em tempo de
+execução — o <code>?.</code> não confere tipo, confere ausência.</dd>
+<dt>a?.b.c.d</dt>
+<dd>Cadeia protegida. O <code>?.</code> no primeiro elo curto-circuita todos os elos à direita: se
+<code>a</code> faltar, a expressão inteira é <code>undefined</code> sem tocar em <code>b</code>,
+<code>c</code> nem <code>d</code>.</dd>
+<dt>a.b?.c</dt>
+<dd>Cadeia parcialmente protegida. Aqui <code>a.b</code> é avaliado sem teste; se <code>a</code> faltar, a
+exceção acontece antes de chegar ao <code>?.</code>. Cada elo opcional precisa do seu próprio
+<code>?.</code>.</dd>
+<dt>a ?? b</dt>
+<dd>O companheiro do <code>?.</code>. Devolve <code>b</code> apenas quando <code>a</code> é
+<code>null</code> ou <code>undefined</code>. É o jeito de trocar o <code>undefined</code> por um valor
+visível no cupom.</dd>
+</dl>
+
+<h2>3. Onde o curto-circuito para</h2>
+<p>Esta é a seção que mais muda código de verdade. O <code>?.</code> não protege só a propriedade seguinte:
+ele curto-circuita o <em>resto da cadeia</em>. Escrever <code>pedido.cliente?.nome.toUpperCase()</code>
+compila sem diagnóstico, porque se <code>cliente</code> faltar, a expressão inteira vira
+<code>undefined</code> e o <code>toUpperCase</code> nem é chamado. Isso confunde quem espera um erro no
+segundo ponto, e é uma boa notícia: você não precisa encher a linha de interrogações.</p>
+<p>O que o operador não faz é voltar para trás. Em <code>pedido.cliente.nome?.toUpperCase()</code>, o
+<code>?.</code> está no segundo elo; o primeiro, <code>pedido.cliente</code>, é avaliado sem teste. Se o
+cliente não existir, o programa quebra antes de chegar ao <code>toUpperCase</code>. O compilador avisa com
+<code>TS18048</code> apontando <code>pedido.cliente</code>, e a tentação é mudar a interrogação de lugar em
+vez de entender o que ela protege. A regra prática: coloque o <code>?.</code> no primeiro elo que
+<em>pode</em> faltar; dali para a direita, a cadeia está coberta.</p>
+<p>Há um caso em que o curto-circuito não salva: quando o campo do meio é opcional e você precisa usar o
+resultado. <code>const nome = pedido.cliente?.nome</code> tem tipo <code>string | undefined</code>. Se
+depois você passa esse <code>nome</code> para uma função que exige <code>string</code>, o compilador
+reclama com <code>TS2345</code> — e está certo: a ausência não desapareceu, só foi transportada. Aí entra o
+<code>??</code>, que troca a ausência por um valor concreto, ou um <code>if</code> que trata o caso.</p>
+
+<div class="tryts" data-goal="ok:">
+  <p class="try-task">O pedido pode não ter cliente, e a função lê <code>pedido.cliente.nome</code> direto.
+  Use o encadeamento opcional e um valor padrão para o cupom imprimir <code>Cliente não identificado</code>
+  quando não houver cadastro, sem nenhum diagnóstico.</p>
+<pre class="ts">interface Cliente { nome: string }
+interface Pedido { cliente?: Cliente }
+
+const pedido: Pedido = {};
+
+console.log(pedido.cliente.nome);
+</pre>
+<pre class="out">
+diagnósticos
+  TS18048 · linha 6, coluna 13 · 'pedido.cliente' is possibly 'undefined'.
+js emitido
+  "use strict";
+  const pedido = {};
+  console.log(pedido.cliente.nome);
+rodou
+  ⨯ Cannot read properties of undefined (reading 'nome')
+</pre>
+<pre class="solucao">interface Cliente { nome: string }
+interface Pedido { cliente?: Cliente }
+
+const pedido: Pedido = {};
+
+console.log(pedido.cliente?.nome ?? 'Cliente não identificado');
+</pre>
+</div>
+
+<h2>4. Colchetes e chamadas: <code>?.[]</code> e <code>?.()</code></h2>
+<p>Nem todo acesso é por ponto. O carrinho da Ana guarda os itens em um array opcional, e a leitura do
+primeiro item é <code>carrinho.itens[0]</code>. Com o array ausente, o compilador recusa com
+<code>TS18048</code> e o JavaScript quebra com <code>Cannot read properties of undefined (reading '0')</code>.
+A versão segura é <code>carrinho.itens?.[0]</code>: o ponto antes do colchete faz parte da sintaxe e não é
+enfeite — <code>itens?[0]</code> é erro de sintaxe.</p>
+<p>Chamada de função tem a forma <code>?.()</code>, que é menos lembrada e muito útil em código de loja. Um
+pedido pode ter um <code>confirmar</code> opcional, registrado por quem quer receber um aviso quando o
+pagamento cai. Chamar <code>pedido.confirmar()</code> sem teste dá <code>TS2722</code>: “Cannot invoke an
+object which is possibly 'undefined'”. Com <code>pedido.confirmar?.()</code>, a chamada só acontece quando
+existe. É a mesma ideia do <code>?.prop</code>, aplicada ao ato de chamar.</p>
+<p>O colchete opcional também resolve o acesso a mapa montado aos poucos. Um objeto usado como dicionário —
+<code>const precos: Record&lt;string, number&gt; = {}</code> — não garante que a chave existe, e
+<code>precos['cafe']</code> pode ser <code>undefined</code> mesmo compilando. Com
+<code>precos?.['cafe']</code>, a leitura é segura; o valor ausente continua ausente, mas você escolhe o que
+fazer com ele em vez de receber <code>undefined</code> no meio da conta.</p>
+
+<p>Cuidado com a diferença entre ausente e errado. <code>fn?.()</code> protege contra a ausência de
+<code>fn</code>; se <code>fn</code> existir e não for uma função, o erro volta em tempo de execução, porque
+o operador não confere o tipo. Em código tipado isso não acontece com frequência, mas acontece na fronteira
+com JavaScript puro ou com dado de fora. O <code>?.</code> é sobre presença, não sobre correção.</p>
+
+<h2>5. <code>??</code> não é <code>||</code></h2>
+<p>Muita gente chega ao <code>??</code> achando que é só uma versão nova de <code>||</code>. Não é. O
+<code>||</code> devolve o lado direito quando o esquerdo é <em>falsy</em> — e a lista de falsy inclui
+<code>0</code>, <code>''</code>, <code>false</code> e <code>NaN</code>. O <code>??</code> devolve o lado
+direito apenas quando o esquerdo é <code>null</code> ou <code>undefined</code>. Na prática: desconto zero
+com <code>||</code> vira o desconto padrão; com <code>??</code>, continua zero, que é o valor correto.</p>
+
+<pre class="term">$ node valores.js
+0   || 10     -&gt; 10        0   ?? 10     -&gt; 0
+''  || 'pão'  -&gt; pão       ''  ?? 'pão'  -&gt; (vazio)
+false || true -&gt; true      false ?? true -&gt; false
+null || 5     -&gt; 5         null ?? 5     -&gt; 5
+</pre>
+<p>O terminal acima é a tabela em forma de experimento. Repare que a terceira linha é a que mais dói em
+código de loja: <code>temDesconto || false</code> não devolve <code>false</code> quando o valor é
+<code>false</code>; devolve o lado direito, que pode ser <code>true</code>. Com <code>??</code>, o valor
+<code>false</code> é respeitado, porque ele não é nulo. Sempre que o tipo inclui <code>false</code>,
+<code>0</code> ou texto vazio de propósito, o operador certo é <code>??</code>.</p>
+<p>Existe ainda uma regra de sintaxe que pega todo mundo: <code>??</code> não pode ser misturado com
+<code>||</code> ou <code>&amp;&amp;</code> sem parênteses. O compilador responde com <code>TS5076</code> —
+“'??' and '||' operations cannot be mixed without parentheses” — e o JavaScript puro nem carrega o arquivo.
+A correção é explícita: <code>(a ?? b) || c</code>, deixando claro qual conta vem primeiro. Parênteses aqui
+não são estilo, são requisito.</p>
+
+<div class="tryts" data-goal="rodou:sem item;;nao:TS18048">
+  <p class="try-task">O carrinho pode estar vazio e o item pode não existir. Corrija a leitura para o console
+  imprimir <code>sem item</code> em vez de estourar, e para o painel não exibir mais o
+  <code>TS18048</code>.</p>
+<pre class="ts">interface Item { nome: string }
+interface Pedido { itens?: Item[] }
+
+const pedido: Pedido = {};
+
+const nome = pedido.itens[0].nome;
+
+console.log(nome);
+</pre>
+<pre class="out">
+diagnósticos
+  TS18048 · linha 6, coluna 14 · 'pedido.itens' is possibly 'undefined'.
+js emitido
+  "use strict";
+  const pedido = {};
+  const nome = pedido.itens[0].nome;
+  console.log(nome);
+rodou
+  ⨯ Cannot read properties of undefined (reading '0')
+</pre>
+<pre class="solucao">interface Item { nome: string }
+interface Pedido { itens?: Item[] }
+
+const pedido: Pedido = {};
+
+const nome = pedido.itens?.[0]?.nome ?? 'sem item';
+
+console.log(nome);
+</pre>
+</div>
+
+<h2>6. O que sai no JavaScript</h2>
+<p>O encadeamento opcional é sintaxe da linguagem, não do TypeScript. Se o alvo do <code>tsconfig</code> é
+ES2020 ou mais novo, o <code>?.</code> é copiado para o arquivo gerado e quem executa é o motor do
+JavaScript — a mesma regra, escrita do mesmo jeito. Se o alvo é ES5, o compilador traduz a expressão para
+uma comparação com <code>null</code> e com <code>void 0</code>, que é o valor de <code>undefined</code>
+naquela versão. O comportamento é o mesmo; o que muda é a quantidade de código que o navegador antigo
+precisa entender.</p>
+<p>Esse é um bom momento para ver com os próprios olhos que a checagem de tipo não vai junto. O
+<code>?.</code> continua no arquivo porque é comportamento; a anotação <code>string | undefined</code>
+desaparece porque era só contrato. Em projeto de loja com navegador antigo no balcão, o <code>target</code>
+importa para tamanho de arquivo; em projeto moderno, o <code>?.</code> fica como está.</p>
+
+<pre class="term">$ npx tsc --noEmit
+
+main.ts:5:13 - error TS18048: 'pedido.cliente' is possibly 'undefined'.
+
+5 const nome = pedido.cliente.nome;
+                ~~~~~~~~~~~~~~
+
+Found 1 error in 1 file.
+</pre>
+<p>O mesmo <code>TS18048</code> apareceu na caixa do carrinho, e o texto é idêntico ao do terminal. Ler a
+mensagem inteira rende mais do que decorar o número: ela sempre diz qual expressão pode faltar. Com essa
+informação, você decide se o certo é <code>?.</code>, um valor padrão ou uma validação que recusa o pedido
+incompleto.</p>
+
+<div class="tryts" data-target="ES5" data-goal="js:_a === void 0 ? void 0">
+  <p class="try-task">Esta caixa compila para ES5 de propósito. O código inicial usa a defesa antiga,
+  <code>cliente &amp;&amp; cliente.nome</code>. Troque pela forma nova com <code>?.</code> e confira no
+  painel o JavaScript emitido: a meta exige que ele contenha o teste com <code>void 0</code>.</p>
+<pre class="ts">const pedido: { cliente?: { nome: string } } = {};
+
+const nome = pedido.cliente &amp;&amp; pedido.cliente.nome;
+
+console.log(nome);
+</pre>
+<pre class="out">
+diagnósticos
+  nenhum — compila sem erro
+js emitido
+  "use strict";
+  var pedido = {};
+  var nome = pedido.cliente &amp;&amp; pedido.cliente.nome;
+  console.log(nome);
+rodou
+  (sem saída no console)
+</pre>
+<pre class="solucao">const pedido: { cliente?: { nome: string } } = {};
+
+const nome = pedido.cliente?.nome;
+
+console.log(nome);
+</pre>
+</div>
+
+<h2>7. O tipo do resultado obriga a decidir</h2>
+<p>Depois de um <code>?.</code>, o tipo ganha <code>| undefined</code>. Isso não é um detalhe do
+compilador: é a informação de que o valor pode não estar lá, e ela viaja com a variável até você decidir o
+que fazer. Há três decisões possíveis, e escolher errado é a origem da maioria dos cupons com “undefined”
+escrito na via do cliente.</p>
+
+<div class="table-wrap">
+<table class="ref">
+<thead><tr><th>Decisão</th><th>Código</th><th>Quando usar</th><th>O que aparece no cupom</th></tr></thead>
+<tbody>
+<tr><td>padrão visível</td><td><code>cliente?.nome ?? 'Cliente não identificado'</code></td><td>a ausência é normal e não impede a venda</td><td>um rótulo claro, nunca a palavra <code>undefined</code></td></tr>
+<tr><td>caminho alternativo</td><td><code>if (!pedido.cliente) { … }</code></td><td>a via muda de formato quando falta dado</td><td>uma via sem nome, com aviso impresso</td></tr>
+<tr><td>recusa</td><td><code>if (!pedido.endereco) throw new Error('sem endereço');</code></td><td>a operação é impossível sem o dado</td><td>nada: o erro aparece antes, com mensagem</td></tr>
+</tbody>
+</table>
+</div>
+<p>A primeira é dar um padrão: <code>pedido.cliente?.nome ?? 'Cliente'</code>. Serve quando qualquer valor
+razoável resolve e o cupom não pode ficar em branco. A segunda é tratar o caso com um <code>if</code> e
+seguir caminhos diferentes: quando falta o cliente, imprime-se uma via sem nome e com aviso, e não uma via
+com a palavra “undefined”. A terceira é recusar: se o pedido de entrega não pode existir sem endereço, a
+função devolve erro em vez de continuar. O <code>?.</code> não decide nada disso por você — ele só evita o
+estouro.</p>
+<p>Um erro de projeto comum é aninhar <code>??</code> até tudo virar um texto genérico. O cupom passa a
+sair, mas ninguém sabe que faltou dado. Em código de loja, o padrão deve ser visível e distinto do valor
+real: “Cliente não identificado” é melhor do que “Cliente” e muito melhor do que vazio. E, quando a ausência
+for grave, o caminho é falhar cedo e alto, não embelezar a saída.</p>
+
+<div class="cenario">
+<p class="cen-titulo">O cupom saiu com a palavra undefined</p>
+<p>A função montava o texto com <code>'Cliente: ' + pedido.cliente.nome</code>. Sem cliente, o operador
+<code>+</code> não estoura: ele converte <code>undefined</code> em texto e imprime “Cliente: undefined”. O
+bug passou meses despercebido porque não havia erro nenhum. A correção foi usar <code>?.</code> com
+<code>??</code> e um rótulo explícito, e o teste automático passou a comparar o cupom inteiro.</p>
+</div>
+
+<div class="cenario">
+<p class="cen-titulo">O desconto de zero virou dez por cento</p>
+<p>O código fazia <code>const desconto = cupom.desconto || 10</code>. No cupom com desconto zero — o caso
+mais comum — o <code>||</code> trocava o zero pelo padrão e a loja dava 10% de graça. O sintoma foi o
+faturamento caindo sem nenhum erro no console. A troca para <code>??</code> resolve porque zero é um número
+válido, não uma ausência.</p>
+</div>
+
+<div class="cenario">
+<p class="cen-titulo">A cadeia protegida no lugar errado</p>
+<p>Alguém escreveu <code>pedido.cliente.nome?.toUpperCase()</code>, achando que a interrogação no segundo
+elo protegeria o caminho todo. Continuou quebrando para cliente ausente, e o erro apontava
+<code>pedido.cliente</code>. A correção foi mover a interrogação para o primeiro elo que pode faltar —
+<code>pedido.cliente?.nome.toUpperCase()</code> — e o resto da cadeia ficou coberto sozinho.</p>
+</div>
+
+<h2>8. Quando o <code>?.</code> atrapalha</h2>
+<p>Existe um uso do operador que esconde bug: colocar <code>?.</code> em cima de um valor que nunca deveria
+faltar. Se o tipo diz que o campo é obrigatório, o <code>?.</code> é ruído — e pior, ele silencia o
+problema no dia em que o dado faltar de verdade. A regra é simples: o <code>?.</code> pertence ao tipo. Se a
+propriedade é opcional, use; se é obrigatória, não use, e resolva a origem do dado.</p>
+<p>Outro uso ruim é na fronteira com a API. O <code>?.</code> não confere nada: se o servidor devolver
+<code>cliente: {}</code>, o tipo <code>Cliente</code> é uma promessa e <code>pedido.cliente?.nome</code>
+devolve <code>undefined</code> sem reclamar. A ausência foi tratada, mas o dado errado continua lá. Quem
+resolve isso é validação, não operador. Por isso, em código de loja, a ordem é sempre a mesma: validar o que
+chega, tipar de acordo com a validação e só então usar <code>?.</code> no que for legitimamente
+opcional.</p>
+<p>Há ainda dois usos que não compilam e vale conhecer pelo código do erro. Do lado esquerdo de uma
+atribuição, <code>pedido.cliente?.nome = 'Ana'</code> dá <code>TS2779</code> — “The left-hand side of an
+assignment expression may not be an optional property access”. Faz sentido: se o cliente não existe, onde a
+atribuição aconteceria? Para gravar, é preciso um <code>if</code> que garanta o objeto. E a mistura de
+<code>??</code> com <code>||</code> sem parênteses é <code>TS5076</code>, como já vimos.</p>
+
+<h2>9. A tabela que fica na parede</h2>
+<p>Quando a dúvida volta — e ela volta —, a tabela abaixo resolve em segundos. A primeira coluna é a
+situação que você tem na mão; a segunda é o tipo provável; a terceira, a ferramenta certa; a quarta, o que
+acontece se você usar a ferramenta errada. Ela é a versão curta desta aula.</p>
+
+<div class="table-wrap">
+<table class="ref">
+<thead><tr><th>Situação</th><th>Tipo do valor</th><th>Ferramenta</th><th>Se errar</th></tr></thead>
+<tbody>
+<tr><td>cliente pode não ter cadastro</td><td><code>Cliente | undefined</code></td><td><code>pedido.cliente?.nome</code></td><td><code>TS18048</code> e a exceção em execução</td></tr>
+<tr><td>desconto pode ser zero</td><td><code>number | undefined</code></td><td><code>cupom.desconto ?? 0</code></td><td><code>||</code> troca o zero pelo padrão</td></tr>
+<tr><td>lista pode estar vazia</td><td><code>Item[] | undefined</code></td><td><code>itens?.[0]</code></td><td><code>itens[0]</code> estoura com <code>undefined</code></td></tr>
+<tr><td>callback pode não ter sido registrado</td><td><code>(() =&gt; void) | undefined</code></td><td><code>confirmar?.()</code></td><td><code>TS2722</code> e “not a function”</td></tr>
+<tr><td>quer trocar ausência por etiqueta</td><td><code>string | undefined</code></td><td><code>nome ?? 'Cliente'</code></td><td>cupom com “undefined” impresso</td></tr>
+<tr><td>quer gravar no objeto opcional</td><td><code>Cliente | undefined</code></td><td><code>if (pedido.cliente) { … }</code></td><td><code>TS2779</code> na atribuição</td></tr>
+</tbody>
+</table>
+</div>
+<p>Uma observação sobre a terceira linha: <code>?.[0]</code> protege a lista, não o índice. Se a lista
+existe e está vazia, <code>itens?.[0]</code> devolve <code>undefined</code> do mesmo jeito, porque não há
+primeiro item. Em modo estrito, ler o índice e usar o resultado ainda exige um teste ou um valor padrão. É
+por isso que o exemplo da caixa tem dois <code>?.</code> e um <code>??</code>: cada um resolve um nível de
+incerteza diferente.</p>
+
+<h2>10. Os erros que mais aparecem</h2>
+<p>O primeiro é trocar <code>??</code> por <code>||</code> em valor que aceita zero, texto vazio ou
+<code>false</code>. O código compila, o cupom sai e o valor muda sem ninguém notar. Sempre que o tipo
+incluir um desses valores de propósito, o operador é <code>??</code>.</p>
+<p>O segundo é proteger o elo errado da cadeia. A interrogação precisa estar no primeiro ponto que pode
+faltar; dali para a direita o curto-circuito cobre. Colocá-la no fim dá a falsa sensação de segurança e
+deixa o erro em outro lugar da linha.</p>
+<p>O terceiro é usar <code>?.</code> para calar o compilador em campo obrigatório. O tipo diz que o campo
+existe; se na prática não existe, o problema é a origem do dado. Silenciar com <code>?.</code> é o mesmo que
+usar <code>as</code>: você perde justamente a informação que veio buscar.</p>
+<p>O quarto é confundir o tipo do resultado. <code>pedido.cliente?.nome</code> é
+<code>string | undefined</code>, e passar isso para uma função que pede <code>string</code> dá
+<code>TS2345</code> — é o compilador dizendo que a ausência não foi resolvida. Por último, o operador
+<code>?.</code> não substitui validação de dado externo: ele trata ausência de campo, não formato errado.
+Guardadas essas quatro, o operador vira uma ferramenta silenciosa e segura.</p>
+
+<div class="exercise">
+<p class="ex-titulo">Complete a leitura segura do cupom</p>
+<div class="ex-code">interface Cupom {
+  codigo: string;
+  desconto?: number;
+}
+
+function total(preco: number, cupom?: Cupom): number {
+  const desconto = cupom?.desconto <input data-answer="??"> 0;
+  return preco - (preco * desconto) / 100;
+}
+
+console.log(total(100, { codigo: 'CAFE10' }));</div>
+<p class="ex-dica">Dica: o desconto pode ser zero, e zero é um valor válido. O operador que respeita zero é
+o de coalescência nula, com dois sinais de interrogação. O <code>||</code> trocaria o zero pelo padrão.</p>
+</div>
+
+<div class="mc" data-answer="3"><p class="mc-q">1. O que o <code>?.</code> testa antes de seguir em
+frente?</p>
+<label><input type="radio" name="q1"> qualquer valor falso, como <code>0</code>, <code>''</code> e <code>false</code></label>
+<label><input type="radio" name="q1"> se o objeto tem a propriedade declarada</label>
+<label><input type="radio" name="q1"> apenas <code>null</code> e <code>undefined</code></label>
+</div>
+<div class="mc" data-answer="1"><p class="mc-q">2. Em <code>pedido.cliente?.nome.toUpperCase()</code>, o que
+acontece quando <code>cliente</code> é <code>undefined</code>?</p>
+<label><input type="radio" name="q2"> a expressão inteira devolve <code>undefined</code> e nada à direita é avaliado</label>
+<label><input type="radio" name="q2"> o <code>toUpperCase</code> recebe <code>undefined</code> e dá erro</label>
+<label><input type="radio" name="q2"> o compilador recusa a linha com <code>TS18048</code></label>
+</div>
+<div class="mc" data-answer="2"><p class="mc-q">3. O cupom tem <code>desconto: 0</code>. Qual expressão
+mantém o zero?</p>
+<label><input type="radio" name="q3"> <code>cupom.desconto || 10</code></label>
+<label><input type="radio" name="q3"> <code>cupom.desconto ?? 10</code></label>
+<label><input type="radio" name="q3"> <code>cupom.desconto &amp;&amp; 10</code></label>
+</div>
+
+<h2>Resumo</h2>
+<p>O encadeamento opcional é um teste curto no meio do caminho: <code>a?.b</code> devolve
+<code>undefined</code> quando <code>a</code> é <code>null</code> ou <code>undefined</code>, e só nesses dois
+casos — <code>0</code>, <code>''</code>, <code>false</code> e <code>NaN</code> seguem em frente. As formas
+são <code>?.prop</code>, <code>?.[chave]</code> e <code>?.()</code>, e o curto-circuito vale para tudo à
+direita na mesma cadeia: <code>a?.b.c</code> está coberto, <code>a.b?.c</code> não. O tipo do resultado
+ganha <code>| undefined</code>, e essa ausência precisa de uma decisão sua — <code>??</code> com padrão,
+<code>if</code> com caminhos diferentes ou recusa explícita.</p>
+<p>O <code>??</code> é o companheiro certo para valores que aceitam zero, texto vazio ou <code>false</code>;
+o <code>||</code> continua sendo o operador de “qualquer coisa falsa”. Misturar os dois sem parênteses é
+<code>TS5076</code>, atribuir a um acesso opcional é <code>TS2779</code> e chamar função possivelmente
+ausente sem <code>?.()</code> é <code>TS2722</code>. No JavaScript emitido, o operador fica igual em
+ES2020 e vira comparação com <code>void 0</code> em ES5 — o comportamento é preservado, a checagem de tipo
+não.</p>
+<p>Nada disso valida dado: o <code>?.</code> trata ausência, não formato errado. Validar o que chega da API
+continua sendo trabalho seu. Na próxima aula você dá nome às formas dos objetos da loja, começando pela
+interface <code>Produto</code> e pelos erros <code>TS2741</code> e <code>TS2353</code> que ela produz.</p>
+
+<div class="pager"></div>
+</div>
+</main>
+</div>
+
+<script src="assets/site.js"></script>
+</body>
+</html>

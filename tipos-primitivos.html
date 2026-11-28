@@ -1,0 +1,467 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Tipos primitivos | Guia TypeScript</title>
+<meta name="description" content="Os tipos primitivos do TypeScript na prática: string, number, boolean, null, undefined, bigint e symbol, a armadilha de String com maiúscula e como ler o TS2322.">
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="assets/style.css">
+<script>(function(){try{var t=localStorage.getItem("tema");if(t)document.documentElement.setAttribute("data-theme",t);}catch(e){}})();</script>
+</head>
+<body>
+<div class="layout">
+<nav class="sidebar" id="sidebar" aria-label="Tópicos"></nav>
+<main class="main">
+<div class="content">
+<div class="pager"></div>
+
+<h1>Tipos <span class="hl">primitivos</span></h1>
+<p class="intro">A Ana abriu a loja às sete da manhã e, enquanto o café passava, abriu também o arquivo onde
+guarda os números do dia: o preço do pão, o nome do produto, se a entrega está disponível. São três
+informações pequenas, e cada uma delas tem um tipo primitivo do TypeScript. Nesta aula ela conhece o
+vocabulário inteiro — sete nomes que você vai escrever milhares de vezes — e aprende por que esses nomes
+vão sempre em minúscula, o que o <code>typeof</code> responde quando o programa já está rodando e o que
+acontece quando a etiqueta de um valor não combina com o valor que chegou.</p>
+
+<div class="note">
+<strong>Você vai aprender</strong>
+<ul>
+  <li>O que é um tipo primitivo e por que o TypeScript tem tão poucos.</li>
+  <li>Os três do dia a dia: <code>string</code>, <code>number</code> e <code>boolean</code>.</li>
+  <li>Os primitivos do nada: <code>null</code> e <code>undefined</code>.</li>
+  <li>Os dois raros, <code>bigint</code> e <code>symbol</code>, e quando eles aparecem.</li>
+  <li>Por que <code>String</code> com maiúscula não é a mesma coisa que <code>string</code>.</li>
+  <li>O que <code>typeof</code> devolve e por que ele mente em dois casos.</li>
+</ul>
+</div>
+
+<h2>1. O que é um tipo primitivo</h2>
+<p>Tipo primitivo é o valor mais simples que a linguagem conhece: um texto, um número, um verdadeiro ou
+falso, um nada. Ele não tem partes por dentro, não tem métodos próprios e não precisa ser declarado por
+ninguém — já vem embutido no compilador. Quando a Ana escreve <code>const preco = 4.5</code>, o número
+<code>4.5</code> já é <code>number</code> antes de ela anotar qualquer coisa. O tipo não foi criado pelo
+código dela: foi reconhecido.</p>
+<p>Isso é diferente de um objeto. Um produto da loja tem nome, preço e estoque; esse formato foi a Ana quem
+inventou, e o TypeScript só vai conhecer a forma quando ela descrever a forma — com uma interface, mais
+adiante no guia. Os primitivos são o contrário: o compilador já sabe o que são, e a única decisão que sobra
+para você é aceitar ou recusar cada um no lugar onde ele aparece.</p>
+<p>A lista é curta de propósito: <code>string</code>, <code>number</code>, <code>boolean</code>,
+<code>null</code>, <code>undefined</code>, <code>bigint</code> e <code>symbol</code>. Tudo o que você vai
+fazer em um sistema de loja — carrinho, cupom, cliente, imposto — é combinação dessas sete peças em
+objetos, listas e funções. É por isso que o TypeScript é aprendido rápido por quem já sabe JavaScript: o
+vocabulário de tipos é pequeno, e o trabalho de verdade é decidir onde cada peça cabe.</p>
+<p>Uma observação que economiza muita confusão: os nomes dos tipos vão em minúscula e entre crases quando
+aparecem no meio de um texto. <code>string</code> é o tipo; <code>"string"</code> entre aspas é uma string
+de verdade, com as seis letras. Às vezes a diferença parece boba, mas é exatamente o tipo de detalhe que
+faz o compilador reclamar de uma linha que "parecia certa".</p>
+
+<h2>2. string: o texto</h2>
+<p><code>string</code> é qualquer sequência de caracteres: <code>"Café com leite"</code>,
+<code>'pão'</code>, <code>`bolo de cenoura`</code>, e até <code>""</code>, a string vazia. As três formas
+de aspas produzem o mesmo tipo; a diferença é que a crase aceita interpolação — <code>`R$
+${preco.toFixed(2)}`</code> — e por isso é a preferida para montar mensagem com valor dentro.</p>
+<p>O que o compilador garante é simples e valioso: um valor <code>string</code> tem os métodos de texto.
+Você pode chamar <code>.toUpperCase()</code>, <code>.trim()</code>, <code>.replace()</code>,
+<code>.split()</code> e <code>.length</code> sem medo, e o editor até autocompleta os nomes. Se você
+tentar chamar <code>.toFixed()</code> num texto, o erro aparece na hora da escrita, e não no caixa da loja:
+<code>Property 'toFixed' does not exist on type 'string'</code>.</p>
+<p>O detalhe que pega quem vem de linguagens mais rígidas é que <code>string</code> não é
+<code>String</code>. A versão em minúscula é o tipo do valor; a versão em maiúscula é o objeto embalagem,
+que existe em JavaScript por herança histórica e que quase nunca é o que você quer anotar. A seção 7
+mostra o estrago que a maiúscula faz.</p>
+<p>Na loja da Ana, texto é tudo o que vem de formulário e de banco em forma de campo: nome do cliente,
+descrição do produto, cupom, endereço. Vai aparecer também em <code>string | null</code>, quando o campo
+pode vir vazio, e em <code>string[]</code>, quando são vários — dois assuntos das próximas aulas.</p>
+
+<h2>3. number: um só tipo para todos os números</h2>
+<p>Aqui vem a primeira diferença grande em relação a outras linguagens: o TypeScript tem <em>um</em> tipo
+de número. <code>4</code>, <code>4.5</code>, <code>-3</code>, <code>0</code>, <code>NaN</code> e
+<code>Infinity</code> são todos <code>number</code>. Não existe <code>int</code>, não existe
+<code>float</code>, não existe <code>double</code>. Se você escrever <code>int</code> numa anotação, o
+compilador responde com <code>TS2304: Cannot find name 'int'</code> — ele não está sendo chato, está
+dizendo que esse nome não existe no vocabulário.</p>
+<p>Como todos os números são o mesmo tipo, o JavaScript usa ponto flutuante de 64 bits por baixo, e isso
+tem uma consequência prática na loja: <code>0.1 + 0.2</code> não dá <code>0.3</code>, dá
+<code>0.30000000000000004</code>. Para preço de bairro, o jeito seguro é trabalhar em centavos (inteiros) e
+dividir só na hora de mostrar. O compilador não impede a conta errada; ele impede passar texto onde se
+espera número, que é o erro mais frequente e o mais fácil de pegar.</p>
+<p>Também vale saber que <code>NaN</code> — "not a number", o resultado de uma conta impossível — é do tipo
+<code>number</code>. Isso soa absurdo e é: <code>typeof NaN</code> devolve <code>"number"</code>. Para
+conferir se um valor é um número de verdade, use <code>Number.isNaN(valor)</code>, e não
+<code>valor === NaN</code>, que é sempre falso porque <code>NaN</code> não é igual a nada, nem a si
+mesmo.</p>
+<p>Quando um campo do formulário traz <code>"4,50"</code> e você faz <code>Number("4,50")</code>, o
+resultado é <code>NaN</code>, porque a vírgula não é separador decimal para o JavaScript. Trocar a vírgula
+por ponto antes de converter é rotina em código brasileiro, e vale escrever isso uma vez só, numa função
+chamada <code>paraNumero</code>, em vez de repetir em dez telas.</p>
+
+<h2>4. boolean: verdadeiro ou falso, sem meio-termo</h2>
+<p><code>boolean</code> tem dois valores: <code>true</code> e <code>false</code>. Só. Não existe
+<code>0</code> como falso no tipo, não existe <code>"sim"</code>, não existe <code>1</code>. O compilador
+recusa todos eles com <code>TS2322</code>, e essa recusa é uma bênção: metade dos bugs de JavaScript nasce
+de tratar <code>"false"</code> — a string — como falso, quando ela é verdadeira em qualquer condição
+<code>if</code>, porque texto não vazio é <em>truthy</em>.</p>
+<p>Na loja, boolean é a resposta de perguntas fechadas: a entrega está disponível? o produto está ativo? o
+cliente aceita cupom? o pedido foi pago? Cada uma dessas variáveis ganha <code>boolean</code> e a
+consequência aparece quando alguém tenta guardar a resposta de um formulário nela sem converter. O
+<code>&lt;input type="checkbox"&gt;</code> entrega <code>string</code> em alguns contextos e
+<code>boolean</code> em outros, e o <code>localStorage</code> só guarda texto — sempre. Converter na
+fronteira é o mesmo conselho da aula de anotações.</p>
+<p>A pegadinha clássica é <code>Boolean("false")</code>, que devolve <code>true</code>: a função olha se a
+string está vazia, não o que ela diz. Se o dado pode chegar como o texto <code>"false"</code>, compare com
+a string — <code>valor === "false"</code> — ou converta com uma regra sua. O tipo <code>boolean</code>
+sozinho não resolve esse problema; ele só garante que, depois da conversão, ninguém vai guardar
+<code>"sim"</code> na variável.</p>
+
+<div class="table-wrap">
+<table class="ref">
+<thead><tr><th>Anotação</th><th>Valor</th><th>O compilador responde</th><th>Por quê</th></tr></thead>
+<tbody>
+<tr><td><code>string</code></td><td><code>42</code></td><td><code>TS2322</code></td><td>número não é texto; converta com <code>String(42)</code></td></tr>
+<tr><td><code>number</code></td><td><code>"4.5"</code></td><td><code>TS2322</code></td><td>texto não é número; converta com <code>Number</code></td></tr>
+<tr><td><code>boolean</code></td><td><code>"sim"</code></td><td><code>TS2322</code></td><td>só <code>true</code> e <code>false</code> entram</td></tr>
+<tr><td><code>boolean</code></td><td><code>1</code></td><td><code>TS2322</code></td><td>o tipo não faz a ponte 1/0 por você</td></tr>
+<tr><td><code>bigint</code></td><td><code>10</code></td><td><code>TS2322</code></td><td>falta o <code>n</code>: o literal é <code>10n</code></td></tr>
+<tr><td><code>number</code></td><td><code>NaN</code></td><td>aceita</td><td><code>NaN</code> é do tipo <code>number</code>, mesmo sendo “not a number”</td></tr>
+</tbody>
+</table>
+</div>
+<p>A última linha é a que mais surpreende. O compilador não distingue “número válido” de “número
+impossível”: <code>NaN</code> é um valor de <code>number</code> e passa em qualquer anotação. Se a regra da
+loja é “não aceita preço inválido”, essa regra é código de execução, com <code>Number.isNaN</code>, e
+nenhuma anotação substitui o <code>if</code> que recusa a venda.</p>
+
+<h2>5. null e undefined: os primitivos do nada</h2>
+<p>Os dois existem em JavaScript e o TypeScript os trata como primitivos de verdade: <code>null</code> e
+<code>undefined</code> são tipos, não valores soltos. <code>undefined</code> é o que o JavaScript coloca
+sozinho quando você declara uma variável e não atribui nada, ou quando acessa uma propriedade que não
+existe. <code>null</code> é o que você coloca de propósito para dizer "aqui não tem valor, e isso é uma
+resposta".</p>
+<p>A diferença parece filosófica até você precisar dela: <code>undefined</code> costuma significar
+"esqueci de preencher" ou "esse campo nem existe", e <code>null</code> costuma significar "consultei e não
+havia". Na loja da Ana, o desconto do cliente é <code>null</code> quando não há desconto aplicado, e o
+telefone é <code>null</code> porque ela não perguntou. Já um <code>obj.propriedade</code> que ninguém
+definiu vem <code>undefined</code>.</p>
+<p>Com o modo estrito ligado — e o guia inteiro usa <code>strict: true</code> —, nenhum dos dois entra numa
+variável anotada como <code>number</code> ou <code>string</code>. Só entram se o tipo permitir, na forma
+<code>string | null</code>. Isso muda o jeito de escrever código: em vez de descobrir o nulo no meio da
+conta, você é obrigado a tratar antes. A aula <a href="null-e-undefined.html">null, undefined e
+strictNullChecks</a> é toda sobre isso; aqui basta guardar que são dois tipos, e não dois acidentes.</p>
+
+<h2>6. bigint e symbol: os dois primitivos que você quase não usa</h2>
+<p><code>bigint</code> existe para números inteiros maiores do que o <code>number</code> aguenta com
+precisão — acima de 9 quatrilhões, mais ou menos. Escreve-se com um <code>n</code> no fim:
+<code>10n</code>, <code>9007199254740993n</code>. As contas com <code>bigint</code> não se misturam com
+<code>number</code>: <code>10n + 1</code> é erro em tempo de execução, e o compilador também reclama se os
+tipos estiverem anotados. Na loja ela não precisa disso; aparece em código de banco, criptografia, id de
+rede grande e contagem de bytes.</p>
+<p><code>symbol</code> é um valor único e imutável, criado com <code>Symbol("preco")</code>. Dois symbols
+com a mesma descrição são diferentes entre si, e é justamente por isso que eles servem: como chave de
+propriedade que ninguém sobrescreve por acidente. Se você já viu <code>[Symbol.iterator]</code> em código
+de biblioteca, era isso. Você pode passar anos sem criar um <code>symbol</code> e nem por isso deixa de
+entender o tipo quando o editor mostra.</p>
+<p>Os dois têm uma coisa em comum: são primitivos, mas não aceitam os operadores que você usa o dia inteiro.
+<code>bigint</code> não aceita <code>Math.max</code>, <code>symbol</code> não entra em conta nenhuma e nem
+pode ser convertido para texto com <code>+</code> sem uma chamada explícita a <code>String(simbolo)</code>.
+Saber que existem evita o susto de ver <code>bigint</code> ou <code>symbol</code> numa mensagem de erro e
+achar que o projeto está com problema.</p>
+
+<h2>7. A armadilha das maiúsculas: String, Number, Boolean</h2>
+<p>Quem começa costuma escrever <code>const nome: String = "Café"</code> e o código compila. Parece
+inofensivo, mas é uma armadilha com três partes. Primeiro, <code>String</code> é o objeto embalagem, e
+atribuir um texto a ele funciona por conversão automática. Segundo, o tipo <code>String</code> é mais
+largo: aceita também o objeto <code>new String("x")</code>, que ninguém usa e que se comporta de forma
+estranha em comparações. Terceiro, e pior: se você anotar uma função com <code>String</code> e outra com
+<code>string</code>, os dois tipos não são atribuíveis um ao outro em todos os contextos, e você ganha
+horas de mensagem incompreensível.</p>
+<p>A regra é curta: sempre minúscula. <code>string</code>, <code>number</code>, <code>boolean</code>,
+<code>bigint</code>, <code>symbol</code>. As versões maiúsculas existem no TypeScript porque o JavaScript
+tem os objetos, não porque você deva usá-las. O próprio time do TypeScript recomenda o primitivo, e o
+linter do projeto da Ana — que ela configurou um dia e nunca mais mexeu — já reclama com
+<code>@typescript-eslint/ban-types</code> quando alguém escreve <code>String</code>.</p>
+<p>Existe um caso em que a maiúscula é legítima, e é bom não confundir: dentro de uma anotação genérica,
+<code>Array&lt;string&gt;</code> usa a minúscula de novo. Já <code>new String("x")</code> num código que
+precisa de propriedade extra no texto é raro e quase sempre indica que a modelagem devia ser um objeto de
+verdade, com campo próprio. Em dúvida, minúscula.</p>
+
+<h2>8. O que não é primitivo: object, array e função</h2>
+<p>Existe o tipo <code>object</code>, mas ele é guarda-chuva, não primitivo: aceita qualquer coisa que não
+seja texto, número, boolean, bigint, symbol, null ou undefined. Ou seja, aceita array, data, função,
+instância de classe. Anotar com <code>object</code> quase não protege nada, porque
+<code>objeto.nome</code> continua proibido — o tipo não diz que existe <code>nome</code>. Para descrever
+uma forma, o caminho é interface ou tipo de objeto literal, e isso é assunto de outra aula.</p>
+<p>Arrays não são primitivos e não têm tipo próprio embutido: o tipo deles é <code>number[]</code>,
+<code>string[]</code> e assim por diante, construído a partir do tipo dos itens. A mesma ideia vale para
+função, que tem um tipo escrito com seta — <code>(a: number) =&gt; number</code>. E vale para
+<code>Date</code>, <code>Map</code>, <code>Set</code>: são objetos, com métodos, e por isso não estão na
+lista dos sete.</p>
+<p>Existem ainda dois tipos especiais que não são primitivos nem objetos: <code>void</code>, para função
+que não devolve nada, e <code>never</code>, para função que não termina ou sempre lança erro. Não são
+primitivos porque não existe valor desse tipo — não há como escrever um literal de <code>void</code> nem de
+<code>never</code>. Você vai encontrá-los quando começar a anotar o retorno das funções.</p>
+<p>Entender essa divisão ajuda a ler mensagem de erro. Quando o compilador diz "Type 'Produto' is not
+assignable to type 'string'", ele está falando de um objeto contra um primitivo, e a resposta quase nunca é
+converter: é escolher qual dos dois o campo deveria ser.</p>
+
+<h2>9. typeof: ver o tipo com o programa rodando</h2>
+<p><code>typeof valor</code> é uma expressão de JavaScript, não do TypeScript, e devolve um texto com o
+nome do tipo em minúscula: <code>"string"</code>, <code>"number"</code>, <code>"boolean"</code>,
+<code>"bigint"</code>, <code>"symbol"</code>, <code>"undefined"</code>, <code>"function"</code>,
+<code>"object"</code>. Repare que <code>"null"</code> não aparece: <code>typeof null</code> devolve
+<code>"object"</code>, um bug de 1995 preservado para não quebrar a internet. E <code>typeof []</code>
+também devolve <code>"object"</code>, então não é assim que se descobre se algo é lista — para isso existe
+<code>Array.isArray()</code>.</p>
+
+<pre class="term">$ node -e "console.log(typeof 4.5, typeof 'pão', typeof true, typeof null, typeof [])"
+number string boolean object object
+
+$ node -e "console.log(typeof 10n, typeof Symbol('preco'), typeof undefined)"
+bigint symbol undefined
+</pre>
+<p>Nada disso é TypeScript: é o JavaScript que já está no seu Node, e o mesmo que roda no navegador. O
+valor prático de saber de cor é reconhecer o que um <code>if (typeof x === …)</code> consegue separar.
+Texto, número, boolean, bigint, symbol e undefined cada um tem o seu nome; <code>null</code> e array caem
+no mesmo <code>"object"</code>, e é aí que a verificação precisa de <code>x === null</code> e de
+<code>Array.isArray(x)</code> para desempatar.</p>
+<p>O mesmo operador tem um segundo emprego, e é o que mais importa nesta fase: dentro do TypeScript,
+<code>typeof</code> estreita tipos. Escrever <code>if (typeof entrada === "string")</code> faz o
+compilador tratar <code>entrada</code> como texto dali para dentro do bloco, mesmo que o tipo dela seja
+mais largo. Esse é o alicerce do narrowing, que tem aula própria logo depois das unions.</p>
+<p>Um exemplo da loja: o valor de um cupom pode chegar como número do banco ou como texto do formulário. Se
+o tipo é <code>string | number</code>, você não pode chamar <code>.toFixed(2)</code> direto, porque texto
+não tem esse método. Com <code>typeof cupom === "number"</code> você separa os dois mundos e chama o método
+só no lado certo. O compilador confere a separação — não é você dizendo que confia, é ele provando que
+naquele bloco só entra número.</p>
+
+<h2>10. Os erros que os primitivos produzem</h2>
+<p>Quase tudo o que dá errado com primitivo vira o mesmo diagnóstico: <code>TS2322</code>, "Type X is not
+assignable to type Y". Lê-se assim: "você tentou guardar um valor do tipo X onde o contrato pede Y". A
+mensagem traz os dois nomes, e o conserto fica óbvio: ou o valor muda, ou a anotação muda. Quando o valor
+vem de fora, a resposta é converter na fronteira; quando a anotação está errada, a resposta é corrigir o
+tipo e não silenciar o erro.</p>
+<p>O segundo diagnóstico comum é <code>TS2339</code>, "Property does not exist on type": você chamou um
+método que aquele primitivo não tem, como <code>.toFixed()</code> num texto ou <code>.toUpperCase()</code>
+num número. O terceiro é <code>TS2367</code>, "This comparison appears to be unintentional", que aparece
+quando você compara um texto com um número usando <code>===</code> — sinal de que um dos dois lados veio
+sem converter.</p>
+
+<pre class="term">$ npx tsc --noEmit
+main.ts:3:7 - error TS2322: Type 'string' is not assignable to type 'boolean'.
+
+3 const ativo: boolean = "sim";
+        ~~~~~
+
+main.ts:7:18 - error TS2339: Property 'toFixed' does not exist on type 'string'.
+
+7 const total = "24.90".toFixed(2);
+                            ~~~~~~~
+
+Found 2 errors in main.ts.
+</pre>
+<p>Vale reparar no sublinhado: ele marca <code>ativo</code> no primeiro caso e <code>toFixed</code> no
+segundo. A primeira mensagem fala de quem recebeu o valor errado; a segunda, do método que não existe. Ler
+o sublinhado antes de ler a frase inteira acelera muito a correção, porque ele mostra onde o compilador
+estava olhando quando desistiu.</p>
+
+<div class="tryts" data-goal="ok:;;rodou:true">
+  <p class="try-task">A variável <code>ativo</code> promete um boolean e recebeu o texto <code>'sim'</code>.
+  Troque o valor por um boolean de verdade: a caixa tem de compilar sem diagnóstico e imprimir
+  <code>true</code>.</p>
+<pre class="ts">const ativo: boolean = 'sim';
+
+console.log(ativo);
+</pre>
+<pre class="out">
+diagnósticos
+  TS2322 · linha 1, coluna 7 · Type 'string' is not assignable to type 'boolean'.
+js emitido
+  "use strict";
+  const ativo = 'sim';
+  console.log(ativo);
+rodou
+  sim
+</pre>
+<pre class="solucao">const ativo: boolean = true;
+
+console.log(ativo);
+</pre>
+</div>
+
+<div class="tryts" data-goal="erro:TS2322;;texto:is not assignable to type 'number'">
+  <p class="try-task">Aqui a missão é provocar o erro de propósito. Anote <code>rotulo</code> como
+  <code>number</code> e mantenha a montagem do texto: o compilador tem de recusar com <code>TS2322</code>,
+  e a mensagem precisa citar <code>number</code>.</p>
+<pre class="ts">const preco = 4.5;
+const rotulo = 'R$ ' + preco.toFixed(2);
+
+console.log(rotulo);
+</pre>
+<pre class="out">
+diagnósticos
+  nenhum — compila sem erro
+js emitido
+  "use strict";
+  const preco = 4.5;
+  const rotulo = 'R$ ' + preco.toFixed(2);
+  console.log(rotulo);
+rodou
+  R$ 4.50
+</pre>
+<pre class="solucao">const preco = 4.5;
+const rotulo: number = 'R$ ' + preco.toFixed(2);
+
+console.log(rotulo);
+</pre>
+</div>
+
+<div class="tryts" data-goal="ok:;;js:const ativo = true">
+  <p class="try-task">As duas anotações estão com o tipo trocado. Conserte as duas para a caixa compilar sem
+  diagnóstico e confira na seção “js emitido” que as anotações somem e o valor fica.</p>
+<pre class="ts">const preco: string = 4.5;
+const ativo: string = true;
+
+console.log(preco, ativo);
+</pre>
+<pre class="out">
+diagnósticos
+  TS2322 · linha 1, coluna 7 · Type 'number' is not assignable to type 'string'.
+  TS2322 · linha 2, coluna 7 · Type 'boolean' is not assignable to type 'string'.
+js emitido
+  "use strict";
+  const preco = 4.5;
+  const ativo = true;
+  console.log(preco, ativo);
+rodou
+  4.5 true
+</pre>
+<pre class="solucao">const preco: number = 4.5;
+const ativo: boolean = true;
+
+console.log(preco, ativo);
+</pre>
+</div>
+
+<p>Rode as três caixas sem mudar nada antes de editar. A primeira e a terceira mostram o caminho normal:
+diagnóstico apontando a linha, conserto na anotação ou no valor, painel limpo. A segunda é a única em que o
+alvo é o erro — e ela existe para você ver que a mensagem não some: <code>TS2322</code> é o compilador
+dizendo qual era o tipo esperado, e essa informação é o que permite corrigir sem tentativa e erro.</p>
+
+<div class="table-wrap">
+<table class="ref">
+<thead><tr><th>Tipo</th><th>Como se escreve um valor</th><th><code>typeof</code> devolve</th><th>Onde aparece na loja</th></tr></thead>
+<tbody>
+<tr><td><code>string</code></td><td><code>"Café"</code>, <code>`pão`</code></td><td><code>"string"</code></td><td>nome do produto, cupom</td></tr>
+<tr><td><code>number</code></td><td><code>4.5</code>, <code>-3</code>, <code>NaN</code></td><td><code>"number"</code></td><td>preço, estoque, total</td></tr>
+<tr><td><code>boolean</code></td><td><code>true</code>, <code>false</code></td><td><code>"boolean"</code></td><td>produto ativo, entrega disponível</td></tr>
+<tr><td><code>null</code></td><td><code>null</code></td><td><code>"object"</code></td><td>desconto que não existe</td></tr>
+<tr><td><code>undefined</code></td><td><code>undefined</code></td><td><code>"undefined"</code></td><td>propriedade não preenchida</td></tr>
+<tr><td><code>bigint</code></td><td><code>10n</code></td><td><code>"bigint"</code></td><td>id gigante de integração</td></tr>
+<tr><td><code>symbol</code></td><td><code>Symbol("preco")</code></td><td><code>"symbol"</code></td><td>chave única de propriedade</td></tr>
+</tbody>
+</table>
+</div>
+
+<dl class="anatomy">
+<dt>string</dt>
+<dd>Texto. Sempre em minúscula na anotação. O valor pode vir entre aspas simples, duplas ou crases; a crase
+aceita interpolação com <code>${…}</code>.</dd>
+<dt>number</dt>
+<dd>Um único tipo para inteiro, decimal, <code>NaN</code> e <code>Infinity</code>. Não existe
+<code>int</code> nem <code>float</code> no vocabulário.</dd>
+<dt>boolean</dt>
+<dd><code>true</code> ou <code>false</code>. Não aceita <code>0</code>, <code>1</code>,
+<code>"sim"</code> nem <code>"false"</code>.</dd>
+<dt>null | undefined</dt>
+<dd>Os dois “nada”. Com <code>strict</code> ligado, só entram numa variável se o tipo os listar, como em
+<code>string | null</code>.</dd>
+<dt>String (maiúscula)</dt>
+<dd>Objeto embalagem, não o primitivo. Compila em muitos casos e depois cobra caro. Anote sempre
+<code>string</code>.</dd>
+<dt>typeof valor</dt>
+<dd>Expressão de JavaScript que devolve o nome do tipo em texto, durante a execução. Também estreita tipos
+dentro de um <code>if</code>.</dd>
+</dl>
+
+<div class="cenario">
+<p class="cen-titulo">O preço chegou do formulário e a conta virou texto</p>
+<p>A Ana recebeu <code>"4,50"</code> do campo de preço, somou no carrinho e o total saiu
+<code>"4,5010"</code>. O campo entrega <code>string</code> sempre, e <code>+</code> com texto concatena. O
+conserto é converter na fronteira — trocar a vírgula por ponto e chamar <code>Number</code> — e tratar o
+<code>NaN</code> que aparece quando o campo vem vazio.</p>
+</div>
+
+<div class="cenario">
+<p class="cen-titulo">A string "false" que era verdadeira</p>
+<p>Uma integração mandou <code>"false"</code> no campo de entrega disponível e a loja passou a aceitar
+entrega em tudo quanto era bairro. O valor era uma string não vazia, e por isso era <em>truthy</em> em
+qualquer <code>if</code>. Anotar <code>boolean</code> não teria impedido o dado de chegar errado; teria
+forçado a conversão explícita, que é onde a regra de verdade precisa estar escrita.</p>
+</div>
+
+<div class="cenario">
+<p class="cen-titulo">A anotação com maiúscula que compilou e doeu depois</p>
+<p>Um estagiário anotou <code>function formatar(valor: Number): String</code>. Compilou, passou no teste e
+três semanas depois não aceitava receber o retorno de outra função anotada com minúscula. Não era bug do
+TypeScript: era a diferença entre o primitivo e o objeto embalagem, escrita em dois lugares do mesmo
+arquivo.</p>
+</div>
+
+<div class="exercise">
+<p class="ex-titulo">Complete as anotações dos sete primitivos</p>
+<div class="ex-code">const nome: <input data-answer="string"> = "Café";
+const preco: <input data-answer="number"> = 4.5;
+const ativo: <input data-answer="boolean"> = true;
+const grande: <input data-answer="bigint"> = 10n;
+const chave: <input data-answer="symbol"> = Symbol("pedido");
+
+function etiqueta(texto: <input data-answer="string">): <input data-answer="string"> {
+  return texto.trim();
+}</div>
+<p class="ex-dica">Dica: todos vão em minúscula — inclusive na função, onde o parâmetro é texto e o retorno
+também, porque <code>trim()</code> devolve texto. As únicas maiúsculas do arquivo são as do
+<code>Symbol</code>, que é uma função global, e não uma anotação.</p>
+</div>
+
+<div class="mc" data-answer="2"><p class="mc-q">1. Qual destes <strong>não</strong> é um tipo primitivo do
+TypeScript?</p>
+<label><input type="radio" name="q1"> <code>boolean</code></label>
+<label><input type="radio" name="q1"> <code>object</code></label>
+<label><input type="radio" name="q1"> <code>symbol</code></label>
+</div>
+<div class="mc" data-answer="3"><p class="mc-q">2. O que o compilador responde para
+<code>const ativo: boolean = 1</code>?</p>
+<label><input type="radio" name="q2"> aceita, porque <code>1</code> é verdadeiro</label>
+<label><input type="radio" name="q2"> aceita e converte para <code>true</code> no JavaScript emitido</label>
+<label><input type="radio" name="q2"> recusa com <code>TS2322</code>: número não é boolean</label>
+</div>
+<div class="mc" data-answer="1"><p class="mc-q">3. Por que <code>String</code> com maiúscula é uma
+armadilha?</p>
+<label><input type="radio" name="q3"> porque é o objeto embalagem, não o primitivo, e cria incompatibilidade</label>
+<label><input type="radio" name="q3"> porque o TypeScript não aceita maiúscula em nenhum tipo</label>
+<label><input type="radio" name="q3"> porque deixa o arquivo mais lento para compilar</label>
+</div>
+
+<h2>Resumo</h2>
+<p>O TypeScript tem sete primitivos e você escreve todos eles em minúscula: <code>string</code>,
+<code>number</code>, <code>boolean</code>, <code>null</code>, <code>undefined</code>, <code>bigint</code> e
+<code>symbol</code>. <code>number</code> cobre inteiro, decimal, <code>NaN</code> e <code>Infinity</code>
+— não existe <code>int</code> nem <code>float</code> — e por isso preço em ponto flutuante pede cuidado,
+com centavos inteiros sendo o caminho seguro. <code>boolean</code> tem dois valores e recusa
+<code>1</code>, <code>"sim"</code> e <code>"false"</code>, o que evita a confusão de texto não vazio ser
+verdadeiro. <code>null</code> e <code>undefined</code> são tipos, e com <code>strict</code> ligado só
+entram em variável que os liste. As versões maiúsculas <code>String</code>, <code>Number</code> e
+<code>Boolean</code> são objetos embalagem e não devem ser usadas em anotação. <code>typeof</code> mostra o
+tipo com o programa rodando, mente em <code>null</code> e em array, e serve para estreitar tipo dentro de um
+<code>if</code>. O erro que acompanha esta aula é o <code>TS2322</code>: dois tipos que não se encontram.
+Na próxima lição o foco muda de lado — em vez de ler o tipo que você escreveu, você vai ver
+<a href="inferencia.html">como o compilador descobre o tipo sozinho</a>.</p>
+
+<div class="pager"></div>
+</div>
+</main>
+</div>
+
+<script src="assets/site.js"></script>
+</body>
+</html>

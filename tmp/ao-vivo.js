@@ -10,7 +10,7 @@ const path = require("path");
 
 const RAIZ = path.join(__dirname, "..");
 const pagina = process.argv[2] || "index.html";
-const base = process.argv[3] || "https://wallysondevs.github.io/guia-nextjs";
+const base = process.argv[3] || "https://wallysondevs.github.io/guia-ts";
 
 function acharChrome() {
   const b = path.join(os.homedir(), ".cache/puppeteer/chrome");
@@ -33,20 +33,20 @@ function carregarPuppeteer() {
   await pg.setViewport({ width: 1280, height: 900 });
   await pg.goto(base + "/" + pagina, { waitUntil: "networkidle2", timeout: 90000 });
   await pg.waitForFunction("window.__pgPronto === true", { timeout: 90000 });
-  const total = await pg.evaluate(() => document.querySelectorAll(".trynext").length);
-  await pg.evaluate(() => document.querySelector(".trynext .try-rodar").click());
+  const total = await pg.evaluate(() => document.querySelectorAll(".tryts").length);
+  await pg.evaluate(() => document.querySelector(".tryts .try-rodar").click());
   let saida = "";
   for (let t = 0; t < 120; t++) {
-    saida = await pg.evaluate(() => { const o = document.querySelector(".trynext pre.out"); return o ? o.innerText.trim() : ""; });
+    saida = await pg.evaluate(() => { const o = document.querySelector(".tryts pre.out"); return o ? o.innerText.trim() : ""; });
     if (saida && saida.length > 20) break;
     await new Promise((r) => setTimeout(r, 250));
   }
   const verificacao = await pg.evaluate(async () => {
-    document.querySelector(".trynext .try-solucao").click();
+    document.querySelector(".tryts .try-solucao").click();
     await new Promise((r) => setTimeout(r, 300));
-    document.querySelector(".trynext .try-verificar").click();
+    document.querySelector(".tryts .try-verificar").click();
     for (let t = 0; t < 80; t++) {
-      const st = document.querySelector(".trynext .try-status");
+      const st = document.querySelector(".tryts .try-status");
       if (st && /^(isso|ainda)/.test(st.innerText.trim())) return st.innerText.trim();
       await new Promise((r) => setTimeout(r, 250));
     }

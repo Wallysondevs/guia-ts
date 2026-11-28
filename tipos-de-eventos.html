@@ -1,0 +1,504 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Tipos de eventos | Guia TypeScript</title>
+<meta name="description" content="Tipos de eventos no TypeScript: MouseEvent, KeyboardEvent, SubmitEvent, target e currentTarget, addEventListener tipado e como ler TS2339, TS18047 e TS2322.">
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="assets/style.css">
+<script>(function(){try{var t=localStorage.getItem("tema");if(t)document.documentElement.setAttribute("data-theme",t);}catch(e){}})();</script>
+</head>
+<body>
+<div class="layout">
+<nav class="sidebar" id="sidebar" aria-label="Tópicos"></nav>
+<main class="main">
+<div class="content">
+<div class="pager"></div>
+
+<h1>Tipos de <span class="hl">eventos</span></h1>
+<p class="intro">A Ana tem uma loja de bairro que vende café, pão e bolo, e o formulário de cupom do site
+dela quebrou na semana passada: o código lia <code>e.target.value</code>, o navegador mostrou
+<code>undefined</code> na tela e o desconto saiu errado. O JavaScript funcionava — até o dia em que o
+evento chegou de outro elemento. Nesta aula ela aprende o que o TypeScript sabe sobre eventos do DOM:
+que o tipo do evento depende do nome do evento, por que <code>target</code> é quase sempre
+<code>EventTarget | null</code> e como escrever um ouvinte tipado que não mente. Todas as caixas abaixo
+compilam com o compilador de verdade, o mesmo 5.9 que roda no terminal dela.</p>
+
+<div class="note">
+<strong>Você vai aprender</strong>
+<ul>
+  <li>De onde vem o tipo do parâmetro de um ouvinte de evento.</li>
+  <li>A família <code>Event</code> e o que cada tipo acrescenta: mouse, teclado, formulário, foco.</li>
+  <li>A diferença entre <code>e.target</code> e <code>e.currentTarget</code>, e por que ela dá erro.</li>
+  <li>Como anotar um ouvinte que você guarda em uma variável.</li>
+  <li>Como ler <code>TS2339</code>, <code>TS18047</code>, <code>TS2322</code> e <code>TS2769</code>.</li>
+  <li>O que fazer quando o valor do campo chega como <code>string</code> e você precisa de número.</li>
+</ul>
+</div>
+
+<h2>1. O tipo do evento vem do nome do evento</h2>
+<p>Quando a Ana escreve <code>botao.addEventListener("click", (e) =&gt; { … })</code>, ela não anota o
+tipo de <code>e</code> e o editor mesmo assim oferece <code>clientX</code> e <code>button</code>. Isso
+não é mágica: em <code>lib.dom.d.ts</code>, o arquivo de tipos do navegador que acompanha o TypeScript,
+<code>addEventListener</code> é declarado várias vezes, uma para cada nome de evento. Cada declaração
+diz “se o primeiro argumento for esta string, o segundo é uma função que recebe este tipo”. O compilador
+escolhe a declaração certa pelo texto que você passou, e o tipo do parâmetro sai pronto.</p>
+<p>A tabela que ele usa tem nome: <code>GlobalEventHandlersEventMap</code>, uma para cada elemento
+(<code>HTMLElementEventMap</code>, <code>DocumentEventMap</code>) e uma para o
+<code>Window</code>. É por isso que o mesmo nome de evento pode entregar tipos diferentes em lugares
+diferentes — e essa é a primeira surpresa da aula. No <code>document</code>, o
+<code>"click"</code> está tipado como <code>PointerEvent</code>, porque o navegador moderno trata toque,
+caneta e mouse pelo mesmo caminho. Já em um <code>HTMLButtonElement</code>, o <code>"click"</code>
+entrega <code>MouseEvent</code>. Os dois compilam; o que muda é o que você pode ler de <code>e</code>.</p>
+<p>O segundo ponto importante é que nem todo evento é tão rico quanto o nome sugere. Na loja da Ana,
+o cupom usa <code>"input"</code> para reagir a cada tecla digitada. Seria natural esperar
+<code>InputEvent</code>, que tem o campo <code>data</code> com o texto digitado. Mas o
+<code>lib.dom.d.ts</code> tipa <code>"input"</code> como <code>Event</code>, o tipo mais pobre da
+família, e o mesmo acontece com <code>"change"</code>. O motivo é histórico: o mapa foi escrito antes de
+o <code>InputEvent</code> virar padrão. O resultado prático é que, no <code>"input"</code>, você precisa
+descobrir o elemento por conta própria — e é aí que o <code>target</code> entra na história.</p>
+
+<div class="table-wrap">
+<table class="ref">
+<thead><tr><th>Você escreveu</th><th>Tipo que chega em <code>e</code></th><th>Campos que dá para ler</th></tr></thead>
+<tbody>
+<tr><td><code>"click"</code> num botão</td><td><code>MouseEvent</code></td><td><code>clientX</code>, <code>clientY</code>, <code>button</code></td></tr>
+<tr><td><code>"click"</code> no <code>document</code></td><td><code>PointerEvent</code></td><td><code>pointerType</code>, <code>clientX</code></td></tr>
+<tr><td><code>"keydown"</code></td><td><code>KeyboardEvent</code></td><td><code>key</code>, <code>code</code>, <code>repeat</code></td></tr>
+<tr><td><code>"input"</code> e <code>"change"</code></td><td><code>Event</code></td><td>só <code>type</code> e <code>target</code></td></tr>
+<tr><td><code>"submit"</code> num form</td><td><code>SubmitEvent</code></td><td><code>submitter</code></td></tr>
+<tr><td><code>"focus"</code></td><td><code>FocusEvent</code></td><td><code>relatedTarget</code></td></tr>
+<tr><td><code>"wheel"</code></td><td><code>WheelEvent</code></td><td><code>deltaY</code>, <code>deltaX</code></td></tr>
+</tbody>
+</table>
+</div>
+<p>Guarde a coluna do meio: ela explica a maior parte dos erros desta aula. Quando você anota o
+parâmetro à mão, tem de escolher um tipo compatível com o que a tabela entrega. Anotar
+<code>(e: MouseEvent)</code> num ouvinte de <code>"keydown"</code> não compila, e a mensagem fala de
+dois tipos de função incompatíveis — assunto da seção 5.</p>
+
+<h2>2. A família Event: quem herda de quem</h2>
+<p>Os tipos de evento do DOM formam uma árvore pequena, e conhecer o desenho evita metade das dúvidas.
+Na raiz está <code>Event</code>: <code>type</code> (o nome do evento, <code>"click"</code>),
+<code>target</code>, <code>currentTarget</code>, <code>timeStamp</code> e os métodos
+<code>preventDefault()</code> e <code>stopPropagation()</code>. Tudo o que o navegador entrega é pelo
+menos isso. Um degrau abaixo vem <code>UIEvent</code>, que acrescenta <code>detail</code> e
+<code>view</code>. De <code>UIEvent</code> saem <code>MouseEvent</code>, <code>KeyboardEvent</code>,
+<code>FocusEvent</code>, <code>InputEvent</code> e <code>WheelEvent</code>;
+<code>PointerEvent</code> herda de <code>MouseEvent</code>. <code>SubmitEvent</code> herda direto de
+<code>Event</code>, porque não tem nada de interface visual.</p>
+<p>A consequência prática é a regra da substituição: onde se espera <code>Event</code>, cabe qualquer um
+dos filhos; onde se espera <code>MouseEvent</code>, não cabe <code>KeyboardEvent</code>. Isso vale para
+os dois lados da conversa. Se a função que você escreveu recebe <code>Event</code>, ela aceita ser
+chamada com um <code>MouseEvent</code> — mas só pode usar os campos de <code>Event</code>. Se ela recebe
+<code>MouseEvent</code>, não pode ser oferecida como ouvinte genérico, porque alguém pode chamá-la com um
+evento de teclado. O compilador não está sendo chato: ele está impedindo que o seu código leia
+<code>clientX</code> de um evento que não tem essa propriedade.</p>
+<p>Vale conhecer também <code>EventTarget</code>, que não é um evento e sim o “alvo”: qualquer coisa que
+possa receber eventos, de um <code>&lt;button&gt;</code> ao próprio <code>window</code>. É o tipo de
+<code>e.target</code>, e é por isso que ele quase nunca serve para ler <code>value</code> direto. A
+seção 3 é toda sobre esse detalhe, que na prática é o campeão de reclamações de quem chega ao
+TypeScript vindo de JavaScript.</p>
+
+<dl class="anatomy">
+<dt>Event</dt>
+<dd>O mínimo que todo evento tem: <code>type</code>, <code>target</code>, <code>currentTarget</code>,
+<code>preventDefault()</code>. Use quando você só quer saber que algo aconteceu.</dd>
+<dt>UIEvent</dt>
+<dd>Acrescenta <code>detail</code> e <code>view</code>. Raramente você anota este; ele existe para os
+filhos herdarem.</dd>
+<dt>MouseEvent</dt>
+<dd>Coordenadas e botões: <code>clientX</code>, <code>clientY</code>, <code>button</code>
+(<code>0</code> é o principal), <code>altKey</code>. É o que um clique em botão entrega.</dd>
+<dt>PointerEvent</dt>
+<dd>Herda de <code>MouseEvent</code> e cobre mouse, dedo e caneta. Tem <code>pointerType</code>, que
+vale <code>"mouse"</code>, <code>"touch"</code> ou <code>"pen"</code>.</dd>
+<dt>KeyboardEvent</dt>
+<dd>Teclado: <code>key</code> (o caractere, respeitando o layout), <code>code</code> (a tecla física),
+<code>repeat</code> (tecla segurada).</dd>
+<dt>SubmitEvent</dt>
+<dd>Enviar formulário. O campo <code>submitter</code> diz qual botão disparou o envio, quando há mais de
+um.</dd>
+<dt>EventTarget</dt>
+<dd>O alvo do evento, sem propriedades de elemento. Não tem <code>value</code> nem
+<code>dataset</code>: para usá-lo, você precisa estreitar o tipo.</dd>
+</dl>
+
+<h2>3. target, currentTarget e o erro que todo mundo comete</h2>
+<p>Aqui está a linha que a Ana escreveu e que o compilador recusou. Ela criou uma função para ler o
+cupom digitado, anotou o parâmetro como <code>Event</code> — afinal é um evento, certo? — e dentro dela
+escreveu <code>e.target.value</code>. O compilador respondeu com dois erros: primeiro
+<code>TS18047</code>, “<code>'e.target'</code> is possibly <code>'null'</code>”, e depois
+<code>TS2339</code>, “Property <code>'value'</code> does not exist on type <code>'EventTarget'</code>”.
+Traduzindo: o alvo pode não existir, e mesmo quando existe ele é só um <code>EventTarget</code>, que não
+tem <code>value</code>.</p>
+<p>Por que <code>target</code> é tão pobre? Porque o navegador não sabe, no arquivo de tipos, qual
+elemento vai estar dentro de cada evento. O mesmo ouvinte de <code>"input"</code> pode ser ligado a um
+formulário inteiro, e o alvo pode ser o <code>&lt;input&gt;</code>, um <code>&lt;select&gt;</code> ou
+um <code>&lt;textarea&gt;</code>. O tipo <code>EventTarget</code> é a resposta honesta: “pode ser
+qualquer coisa”. Quem sabe o que é de verdade é o seu código, na hora em que confere. Daí o padrão que
+resolve 90% dos casos: guardar o alvo numa constante e testar com <code>instanceof</code>.</p>
+<p>Repare que <code>currentTarget</code> é diferente de <code>target</code>. O <code>target</code> é
+quem originou o evento — se a Ana clicar no ícone dentro do botão, o alvo é o ícone. Já o
+<code>currentTarget</code> é o elemento em que o ouvinte foi registrado, o botão. Para a lógica do
+formulário, quase sempre é o <code>currentTarget</code> que interessa. O problema é que ele também está
+tipado como <code>EventTarget | null</code> no <code>lib.dom.d.ts</code>, então você precisa do mesmo
+cuidado. O <code>this</code> do ouvinte, esse sim, chega tipado: em um botão, <code>this</code> é
+<code>HTMLButtonElement</code> — mas só em funções normais, nunca em funções de seta.</p>
+
+<div class="tryts" data-goal="ok:;;nao:TS2339">
+  <p class="try-task">A função lê <code>e.target.value</code> direto e o compilador reclama duas vezes.
+  Guarde o alvo numa constante, confira com <code>instanceof</code> e devolva <code>""</code> quando não
+  for um campo de texto, até o painel não mostrar mais nenhum <code>TS2339</code>.</p>
+<pre class="ts">
+function valorDoCampo(e: Event): string {
+  return e.target.value;
+}
+</pre>
+<pre class="out">
+diagnósticos
+  TS18047 · linha 2, coluna 10 · 'e.target' is possibly 'null'.
+  TS2339 · linha 2, coluna 19 · Property 'value' does not exist on type 'EventTarget'.
+js emitido
+  "use strict";
+  function valorDoCampo(e) {
+      return e.target.value;
+  }
+rodou
+  (sem saída no console)
+</pre>
+<pre class="solucao">
+function valorDoCampo(e: Event): string {
+  const alvo = e.target;
+
+  if (alvo instanceof HTMLInputElement) {
+    return alvo.value;
+  }
+
+  return "";
+}
+</pre>
+</div>
+
+<div class="cenario">
+<p class="cen-titulo">O cupom funcionava no teclado e quebrou no autocomplete</p>
+<p>O ouvinte de <code>"input"</code> lia <code>e.target.value</code> e funcionava quando a Ana digitava.
+Quando o navegador preencheu o campo sozinho, o evento veio do <code>&lt;form&gt;</code> e
+<code>target</code> era o formulário, sem <code>value</code>. Em JavaScript o resultado era
+<code>undefined</code> na conta; com <code>instanceof</code>, a função devolve <code>""</code> e o total
+não vira <code>NaN</code>. O erro de tipo era o aviso de um bug que já existia.</p>
+</div>
+
+<h2>4. Anotar o parâmetro do ouvinte</h2>
+<p>Regra curta: se você escreve o ouvinte dentro do <code>addEventListener</code>, não anote nada. O
+compilador já sabe o tipo pelo nome do evento, e a anotação só cria oportunidade de contradição. Se você
+escreve o ouvinte fora, numa constante ou numa função separada, aí sim anote — porque fora dali ninguém
+sabe de qual elemento ele veio nem qual evento ele recebe. E anote o tipo mais estreito que o código
+precisa, não o mais estreito que existe: se a função só lê <code>clientX</code> e <code>clientY</code>,
+<code>Pick&lt;MouseEvent, "clientX" | "clientY"&gt;</code> descreve o contrato exato e aceita até um
+objeto de teste com esses dois campos.</p>
+<p>Esse <code>Pick</code> é mais útil do que parece. Ele é a forma de dizer “não me importo com o evento
+inteiro, só com estas duas propriedades”, e com isso a função passa a ser testável sem navegador: você
+chama com <code>{ clientX: 10, clientY: 20 }</code> e confere o resultado. A caixa abaixo faz exatamente
+isso. O JavaScript emitido mostra a anotação apagada — o navegador nunca vê <code>Pick</code>.</p>
+<p>Quando você quer o tipo completo, use o tipo do evento direto: <code>(e: MouseEvent) =&gt; void</code>.
+E quando você não sabe qual é, deixe o editor responder: escreva a função inline no
+<code>addEventListener</code>, passe o mouse sobre o <code>e</code> e copie o tipo que aparece. É mais
+rápido que consultar a documentação e não tem risco de erro de digitação.</p>
+
+<div class="tryts" data-goal="ok:;;js:function posicao(e)">
+  <p class="try-task">A função <code>posicao</code> recebe um objeto com coordenadas e o modo estrito
+  recusa o parâmetro sem tipo. Anote <code>e</code> com o que a função realmente usa — as duas
+  coordenadas de um <code>MouseEvent</code> — e deixe a caixa compilar sem diagnóstico.</p>
+<pre class="ts">
+function posicao(e) {
+  return { x: e.clientX, y: e.clientY };
+}
+
+console.log(posicao({ clientX: 10, clientY: 20 }));
+</pre>
+<pre class="out">
+diagnósticos
+  TS7006 · linha 1, coluna 18 · Parameter 'e' implicitly has an 'any' type.
+js emitido
+  "use strict";
+  function posicao(e) {
+      return { x: e.clientX, y: e.clientY };
+  }
+  console.log(posicao({ clientX: 10, clientY: 20 }));
+rodou
+  {"x":10,"y":20}
+</pre>
+<pre class="solucao">
+type Clique = Pick&lt;MouseEvent, "clientX" | "clientY"&gt;;
+
+function posicao(e: Clique) {
+  return { x: e.clientX, y: e.clientY };
+}
+
+console.log(posicao({ clientX: 10, clientY: 20 }));
+</pre>
+</div>
+
+<h2>5. Quando o ouvinte é uma variável</h2>
+<p>A loja da Ana tem um botão “Fechar pedido” que existe em duas telas, e ela quis guardar o ouvinte numa
+constante para reaproveitar. Aí a conversa com o compilador muda de figura. Se a constante tem tipo
+anotado, o corpo da função é conferido contra ele; se não tem, o tipo sai do corpo e o erro aparece
+depois, na hora de usar. A anotação funciona como contrato: você promete receber um
+<code>MouseEvent</code>, e qualquer corpo que peça algo mais estreito é recusado.</p>
+<p>Essa checagem tem nome comprido — contravariância dos parâmetros — e uma consequência simples: uma
+função que aceita um tipo <em>mais largo</em> serve onde se pede um mais estreito, e o contrário não. É
+por isso que <code>(e: Event) =&gt; void</code> pode ser passado a um <code>addEventListener</code> de
+<code>"click"</code> (o <code>Event</code> aceita o <code>MouseEvent</code> que vai chegar), enquanto
+<code>(e: KeyboardEvent) =&gt; void</code> não pode: alguém chamaria a sua função com um evento de mouse e
+o <code>e.key</code> não existiria. A mensagem do compilador nesse caso descreve os dois tipos e aponta as
+propriedades que faltam.</p>
+<p>Vale a pena provocar esse erro de propósito uma vez na vida, com o código na frente, porque a mensagem
+é longa e assusta. A caixa abaixo faz isso: o tipo <code>Ouvinte</code> pede um
+<code>MouseEvent</code>, e a segunda constante declara um ouvinte de teclado. Leia a resposta com calma —
+ela lista exatamente o que o <code>MouseEvent</code> não tem. Depois disso, o erro deixa de ser um
+monstro e vira uma frase: “você prometeu um evento e entregou outro”.</p>
+
+<div class="tryts" data-goal="erro:TS2322">
+  <p class="try-task">A primeira constante respeita o contrato <code>Ouvinte</code>. Acrescente a linha
+  que aponta um ouvinte de teclado para o mesmo contrato e veja o compilador explicar a
+  incompatibilidade — o exercício é ler a mensagem, não consertá-la.</p>
+<pre class="ts">
+type Ouvinte = (e: MouseEvent) =&gt; void;
+
+const largura: Ouvinte = (e) =&gt; e.clientX;
+</pre>
+<pre class="out">
+diagnósticos
+  nenhum — compila sem erro
+js emitido
+  "use strict";
+  const largura = (e) =&gt; e.clientX;
+rodou
+  (sem saída no console)
+</pre>
+<pre class="solucao">
+type Ouvinte = (e: MouseEvent) =&gt; void;
+
+const largura: Ouvinte = (e) =&gt; e.clientX;
+
+const errado: Ouvinte = (e: KeyboardEvent) =&gt; e.key;
+</pre>
+</div>
+
+<pre class="term">$ npx tsc --noEmit
+
+main.ts:5:7 - error TS2322: Type '(e: KeyboardEvent) =&gt; string' is not assignable to type 'Ouvinte'.
+  Types of parameters 'e' and 'e' are incompatible.
+    Type 'MouseEvent' is missing the following properties from type 'KeyboardEvent':
+    charCode, code, isComposing, key, and 8 more.
+
+Found 1 error.
+</pre>
+<p>Leia de baixo para cima: o compilador diz que o <code>MouseEvent</code> não tem
+<code>charCode</code>, <code>code</code>, <code>isComposing</code>, <code>key</code> e mais oito
+propriedades que o <code>KeyboardEvent</code> exige. Ou seja, o seu ouvinte pediria campos que o evento
+real não traz. É o mesmo raciocínio de sempre: o compilador não está proibindo, está mostrando o que
+quebraria em tempo de execução.</p>
+
+<h2>6. O this do ouvinte e as funções de seta</h2>
+<p>Uma sutileza que rende confusão: dentro de um ouvinte registrado em um elemento, o
+<code>this</code> é o elemento. O <code>lib.dom.d.ts</code> declara isso explicitamente — em
+<code>HTMLButtonElement.addEventListener</code>, o retorno de chamada tem
+<code>this: HTMLButtonElement</code>. Então <code>function (e) { this.disabled = true }</code> compila e
+funciona. Mas se você trocar por uma função de seta, o <code>this</code> deixa de ser o botão e passa a
+ser o do escopo de fora; no modo estrito ele é <code>undefined</code>, e o acesso
+<code>this.disabled</code> estoura em tempo de execução. O TypeScript não impede isso porque funções de
+seta não têm <code>this</code> — e é justamente por isso que a recomendação do time da Ana é não usar
+<code>this</code> em ouvinte nenhum.</p>
+<p>O substituto é <code>e.currentTarget</code>, que aponta para o elemento onde o ouvinte foi registrado e
+não depende de como a função foi escrita. Ele vem tipado como <code>EventTarget | null</code>, então
+precisa do mesmo tratamento do <code>target</code>: guardar numa constante e estreitar com
+<code>instanceof</code>, ou — quando você tem certeza porque registrou o ouvinte você mesmo — afirmar o
+tipo com <code>as HTMLButtonElement</code>. A asserção é aceitável aqui porque a informação está na linha
+de cima (<code>botao.addEventListener</code>) e não há como o compilador ligar uma coisa à outra sem
+ajuda.</p>
+<p>Há ainda o caso do ouvinte que precisa ser removido: <code>removeEventListener</code> exige a mesma
+referência de função, então você guarda a função numa constante tipada. O padrão que a Ana adotou evita
+o problema inteiro — registrar com <code>AbortController</code> e cancelar tudo com
+<code>controller.abort()</code> ao desmontar a tela.</p>
+
+<h2>7. Formulário: SubmitEvent, FormData e o valor do campo</h2>
+<p>O caso mais rico da loja é o envio do pedido. Em <code>form.addEventListener("submit", (e) =&gt; …)</code>,
+o parâmetro vem tipado como <code>SubmitEvent</code>, que tem <code>submitter</code> — útil quando o
+formulário tem “Salvar” e “Salvar e imprimir”. A primeira linha do ouvinte é quase sempre
+<code>e.preventDefault()</code>, senão o navegador recarrega a página; o método existe no tipo
+<code>Event</code>, então compila sem anotação nenhuma.</p>
+<p>Para ler os campos, o caminho moderno é <code>new FormData(e.currentTarget)</code>, mas
+<code>currentTarget</code> é <code>EventTarget | null</code> e o construtor pede
+<code>HTMLFormElement</code>. O compilador recusa até você estreitar. Depois de resolver isso, aparece o
+segundo detalhe: <code>dados.get("cupom")</code> devolve
+<code>FormDataEntryValue | null</code>, ou seja, <code>string | File | null</code>. Não é
+<code>string</code>, e não é número. Converter é trabalho do seu código — <code>Number(valor)</code> — e
+tratar o <code>null</code> também. A tipagem só avisa; ela não transforma o texto em número.</p>
+<p>Quando o campo é acessado direto, sem <code>FormData</code>, o caminho é o da seção 3: estreitar o
+<code>target</code> com <code>instanceof HTMLInputElement</code> e ler <code>.value</code>, que é sempre
+<code>string</code>. Para <code>&lt;select&gt;</code> é <code>HTMLSelectElement</code>, para
+<code>&lt;textarea&gt;</code> é <code>HTMLTextAreaElement</code>, e todos têm <code>value</code>. O que
+muda é a marcação que você pode ler: <code>checked</code> existe só no input de caixa de seleção,
+<code>files</code> só no input de arquivo.</p>
+
+<pre class="term">$ grep '"beforeinput"\|"input"' node_modules/typescript/lib/lib.dom.d.ts
+
+    "beforeinput": InputEvent;
+    "input": Event;</pre>
+<p>O trecho acima é o próprio arquivo de tipos do TypeScript: o mapa manda <code>Event</code> para o
+<code>"input"</code> e <code>InputEvent</code> para o <code>"beforeinput"</code>. Quando a
+documentação e a sua memória discordarem, este arquivo é quem manda.</p>
+
+<div class="cenario">
+<p class="cen-titulo">O total do pedido virou “12,503”</p>
+<p>O campo de quantidade devolve <code>"3"</code>, o preço devolve <code>"12,50"</code> e a conta
+concatenou em vez de somar. Nenhum tipo foi violado: os dois são <code>string</code>, e
+<code>string + string</code> é <code>string</code>. O conserto é converter na fronteira, com
+<code>Number</code>, e trocar a vírgula por ponto antes. O compilador ajuda a achar o lugar certo quando
+a função que faz a conta tem parâmetros <code>number</code>: o erro aparece na chamada, não no total.</p>
+</div>
+
+<h2>8. Teclado, mouse e ponteiro na loja da Ana</h2>
+<p>A loja tem um leitor de código de barras que se comporta como teclado: ele “digita” os números e
+termina com Enter. O ouvinte é de <code>"keydown"</code>, e o campo que interessa é
+<code>e.key</code> — a string que representa a tecla, respeitando o layout do teclado. Comparar com
+<code>"Enter"</code> compila e é legível. Já <code>e.code</code> é a tecla física:
+<code>"KeyA"</code>, <code>"Digit1"</code>, <code>"NumpadEnter"</code>. Para atalho de jogo, use
+<code>code</code>; para campo de texto, use <code>key</code>. E confira <code>e.repeat</code> quando a
+ação não pode repetir com a tecla segurada — o leitor não repete, o dedo do cliente repete.</p>
+<p>No mouse, <code>e.button</code> é um número: <code>0</code> principal, <code>1</code> do meio,
+<code>2</code> direito. Não existe enum no DOM para isso, então o time da Ana escreveu
+<code>const BOTAO_DIREITO = 2</code> com <code>as const</code> e usa o nome. Em telas de toque, o evento
+que chega é <code>PointerEvent</code>, que tem tudo de <code>MouseEvent</code> mais
+<code>pointerType</code> e <code>pointerId</code>; se você anotou <code>PointerEvent</code>, o mesmo
+ouvinte serve para dedo e mouse, e é por isso que o <code>document</code> tipa o clique assim.</p>
+<p>Em carrossel de produtos aparece o <code>WheelEvent</code>, com <code>deltaY</code>. Se dentro do
+ouvinte você chama <code>preventDefault()</code> para travar a rolagem, o navegador pode ignorar, porque
+o ouvinte é passivo por padrão. O terceiro argumento aceita <code>{ passive: false }</code>, e o tipo
+desse objeto é <code>AddEventListenerOptions</code>.</p>
+
+<h2>9. Ler os erros que os eventos produzem</h2>
+<p>São cinco códigos, e todos aparecem em código de loja. <code>TS2339</code> é “a propriedade não
+existe neste tipo”, o clássico do <code>target.value</code>. <code>TS18047</code> é “possivelmente
+<code>null</code>”, que vem junto porque o modo estrito não deixa você acessar propriedade de algo que
+pode não existir. <code>TS2322</code> é “tipo não atribuível”, o do ouvinte que não bate com o contrato.
+<code>TS2769</code> é “nenhuma sobrecarga combina com esta chamada”, e quase sempre significa nome de
+evento errado — <code>"clik"</code> em vez de <code>"click"</code>. <code>TS2345</code> é “argumento de
+tipo incompatível”, o que aparece quando você passa o ouvinte pronto para o
+<code>addEventListener</code>.</p>
+<p>Duas dicas de leitura economizam tempo. A coluna apontada nem sempre é onde está o problema: em
+<code>e.target.value</code>, o <code>TS2339</code> aponta o <code>value</code>, mas a causa é o tipo do
+<code>target</code>, duas palavras antes. E a última frase da mensagem é a que diz o que falta: “Type
+<code>'MouseEvent'</code> is missing the following properties” é uma lista do que você pediu e não
+existe.</p>
+<p>E o hábito que resolve o resto: quando um erro de evento não fizer sentido, tire a anotação e deixe o
+<code>addEventListener</code> inferir. Se compilar, a sua anotação estava errada. Se não compilar, o nome
+do evento está errado. Duas tentativas, quase sempre a resposta.</p>
+
+<div class="table-wrap">
+<table class="ref">
+<thead><tr><th>Código</th><th>Mensagem em inglês</th><th>O que fazer</th></tr></thead>
+<tbody>
+<tr><td><code>TS2339</code></td><td>Property 'value' does not exist on type 'EventTarget'</td><td>estreite o alvo com <code>instanceof</code></td></tr>
+<tr><td><code>TS18047</code></td><td>'e.target' is possibly 'null'</td><td>cheque o nulo antes de acessar</td></tr>
+<tr><td><code>TS2322</code></td><td>Type '(e: KeyboardEvent) =&gt; string' is not assignable…</td><td>use o evento que o nome do evento entrega</td></tr>
+<tr><td><code>TS2769</code></td><td>No overload matches this call</td><td>confira a grafia do nome do evento</td></tr>
+<tr><td><code>TS7006</code></td><td>Parameter 'e' implicitly has an 'any' type</td><td>anote o parâmetro do ouvinte avulso</td></tr>
+</tbody>
+</table>
+</div>
+
+<div class="cenario">
+<p class="cen-titulo">O ouvinte era de teclado e foi ligado no clique</p>
+<p>A Ana reaproveitou a função do leitor de código de barras no botão de busca. Compilou, porque ela
+tinha anotado o parâmetro como <code>Event</code>, e dentro da função havia um
+<code>(e as KeyboardEvent).key</code>. No navegador, <code>key</code> era <code>undefined</code> e a
+busca nunca disparava. A asserção calou o compilador e escondeu o erro. Sem ela, o
+<code>TS2322</code> teria aparecido na hora de ligar o ouvinte, e a Ana teria visto o problema antes de
+publicar.</p>
+</div>
+
+<h2>10. Deixe a lógica fora do ouvinte</h2>
+<p>O último conselho é o que mais melhora código de interface: o ouvinte deve fazer três coisas e só —
+descobrir o dado, chamar uma função pura e atualizar a tela. A regra de negócio fica fora. Se o cupom
+“CAFE10” dá 10% de desconto, isso é uma função <code>descontoDoCupom(codigo: string): number</code>, que
+recebe texto e devolve número, sem evento nenhum. O ouvinte só extrai <code>e.target.value</code>,
+chama a função e escreve o resultado. Com essa separação, o TypeScript protege a parte que importa, e
+você testa a regra sem navegador — que é a razão de as caixas deste guia conseguirem rodar.</p>
+<p>O ganho extra: com a lógica tipada separadamente, o evento vira uma fronteira pequena. Você estreita
+o <code>target</code> uma vez, converte uma vez, e o resto do arquivo trabalha com <code>number</code> e
+<code>string</code>. Os erros de evento param de se espalhar.</p>
+<p>Se você guardar apenas uma ideia desta aula, guarde esta: o tipo do evento não é decoração, é o
+contrato do que o navegador entrega. <code>Event</code> é pobre de propósito, e o <code>target</code>
+carrega essa pobreza para o seu código. Estreitar com <code>instanceof</code> não é ritual: é a ponte
+entre o que o navegador entrega e o que a loja precisa ler.</p>
+
+<div class="exercise">
+<p class="ex-titulo">Complete as anotações dos ouvintes</p>
+<div class="ex-code">function aoClicar(e: <input data-answer="MouseEvent">): void {
+  const botao = e.currentTarget as <input data-answer="HTMLButtonElement">;
+  botao.disabled = true;
+}
+
+function aoTeclar(e: <input data-answer="KeyboardEvent">): void {
+  if (e.<input data-answer="key"> === "Enter") {
+    console.log("pedido enviado");
+  }
+}
+
+function totalDoCupom(texto: <input data-answer="string">): number {
+  return texto.length &gt; 0 ? 10 : 0;
+}</div>
+<p class="ex-dica">Dica: no primeiro, o tipo do evento é o que um botão entrega no clique, e o
+<code>currentTarget</code> precisa ser afirmado como o elemento do botão. No segundo, o campo que
+devolve a tecla em texto é <code>key</code>, não <code>code</code>. Na última, o texto do campo do
+formulário é sempre <code>string</code> antes de qualquer conversão.</p>
+</div>
+
+<div class="mc" data-answer="1"><p class="mc-q">1. O que o ouvinte de <code>"input"</code> recebe em
+<code>e</code>, segundo o <code>lib.dom.d.ts</code>?</p>
+<label><input type="radio" name="q1"> um <code>Event</code>, sem o campo <code>data</code></label>
+<label><input type="radio" name="q1"> um <code>InputEvent</code> completo</label>
+<label><input type="radio" name="q1"> o próprio <code>HTMLInputElement</code></label>
+</div>
+<div class="mc" data-answer="2"><p class="mc-q">2. Por que <code>e.target.value</code> não compila?</p>
+<label><input type="radio" name="q2"> porque <code>value</code> não existe em nenhum elemento do DOM</label>
+<label><input type="radio" name="q2"> porque o modo estrito proíbe ler propriedades de eventos</label>
+<label><input type="radio" name="q2"> porque <code>target</code> é <code>EventTarget | null</code> e esse tipo não tem <code>value</code></label>
+</div>
+<div class="mc" data-answer="3"><p class="mc-q">3. Você tem um ouvinte <code>(e: Event) =&gt; void</code>
+pronto. Onde ele pode ser usado?</p>
+<label><input type="radio" name="q3"> em lugar nenhum: <code>Event</code> é abstrato</label>
+<label><input type="radio" name="q3"> só em <code>"input"</code> e <code>"change"</code></label>
+<label><input type="radio" name="q3"> em qualquer evento, porque aceita o tipo mais largo</label>
+</div>
+
+<h2>Resumo</h2>
+<p>O tipo do parâmetro de um ouvinte vem do nome do evento, por meio dos mapas de eventos do
+<code>lib.dom.d.ts</code>: <code>"click"</code> em um botão dá <code>MouseEvent</code>, no
+<code>document</code> dá <code>PointerEvent</code>, <code>"keydown"</code> dá
+<code>KeyboardEvent</code>, <code>"submit"</code> dá <code>SubmitEvent</code>, enquanto
+<code>"input"</code> e <code>"change"</code> ficam no pobre <code>Event</code>. A família é uma árvore
+com <code>Event</code> na raiz; onde cabe o pai, cabe o filho, e nunca o contrário — é essa regra que
+produz o <code>TS2322</code> quando você reaproveita um ouvinte de teclado no clique.
+<code>e.target</code> e <code>e.currentTarget</code> são <code>EventTarget | null</code> e não têm
+<code>value</code>: guarde numa constante e estreite com <code>instanceof</code>; o <code>TS2339</code> e
+o <code>TS18047</code> somem juntos. Anote o parâmetro só quando o ouvinte estiver fora do
+<code>addEventListener</code>, e anote o mínimo que a função usa, com <code>Pick</code> se for o caso.
+Valor de campo é sempre <code>string</code>; converter com <code>Number</code> e tratar o
+<code>null</code> é trabalho do seu código, não do tipo. Por fim, mantenha a regra de negócio fora do
+ouvinte: assim o TypeScript protege a conta e o evento fica sendo só uma fronteira pequena e conferida.
+Na próxima aula o assunto cresce: o que acontece quando o projeto tem DOM e bibliotecas ao mesmo tempo, e
+de onde vêm os tipos de cada um.</p>
+
+<div class="pager"></div>
+</div>
+</main>
+</div>
+
+<script src="assets/site.js"></script>
+</body>
+</html>

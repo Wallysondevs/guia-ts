@@ -1,0 +1,492 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Funções tipadas: parâmetros, retorno e chamadas no TypeScript | Guia TypeScript</title>
+<meta name="description" content="Funções tipadas no TypeScript: anotar parâmetros e retorno, o que a assinatura protege, TS2345 na chamada, TS2366 no caminho sem return e TS2554 de aridade.">
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="assets/style.css">
+<script>(function(){try{var t=localStorage.getItem("tema");if(t)document.documentElement.setAttribute("data-theme",t);}catch(e){}})();</script>
+</head>
+<body>
+<div class="layout">
+<nav class="sidebar" id="sidebar" aria-label="Tópicos"></nav>
+<main class="main">
+<div class="content">
+<div class="pager"></div>
+
+<h1>Funções tipadas: o <span class="hl">contrato</span> de entrada e saída</h1>
+<p class="intro">Toda função da loja da Ana tem dois lados: o que entra e o que sai. Quando ela escreve
+<code>total(preco, quantidade)</code>, está prometendo a si mesma que vai passar dois números e receber um
+número de volta — mas em JavaScript nada garante isso, e a promessa quebrada só aparece no caixa, na frente
+do cliente. Nesta aula ela anota os dois lados de uma função de verdade: o parâmetro que entra, o valor que
+sai e a chamada que precisa bater com a assinatura. O compilador roda dentro da caixa, com o
+<code>tsc</code> completo, e cada diagnóstico do painel é o mesmo que ela veria no terminal.</p>
+
+<div class="note">
+<strong>Você vai aprender</strong>
+<ul>
+  <li>Ler uma assinatura de função: nome, parâmetros e tipo do retorno.</li>
+  <li>Por que o parâmetro precisa de anotação e o retorno pode ser inferido.</li>
+  <li>O que a anotação de retorno protege — e quem ela protege.</li>
+  <li>O erro de devolver um tipo diferente do prometido (<code>TS2322</code>) e o de passar argumento
+  errado (<code>TS2345</code>).</li>
+  <li>O que acontece quando um caminho da função não devolve nada (<code>TS2366</code>).</li>
+  <li>Como guardar uma função numa variável com o tipo escrito antes do corpo.</li>
+</ul>
+</div>
+
+<h2>1. O contrato de uma função</h2>
+<p>Uma função em TypeScript tem duas partes bem separadas. A primeira é a assinatura, que fica antes da
+chave: o nome, os parâmetros com seus tipos e o tipo do retorno. A segunda é o corpo, entre chaves, com a
+implementação. O compilador lê a assinatura como uma promessa pública e depois confere o corpo contra ela e
+cada chamada contra ela. Quem escreve a função assume a promessa; quem chama confia nela. É por isso que
+função é o lugar onde o tipo mais rende: ela é a fronteira entre duas partes do programa.</p>
+<p>Vale reparar no que a assinatura <em>não</em> diz. <code>function total(preco: number, quantidade:
+number): number</code> não diz que o preço é positivo, que a quantidade é inteira, nem que o resultado tem
+duas casas. Ela diz apenas de que tipo são as coisas que entram e a coisa que sai. Toda validação de
+verdade fica no corpo, em <code>if</code>, e toda conversão de dado externo fica na fronteira, antes de a
+função ser chamada. Quem espera que a anotação faça esse trabalho acaba culpando o TypeScript por algo que
+nunca foi prometido.</p>
+<p>Na loja da Ana, a primeira função que ganhou assinatura foi a que fecha o pedido. Ela recebe o preço
+unitário, a quantidade e o percentual de desconto, devolve o total. Três entradas, uma saída, nenhum efeito
+colateral. Esse é o formato mais fácil de tipar e o mais fácil de testar: tudo o que a função precisa vem
+por parâmetro, e o que ela produz vem no <code>return</code>. Função assim pode ser chamada de qualquer
+lugar sem surpresa, e é o tipo de função que você deve preferir enquanto está aprendendo.</p>
+
+<h2>2. O que entra: os parâmetros</h2>
+<p>O compilador não tem como adivinhar o tipo de um parâmetro. Dentro do corpo, o parâmetro é só um nome
+solto; o que dá tipo a ele é quem chama, e quem chama está em outro lugar do arquivo — ou em outro arquivo,
+escrito por outra pessoa. Por isso a anotação no parâmetro é obrigatória no modo estrito. Sem ela, o
+parâmetro vira <code>any</code> e o compilador reclama com <code>TS7006</code>, "Parameter implicitly has an
+'any' type". A mensagem parece burocrática, mas está dizendo algo simples: eu não sei o que vem aqui, e não
+vou fingir que sei.</p>
+<p>Anotar o parâmetro tem um efeito imediato dentro do corpo e outro fora dele. Dentro, o compilador passa a
+conhecer os métodos disponíveis: com <code>preco: number</code>, você pode chamar
+<code>preco.toFixed(2)</code> e ele aceita; com <code>preco: string</code>, ele recusa e sugere os métodos de
+texto. Fora, quem chama precisa passar um número — e a chamada com texto vira erro no lugar da chamada, e
+não um <code>NaN</code> três telas depois. É essa mudança de lugar do erro que faz a diferença no dia a
+dia: o problema aparece onde foi escrito, com a linha e a coluna certas.</p>
+<p>Não existe forma de anotar "os parâmetros" de uma vez: cada um leva a sua anotação, na ordem em que
+aparecem. O que existe é o tipo da função inteira, escrito numa variável ou num <code>type</code>, e aí a
+anotação vale para todos os parâmetros de uma vez porque ela descreve o formato da função, não o de um
+parâmetro. A seção 7 mostra esse formato, que é o que você vai usar ao guardar função em objeto, passar
+função como argumento ou criar uma tabela de operações.</p>
+
+<h2>3. O que sai: o retorno</h2>
+<p>O retorno é escrito depois do fecha-parênteses: <code>function total(...): number</code>. Quando você
+anota, o compilador confere todo <code>return</code> do corpo contra esse tipo e ainda verifica se existe
+algum caminho que termina sem devolver. Quando você não anota, o tipo do retorno é inferido a partir do que
+o corpo devolve — e aí mora uma armadilha: se um caminho devolve <code>number</code> e outro devolve
+<code>undefined</code>, o tipo vira <code>number | undefined</code>, e quem chama passa a precisar tratar
+a ausência. A função mudou de contrato sem ninguém decidir isso.</p>
+<p>Existe uma discussão antiga sobre anotar ou não o retorno. O argumento a favor de não anotar é que o
+compilador já sabe. O argumento a favor de anotar é que a inferência <em>segue o corpo</em>: se alguém
+altera o corpo por descuido, o tipo muda e o erro viaja para longe, em vez de aparecer ali. Em função
+pequena e privada, deixe inferir. Em função exportada, usada por outro arquivo, anote — é contrato, e
+contrato se escreve.</p>
+<p>Uma consequência prática: quando você anota o retorno, o compilador deixa de aceitar atalhos que mudam o
+tipo sem avisar. Devolver <code>"R$ " + total</code> numa função anotada como <code>number</code> é
+recusado na hora, mesmo que o texto pareça inofensivo. Ele está dizendo o óbvio que muita gente esquece: se
+a função promete número, quem chama vai fazer conta com número. Texto formatado é assunto de quem exibe, não
+de quem calcula.</p>
+
+<div class="table-wrap">
+<table class="ref">
+<thead><tr><th>Parte da assinatura</th><th>Exemplo</th><th>O que protege</th></tr></thead>
+<tbody>
+<tr><td>parâmetro</td><td><code>preco: number</code></td><td>o corpo da função</td></tr>
+<tr><td>retorno</td><td><code>): number {</code></td><td>quem chama</td></tr>
+<tr><td>tipo da função</td><td><code>(a: number) =&gt; number</code></td><td>a variável que guarda a função</td></tr>
+<tr><td>argumento</td><td><code>total(32.9, 2)</code></td><td>a chamada, contra a assinatura</td></tr>
+<tr><td>aridade</td><td><code>total(32.9)</code></td><td>quantos argumentos a chamada tem</td></tr>
+</tbody>
+</table>
+</div>
+
+<h2>4. O corpo que desmente a assinatura</h2>
+<p>O erro mais comum de quem começa a anotar retorno é querer formatar dentro da função que calcula. A
+função promete <code>number</code>, o corpo devolve <code>"R$ " + preco</code>, e o compilador responde
+<code>TS2322</code> — "Type 'string' is not assignable to type 'number'". A mensagem aponta a linha do
+<code>return</code>, e é uma das mais fáceis de consertar: ou o cálculo volta a devolver número, ou a
+anotação muda para <code>string</code> e o nome da função passa a ser outro.</p>
+<p>A escolha certa quase sempre é separar. A função que calcula devolve número, puro, sem cifrão; a
+formatação acontece na hora de mostrar, com <code>toFixed(2)</code> e o símbolo da moeda. Assim a mesma
+função serve para somar, comparar, ordenar e imprimir. Se ela devolvesse texto formatado, você não
+conseguiria somar dois resultados sem converter de volta — e converter de volta é onde entram a vírgula
+brasileira e o <code>NaN</code>.</p>
+<div class="tryts" data-goal="ok:;;js:return preco - (preco * percentual) / 100;">
+  <p class="try-task">A função promete devolver número, mas o corpo devolve texto formatado. Deixe o
+  cálculo devolver número puro e faça a formatação na hora de imprimir. A meta confere o
+  <code>return</code> no JavaScript emitido, que sai sem as anotações.</p>
+<pre class="ts">function precoComDesconto(preco: number, percentual: number): number {
+  return 'R$ ' + (preco - (preco * percentual) / 100);
+}
+
+console.log(precoComDesconto(32.9, 10));
+</pre>
+<pre class="out">
+diagnósticos
+  TS2322 · linha 2, coluna 3 · Type 'string' is not assignable to type 'number'.
+js emitido
+  "use strict";
+  function precoComDesconto(preco, percentual) {
+      return 'R$ ' + (preco - (preco * percentual) / 100);
+  }
+  console.log(precoComDesconto(32.9, 10));
+rodou
+  R$ 29.61
+</pre>
+<pre class="solucao">function precoComDesconto(preco: number, percentual: number): number {
+  return preco - (preco * percentual) / 100;
+}
+
+console.log('R$ ' + precoComDesconto(32.9, 10).toFixed(2));
+</pre>
+</div>
+
+<h2>5. O argumento que não bate</h2>
+<p>Do outro lado da fronteira está a chamada. Quando você passa um valor de tipo diferente do que a
+assinatura pede, o compilador responde <code>TS2345</code> — "Argument of type 'string' is not assignable to
+parameter of type 'number'". Ele aponta o argumento, não a função, porque a função está correta: quem errou
+foi quem chamou. Essa distinção importa na hora de procurar o conserto; em geral não é a função que precisa
+mudar, é o valor que chega nela.</p>
+<p>O caso clássico da loja é o preço que vem de um campo de formulário. Todo <code>&lt;input&gt;</code>
+entrega texto, sempre, mesmo quando o usuário digita só dígitos. Passar esse texto direto para uma função
+que espera número é erro de compilação — e, se você calar o erro com <code>as any</code>, o que acontece em
+execução é pior: <code>"32,90" * 2</code> resulta em <code>NaN</code>, o total vira <code>NaN</code>, e a
+nota fiscal sai com <code>R$ NaN</code>. O conserto é converter na fronteira, com <code>Number()</code>,
+<code>parseFloat</code> ou uma função sua que também trate vírgula e campo vazio.</p>
+<p>Converter na fronteira significa uma coisa específica: a conversão acontece no lugar onde o dado entra no
+sistema — o evento do formulário, a leitura do arquivo, a resposta da API — e dali para dentro tudo já é
+número. Assim a função de cálculo não precisa saber que existe formulário, e o dia em que o dado vier de
+outro lugar nada muda. O contrário, converter no meio do cálculo, é o que produz aquelas funções que
+recebem <code>string | number</code> e um <code>if</code> gigante no começo.</p>
+
+<div class="tryts" data-goal="ok:;;nao:NaN;;rodou:R$ 65.80">
+  <p class="try-task">O preço chega como texto com vírgula e a conta imprime <code>R$ NaN</code>. Converta
+  o argumento na chamada, com <code>Number</code>, para o total sair certo — e o painel não pode mostrar
+  <code>NaN</code> em lugar nenhum.</p>
+<pre class="ts">function totalItens(preco: number, quantidade: number): number {
+  return preco * quantidade;
+}
+
+console.log('Total: R$ ' + totalItens('32,90', 2).toFixed(2));
+</pre>
+<pre class="out">
+diagnósticos
+  TS2345 · linha 5, coluna 39 · Argument of type 'string' is not assignable to parameter of type 'number'.
+js emitido
+  "use strict";
+  function totalItens(preco, quantidade) {
+      return preco * quantidade;
+  }
+  console.log('Total: R$ ' + totalItens('32,90', 2).toFixed(2));
+rodou
+  Total: R$ NaN
+</pre>
+<pre class="solucao">function totalItens(preco: number, quantidade: number): number {
+  return preco * quantidade;
+}
+
+console.log('Total: R$ ' + totalItens(Number('32.90'), 2).toFixed(2));
+</pre>
+</div>
+
+<h2>6. Todos os caminhos devolvem</h2>
+<p>Função com <code>if</code> dentro é onde o retorno anotado ganha o salário. Se você promete
+<code>number</code> e existe um caminho que chega ao fim da função sem <code>return</code>, o compilador
+responde <code>TS2366</code>: "Function lacks ending return statement and return type does not include
+'undefined'". Em português direto: você prometeu um número, mas tem um caminho que devolve nada. Sem a
+anotação, esse caminho devolveria <code>undefined</code> em silêncio, e o chamador receberia
+<code>undefined</code> achando que recebeu número.</p>
+<p>O conserto é decidir o que aquele caminho significa. Se é um caso de erro, lance uma exceção. Se é um caso
+normal, devolva o valor neutro — <code>0</code> para soma, <code>""</code> para texto, <code>[]</code> para
+lista. O que não serve é deixar o caminho vazio e calar o erro com uma asserção. O compilador está apontando
+um buraco real na lógica, e buraco em lógica vira bug em produção.</p>
+<p>Existe uma opção de configuração ligada a isso, o <code>noImplicitReturns</code>, que passa a reclamar de
+qualquer caminho que não devolva, mesmo sem anotação de retorno. O guia usa o modo estrito, que já pega o
+caso da função anotada. A lição é a mesma nas duas configurações: quando você escreve <code>: number</code>,
+assume o compromisso de devolver número em toda saída possível, inclusive naquelas que você não pensou.</p>
+
+<pre class="term">$ npx tsc --noEmit
+
+main.ts:1:41 - error TS2366: Function lacks ending return statement
+  and return type does not include 'undefined'.
+
+1 function descontoPorTipo(tipo: string): number {
+                                ~~~~~~
+  }
+  ~
+
+Found 1 error.
+</pre>
+<p>A linha e a coluna apontam para o fim da assinatura, não para o <code>if</code> que falta tratar. É um
+caso em que o compilador mostra o sintoma, não a causa: a causa está em algum caminho sem
+<code>return</code>, e o seu trabalho é achar qual. Em função com três ou quatro condicionais, o hábito que
+ajuda é ler de baixo para cima, conferindo o último <code>return</code> de cada bloco.</p>
+
+<div class="tryts" data-goal="ok:;;js:return 0;">
+  <p class="try-task">A função promete número, mas só devolve quando o tipo é <code>cafe</code>. Acrescente
+  o retorno do caso padrão — desconto zero — para todo caminho devolver alguma coisa. A meta confere o
+  <code>return 0</code> no JavaScript gerado.</p>
+<pre class="ts">function descontoPorTipo(tipo: string): number {
+  if (tipo === 'cafe') {
+    return 0.1;
+  }
+}
+
+console.log(descontoPorTipo('pao'));
+</pre>
+<pre class="out">
+diagnósticos
+  TS2366 · linha 1, coluna 41 · Function lacks ending return statement and return type does not include 'undefined'.
+js emitido
+  "use strict";
+  function descontoPorTipo(tipo) {
+      if (tipo === 'cafe') {
+          return 0.1;
+      }
+  }
+  console.log(descontoPorTipo('pao'));
+rodou
+  (sem saída no console)
+</pre>
+<pre class="solucao">function descontoPorTipo(tipo: string): number {
+  if (tipo === 'cafe') {
+    return 0.1;
+  }
+  return 0;
+}
+
+console.log(descontoPorTipo('pao'));
+</pre>
+</div>
+
+<h2>7. A função como valor</h2>
+<p>Em JavaScript função é valor: dá para guardar numa variável, passar como argumento e devolver de outra
+função. Em TypeScript isso significa que a função também tem tipo, escrito como
+<code>(preco: number, quantidade: number) =&gt; number</code>. O sinal de flecha aqui não é código, é
+notação de tipo: significa "recebe isto e devolve aquilo". Quando você anota a variável com esse tipo, o
+compilador passa a conferir a função que você atribuiu e todas as chamadas feitas por ela.</p>
+<p>O ganho aparece quando a função é passada adiante. Se você tem
+<code>const aplicar: (preco: number) =&gt; number = ...</code> e passa <code>aplicar</code> para outra
+função, o compilador sabe o que ela recebe e o que devolve sem precisar abrir o corpo. É o que torna
+possível montar uma tabela de operações, um mapa de formatadores, uma lista de validadores. Sem o tipo, cada
+uma dessas peças seria <code>any</code>, e o erro só apareceria na chamada que estoura.</p>
+<p>Com o tipo escrito na variável, os parâmetros do corpo podem ficar sem anotação: o compilador usa o tipo
+da variável como contexto e infere <code>number</code> para eles. Esse é o mesmo mecanismo que faz o
+parâmetro de um <code>map</code> ser tipado sem você escrever nada. A anotação vale uma vez, no lugar onde a
+função é declarada, e o resto vem de graça. A aula de arrow functions volta nesse ponto com calma.</p>
+
+<p>Um exemplo concreto do ganho: a loja tem uma tabela de descontos por tipo de cliente, e cada entrada é
+uma função <code>(preco: number) =&gt; number</code>. Com o tipo escrito no mapa, o editor mostra o contrato
+de cada entrada ao passar o mouse, e uma entrada que devolve texto acusa erro na hora de escrever. Sem o
+tipo, a mesma tabela seria uma coleção de <code>any</code> e o erro apareceria no caixa, com o total em
+texto.</p>
+
+<h2>8. Quantos argumentos a chamada aceita</h2>
+<p>JavaScript é tolerante com quantidade de argumentos: chamar uma função de dois parâmetros com um só não
+dá erro, o segundo vira <code>undefined</code>; chamar com três, o terceiro é ignorado. TypeScript não é
+tolerante. A chamada precisa ter a quantidade que a assinatura pede, e o erro é
+<code>TS2554</code> — "Expected 2 arguments, but got 1". Isso vale para função declarada, função guardada em
+variável e método de objeto.</p>
+<p>O erro de aridade é o mais fácil de diagnosticar e o mais fácil de evitar: a mensagem diz exatamente
+quantos argumentos eram esperados e quantos chegaram. Ele também é o primeiro sintoma quando alguém muda a
+assinatura de uma função usada em vários lugares — o compilador lista todas as chamadas que ficaram
+desatualizadas. É por isso que mudar assinatura de função pública dá um pouco de medo na primeira vez e
+depois vira rotina: a lista de erros é o seu roteiro de trabalho.</p>
+<p>Vale conhecer o outro lado: parâmetro que pode faltar, assunto da próxima aula. Aqui basta a regra: sem
+interrogação nem padrão, o argumento é obrigatório. O compilador não vai adivinhar que você queria
+<code>0</code> no lugar do que faltou.</p>
+
+<div class="tryts" data-goal="erro:TS2554">
+  <p class="try-task">A caixa compila limpa porque a chamada passa os dois argumentos. Apague o segundo
+  argumento da chamada e veja o compilador recusar com <code>TS2554</code>: a meta pede esse diagnóstico na
+  tela, com a contagem de argumentos que ele informa.</p>
+<pre class="ts">function rotulo(preco: number, moeda: string): string {
+  return moeda + ' ' + preco.toFixed(2);
+}
+
+console.log(rotulo(32.9, 'R$'));
+</pre>
+<pre class="out">
+diagnósticos
+  nenhum — compila sem erro
+js emitido
+  "use strict";
+  function rotulo(preco, moeda) {
+      return moeda + ' ' + preco.toFixed(2);
+  }
+  console.log(rotulo(32.9, 'R$'));
+rodou
+  R$ 32.90
+</pre>
+<pre class="solucao">function rotulo(preco: number, moeda: string): string {
+  return moeda + ' ' + preco.toFixed(2);
+}
+
+console.log(rotulo(32.9));
+</pre>
+</div>
+
+<pre class="term">$ node main.js
+R$ 32.90
+
+$ node -e "function rotulo(preco, moeda) { return moeda + preco } console.log(rotulo(32.9))"
+undefined32.9
+
+$ npx tsc --noEmit
+main.ts:5:13 - error TS2554: Expected 2 arguments, but got 1.
+</pre>
+<p>O terminal acima mostra por que a checagem vale a pena. Em JavaScript puro, a chamada com um argumento
+roda e produz <code>undefined32.9</code>, um texto que ninguém queria e que só aparece no console de quem
+testou. Em TypeScript, a mesma chamada nem chega a gerar JavaScript: o <code>tsc</code> para antes. Nada foi
+executado, nada foi impresso errado, e o conserto custa uma linha.</p>
+
+<dl class="anatomy">
+<dt>function nome(</dt>
+<dd>O começo da assinatura. O nome é para quem chama; o que vem depois dos parênteses é o contrato.</dd>
+<dt>preco: number,</dt>
+<dd>Cada parâmetro com a sua anotação, na ordem em que a função espera os valores. Vírgula entre eles, sem
+vírgula no último.</dd>
+<dt>): number {</dt>
+<dd>O retorno, depois do fecha-parênteses e antes da chave. O compilador confere todo <code>return</code>
+contra ele e exige que todo caminho devolva.</dd>
+<dt>(a: number) =&gt; number</dt>
+<dd>O tipo de uma função: parâmetros entre parênteses, flecha, tipo do retorno. É notação de tipo, não
+código — não tem corpo nem chaves.</dd>
+<dt>const f: (a: number) =&gt; number = …</dt>
+<dd>Função guardada em variável com o contrato escrito antes do corpo. Os parâmetros do corpo herdam os
+tipos daí.</dd>
+<dt>return valor;</dt>
+<dd>A saída do corpo. Se o valor não for do tipo prometido, o erro é <code>TS2322</code> na linha do
+<code>return</code>.</dd>
+</dl>
+
+<h2>9. Nome, parâmetro e retorno na prática</h2>
+<p>Ler assinatura alheia é uma habilidade que se treina. Comece pelo nome: ele deve dizer o que a função
+devolve, não o que ela faz por dentro. <code>precoComDesconto</code> diz que sai um preço;
+<code>processar</code> não diz nada e costuma esconder efeito colateral. Depois, os parâmetros: quantos são,
+de que tipo, em que ordem. Por último, o retorno: número, texto, objeto, lista. Com esses três dados você
+consegue usar a função sem abrir o corpo — que é exatamente o objetivo de ter tipos.</p>
+<p>Na loja, a Ana adotou três convenções simples que evitam metade dos erros. A primeira: função que calcula
+devolve número puro, e a formatação fica na camada de exibição. A segunda: função que pode não encontrar
+nada devolve <code>null</code> explícito, e o nome ganha o sufixo <code>OuNull</code> para quem chama saber
+disso antes de abrir o arquivo. A terceira: função com mais de três parâmetros recebe um objeto — fica mais
+difícil trocar a ordem e mais fácil acrescentar campo depois, porque a chamada fica nomeada.</p>
+<p>Nenhuma das três é regra do TypeScript: são decisões de time que o tipo torna visíveis. O compilador não
+escolhe a convenção, só impede que ela seja quebrada sem aviso.</p>
+
+<p>Ler assinatura de biblioteca é o mesmo exercício. Ao abrir o tipo de uma função que você não escreveu,
+procure primeiro os parâmetros obrigatórios, depois os opcionais, e por último o retorno. Se o retorno for
+uma união como <code>Item | null</code>, você já sabe que precisa testar o nulo antes de usar. Se for
+<code>void</code>, não perca tempo guardando o resultado. Esse hábito de leitura vale mais do que decorar
+qualquer assinatura.</p>
+
+<h2>10. Erros comuns desta aula</h2>
+<p>Quatro códigos aparecem quando você começa a anotar funções. <code>TS7006</code> é parâmetro sem tipo.
+<code>TS2322</code> é valor devolvido com tipo diferente do prometido. <code>TS2345</code> é argumento
+incompatível na chamada. <code>TS2366</code> e <code>TS2554</code> completam a lista. Quase tudo se resolve
+em um dos dois lados: ajustar o valor ou ajustar o tipo.</p>
+<p>O erro de principiante mais caro é anotar o retorno e depois forçar o corpo com <code>as any</code>.
+Funciona no sentido de calar o compilador, mas devolve exatamente o problema que os tipos vieram resolver:
+em execução, o valor é o que for, e a próxima função da cadeia recebe algo que não esperava. Se a anotação
+está atrapalhando, o mais provável é que ela esteja errada — ou que a função esteja fazendo coisa demais.</p>
+
+<div class="table-wrap">
+<table class="ref">
+<thead><tr><th>Código</th><th>Mensagem em uma linha</th><th>Onde olhar</th></tr></thead>
+<tbody>
+<tr><td><code>TS7006</code></td><td>parâmetro sem tipo</td><td>os parênteses da função</td></tr>
+<tr><td><code>TS2322</code></td><td>tipo não atribuível</td><td>o <code>return</code> ou a atribuição</td></tr>
+<tr><td><code>TS2345</code></td><td>argumento incompatível</td><td>a chamada, não a função</td></tr>
+<tr><td><code>TS2366</code></td><td>caminho sem <code>return</code></td><td>o último <code>if</code></td></tr>
+<tr><td><code>TS2554</code></td><td>número de argumentos</td><td>a chamada e a assinatura</td></tr>
+</tbody>
+</table>
+</div>
+
+<div class="cenario">
+<p class="cen-titulo">A função devolvia texto num caminho e número no outro</p>
+<p>Sem anotação de retorno, a função <code>total</code> devolvia <code>number</code> quando havia itens e
+<code>"carrinho vazio"</code> quando não havia. O tipo inferido virou <code>number | string</code>, e a
+conta seguinte passou a ser recusada em toda a cadeia. O conserto foi decidir o contrato:
+<code>total</code> devolve número sempre, e a mensagem de carrinho vazio é assunto de quem exibe. Anotar o
+retorno teria mostrado o problema no primeiro dia.</p>
+</div>
+
+<div class="cenario">
+<p class="cen-titulo">O desconto chegou como texto da planilha</p>
+<p>A Ana importou a tabela de descontos de um CSV e passou os valores direto para a função que calcula o
+preço. O compilador recusou a chamada com <code>TS2345</code>, e ela quase silenciou com uma asserção. A
+solução foi converter na leitura do arquivo, uma vez, e deixar o resto do programa trabalhar com número.
+Conversão em um ponto só é fácil de testar; conversão espalhada é fácil de esquecer.</p>
+</div>
+
+<div class="cenario">
+<p class="cen-titulo">A validação que sumiu no meio do caminho</p>
+<p>Uma função de validação devolvia <code>true</code> ou <code>false</code>, e alguém acrescentou um caminho
+que devolvia a mensagem de erro em texto. O tipo virou <code>boolean | string</code>, e o
+<code>if</code> que usava o resultado passou a tratar texto como verdadeiro — todo pedido inválido passou.
+Com retorno anotado, o <code>return "campo vazio"</code> seria recusado na hora de escrever, e a mensagem
+teria ido para outro canal.</p>
+</div>
+
+<h2>Resumo</h2>
+<p>Função tipada tem dois lados e você anota os dois: os parâmetros, que o compilador não tem como inferir, e
+o retorno, que é a promessa feita a quem chama. Anotar o parâmetro protege o corpo e faz a chamada errada
+falhar no lugar certo; anotar o retorno protege quem chama e obriga todo caminho a devolver algo compatível.
+As mensagens seguem um padrão: <code>TS7006</code> quando falta tipo no parâmetro, <code>TS2322</code> quando
+o <code>return</code> devolve outra coisa, <code>TS2345</code> quando o argumento não serve,
+<code>TS2366</code> quando um caminho não devolve, <code>TS2554</code> quando a chamada tem a quantidade
+errada de argumentos. A cura quase sempre é separar responsabilidades: cálculo devolve número, exibição
+formata, e conversão de dado externo acontece na fronteira. Na próxima aula você aprende a deixar um
+parâmetro opcional, para a função aceitar chamadas com menos argumentos sem perder a checagem dos que
+chegaram.</p>
+
+<div class="exercise">
+<p class="ex-titulo">Complete a assinatura</p>
+<div class="ex-code">function total(preco: <input data-answer="number">, quantidade: number): <input data-answer="number"> {
+  return preco * quantidade;
+}
+
+function etiqueta(produto: <input data-answer="string">): <input data-answer="string"> {
+  return produto + ' — R$ ' + total(32.9, 2).toFixed(2);
+}
+
+console.log(etiqueta('Café'));</div>
+<p class="ex-dica">Dica: o que entra é preço e quantidade, os dois números; o que sai de <code>total</code>
+também é número. Em <code>etiqueta</code>, o produto é texto e a concatenação com <code>' — R$ '</code>
+devolve texto.</p>
+</div>
+
+<div class="mc" data-answer="3"><p class="mc-q">1. Para que serve a anotação de retorno
+<code>): number</code>?</p>
+<label><input type="radio" name="q1"> para converter o resultado em número automaticamente</label>
+<label><input type="radio" name="q1"> para obrigar a função a ter um único <code>return</code></label>
+<label><input type="radio" name="q1"> para conferir todo <code>return</code> e todo caminho contra o tipo
+prometido</label>
+</div>
+<div class="mc" data-answer="1"><p class="mc-q">2. O compilador acusou <code>TS2345</code> numa chamada.
+Quem está errado?</p>
+<label><input type="radio" name="q2"> o argumento que foi passado, não a função</label>
+<label><input type="radio" name="q2"> a função, que deveria aceitar qualquer coisa</label>
+<label><input type="radio" name="q2"> o TypeScript, que não entende conversão implícita</label>
+</div>
+<div class="mc" data-answer="2"><p class="mc-q">3. Uma função anotada <code>: number</code> tem um
+<code>if</code> cujo bloco termina sem <code>return</code>. O que o compilador faz?</p>
+<label><input type="radio" name="q3"> devolve <code>0</code> automaticamente naquele caminho</label>
+<label><input type="radio" name="q3"> recusa com <code>TS2366</code>, porque falta retorno no fim</label>
+<label><input type="radio" name="q3"> aceita, porque <code>undefined</code> é compatível com número</label>
+</div>
+
+<div class="pager"></div>
+</div>
+</main>
+</div>
+
+<script src="assets/site.js"></script>
+</body>
+</html>

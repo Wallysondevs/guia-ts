@@ -1,0 +1,497 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Projeto: API com tipos | Guia TypeScript</title>
+<meta name="description" content="Projeto de uma API tipada para a loja da Ana: contrato de resposta, unknown na fronteira, guarda de tipo, mapa de rotas e o cliente que valida antes de confiar.">
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="assets/style.css">
+<script>(function(){try{var t=localStorage.getItem("tema");if(t)document.documentElement.setAttribute("data-theme",t);}catch(e){}})();</script>
+</head>
+<body>
+<div class="layout">
+<nav class="sidebar" id="sidebar" aria-label="Tópicos"></nav>
+<main class="main">
+<div class="content">
+<div class="pager"></div>
+
+<h1>Projeto: API com <span class="hl">tipos</span></h1>
+<p class="intro">A loja da Ana cresceu e agora tem duas telas consumindo a mesma API: o painel de produtos e o
+aplicativo do caixa. O servidor responde JSON montado à mão e ninguém sabe exatamente o que vem em cada rota —
+num dia o preço é número, no outro é texto, e o campo que era <code>preco</code> virou
+<code>preco_centavos</code> sem aviso. Nesta aula a Ana escreve o contrato da API em TypeScript: o envelope de
+resposta, o <code>unknown</code> que chega da rede, a guarda de tipo que valida antes de confiar, o mapa de
+rotas e o cliente que não deixa passar resposta torta. Cada caixa roda no compilador de verdade e mostra o
+diagnóstico que o <code>tsc</code> daria no terminal dela.</p>
+
+<div class="note">
+<strong>Você vai aprender</strong>
+<ul>
+  <li>Como descrever o envelope de resposta com um tipo genérico <code>Resposta&lt;T&gt;</code>.</li>
+  <li>Por que <code>await resposta.json()</code> entrega <code>any</code> e o que fazer com isso.</li>
+  <li>Como escrever uma guarda de tipo com <code>dado is Produto</code> e usá-la no <code>if</code>.</li>
+  <li>Rotas como união de literais e o mapa <code>Record&lt;Rota, Handler&gt;</code>.</li>
+  <li>Status com significado: sucesso, não encontrado e erro de validação.</li>
+  <li>O que a mudança de um campo na API faz com o código do cliente.</li>
+</ul>
+</div>
+
+<h2>1. A API que devolve qualquer coisa</h2>
+<p>Hoje o servidor da loja responde assim: uma função que monta um objeto, <code>JSON.stringify</code> e
+pronto. Não existe tipo em lugar nenhum, e cada tela importa o que consegue. O painel lê
+<code>dados.preco</code>, o caixa lê <code>dados.valor</code>, e os dois funcionam — até o dia em que o banco
+passa a guardar centavos inteiros e o servidor muda a resposta. O painel mostra <code>undefined</code>, o caixa
+mostra o valor dez vezes maior, e nenhum dos dois compila nada que reclame.</p>
+<p>Antes de escrever tipos, vale olhar o que a rede realmente entrega. Um <code>curl</code> na rota de
+catálogo mostra o JSON cru, e é esse texto que o cliente recebe — não um objeto com garantias:</p>
+
+<pre class="term">$ curl -s http://loja.test:3000/api/produtos/cafe
+{"codigo":"cafe","nome":"Cafe torrado","preco":32.9,"categoria":"bebida","ativo":true}
+
+$ curl -s http://loja.test:3000/api/produtos/bolo
+{"codigo":"bolo","nome":"Bolo de cenoura","preco":"28,50","categoria":"doce"}
+</pre>
+
+<p>Repare: o segundo produto trouxe o preço como texto, e não trouxe <code>ativo</code>. Isso não é um bug do
+cliente nem do compilador — é a realidade de uma API que cresceu sem contrato. O TypeScript não vê a rede; ele
+vê a anotação que você escreveu. Se você anota <code>preco: number</code> e o servidor manda texto, o
+compilador não tem como saber e o programa quebra exatamente como quebraria em JavaScript puro.</p>
+<p>A virada de chave desta aula é aceitar isso de frente. Tipos não substituem validação de dado de fora: eles
+organizam o código <em>depois</em> que o dado foi validado. O trabalho é dividir o caminho em duas metades — a
+fronteira, onde tudo é <code>unknown</code> e precisa ser conferido, e o resto, onde o tipo é conhecido e o
+compilador cobra. Quem confunde as duas metades escreve <code>as Produto</code> na linha 3 e passa o projeto
+inteiro achando que está protegido.</p>
+
+<h2>2. O contrato antes do código: <code>Resposta&lt;T&gt;</code></h2>
+<p>Toda API minimamente séria devolve um envelope: um objeto com o status e o corpo. Modelar esse envelope uma
+vez economiza dezenas de tipos repetidos. O jeito é usar genérico: <code>type Resposta&lt;T&gt; = { status:
+number; dados: T } | { status: number; erro: string }</code>. O <code>T</code> é preenchido em cada rota —
+<code>Resposta&lt;Produto&gt;</code>, <code>Resposta&lt;Produto[]&gt;</code> — e o resto da forma vem de graça.</p>
+<p>Aqui já aparece uma decisão de projeto que vale discutir. Envelope com <code>dados?: T</code> e
+<code>erro?: string</code> é o que a maioria escreve primeiro, e é justamente o que dá trabalho: com dois campos
+opcionais, o compilador aceita o estado «resposta com erro e com dados ao mesmo tempo», que nunca deveria
+existir. A união discriminada pelo status resolve: cada alternativa tem exatamente os campos que fazem sentido
+nela, e o <code>if</code> separa.</p>
+<p>O ganho aparece na leitura do código de tela. Em vez de <code>if (dados.erro) { ... } else if
+(dados.dados)</code>, você escreve <code>if (resposta.status === 200)</code> e, dentro do bloco,
+<code>resposta.dados</code> é um valor de verdade. Quando o time da Ana padronizou o envelope, três telas
+perderam um <code>any</code> e dois <code>as</code> de uma vez — e o revisor passou a ver no diff quando alguém
+introduzia um campo novo sem passar pelo tipo.</p>
+
+<dl class="anatomy">
+<dt>Resposta&lt;T&gt;</dt>
+<dd>O envelope: <code>{ status: number; dados: T }</code> ou <code>{ status: number; erro: string }</code>.
+O genérico é o que muda por rota; a casca é sempre a mesma.</dd>
+<dt>Produto</dt>
+<dd>O corpo da resposta daquela rota: <code>codigo: string</code>, <code>nome: string</code>,
+<code>preco: number</code>, <code>categoria: Categoria</code>. O tipo do dado <em>depois</em> de validado.</dd>
+<dt>Rota</dt>
+<dd>Uma união de literais: <code>'produtos' | 'pedidos' | 'clientes'</code>. Serve para indexar o mapa de
+manipuladores e para o compilador acusar nome de rota errado.</dd>
+<dt>Guarda</dt>
+<dd>Uma função que recebe <code>unknown</code> e devolve <code>dado is Produto</code>. É a única porta de
+entrada de dado da rede para o resto do programa.</dd>
+<dt>Erro</dt>
+<dd><code>{ campo: string; mensagem: string }</code>: o formato de erro por campo que o painel já sabe
+pintar, reaproveitado pela API.</dd>
+</dl>
+
+<h2>3. O que sai de <code>resposta.json()</code> não tem tipo</h2>
+<p>A assinatura de <code>Response.json()</code> na biblioteca do DOM é <code>json(): Promise&lt;any&gt;</code>.
+O <code>any</code> está lá porque o compilador não tem como abrir a internet e conferir o JSON — e é a fonte
+silenciosa de quase todo bug de integração. Com <code>any</code>, você pode ler <code>dados.preco.total</code>,
+chamar <code>dados.filtrar()</code> e somar <code>dados + 1</code>: tudo compila, nada roda.</p>
+<p>A primeira providência do projeto é trocar o <code>any</code> por <code>unknown</code> na fronteira.
+<code>unknown</code> é o tipo «não sei o que é isso» honesto: você pode guardar qualquer valor nele, mas não
+pode <em>usar</em> nada até provar o que ele é. É o oposto do <code>any</code>, que aceita qualquer uso. A
+caixa abaixo faz exatamente essa troca, e o compilador reage na hora.</p>
+
+<div class="tryts" data-goal="erro:TS18046">
+  <p class="try-task">A resposta é <code>any</code> e o código lê <code>pedido.total</code> sem conferir nada.
+  Troque o <code>any</code> por <code>unknown</code>. A meta é o painel mostrar <code>TS18046</code> — é o erro
+  que o <code>any</code> estava escondendo.</p>
+<pre class="ts">const bruto = '{"id":"7","total":19.9}';
+const pedido: any = JSON.parse(bruto);
+
+console.log(pedido.total.toFixed(2));
+</pre>
+<pre class="out">
+diagnósticos
+  nenhum — compila sem erro
+js emitido
+  "use strict";
+  const bruto = '{"id":"7","total":19.9}';
+  const pedido = JSON.parse(bruto);
+  console.log(pedido.total.toFixed(2));
+rodou
+  19.90
+</pre>
+<pre class="solucao">const bruto = '{"id":"7","total":19.9}';
+const pedido: unknown = JSON.parse(bruto);
+
+console.log(pedido.total.toFixed(2));
+</pre>
+</div>
+
+<p><code>TS18046</code> é «o valor é do tipo <code>unknown</code>» — a mensagem costuma vir como «'pedido' is of
+type 'unknown'». Traduzindo para a loja: «você me entregou uma caixa fechada e está tentando usar o que tem
+dentro». O conserto não é voltar para <code>any</code>; é abrir a caixa com uma conferência, e é o assunto da
+próxima seção. Guarde a diferença: <code>any</code> diz «pode usar, eu confio em você»; <code>unknown</code>
+diz «prove primeiro».</p>
+
+<div class="table-wrap">
+<table class="ref">
+<thead><tr><th>De onde vem o dado</th><th>Tipo honesto</th><th>O que fazer antes de usar</th></tr></thead>
+<tbody>
+<tr><td><code>await resposta.json()</code></td><td><code>any</code></td><td>tratar como <code>unknown</code> e validar</td></tr>
+<tr><td><code>JSON.parse(texto)</code></td><td><code>any</code></td><td>validar campo por campo ou com guarda</td></tr>
+<tr><td><code>req.url</code>, query string</td><td><code>string</code></td><td>converter número e conferir faixa</td></tr>
+<tr><td><code>req.headers.authorization</code></td><td><code>string | undefined</code></td><td>conferir presença antes de ler</td></tr>
+<tr><td>banco de dados (driver)</td><td>varia, quase sempre <code>any</code></td><td>mapear linha para o tipo do domínio</td></tr>
+</tbody>
+</table>
+</div>
+
+<h2>4. Guarda de tipo: <code>dado is Produto</code></h2>
+<p>Guarda de tipo é uma função que devolve <code>boolean</code> mas declara mais que isso: o retorno é
+<code>dado is Produto</code>, e o compilador acredita na declaração. Se a função devolver <code>true</code>,
+dentro do <code>if</code> o tipo do argumento passa a ser <code>Produto</code>. Se o corpo da função estiver
+errado, o compilador não vai perceber — você prometeu, e ele confiou. Guarda de tipo é uma das poucas
+ferramentas do TypeScript em que a responsabilidade é toda sua.</p>
+<p>Por isso a forma do corpo importa mais que a assinatura. A versão preguiçosa começa com
+<code>const p = dado as Produto</code> e confere <code>p.codigo</code>: isso funcionou por sorte, porque
+<code>undefined.codigo</code> lança exceção em vez de devolver <code>undefined</code>. A versão correta confere
+o tipo de <code>dado</code> primeiro, com <code>typeof dado !== 'object' || dado === null</code>, e só depois
+olha os campos, um por um, checando o <code>typeof</code> de cada um. É mais linha, e é a linha que separa
+«quase sempre certo» de «certo».</p>
+<p>Na caixa abaixo, a guarda devolve <code>boolean</code>: ela até valida direito, mas o compilador não tem
+como saber que <code>true</code> significa <code>Produto</code>. Quem chama continua com
+<code>unknown</code> na mão e o erro aparece na leitura de <code>resposta.codigo</code>. A solução troca o
+retorno por <code>dado is Produto</code> e reescreve o corpo para não confiar no <code>as</code> antes de
+conferir.</p>
+
+<div class="tryts" data-goal="ok:;;rodou:cafe 32.9">
+  <p class="try-task">A guarda devolve <code>boolean</code> e, por isso, não estreita o tipo: quem chama
+  continua com <code>unknown</code>. Mude o retorno para <code>dado is Produto</code> e confira os campos sem
+  usar <code>as</code> antes de conferir, até o painel imprimir <code>cafe 32.9</code>.</p>
+<pre class="ts">type Produto = { codigo: string; preco: number };
+
+function ehProduto(dado: unknown): boolean {
+  const p = dado as Produto;
+  return typeof p.codigo === 'string' &amp;&amp; typeof p.preco === 'number';
+}
+
+const resposta: unknown = JSON.parse('{"codigo":"cafe","preco":32.9}');
+
+if (ehProduto(resposta)) {
+  console.log(resposta.codigo, resposta.preco);
+}
+</pre>
+<pre class="out">
+diagnósticos
+  TS18046 · linha 11, coluna 15 · 'resposta' is of type 'unknown'.
+  TS18046 · linha 11, coluna 32 · 'resposta' is of type 'unknown'.
+js emitido
+  "use strict";
+  function ehProduto(dado) {
+      const p = dado;
+      return typeof p.codigo === 'string' &amp;&amp; typeof p.preco === 'number';
+  }
+  const resposta = JSON.parse('{"codigo":"cafe","preco":32.9}');
+  if (ehProduto(resposta)) {
+      console.log(resposta.codigo, resposta.preco);
+  }
+rodou
+  cafe 32.9
+</pre>
+<pre class="solucao">type Produto = { codigo: string; preco: number };
+
+function ehProduto(dado: unknown): dado is Produto {
+  if (typeof dado !== 'object' || dado === null) return false;
+  const p = dado as Record&lt;string, unknown&gt;;
+  return typeof p.codigo === 'string' &amp;&amp; typeof p.preco === 'number';
+}
+
+const resposta: unknown = JSON.parse('{"codigo":"cafe","preco":32.9}');
+
+if (ehProduto(resposta)) {
+  console.log(resposta.codigo, resposta.preco);
+}
+</pre>
+</div>
+
+<p>Repare num detalhe da solução: dentro do corpo ainda existe um <code>as Record&lt;string, unknown&gt;</code>.
+Ele é legítimo porque o <code>typeof dado === 'object'</code> já foi conferido — o <code>as</code> aqui
+converte «objeto que eu não sei o formato» em «objeto cujas chaves eu não conheço», e cada chave ainda é
+conferida com <code>typeof</code>. É diferente de <code>as Produto</code>, que afirma o formato inteiro sem
+provar nada.</p>
+
+<h2>5. Rotas como união de literais e mapa tipado</h2>
+<p>Roteador é o lugar onde erro de digitação custa caro e aparece tarde. <code>'/produtos'</code> com barra,
+<code>'produto'</code> no singular, <code>'pedidos'</code> com acento — em JavaScript, todos esses nomes viram
+<code>undefined</code> em tempo de execução e a resposta é 500 sem explicação. Com a rota modelada como união
+de literais, o nome errado morre no editor.</p>
+<p>O desenho é o mesmo de sempre: um tipo para os nomes possíveis (<code>type Rota = 'produtos' | 'pedidos' |
+'clientes'</code>), um tipo para o manipulador (<code>(id: string) =&gt; string</code>, ou o que a rota
+devolver), e um <code>Record&lt;Rota, Handler&gt;</code> que obriga a implementar todas. Se amanhã a Ana abrir
+uma rota nova no tipo e esquecer de implementar, o compilador reclama na declaração do mapa. É o mesmo
+mecanismo do formulário, aplicado a outra estrutura.</p>
+
+<div class="tryts" data-goal="ok:;;rodou:pedido 7">
+  <p class="try-task">O mapa tem duas rotas e a chamada pede <code>'estoque'</code>, que não existe. Corrija a
+  chamada para uma rota do mapa e faça o painel imprimir <code>pedido 7</code>.</p>
+<pre class="ts">type Rota = 'produtos' | 'pedidos';
+
+const rotas: Record&lt;Rota, (id: string) =&gt; string&gt; = {
+  produtos: (id) =&gt; 'produto ' + id,
+  pedidos: (id) =&gt; 'pedido ' + id,
+};
+
+function atender(rota: Rota, id: string): string {
+  return rotas[rota](id);
+}
+
+console.log(atender('estoque', '7'));
+</pre>
+<pre class="out">
+diagnósticos
+  TS2345 · linha 12, coluna 21 · Argument of type '"estoque"' is not assignable to parameter of type 'Rota'.
+js emitido
+  "use strict";
+  const rotas = {
+      produtos: (id) =&gt; 'produto ' + id,
+      pedidos: (id) =&gt; 'pedido ' + id,
+  };
+  function atender(rota, id) {
+      return rotas[rota](id);
+  }
+  console.log(atender('estoque', '7'));
+rodou
+  ⨯ rotas[rota] is not a function
+</pre>
+<pre class="solucao">type Rota = 'produtos' | 'pedidos';
+
+const rotas: Record&lt;Rota, (id: string) =&gt; string&gt; = {
+  produtos: (id) =&gt; 'produto ' + id,
+  pedidos: (id) =&gt; 'pedido ' + id,
+};
+
+function atender(rota: Rota, id: string): string {
+  return rotas[rota](id);
+}
+
+console.log(atender('pedidos', '7'));
+</pre>
+</div>
+
+<p><code>TS2345</code> é «argumento não atribuível ao parâmetro». A mensagem mostra os dois lados: o texto que
+chegou (<code>"estoque"</code>) e o tipo que o parâmetro aceita (<code>Rota</code>). É o diagnóstico mais comum
+de quem começa a tipar API, e o mais fácil de ler: alguma coisa passou pela chamada que a assinatura não
+previa. Às vezes é erro de digitação no cliente; às vezes é sinal de que a rota existe e o tipo está
+desatualizado.</p>
+
+<div class="cenario">
+<p class="cen-titulo">O <code>POST</code> que a Ana esqueceu de tipar</p>
+<p>O painel enviava <code>{ nome, preco }</code> e o servidor esperava <code>{ nome, preco, categoria }</code>.
+Nenhum dos dois lados reclamou: o cliente compilava porque o corpo era um objeto literal qualquer, e o
+servidor recebia <code>undefined</code> em <code>categoria</code>. Depois de tipar o corpo com
+<code>ProdutoNovo</code>, o erro aparece no cliente, na linha do <code>fetch</code>, com
+<code>TS2345</code> e a lista do que falta. O conserto é de dez segundos; o bug que ele evitou era de uma
+semana.</p>
+</div>
+
+<h2>6. Status com significado e erro como união</h2>
+<p>Uma API que devolve <code>200</code> com <code>{ erro: "..." }</code> dentro do corpo obriga todo cliente a
+inspecionar o conteúdo para saber se deu certo. Uma API que usa o status de verdade — <code>200</code> para
+sucesso, <code>201</code> para criado, <code>400</code> para dado inválido, <code>404</code> para não
+encontrado, <code>500</code> para falha do servidor — deixa o cliente decidir pelo número, que é mais barato e
+mais honesto.</p>
+<p>No TypeScript, o status vira um tipo de união de literais: <code>type Status = 200 | 201 | 400 | 404 |
+500</code>. Funções que recebem status passam a recusar <code>200</code> como texto e recusam número inventado.
+E o corpo do erro ganha um tipo próprio: <code>{ campo: string; mensagem: string }[]</code> para erro de
+validação por campo, que é o mesmo formato que o formulário da loja já sabe pintar. Reaproveitar o tipo entre
+servidor e cliente é o que faz a mensagem «O preço precisa ser maior que zero» aparecer igual nas duas
+pontas.</p>
+<p>Quando o cliente recebe <code>400</code>, ele não precisa adivinhar nada: o corpo é
+<code>ErroDeValidacao[]</code>, e cada item diz o campo e a mensagem. Quando recebe <code>404</code>, o corpo é
+uma mensagem só. Modelar isso com união discriminada pelo status deixa o <code>switch</code> exaustivo fácil de
+escrever, e o <code>default</code> com <code>never</code> denuncia status novo que ninguém tratou.</p>
+
+<div class="table-wrap">
+<table class="ref">
+<thead><tr><th>Status</th><th>Quando a loja devolve</th><th>O que o cliente faz</th></tr></thead>
+<tbody>
+<tr><td><code>200</code></td><td>consulta ou atualização que deu certo</td><td>lê <code>dados</code> e segue</td></tr>
+<tr><td><code>201</code></td><td>produto criado</td><td>usa o <code>Location</code> ou o id devolvido</td></tr>
+<tr><td><code>400</code></td><td>campo inválido no corpo</td><td>pinta as mensagens por campo</td></tr>
+<tr><td><code>404</code></td><td>código de produto inexistente</td><td>mostra «produto não encontrado»</td></tr>
+<tr><td><code>500</code></td><td>falha do servidor ou do banco</td><td>mensagem genérica e log</td></tr>
+</tbody>
+</table>
+</div>
+
+<h2>7. O cliente que valida antes de confiar</h2>
+<p>Com o envelope, a guarda e os status no lugar, o cliente vira uma sequência curta e sempre igual: chamar,
+conferir <code>resposta.ok</code>, converter o corpo, validar com a guarda e só então entregar ao resto do
+programa. Nenhum passo é decorativo. <code>fetch</code> não lança exceção em 404 nem em 500 — ele resolve a
+promise com um <code>Response</code> e deixa você olhar o <code>status</code>. Quem esquece disso trata erro de
+servidor como sucesso e passa um objeto de erro para a tabela.</p>
+<p>A graça do desenho é onde o erro aparece. Se o corpo não passa na guarda, o cliente devolve
+<code>{ status: 502, erro: 'resposta fora do contrato' }</code> e a tela mostra uma mensagem honesta em vez de
+<code>undefined</code>. Se passa, o resto do programa trabalha com <code>Produto</code>, sem <code>any</code> em
+lugar nenhum. O compilador não validou a rede — ele só garantiu que, depois da guarda, ninguém trate o dado
+como outra coisa.</p>
+<p>Existe uma tentação forte de pular a guarda «porque o servidor é nosso». Vale lembrar que o servidor é
+nosso até a migração do banco, o deploy parcial ou o proxy que devolve HTML de erro com status 200. A guarda
+custa vinte linhas e uma função por tipo; o bug que ela pega custa uma tarde de depuração e a confiança da
+cliente que comprou um bolo com preço <code>NaN</code>.</p>
+
+<dl class="anatomy">
+<dt>fetch(url)</dt>
+<dd>Devolve <code>Promise&lt;Response&gt;</code> e resolve mesmo em 404 e 500. O <code>status</code> e o
+<code>ok</code> do objeto é que dizem se deu certo.</dd>
+<dt>resposta.json()</dt>
+<dd>Devolve <code>Promise&lt;any&gt;</code>. Trate o resultado como <code>unknown</code>: é a fronteira do
+programa.</dd>
+<dt>if (!guarda(corpo))</dt>
+<dd>O caminho de saída: devolver erro de contrato em vez de entregar dado torto para a tela.</dd>
+<dt>Resposta&lt;T&gt;</dt>
+<dd>O retorno tipado da função de cliente: união de sucesso com <code>dados: T</code> e falha com
+<code>erro: string</code>.</dd>
+</dl>
+
+<h2>8. Os erros comuns de quem tipa API</h2>
+<p>O primeiro é <code>as Produto</code> na saída do <code>json()</code>. Custa uma linha, compila, e desliga a
+única proteção que existia. Se o campo vem como texto, o erro aparece na conta, não na leitura. A regra da Ana
+ficou no repositório: <code>as</code> só depois de uma conferência, nunca no lugar dela.</p>
+<p>O segundo é tratar <code>any</code> como se fosse tipo. <code>const dados: any = await resposta.json()</code>
+parece organizado e não é: a variável continua aceitando qualquer uso. O terceiro é tipar o corpo da resposta e
+esquecer o corpo da requisição — o <code>POST</code> fica sem contrato e o servidor recebe <code>undefined</code>
+no campo que ninguém lembrou. Tipar as duas pontas é o que fecha o ciclo.</p>
+<p>O quarto é deixar o tipo do cliente e o tipo do servidor divergirem. Copiar o <code>interface Produto</code>
+em dois arquivos funciona por três meses e depois vira duas verdades. A saída é ter um pacote de tipos
+compartilhado — o mesmo que a página da biblioteca de formatação vai publicar — ou, no mínimo, uma única
+definição importada dos dois lados com <code>import type</code>.</p>
+
+<div class="table-wrap">
+<table class="ref">
+<thead><tr><th>Erro comum</th><th>O que aparece</th><th>O que fazer</th></tr></thead>
+<tbody>
+<tr><td><code>as Produto</code> no <code>json()</code></td><td>compila, quebra ao somar</td><td>guarda de tipo com <code>is</code></td></tr>
+<tr><td><code>any</code> como tipo de resposta</td><td>nada reclama nunca</td><td><code>unknown</code> e validar</td></tr>
+<tr><td>tipar só a resposta</td><td>servidor recebe <code>undefined</code></td><td>tipar o corpo do <code>POST</code></td></tr>
+<tr><td>ignorar <code>resposta.ok</code></td><td>erro 500 entra como sucesso</td><td>conferir status antes do corpo</td></tr>
+<tr><td>dois tipos iguais em arquivos diferentes</td><td>divergência silenciosa</td><td>um pacote de tipos só</td></tr>
+</tbody>
+</table>
+</div>
+
+<pre class="term">$ npx tsc --noEmit
+
+api/produtos.ts:22:18 - error TS2339: Property 'preco' does not exist on type 'Produto'.
+api/pedidos.ts:31:24 - error TS2339: Property 'preco' does not exist on type 'Produto'.
+painel/tabela.ts:14:30 - error TS2339: Property 'preco' does not exist on type 'Produto'.
+caixa/total.ts:9:20 - error TS2339: Property 'preco' does not exist on type 'Produto'.
+
+Found 4 errors in 4 files.
+</pre>
+
+<div class="cenario">
+<p class="cen-titulo">O campo renomeado e a onda de erros</p>
+<p>O servidor mudou <code>preco</code> para <code>preco_centavos</code> e a Ana atualizou a interface antes de
+mexer no código: <code>preco_centavos: number</code>. O <code>tsc</code> então listou exatamente os quatro
+lugares que liam o campo antigo, um por arquivo. Consertar levou vinte minutos, e nenhum deles chegou em
+produção quebrado. É esse o serviço que um contrato tipado presta: ele não impede a API de mudar, ele obriga a
+mudança a passar por todo mundo que dependia dela.</p>
+</div>
+
+<h2>9. Testando o contrato e mantendo o time honesto</h2>
+<p>Teste de contrato não testa a lógica da loja: testa se a resposta real passa na guarda. A receita é guardar
+uma resposta de exemplo em arquivo, rodar a guarda sobre ela e conferir o resultado. Quando o servidor mudar um
+campo, esse teste falha antes do deploy, e a falha aponta o campo exato. É muito mais barato que descobrir na
+tela do caixa.</p>
+<p>Vale também testar o caminho de erro: corpo vazio, corpo com <code>null</code>, corpo com número no lugar de
+texto, e a resposta que é HTML de proxy com status 200. Quatro casos, cinco minutos de escrita, e a guarda
+passa a ser a parte mais confiável do projeto. A Ana escreveu os dela numa sexta e nunca mais recebeu tela com
+<code>undefined</code>.</p>
+
+<pre class="term">$ cd /home/ana/loja &amp;&amp; npm test
+
+ok 1 - guarda aceita o produto do catalogo
+ok 2 - guarda recusa produto sem preco
+ok 3 - guarda recusa preco em texto
+ok 4 - cliente devolve 502 quando o corpo nao bate
+ok 5 - cliente mostra mensagem de 404 do servidor
+ok 6 - rota desconhecida cai no default never
+
+# pass 6
+</pre>
+
+<p>O teste 6 é o que garante que o <code>switch</code> de rotas não engoliu um caso novo. O teste 4 é o que
+garante que a guarda está no caminho de verdade, e não só no papel. E o teste 3 é o que impede a volta do
+<code>preco</code> em texto — se alguém afrouxar a guarda para aceitar <code>string</code>, o teste fica
+vermelho e a discussão acontece no pull request, não no caixa da loja.</p>
+
+<div class="exercise">
+<p class="ex-titulo">Complete o contrato da API</p>
+<div class="ex-code">type Resposta&lt;T&gt; =
+  | { status: 200; <input data-answer="dados">: T }
+  | { status: 404; <input data-answer="erro">: string };
+
+function ehProduto(dado: unknown): dado is <input data-answer="Produto"> {
+  return typeof dado === 'object' &amp;&amp; dado !== null;
+}
+
+type Rota = 'produtos' | 'pedidos';
+const rotas: Record&lt;Rota, (id: string) =&gt; string&gt; = {
+  produtos: (id) =&gt; 'produto ' + id,
+  pedidos: (id) =&gt; 'pedido ' + id,
+};</div>
+<p class="ex-dica">Dica: o lado do sucesso carrega o dado (<code>dados</code>) e o lado do erro carrega a
+mensagem (<code>erro</code>). Na guarda, o retorno tem de ser um predicado — <code>dado is Produto</code> —, e
+não <code>boolean</code>: é o predicado que faz o compilador estreitar o tipo no <code>if</code>.</p>
+</div>
+
+<div class="mc" data-answer="2"><p class="mc-q">1. Qual é o tipo de retorno de <code>await
+resposta.json()</code>?</p>
+<label><input type="radio" name="q1"> <code>unknown</code>, e por isso dá para ler direto</label>
+<label><input type="radio" name="q1"> <code>any</code>, que desliga a conferência até você validar</label>
+<label><input type="radio" name="q1"> o tipo da resposta, inferido pelo servidor</label>
+</div>
+<div class="mc" data-answer="3"><p class="mc-q">2. O que muda quando a guarda devolve <code>dado is
+Produto</code> em vez de <code>boolean</code>?</p>
+<label><input type="radio" name="q2"> a função passa a converter o dado em <code>Produto</code></label>
+<label><input type="radio" name="q2"> o TypeScript valida o corpo da guarda em tempo de execução</label>
+<label><input type="radio" name="q2"> o compilador estreita o tipo dentro do <code>if</code></label>
+</div>
+<div class="mc" data-answer="1"><p class="mc-q">3. Por que <code>Record&lt;Rota, Handler&gt;</code> é melhor
+que um objeto solto de rotas?</p>
+<label><input type="radio" name="q3"> obriga a implementar todas as rotas do tipo e recusa nome inventado</label>
+<label><input type="radio" name="q3"> deixa o objeto mais rápido em tempo de execução</label>
+<label><input type="radio" name="q3"> permite alterar as rotas sem mudar o tipo</label>
+</div>
+
+<h2>Resumo</h2>
+<p>API com tipos é um projeto de fronteira bem marcada. Do lado de fora chega texto, e o primeiro trabalho é
+parar de fingir que ele tem tipo: <code>resposta.json()</code> devolve <code>any</code>, e o <code>any</code>
+sai do caminho na primeira linha útil, virando <code>unknown</code>. Do lado de dentro, o envelope
+<code>Resposta&lt;T&gt;</code> descreve sucesso e erro como alternativas de uma união discriminada, o tipo
+<code>Rota</code> transforma nome de rota em união de literais, e o <code>Record&lt;Rota, Handler&gt;</code>
+obriga o mapa a estar completo. A guarda de tipo — <code>dado is Produto</code> — é a única porta de entrada do
+dado da rede, e o corpo dela confere o tipo antes de olhar os campos. Status tem significado: <code>200</code>
+lê <code>dados</code>, <code>400</code> pinta erros por campo, <code>404</code> mostra mensagem, <code>500</code>
+vira log. Os erros que mais aparecem são <code>TS18046</code> (valor é <code>unknown</code>) e
+<code>TS2345</code> (argumento fora do tipo), e ambos se leem comparando o que chegou com o que era esperado.
+Por último, o teste de contrato fecha o ciclo: ele falha quando o servidor muda, antes de a cliente ver
+<code>undefined</code> na tela. Na próxima página, o mesmo cuidado com fronteira vira produto: uma biblioteca
+de formatação que outra pessoa vai instalar.</p>
+
+<div class="pager"></div>
+</div>
+</main>
+</div>
+
+<script src="assets/site.js"></script>
+</body>
+</html>

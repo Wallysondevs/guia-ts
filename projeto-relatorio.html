@@ -1,0 +1,557 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Projeto: relatório de vendas | Guia TypeScript</title>
+<meta name="description" content="Projeto guiado de relatório de vendas em TypeScript: agrupar por dia com reduce, ordenar com comparador, calcular percentual sem erro e imprimir colunas.">
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="assets/style.css">
+<script>(function(){try{var t=localStorage.getItem("tema");if(t)document.documentElement.setAttribute("data-theme",t);}catch(e){}})();</script>
+</head>
+<body>
+<div class="layout">
+<nav class="sidebar" id="sidebar" aria-label="Tópicos"></nav>
+<main class="main">
+<div class="content">
+<div class="pager"></div>
+
+<h1>Projeto: relatório de <span class="hl">vendas</span></h1>
+<p class="intro">No fim do dia a Ana abre a planilha e faz as mesmas três perguntas: quanto vendi hoje, qual
+produto puxou o faturamento e como o cliente pagou. A planilha responde com tabela dinâmica, e a tabela
+dinâmica responde com a formatação que sobrou do mês passado. Este projeto troca a planilha por um relatório
+em código: uma lista de vendas tipada, um agrupamento por dia com <code>reduce</code>, uma ordenação com
+comparador explícito, o percentual de cada produto calculado em inteiros e uma tabela em texto alinhada na
+tela preta. O foco não é o tipo do dado de entrada — isso as páginas anteriores já resolveram —, e sim o tipo
+do dado de saída: o formato da linha do relatório, que é onde os números viram texto e os erros aparecem.</p>
+
+<div class="note">
+<strong>Você vai aprender</strong>
+<ul>
+  <li>Modelar a venda com dia em texto ISO e valor em centavos.</li>
+  <li>Anotar o retorno do relatório para o compilador conferir a forma da linha.</li>
+  <li>Agrupar por dia e por produto com <code>reduce</code> e <code>Record&lt;string, number&gt;</code>.</li>
+  <li>Ordenar por dia, por total e por nome, com critério explícito.</li>
+  <li>Calcular percentual em inteiros, sem dízima de ponto flutuante na tela.</li>
+  <li>Montar coluna alinhada com <code>padEnd</code> e <code>padStart</code>.</li>
+  <li>Relatório de período sem venda: zero, média indefinida e nenhuma linha.</li>
+</ul>
+</div>
+
+<h2>1. As três perguntas do fim do dia</h2>
+<p>O relatório não é uma lista de vendas: é uma resposta. A lista crua tem quarenta linhas na sexta-feira e
+não diz nada sozinha; o que a Ana precisa é do total por dia, da participação de cada produto no faturamento e
+da contagem por forma de pagamento. São três agrupamentos diferentes sobre o mesmo array — e é por isso que
+vale escrever a venda uma vez, tipada, e derivar os três relatórios dela.</p>
+<p>A versão atual faz isso com uma função só, que percorre o array e vai escrevendo em variáveis soltas. O
+resultado tem três defeitos que se repetem em relatório feito à mão. O primeiro é o total: somar reais com
+vírgula acumula centavo perdido e o fechamento nunca bate com o caixa. O segundo é a ordem: as linhas saem na
+ordem em que foram digitadas, então o relatório de dois dias aparece intercalado. O terceiro é o percentual: uma divisão que devolve
+<code>63.69796708615682</code> vira “63,69796708615682%” na tela e alguém arredonda com
+<code>toFixed(0)</code> no meio do caminho, escondendo a diferença.</p>
+
+<pre class="term">$ node relatorio.js
+Café R$ 65.8
+Pão R$ 13.5
+Bolo R$ 24
+Café R$ 32.9
+total R$ 136.20000000000002
+participação do café: 72.48105000000001%
+</pre>
+
+<p>Repare que os números estão certos e o relatório está errado: falta agrupar, falta ordenar e falta
+formatar. Nenhum desses problemas é de tipo — são de desenho. O TypeScript ajuda em outra parte: ele garante
+que a linha do relatório tenha os campos que a tabela espera, que o total seja número até a última conta e que
+o texto final seja montado por uma função que devolve <code>string</code>. O resto é decisão de projeto, e é o
+que as próximas seções tomam.</p>
+
+<h2>2. A venda como registro</h2>
+<p>Uma venda tem seis campos e três deles são decisões que você toma uma vez e usa para sempre. O
+<code>id</code> identifica a venda e evita contar a mesma linha duas vezes quando o arquivo é importado. O
+<code>dia</code> fica em texto ISO (<code>"2024-03-11"</code>) porque ordena alfabeticamente na mesma ordem do
+calendário e sobrevive ao <code>JSON</code> sem conversão. O valor fica em centavos, inteiro, como nas páginas
+anteriores. Somam-se a isso o produto (nome e identificador), a quantidade e a forma de pagamento.</p>
+<p>A forma de pagamento é um caso de união de literais: <code>"dinheiro" | "pix" | "cartao"</code>. Se fosse
+<code>string</code>, o relatório por forma de pagamento mostraria “pix”, “Pix”, “pix ” e “pixx” como quatro
+categorias, e a Ana concluiria que ninguém paga por Pix. Com a união, o relatório tem exatamente três linhas e
+o compilador recusa a quarta.</p>
+<p>A quantidade é o campo que decide se o relatório é de faturamento ou de volume. Guardar as duas coisas —
+<code>centavos</code> por unidade e <code>quantidade</code> — é o que permite as duas perguntas sem uma
+segunda tabela. Relatório de loja sempre quer as duas: quanto entrou e quantos itens saíram.</p>
+
+<dl class="anatomy">
+<dt>interface Venda {</dt>
+<dd>O registro de uma linha da planilha, já em formato que o código entende. Uma venda por objeto, sempre.</dd>
+<dt>id: string;</dt>
+<dd>Identificador da venda, não do produto. Serve para não contar duas vezes a mesma linha importada.</dd>
+<dt>dia: string;</dt>
+<dd>Data em ISO, <code>"AAAA-MM-DD"</code>. Texto que ordena como data e que passa pelo <code>JSON</code>
+sem virar fuso horário.</dd>
+<dt>produto: string;</dt>
+<dd>O nome que aparece no relatório. Produto repetido em vendas diferentes é o normal — agrupar é o trabalho
+do relatório.</dd>
+<dt>centavos: number;</dt>
+<dd>Valor unitário em centavos. Multiplicado pela quantidade na hora de somar, nunca antes.</dd>
+<dt>quantidade: number;</dt>
+<dd>Inteiro positivo. Permite o relatório de volume, que é a mesma agregação com outra conta.</dd>
+<dt>pagamento: Pagamento;</dt>
+<dd>União de literais <code>"dinheiro" | "pix" | "cartao"</code>. Três categorias garantidas, sem variação
+de maiúscula.</dd>
+</dl>
+
+<h2>3. A linha do relatório é um tipo</h2>
+<p>O relatório tem dois tipos: o de entrada, <code>Venda</code>, e o de saída, <code>LinhaRelatorio</code>. O
+segundo é o que quase ninguém escreve, e é o que evita a confusão mais comum de relatório: a linha que começa
+com número e, em algum ponto do caminho, vira texto formatado. Quando o retorno da função está anotado, o
+compilador confere cada objeto que você devolve e recusa o que não bate — e a mensagem aponta a linha exata em
+que o valor mudou de natureza.</p>
+<p>No exemplo abaixo, a função monta a linha com <code>totalCentavos</code> recebendo
+<code>"R$ 32,90"</code>. Sem anotação de retorno, ninguém reclama: o tipo inferido é
+<code>{ dia: string; totalCentavos: string }[]</code>, e a tabela que espera número vai mostrar texto
+alinhado à direita, parecendo certo. Com <code>: LinhaRelatorio[]</code>, o compilador responde
+<code>TS2322</code> — “Type '{ dia: string; totalCentavos: string; }' is not assignable to type
+'LinhaRelatorio'” — e o conserto é óbvio: formatar só na hora de imprimir.</p>
+<p>A regra que sai disso vale para todo relatório: número circula como número até a última linha; texto é o
+que se imprime. A função de cálculo devolve <code>LinhaRelatorio[]</code>, e a função de impressão devolve
+<code>string[]</code>. Duas funções, dois tipos, nenhuma conversão no meio.</p>
+
+<div class="tryts" data-goal="erro:TS2322">
+  <p class="try-task">A função devolve <code>totalCentavos</code> com texto e, sem anotação de retorno, nada
+  reclama. Anote o retorno como <code>LinhaRelatorio[]</code> e <strong>mantenha</strong> a linha do
+  <code>'R$ ' + …</code>: a missão é ver o compilador apontar com <code>TS2322</code> que aquele campo é texto
+  onde o tipo pede número.</p>
+<pre class="ts">interface Venda {
+  dia: string;
+  produto: string;
+  centavos: number;
+}
+
+interface LinhaRelatorio {
+  dia: string;
+  totalCentavos: number;
+}
+
+function montarLinhas(vendas: Venda[]) {
+  return vendas.map((venda) =&gt; ({
+    dia: venda.dia,
+    totalCentavos: 'R$ ' + (venda.centavos / 100).toFixed(2),
+  }));
+}
+
+console.log(montarLinhas([{ dia: '2024-03-11', produto: 'Café', centavos: 3290 }]));
+</pre>
+<pre class="out">
+diagnósticos
+  nenhum — compila sem erro
+js emitido
+  "use strict";
+  function montarLinhas(vendas) {
+      return vendas.map((venda) =&gt; ({
+          dia: venda.dia,
+          totalCentavos: 'R$ ' + (venda.centavos / 100).toFixed(2),
+      }));
+  }
+  console.log(montarLinhas([{ dia: '2024-03-11', produto: 'Café', centavos: 3290 }]));
+rodou
+  [{"dia":"2024-03-11","totalCentavos":"R$ 32.90"}]
+</pre>
+<pre class="solucao">interface Venda {
+  dia: string;
+  produto: string;
+  centavos: number;
+}
+
+interface LinhaRelatorio {
+  dia: string;
+  totalCentavos: number;
+}
+
+function montarLinhas(vendas: Venda[]): LinhaRelatorio[] {
+  return vendas.map((venda) =&gt; ({
+    dia: venda.dia,
+    totalCentavos: 'R$ ' + (venda.centavos / 100).toFixed(2),
+  }));
+}
+
+console.log(montarLinhas([{ dia: '2024-03-11', produto: 'Café', centavos: 3290 }]));
+</pre>
+</div>
+
+<h2>4. Agrupar é reduzir</h2>
+<p>As três perguntas do fim do dia são três agrupamentos: por dia, por produto e por forma de pagamento. Todos
+têm a mesma forma — percorrer a lista, escolher uma chave, somar um valor — e todos se escrevem com
+<code>reduce</code> sobre um objeto acumulador. O tipo do acumulador é sempre
+<code>Record&lt;string, number&gt;</code>: chave texto, valor número. Um relatório de volume usa a mesma
+estrutura com <code>quantidade</code> no lugar de <code>centavos</code>; um relatório de contagem usa
+<code>1</code>.</p>
+<p>A linha que faz o trabalho é <code>acc[chave] = (acc[chave] ?? 0) + valor</code>. Ela tem três partes que
+vale entender separadamente. O <code>acc[chave]</code> à direita é a soma que já existe; o <code>?? 0</code>
+cobre a primeira vez, quando a chave ainda não existe; a atribuição grava o novo total. Sem o
+<code>?? 0</code>, a primeira ocorrência de cada chave vira <code>undefined + valor</code>, que é
+<code>NaN</code>, e <code>NaN</code> contamina todas as somas seguintes daquela chave.</p>
+<p>O genérico do <code>reduce</code> merece atenção. Escrever
+<code>reduce((acc, venda) =&gt; …, {})</code> faz o compilador inferir <code>{}</code> para o acumulador, e a
+linha <code>acc[chave] = número</code> passa a ser recusada com <code>TS7053</code>: um objeto vazio não tem
+índice de texto. Declarar <code>reduce&lt;Record&lt;string, number&gt;&gt;(…, {})</code> resolve de uma vez e
+documenta a intenção: o acumulador é um mapa de números, não um objeto qualquer.</p>
+
+<div class="table-wrap">
+<table class="ref">
+<thead><tr><th>Relatório</th><th>Chave do agrupamento</th><th>Valor somado</th></tr></thead>
+<tbody>
+<tr><td>faturamento por dia</td><td><code>venda.dia</code></td><td><code>centavos * quantidade</code></td></tr>
+<tr><td>faturamento por produto</td><td><code>venda.produto</code></td><td><code>centavos * quantidade</code></td></tr>
+<tr><td>vendas por pagamento</td><td><code>venda.pagamento</code></td><td><code>1</code> (contagem)</td></tr>
+<tr><td>itens por produto</td><td><code>venda.produto</code></td><td><code>quantidade</code></td></tr>
+</tbody>
+</table>
+</div>
+
+<h2>5. Agrupar por dia</h2>
+<p>O relatório diário é o mais pedido e o mais simples: chave <code>dia</code>, valor
+<code>centavos * quantidade</code>. O resultado é um objeto com uma entrada por dia, e a impressão percorre
+<code>Object.entries(porDia)</code> — que devolve pares <code>[chave, valor]</code> já tipados como
+<code>[string, number]</code>, sem precisar de asserção. O <code>sort()</code> sem comparador funciona aqui
+porque as chaves são textos ISO e a ordem alfabética é a ordem cronológica; é um dos poucos lugares em que
+<code>sort</code> sem argumento está certo.</p>
+<p>O cuidado está na hora de imprimir. O valor é centavo inteiro; a linha do relatório mostra reais com duas
+casas. Se você dividir por 100 antes de somar, volta ao mundo dos decimais e o total do dia pode sair
+<code>79.30000000000001</code>. Divida na formatação, com <code>toFixed(2)</code> e troca de ponto por
+vírgula, e o total fica exato.</p>
+<p>Também vale decidir o que fazer com dia sem venda. Duas escolhas defensáveis: omitir o dia, e o relatório
+mostra só o que aconteceu; ou incluir com zero, e o gráfico não tem buraco. Para o relatório impresso da Ana,
+omitir é melhor — ela quer ver os dias que venderam. Para o gráfico do site, incluir com zero. A diferença é
+de apresentação, e é bom que esteja decidida em um lugar só.</p>
+
+<div class="tryts" data-goal="rodou:2024-03-11: R$ 79,30">
+  <p class="try-task">O agrupamento atual usa o produto como chave e imprime o objeto inteiro. Troque a chave
+  para <code>dia</code>, percorra <code>Object.entries</code> e imprima uma linha por dia no formato
+  <code>2024-03-11: R$ 79,30</code>.</p>
+<pre class="ts">interface Venda {
+  dia: string;
+  produto: string;
+  centavos: number;
+}
+
+const vendas: Venda[] = [
+  { dia: '2024-03-11', produto: 'Café', centavos: 6580 },
+  { dia: '2024-03-11', produto: 'Pão', centavos: 1350 },
+  { dia: '2024-03-12', produto: 'Bolo', centavos: 2400 },
+];
+
+const porProduto = vendas.reduce&lt;Record&lt;string, number&gt;&gt;((acc, venda) =&gt; {
+  acc[venda.produto] = (acc[venda.produto] ?? 0) + venda.centavos;
+  return acc;
+}, {});
+
+console.log(porProduto);
+</pre>
+<pre class="out">
+diagnósticos
+  nenhum — compila sem erro
+js emitido
+  "use strict";
+  const vendas = [
+      { dia: '2024-03-11', produto: 'Café', centavos: 6580 },
+      { dia: '2024-03-11', produto: 'Pão', centavos: 1350 },
+      { dia: '2024-03-12', produto: 'Bolo', centavos: 2400 },
+  ];
+  const porProduto = vendas.reduce((acc, venda) =&gt; {
+      acc[venda.produto] = (acc[venda.produto] ?? 0) + venda.centavos;
+      return acc;
+  }, {});
+  console.log(porProduto);
+rodou
+  {"Café":6580,"Pão":1350,"Bolo":2400}
+</pre>
+<pre class="solucao">interface Venda {
+  dia: string;
+  produto: string;
+  centavos: number;
+}
+
+const vendas: Venda[] = [
+  { dia: '2024-03-11', produto: 'Café', centavos: 6580 },
+  { dia: '2024-03-11', produto: 'Pão', centavos: 1350 },
+  { dia: '2024-03-12', produto: 'Bolo', centavos: 2400 },
+];
+
+const porDia = vendas.reduce&lt;Record&lt;string, number&gt;&gt;((acc, venda) =&gt; {
+  acc[venda.dia] = (acc[venda.dia] ?? 0) + venda.centavos;
+  return acc;
+}, {});
+
+Object.entries(porDia).sort().forEach(([dia, centavos]) =&gt; {
+  console.log(dia + ': R$ ' + (centavos / 100).toFixed(2).replace('.', ','));
+});
+</pre>
+</div>
+
+<h2>6. Ordenar com critério explícito</h2>
+<p>Relatório sem ordem é rascunho. Ordenar parece a parte fácil e é onde o relatório muda de resultado entre
+duas execuções — o que destrói a confiança de quem confere. A regra é sempre a mesma: comparador explícito,
+critério escrito, desempate definido. Para dia e produto, <code>localeCompare</code> com
+<code>"pt-BR"</code> respeita acento; para valor, subtração; para ordem decrescente, inverter os lados da
+subtração.</p>
+<p>O <code>sort</code> sem comparador converte cada item em texto e compara. Em uma lista de pares
+<code>[dia, centavos]</code>, ele converte o par para <code>"2024-03-11,7930"</code> e ordena por esse texto:
+funciona por acidente quando todos os dias têm o mesmo número de dígitos, e falha no dia em que o formato
+muda. Em uma lista de objetos, converte para <code>"[object Object]"</code> e não ordena nada — o clássico
+“meu sort não faz diferença”.</p>
+<p>Depois de ordenar, o top 3 é um <code>slice(0, 3)</code>. E aqui mora um detalhe de tipo: o
+<code>slice</code> devolve uma lista do mesmo tipo, então a função que devolve “as três melhores linhas” tem
+retorno <code>LinhaRelatorio[]</code>, e não um tipo especial. O relatório lida com lista vazia, com uma linha
+e com dez; o tipo não muda em nenhum dos casos, e o código que imprime precisa lidar com os três.</p>
+
+<div class="table-wrap">
+<table class="ref">
+<thead><tr><th>O que ordenar</th><th>Comparador</th><th>Cuidado</th></tr></thead>
+<tbody>
+<tr><td>dia em ISO</td><td><code>a.dia.localeCompare(b.dia)</code></td><td><code>sort()</code> sem argumento também funciona, mas não documenta a intenção</td></tr>
+<tr><td>produto</td><td><code>a.produto.localeCompare(b.produto, 'pt-BR')</code></td><td>sem o locale, “Pão” fica depois de “Z”</td></tr>
+<tr><td>total decrescente</td><td><code>b.totalCentavos - a.totalCentavos</code></td><td>empate precisa de segundo critério, senão a ordem varia</td></tr>
+<tr><td>quantidade</td><td><code>a.quantidade - b.quantidade</code></td><td>número com <code>localeCompare</code> compara texto e erra</td></tr>
+</tbody>
+</table>
+</div>
+
+<div class="cenario">
+<p class="cen-titulo">A ordem do relatório mudou entre duas impressões</p>
+<p>Dois produtos empatados em R$ 24,00 trocavam de posição entre uma execução e outra, e a Ana jurou que o
+relatório estava somando errado. Não estava: o comparador só olhava o valor, e o <code>sort</code> não
+garante ordem entre iguais. O conserto foi acrescentar o desempate —
+<code>b.totalCentavos - a.totalCentavos || a.produto.localeCompare(b.produto, 'pt-BR')</code> —, e a partir
+dali o relatório saiu idêntico todas as vezes. Relatório que muda sem dado novo é relatório em que ninguém
+confia.</p>
+</div>
+
+<h2>7. Percentual sem susto</h2>
+<p>A participação de cada produto é uma divisão: valor do produto pelo total. Em ponto flutuante, essa conta devolve coisas como <code>63.69796708615682</code>, e o relatório imprime tudo isso se você não cortar. O
+corte fácil é <code>toFixed(1)</code>, e ele tem dois problemas: devolve texto — o que é bom para imprimir e
+ruim para somar — e arredonda na apresentação, não no número. Para um relatório de loja, os dois problemas são
+aceitáveis se você souber que existem.</p>
+<p>O caminho mais previsível é calcular em inteiros: multiplique por mil, divida pelo total, arredonde com
+<code>Math.round</code> e divida por dez. O resultado é um número com uma casa decimal, obtido sem passar por
+dízima. A diferença aparece na soma das fatias: com <code>toFixed</code> em cada linha, a soma das
+porcentagens pode dar 99,9% ou 100,1%; com arredondamento por linha acontece o mesmo, e a única forma de
+garantir 100,0% é ajustar a maior fatia depois — decisão de produto, não de tipo.</p>
+<p>O que o TypeScript faz aqui é menor e ainda assim útil: garante que o percentual não seja calculado sobre
+texto, que o total não seja <code>undefined</code> e que a linha do relatório carregue os dois campos com
+tipos distintos — <code>totalCentavos: number</code> e <code>percentual: number</code>. Quem lê a interface
+sabe que a conversão para texto acontece depois.</p>
+
+<div class="tryts" data-goal="ok:;;texto:Math.round(">
+  <p class="try-task">A fatia é calculada em ponto flutuante e formatada direto. Calcule em inteiros —
+  multiplique por mil, divida pelo total, arredonde com <code>Math.round</code> e divida por dez — e imprima
+  com vírgula. O JavaScript emitido tem de mostrar <code>Math.round(</code>.</p>
+<pre class="ts">interface Venda {
+  produto: string;
+  centavos: number;
+}
+
+const vendas: Venda[] = [
+  { produto: 'Café', centavos: 6580 },
+  { produto: 'Pão', centavos: 1350 },
+  { produto: 'Bolo', centavos: 2400 },
+];
+
+const total = vendas.reduce((soma, venda) =&gt; soma + venda.centavos, 0);
+
+vendas.forEach((venda) =&gt; {
+  const fatia = (venda.centavos / total) * 100;
+  console.log(venda.produto + ': ' + fatia.toFixed(1) + '%');
+});
+</pre>
+<pre class="out">
+diagnósticos
+  nenhum — compila sem erro
+js emitido
+  "use strict";
+  const vendas = [
+      { produto: 'Café', centavos: 6580 },
+      { produto: 'Pão', centavos: 1350 },
+      { produto: 'Bolo', centavos: 2400 },
+  ];
+  const total = vendas.reduce((soma, venda) =&gt; soma + venda.centavos, 0);
+  vendas.forEach((venda) =&gt; {
+      const fatia = (venda.centavos / total) * 100;
+      console.log(venda.produto + ': ' + fatia.toFixed(1) + '%');
+  });
+rodou
+  Café: 63.7%
+  Pão: 13.1%
+  Bolo: 23.2%
+</pre>
+<pre class="solucao">interface Venda {
+  produto: string;
+  centavos: number;
+}
+
+const vendas: Venda[] = [
+  { produto: 'Café', centavos: 6580 },
+  { produto: 'Pão', centavos: 1350 },
+  { produto: 'Bolo', centavos: 2400 },
+];
+
+const total = vendas.reduce((soma, venda) =&gt; soma + venda.centavos, 0);
+
+vendas.forEach((venda) =&gt; {
+  const fatia = Math.round((venda.centavos * 1000) / total) / 10;
+  console.log(venda.produto + ': ' + fatia.toFixed(1).replace('.', ',') + '%');
+});
+</pre>
+</div>
+
+<h2>8. A tabela em texto</h2>
+<p>Alinhar coluna no terminal é mais simples do que parece: cada célula é uma <code>string</code> de largura
+fixa, e a linha é a concatenação. <code>padEnd(14)</code> completa à direita, para texto; <code>padStart(10)</code>
+completa à esquerda, para número — é o que faz a vírgula dos valores ficar na mesma coluna, independentemente
+de o número ter um, dois ou três dígitos antes dela. Uma função <code>linha(celulas: string[])</code> monta
+qualquer linha do relatório, inclusive o cabeçalho e o separador.</p>
+<p>O texto da célula já vem formatado pela função de formatação, e a função de tabela não sabe nada de
+dinheiro: recebe <code>string[]</code> e devolve <code>string</code>. Essa separação é o que permite mudar o
+formato do valor sem tocar no alinhamento, e vice-versa. Também é o que torna o relatório testável: comparar
+duas <code>string</code> é fácil; comparar “a tela” não é.</p>
+<p>Vale pensar na largura total. Terminal de 80 colunas é o padrão conservador, e relatório que passa disso
+quebra linha sozinho no meio do número. Se a descrição do produto é livre, corte com
+<code>slice(0, 14)</code> antes do <code>padEnd</code> — e corte com reticências para o leitor saber que o
+nome foi abreviado.</p>
+
+<dl class="anatomy">
+<dt>linha([...])</dt>
+<dd>A função que recebe as células já formatadas e devolve a linha inteira. Não faz conta, só junta.</dd>
+<dt>nome.padEnd(14)</dt>
+<dd>Texto alinhado à esquerda, com espaços à direita até a largura fixa. É a coluna de descrição.</dd>
+<dt>valor.padStart(10)</dt>
+<dd>Número alinhado à direita, com espaços à esquerda. É o que alinha a vírgula dos valores.</dd>
+<dt>celulas.join('')</dt>
+<dd>A junção sem separador, porque o espaçamento já foi resolvido pelo <code>padEnd</code> e pelo
+<code>padStart</code>.</dd>
+<dt>console.log(tabela.join('\n'))</dt>
+<dd>A impressão de uma vez: uma chamada por relatório, e não uma por linha, que é o que deixa a saída estável
+quando redirecionada para arquivo.</dd>
+</dl>
+
+<pre class="term">$ npx tsc --noEmit
+$ node dist/relatorio.js 2024-03
+dia          faturamento
+2024-03-11   R$   79,30
+2024-03-12   R$   24,00
+total        R$  103,30
+
+participação por produto
+Café                63,7%
+Pão                 13,1%
+Bolo                23,2%
+</pre>
+
+<div class="cenario">
+<p class="cen-titulo">O relatório desalinhou por causa do acento</p>
+<p>A coluna de produto ficou perfeita até a linha “Pão”, que empurrou o valor uma casa para a direita. A causa
+era o <code>padEnd</code> calculado sobre <code>nome.length</code> em um ambiente que conta a letra acentuada
+como dois caracteres — tela de terminal antigo, com acentuação em outra codificação. O conserto foi normalizar o texto com <code>normalize("NFC")</code> antes de medir — assim letra e acento
+viram um caractere só — e cortar nomes longos com <code>slice</code> antes de completar com espaços. Detalhe pequeno, que só aparece em relatório impresso por outra pessoa.</p>
+</div>
+
+<h2>9. Semana sem venda</h2>
+<p>Relatório de período sem venda é o caso mais chato e o mais fácil de esquecer. O agrupamento devolve
+<code>{}</code>, o total é zero e a média é uma divisão por zero — que em JavaScript não lança exceção, devolve
+<code>NaN</code>. A tela mostra “NaN%” e o relatório perde a credibilidade por um período em que não havia nada
+para mostrar. A proteção é uma linha: se o total é zero, não há percentual a calcular.</p>
+<p>A média tem o mesmo problema e uma decisão a mais: média por dia de venda ou por dia do período? Se a
+semana teve dois dias com venda, a média por dia de venda é maior e mais lisonjeira; a média por dia do
+período é menor e mais honesta. As duas são válidas, e o relatório precisa dizer qual está usando. Escrever
+<code>mediaPorDiaComVenda(vendas)</code> em vez de <code>media(vendas)</code> resolve no nome.</p>
+<p>Por fim, o texto do relatório vazio. Em vez de uma tabela só com cabeçalho, que parece defeito, imprima
+uma frase: “nenhuma venda em 2024-02”. É a diferença entre um programa que parece quebrado e um programa que
+está dizendo a verdade. O tipo não muda — a função continua devolvendo <code>string</code> —, e é essa
+estabilidade que permite ter os dois caminhos sem espalhar <code>if</code> pelo código.</p>
+
+<div class="table-wrap">
+<table class="ref">
+<thead><tr><th>Situação</th><th>O que quebra</th><th>Tratamento</th></tr></thead>
+<tbody>
+<tr><td>período sem venda</td><td>percentual vira <code>NaN</code></td><td>testar total igual a zero antes de dividir</td></tr>
+<tr><td>lista de vendas vazia</td><td><code>reduce</code> sem inicial lança erro</td><td>sempre passar valor inicial</td></tr>
+<tr><td>uma única venda</td><td>participação de 100% parece erro de conta</td><td>imprimir assim mesmo, é o valor certo</td></tr>
+<tr><td>produto com nome repetido</td><td>duas linhas para a mesma coisa</td><td>agrupar pela chave, não pelo texto livre</td></tr>
+</tbody>
+</table>
+</div>
+
+<pre class="term">$ node dist/relatorio.js 2024-02
+nenhuma venda em 2024-02
+$ node dist/relatorio.js 2024-03
+dia          faturamento
+2024-03-11   R$   79,30
+2024-03-12   R$   24,00
+total        R$  103,30
+</pre>
+
+<div class="exercise">
+<p class="ex-titulo">Complete o relatório</p>
+<div class="ex-code">interface Venda {
+  dia: string;
+  produto: string;
+  centavos: number;
+  quantidade: <input data-answer="number">;
+  pagamento: <input data-answer="Pagamento">;
+}
+
+interface LinhaRelatorio {
+  dia: <input data-answer="string">;
+  totalCentavos: <input data-answer="number">;
+}
+
+const porDia = vendas.reduce&lt;<input data-answer="Record&lt;string, number&gt;">&gt;((acc, venda) =&gt; {
+  acc[venda.dia] = (acc[venda.dia] ?? 0) + venda.centavos * venda.quantidade;
+  return acc;
+}, {});</div>
+<p class="ex-dica">Dica: o dia continua texto ISO e o total continua número — a formatação em reais acontece
+só na hora de imprimir. O acumulador do <code>reduce</code> é um mapa de chave texto e valor número; sem o
+genérico, o compilador infere <code>{}</code> e recusa a atribuição.</p>
+</div>
+
+<div class="mc" data-answer="1"><p class="mc-q">1. O que o <code>?? 0</code> faz na linha
+<code>acc[chave] = (acc[chave] ?? 0) + valor</code>?</p>
+<label><input type="radio" name="q1"> cobre a primeira ocorrência da chave, evitando <code>undefined +
+valor</code></label>
+<label><input type="radio" name="q1"> arredonda o valor para inteiro</label>
+<label><input type="radio" name="q1"> ordena as chaves do objeto</label>
+</div>
+<div class="mc" data-answer="3"><p class="mc-q">2. Por que o relatório de produtos “puxou o faturamento”
+ficou errado com <code>sort()</code> sem comparador?</p>
+<label><input type="radio" name="q2"> porque <code>sort</code> não aceita objetos</label>
+<label><input type="radio" name="q2"> porque faltou converter a lista em <code>Map</code></label>
+<label><input type="radio" name="q2"> porque a comparação foi feita no texto do objeto, e não no valor</label>
+</div>
+<div class="mc" data-answer="2"><p class="mc-q">3. Qual conta evita dízima ao mostrar a participação de cada
+produto?</p>
+<label><input type="radio" name="q3"> dividir o valor pelo total e arredondar com <code>toFixed(1)</code></label>
+<label><input type="radio" name="q3"> multiplicar por 1000, dividir pelo total, arredondar e dividir por 10</label>
+<label><input type="radio" name="q3"> usar <code>parseFloat</code> no resultado da divisão</label>
+</div>
+
+<h2>Resumo</h2>
+<p>Relatório é resposta, não listagem: o mesmo array de <code>Venda</code> responde faturamento por dia, por
+produto e por forma de pagamento, e cada resposta é um agrupamento com <code>reduce</code> sobre
+<code>Record&lt;string, number&gt;</code>. A venda guarda <code>dia</code> em texto ISO, valor em centavos,
+quantidade e <code>pagamento</code> como união de literais. O tipo que quase ninguém escreve é o da saída —
+<code>LinhaRelatorio</code> com <code>totalCentavos: number</code> —, e anotar o retorno da função é o que faz
+o compilador apontar com <code>TS2322</code> o momento em que o número vira texto cedo demais. Número circula
+como número até a impressão; texto é o que se imprime. A ordem é decisão explícita, com comparador e
+desempate, porque <code>sort</code> sem argumento ordena pelo texto do objeto e muda de resultado entre
+execuções. Percentual se calcula em inteiros — vezes mil, divide, arredonda, divide por dez — e o período sem
+venda precisa de teste de zero antes da divisão, para não imprimir <code>NaN</code>. No fim, as colunas são
+<code>padEnd</code> para texto e <code>padStart</code> para número, com o total fechando a tabela. Com isso,
+o nível de projetos fecha o ciclo: catálogo tipado, lista com estado, CLI com argumento, carrinho com cupom e
+relatório com agregação — cada um com a mesma disciplina de converter na fronteira e formatar no fim.</p>
+
+<div class="pager"></div>
+</div>
+</main>
+</div>
+
+<script src="assets/site.js"></script>
+</body>
+</html>

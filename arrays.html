@@ -1,0 +1,485 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Arrays | Guia TypeScript</title>
+<meta name="description" content="Arrays no TypeScript: number[] e Array<number>, o array vazio, push, map, filter, reduce, find com undefined, readonly e os erros TS2345, TS2365 e TS18048.">
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="assets/style.css">
+<script>(function(){try{var t=localStorage.getItem("tema");if(t)document.documentElement.setAttribute("data-theme",t);}catch(e){}})();</script>
+</head>
+<body>
+<div class="layout">
+<nav class="sidebar" id="sidebar" aria-label="Tópicos"></nav>
+<main class="main">
+<div class="content">
+<div class="pager"></div>
+
+<h1><span class="hl">Arrays</span></h1>
+<p class="intro">O carrinho da Ana é um array. A lista de produtos é um array. O histórico de pedidos do dia
+também. Em JavaScript esse array aceita qualquer coisa — número, texto, objeto, outro array — e é justamente
+por isso que ele quebra: um preço em texto no meio dos números transforma o total em concatenação, e um
+<code>sort()</code> sem comparador ordena <code>10</code> antes de <code>9</code>. O TypeScript resolve a
+primeira metade do problema, e só a primeira: ele tipa o array e todos os métodos que você chama nele. Nesta
+aula você vê as duas escritas do tipo, o que fazer com array vazio, como <code>map</code>,
+<code>filter</code> e <code>reduce</code> devolvem tipos diferentes, e por que <code>find</code> sempre traz
+um <code>undefined</code> junto.</p>
+
+<div class="note">
+<strong>Você vai aprender</strong>
+<ul>
+  <li>As duas escritas do tipo: <code>number[]</code> e <code>Array&lt;number&gt;</code>.</li>
+  <li>Por que <code>const carrinho = []</code> vira <code>any[]</code> e como consertar.</li>
+  <li>O que <code>push</code>, <code>pop</code> e <code>splice</code> exigem de você.</li>
+  <li>O tipo de retorno de <code>map</code>, <code>filter</code> e <code>reduce</code>.</li>
+  <li>Como tratar o <code>undefined</code> que <code>find</code> sempre pode devolver.</li>
+  <li>Arrays de objetos, <code>readonly</code> e listas com mais de um tipo.</li>
+  <li>Ler <code>TS2345</code>, <code>TS2365</code>, <code>TS2339</code> e <code>TS18048</code>.</li>
+</ul>
+</div>
+
+<h2>1. Um array é uma lista de um tipo só</h2>
+<p>O tipo de um array no TypeScript tem duas partes: “é uma lista” e “de quê”. <code>number[]</code> é lista
+de números; <code>string[]</code> é lista de textos; <code>Produto[]</code> é lista de produtos. A partir
+disso, o compilador confere tudo o que entra e tudo o que sai: <code>push</code> só aceita número,
+<code>map</code> recebe número, <code>precos[0]</code> é número.</p>
+<p>Isso muda o dia a dia de um jeito silencioso e profundo. Você escreve <code>itens.map(i =&gt;
+i.preco)</code> e o editor autocompleta <code>preco</code>, porque sabe que <code>i</code> é
+<code>Item</code>. Erra o nome do campo e o erro aparece antes de rodar. Em JavaScript puro, o mesmo erro
+vira <code>undefined</code> em cada linha do relatório, e alguém passa a tarde procurando.</p>
+<p>A contrapartida é que a lista homogênea passa a ser uma exigência, e não uma coincidência. Se o
+<code>push</code> de um formulário traz texto, o compilador recusa — e está certo, porque o preço chegou
+como texto e alguém precisa converter. O conserto é na fronteira: converta antes de empilhar, não depois de
+somar. Quando o conserto é “mudar o tipo da lista para <code>string | number</code>”, vale perguntar por que
+duas coisas diferentes moram na mesma lista.</p>
+<p>Listas de tipos misturados existem e são legítimas — um retorno de API que pode ser número ou texto, uma
+lista de “sim ou não”, o resultado de um <code>campo.value</code> normalizado. Elas só não devem ser o
+padrão. A regra prática: se você não consegue nomear o que a lista guarda em uma frase, o modelo ainda não
+está pronto.</p>
+
+<h2>2. Duas escritas, o mesmo tipo</h2>
+<p><code>number[]</code> e <code>Array&lt;number&gt;</code> são a mesma coisa. A primeira é mais curta e é a
+preferida em código de aplicação; a segunda aparece quando o tipo do item é composto, porque os colchetes
+ficam disputando espaço com parênteses. Compare <code>(string | number)[]</code> com
+<code>Array&lt;string | number&gt;</code>: a segunda é mais legível, e é por isso que você a vê em
+bibliotecas.</p>
+<p>Um erro de digitação comum é <code>Array&lt;number&gt;[]</code>, que significa “lista de listas de
+números”. O compilador aceita e você passa a receber <code>number[][]</code> em todo lugar. Outro é
+<code>number[]</code> escrito como <code>[number]</code>, que em TypeScript quer dizer outra coisa: uma
+tupla de um elemento só, daquelas que a próxima aula explica. Colchete no fim é lista; colchete com tipo
+dentro é tupla.</p>
+<p>Para listas que não podem ser alteradas, existe <code>readonly number[]</code> (ou
+<code>ReadonlyArray&lt;number&gt;</code>). Ele impede <code>push</code>, <code>pop</code>,
+<code>sort</code> e atribuição por índice, e é o que uma função deve pedir quando só vai ler. O ganho é de
+contrato: quem chama sabe que o array não será mexido, e o compilador garante isso.</p>
+<p>Existe ainda a forma curta de anotar array de objeto: <code>{ nome: string; preco: number }[]</code>.
+Funciona, e fica ilegível quando a forma cresce. É a deixa para criar uma interface <code>Produto</code> e
+escrever <code>Produto[]</code>, ganhando nome para usar em parâmetro, retorno e variável.</p>
+
+<h2>3. O array vazio e o any implícito</h2>
+<p><code>const carrinho = []</code> é o caso em que a inferência não tem por onde começar. Sem item, não há
+tipo de item; o compilador infere <code>any[]</code> e, no modo estrito, reclama quando a variável atravessa
+fronteiras: <code>TS7034</code>, “Variable 'carrinho' implicitly has type 'any[]' in some locations where its
+type cannot be determined”. O conserto é uma anotação curta: <code>const carrinho: ItemDoCarrinho[] =
+[]</code>.</p>
+<p>Na prática, todo carrinho real nasce vazio e ganha itens depois, então essa anotação aparece em cada
+função que monta lista. Vale a pena: com ela, cada <code>push</code> é conferido, e o primeiro item errado
+aparece na hora. Sem ela, o carrinho fica <code>any[]</code> e o erro aparece no recibo.</p>
+<p>Existe uma variante que o TypeScript chama de array em evolução: declarar vazio e preencher com
+<code>push</code> na mesma função faz o compilador acompanhar os tipos empilhados e fechar o tipo no fim. É
+útil em função curta e confuso em função longa, porque a conferência só acontece quando o tipo é finalmente
+decidido. O guia prefere a anotação explícita, que é mais fácil de ler e de manter.</p>
+<p>Se o array nasce preenchido, a anotação volta a ser opcional: <code>const precos = [4.5, 6]</code> infere
+<code>number[]</code> sem ajuda. A regra é a mesma da aula de inferência — anote quando falta informação, não
+quando ela já está na linha.</p>
+
+<h2>4. push, pop e a conferência de cada item</h2>
+<p>Os métodos que alteram a lista são os que mais aparecem. <code>push</code> acrescenta no fim e exige item
+do tipo certo: num <code>number[]</code>, <code>precos.push("7")</code> é recusado com <code>TS2345</code>,
+“Argument of type 'string' is not assignable to parameter of type 'number'”. <code>pop</code> devolve
+<code>T | undefined</code>, porque a lista pode estar vazia — e isso obriga a conferir antes de usar.
+<code>shift</code> e <code>unshift</code> fazem o mesmo no começo.</p>
+<p><code>splice</code> é o mais complicado e o mais usado para remover item: além dos índices, ele devolve um
+array com o que foi removido, nunca o item. Muita gente escreve <code>const removido = itens.splice(0,
+1)</code> esperando o item e recebe <code>Item[]</code>. O compilador não vai impedir, porque o tipo está
+certo — a expectativa é que estava errada. Para remover por critério, o caminho declarativo é
+<code>filter</code>.</p>
+<p>Um detalhe de mutação que pega iniciante: <code>push</code> muda o array original mesmo que ele esteja
+numa <code>const</code>. <code>const</code> impede reatribuir a variável, não impede alterar o conteúdo. Se
+a ideia é não mexer, use <code>readonly T[]</code> e prefira métodos que devolvem lista nova, como
+<code>map</code>, <code>filter</code> e <code>concat</code>.</p>
+<p>Em código de loja, o combo perigoso é <code>push</code> dentro de <code>forEach</code> alimentando outro
+array. Funciona, mas costuma esconder um <code>map</code> ou um <code>filter</code> mais claro. Quando a
+lista de destino tem o mesmo tamanho da origem, é <code>map</code>; quando é menor, é
+<code>filter</code>.</p>
+
+<h2>5. map: o tipo do resultado vem da função</h2>
+<p><code>map</code> transforma cada item e devolve lista nova do tipo que a função devolver. Em
+<code>precos.map(p =&gt; p.toFixed(2))</code>, <code>p</code> é <code>number</code> — contextual typing, como
+você viu na aula de inferência — e o resultado é <code>string[]</code>, porque <code>toFixed</code> devolve
+texto. Não há como o resultado ser <code>number[]</code>: o compilador sabe, e cobra na próxima linha se você
+tratar como número.</p>
+<p>É comum querer transformar <code>Produto[]</code> em <code>string[]</code> de nomes:
+<code>produtos.map(p =&gt; p.nome)</code>. Se a função devolve dois tipos diferentes por causa de um
+<code>if</code>, o resultado é a união — e aí o consumidor precisa estreitar. Para escolher o tipo
+explicitamente, dá para anotar o retorno da callback: <code>produtos.map((p): string =&gt; p.apelido ??
+p.nome)</code>.</p>
+<p>Uma armadilha clássica é usar <code>map</code> quando o objetivo é só percorrer. Nesse caso o certo é
+<code>forEach</code>, que devolve <code>void</code>. Quem usa <code>map</code> para efeito colateral cria um
+array de <code>undefined</code> que ninguém usa, e o compilador não reclama porque o tipo está coerente.</p>
+<p>Para achatar listas de listas, existe <code>flat</code>: em <code>number[][]</code>,
+<code>flat()</code> devolve <code>number[]</code> e o tipo acompanha. Já <code>flatMap</code> junta
+transformação e achatamento numa chamada, e é útil quando cada item pode virar zero, um ou vários
+resultados.</p>
+
+<pre class="term">$ node -e "const precos = [4.5, 6, 10]; console.log(precos.filter(p =&gt; p &gt; 5).map(p =&gt; p.toFixed(2)))"
+[ '6.00', '10.00' ]
+
+$ node -e "console.log([10, 9, 100].sort(), [10, 9, 100].sort((a, b) =&gt; a - b))"
+[ 10, 100, 9 ] [ 9, 10, 100 ]
+</pre>
+<p>A primeira linha mostra a composição funcionando: <code>filter</code> devolve <code>number[]</code> e
+<code>map</code> transforma em <code>string[]</code>, e o compilador acompanha cada passo sem que você anote
+nada. A segunda mostra o único método da tabela que exige cuidado extra: sem comparador, o
+<code>sort</code> converte para texto e o <code>100</code> vem antes do <code>9</code>. O TypeScript não
+corrige isso por você — o comparador é regra de negócio —, mas se o array fosse de <code>string</code> e a
+callback subtraísse, o erro apareceria na hora.</p>
+
+<h2>6. filter: a lista menor, com o mesmo tipo do item</h2>
+<p><code>filter</code> devolve lista do mesmo tipo do item, só que possivelmente menor. O predicado recebe
+<code>T</code> e devolve <code>boolean</code>, e é por isso que <code>precos.filter(p =&gt; p &gt; 5)</code>
+funciona sem anotação nenhuma. O tipo do resultado é <code>number[]</code>, não
+<code>Array&lt;number | undefined&gt;</code>: o filtro não cria buracos.</p>
+<p>Existe uma forma avançada de <code>filter</code> que estreita o tipo: se o predicado é uma função
+<code>(x): x is Produto</code>, o resultado perde os itens que não eram <code>Produto</code>. É como se
+transforma <code>(Produto | null)[]</code> em <code>Produto[]</code> sem laço. Sem o predicado tipado, o
+resultado continua <code>(Produto | null)[]</code> — o compilador não tem como saber que você descartou os
+nulos.</p>
+<p>O uso mais frequente na loja é a busca com texto: <code>produtos.filter(p =&gt;
+p.nome.toLowerCase().includes(termo.toLowerCase()))</code>. Note que o retorno de
+<code>includes</code> é <code>boolean</code>, então o predicado está correto por construção. Se você
+escrever <code>filter(p =&gt; p.nome)</code>, o compilador aceita porque texto vazio é falsy, mas a intenção
+“tem nome” fica escondida numa conversão implícita — prefira <code>p.nome !== ""</code>.</p>
+<p>E lembre que <code>filter</code> devolve lista nova: o original não é tocado. Isso é o que permite
+compor: filtrar, mapear, reduzir, cada passo produzindo uma lista ou um valor novo, sem estado escondido no
+meio.</p>
+<p>Duas primas de <code>filter</code> que valem o registro: <code>some</code> devolve <code>boolean</code>
+quando algum item casa, e <code>every</code> quando todos casam. Em validação de carrinho,
+<code>itens.every(i =&gt; i.preco &gt; 0)</code> escreve a regra inteira numa linha e devolve
+<code>boolean</code>, sem lista intermediária para ninguém descartar depois. O tipo do parâmetro vem do
+array, como em <code>filter</code>, então o <code>i.preco</code> é conferido. Quando a pergunta é “tem
+algum?” ou “todos?”, esses dois são a resposta certa, e não <code>filter(...).length &gt; 0</code>.</p>
+
+<h2>7. reduce e o acumulador que precisa de tipo</h2>
+<p><code>reduce</code> é o método que mais confunde e o que mais economiza linha. Ele recebe uma função com
+acumulador e item e devolve um valor só. O segundo argumento — o valor inicial — é o que define o tipo do
+acumulador. Sem ele, o TypeScript usa o tipo do primeiro item, e aí <code>reduce((soma, item) =&gt; soma +
+item.preco)</code> tenta somar um objeto com número: <code>TS2365</code>, “Operator '+' cannot be applied to
+types '{ nome: string; preco: number; }' and 'number'”.</p>
+<p>Com o inicial, tudo se encaixa: <code>reduce((soma, item) =&gt; soma + item.preco, 0)</code> tem
+acumulador <code>number</code>, retorno <code>number</code>, e o compilador confere a conta. O
+<code>0</code> não é detalhe de estilo: é informação de tipo. Se o total é de dinheiro em centavos, o inicial
+é <code>0</code>; se é string, é <code>""</code>; se é objeto de agregação, é o objeto vazio com a forma
+certa.</p>
+<p>O caso de agregar em objeto é o que mais aparece em relatório: contar quantos pedidos por status, somar
+por categoria. A forma é <code>pedidos.reduce((acc, p) =&gt; { acc[p.status] = (acc[p.status] ?? 0) + 1;
+return acc; }, {} as Record&lt;string, number&gt;)</code> — e o <code>as</code> ali é o preço de um
+<code>{}</code> que ainda não tem tipo. Com uma anotação <code>Record</code> na variável do acumulador,
+fica melhor ainda.</p>
+<p>Se o reduce está difícil, provavelmente existe um jeito mais legível: <code>map</code> seguido de
+<code>reduce</code>, ou uma variável acumuladora com <code>for...of</code>. O compilador aceita os dois, e
+o leitor agradece o mais simples.</p>
+
+<h2>8. find e o undefined que sempre vem</h2>
+<p><code>find</code> devolve o primeiro item que casa com o predicado, ou <code>undefined</code> se nenhum
+casa. O tipo é <code>T | undefined</code>, sempre — não importa se você tem certeza de que o item existe. É
+por isso que <code>itens.find(i =&gt; i.id === id).preco</code> não compila: <code>TS18048</code>, “'...' is
+possibly 'undefined'” (ou <code>TS2532</code>, dependendo da forma da expressão).</p>
+<p>O tratamento tem três formas, e a escolha depende da regra de negócio. A primeira: <code>?.</code> com
+<code>??</code> para dar um padrão. A segunda: <code>if (achado)</code> e tratar o ramo falso com mensagem
+para o cliente. A terceira: converter para erro explícito, com <code>if (!achado) throw new Error("produto
+não encontrado")</code> — e, depois do <code>throw</code>, o compilador sabe que ali embaixo não é
+<code>undefined</code>.</p>
+<p>O mesmo vale para <code>findIndex</code>, que devolve <code>-1</code> quando não acha, e para
+<code>at()</code>, que devolve <code>T | undefined</code> para índice que pode não existir. E vale para
+<code>pop</code>, <code>shift</code> e <code>[0]</code> em lista que pode estar vazia com
+<code>noUncheckedIndexedAccess</code> ligado — opção que o guia recomenda em projeto novo, porque transforma
+o acesso por índice em “pode não existir”.</p>
+<p>Em código de loja, o caso clássico é buscar por id na lista do carrinho. A função honesta devolve
+<code>Item | undefined</code> e quem chama decide o que fazer. A função desonesta devolve <code>Item</code> e
+usa <code>!</code> para calar o compilador — e quebra no primeiro id que não existe, que é justamente o caso
+que a busca deveria tratar.</p>
+
+<h2>9. Arrays de objetos e listas readonly</h2>
+<p>Lista de objetos é o pão de cada dia: <code>Produto[]</code>, <code>Pedido[]</code>,
+<code>Cliente[]</code>. Com uma interface nomeada, tudo fica legível: a função recebe
+<code>Produto[]</code>, filtra, mapeia e devolve <code>Pedido[]</code>. O compilador confere campo por campo
+em cada etapa, e é por isso que a modelagem vale a pena antes de escrever a lógica.</p>
+<p>Quando a função só lê a lista, peça <code>readonly Produto[]</code>. Isso impede
+<code>push</code>, <code>sort</code> e atribuição por índice dentro da função, e permite que ela receba tanto
+array normal quanto array congelado. O ganho é de segurança: uma função de formatação não tem por que
+reordenar a lista de quem chamou, e o tipo deixa isso explícito.</p>
+<p>Existe também <code>Readonly&lt;Produto&gt;</code> para o item, que combina com <code>as const</code> em
+configuração. E existe <code>Object.freeze</code> em execução, que o TypeScript não enxerga — ele continua
+achando que o array é mutável. Em resumo: <code>readonly</code> no tipo é contrato de compilação, e
+congelamento em execução é outra coisa, que você usa quando precisa garantir contra código sem tipo.</p>
+<p>Para listas com dois tipos, a união é o caminho: <code>(string | number)[]</code>. O custo é que cada
+acesso precisa de estreitamento. Quando a lista tem sempre dois elementos com papéis diferentes — nome e
+preço, coordenada e rótulo —, o tipo certo não é array, é tupla, e é o assunto da próxima aula.</p>
+
+<h2>10. Os erros dos arrays</h2>
+<p>Quatro códigos dominam. <code>TS2345</code> é argumento de tipo errado — o <code>push</code> de texto em
+lista de número. <code>TS2365</code> é operador aplicado a tipos incompatíveis, e o caso clássico é o
+<code>reduce</code> sem valor inicial. <code>TS2339</code> é propriedade que não existe no tipo do item, e
+quase sempre significa que a lista foi inferida como união ou que o campo tem outro nome.
+<code>TS18048</code> é o “possibly undefined” do <code>find</code> e do <code>pop</code>.</p>
+<p>A leitura é sempre a mesma: identifique o tipo do item, veja o que a operação exige e onde os dois
+divergiram. Quando o erro é na callback, o problema costuma estar na origem — a lista foi declarada
+<code>any[]</code> em algum lugar, e o tipo real se perdeu antes.</p>
+
+<pre class="term">$ npx tsc --noEmit
+main.ts:4:13 - error TS2345: Argument of type 'string' is not assignable to parameter of type 'number'.
+
+4 precos.push("7");
+             ~~~
+
+main.ts:9:13 - error TS18048: 'achado' is possibly 'undefined'.
+
+9 console.log(achado.preco);
+              ~~~~~~
+
+Found 2 errors in main.ts.
+</pre>
+<p>Os dois erros são de natureza diferente e é útil notar a diferença. O primeiro acontece na entrada: um
+valor do tipo errado tentando entrar na lista. O segundo acontece na saída: um valor que pode não existir
+sendo usado como se existisse. Entrada se conserta convertendo; saída se conserta estreitando. Confundir os
+dois leva a remédios errados, como converter o resultado do <code>find</code> em vez de tratar o
+<code>undefined</code>.</p>
+
+<div class="tryts" data-goal="ok:;;rodou:45.4">
+  <p class="try-task">O <code>reduce</code> está sem o valor inicial, então o acumulador vira o próprio item
+  e o compilador recusa a soma com <code>TS2365</code>. Acrescente o inicial e o total tem de sair
+  <code>45.4</code>.</p>
+<pre class="ts">const itens = [
+  { nome: 'Café', preco: 32.9 },
+  { nome: 'Pão', preco: 12.5 },
+];
+
+const total = itens.reduce((soma, item) =&gt; soma + item.preco);
+
+console.log(total);
+</pre>
+<pre class="out">
+diagnósticos
+  TS2365 · linha 6, coluna 44 · Operator '+' cannot be applied to types '{ nome: string; preco: number; }' and 'number'.
+js emitido
+  "use strict";
+  const itens = [
+      { nome: 'Café', preco: 32.9 },
+      { nome: 'Pão', preco: 12.5 },
+  ];
+  const total = itens.reduce((soma, item) =&gt; soma + item.preco);
+  console.log(total);
+rodou
+  [object Object]12.5
+</pre>
+<pre class="solucao">const itens = [
+  { nome: 'Café', preco: 32.9 },
+  { nome: 'Pão', preco: 12.5 },
+];
+
+const total = itens.reduce((soma, item) =&gt; soma + item.preco, 0);
+
+console.log(total);
+</pre>
+</div>
+
+<div class="tryts" data-goal="js:precos.push(7)">
+  <p class="try-task">A lista é de números e recebe <code>'7'</code> como texto: <code>TS2345</code>. Troque
+  o texto por um número de verdade e confira na seção “js emitido” que o JavaScript chama
+  <code>precos.push(7)</code>, sem anotação nenhuma.</p>
+<pre class="ts">const precos: number[] = [4.5, 6];
+
+precos.push('7');
+
+console.log(precos);
+</pre>
+<pre class="out">
+diagnósticos
+  TS2345 · linha 3, coluna 13 · Argument of type 'string' is not assignable to parameter of type 'number'.
+js emitido
+  "use strict";
+  const precos = [4.5, 6];
+  precos.push('7');
+  console.log(precos);
+rodou
+  [4.5,6,"7"]
+</pre>
+<pre class="solucao">const precos: number[] = [4.5, 6];
+
+precos.push(7);
+
+console.log(precos);
+</pre>
+</div>
+
+<div class="tryts" data-goal="ok:;;rodou:não achei">
+  <p class="try-task">O <code>find</code> não achou o pão e devolveu <code>undefined</code>; o acesso a
+  <code>.preco</code> quebra em execução e o compilador avisa com <code>TS18048</code>. Trate o caso sem
+  resultado para a caixa imprimir <code>não achei</code>.</p>
+<pre class="ts">const itens = [{ nome: 'Café', preco: 32.9 }];
+
+const achado = itens.find((i) =&gt; i.nome === 'Pão');
+
+console.log(achado.preco);
+</pre>
+<pre class="out">
+diagnósticos
+  TS18048 · linha 5, coluna 13 · 'achado' is possibly 'undefined'.
+js emitido
+  "use strict";
+  const itens = [{ nome: 'Café', preco: 32.9 }];
+  const achado = itens.find((i) =&gt; i.nome === 'Pão');
+  console.log(achado.preco);
+rodou
+  ⨯ Cannot read properties of undefined (reading 'preco')
+</pre>
+<pre class="solucao">const itens = [{ nome: 'Café', preco: 32.9 }];
+
+const achado = itens.find((i) =&gt; i.nome === 'Pão');
+
+console.log(achado?.preco ?? 'não achei');
+</pre>
+</div>
+
+<div class="table-wrap">
+<table class="ref">
+<thead><tr><th>Método</th><th>O que recebe</th><th>O que devolve</th><th>Cuidado</th></tr></thead>
+<tbody>
+<tr><td><code>push(item)</code></td><td><code>T</code></td><td><code>number</code> (novo tamanho)</td><td>altera a lista; exige item do tipo</td></tr>
+<tr><td><code>pop()</code></td><td>nada</td><td><code>T | undefined</code></td><td>lista vazia devolve <code>undefined</code></td></tr>
+<tr><td><code>map(fn)</code></td><td><code>(item: T) =&gt; U</code></td><td><code>U[]</code></td><td>não use para efeito colateral</td></tr>
+<tr><td><code>filter(fn)</code></td><td><code>(item: T) =&gt; boolean</code></td><td><code>T[]</code></td><td>devolve lista nova</td></tr>
+<tr><td><code>reduce(fn, inicial)</code></td><td><code>(acc: U, item: T) =&gt; U</code></td><td><code>U</code></td><td>sem inicial, o acumulador é o item</td></tr>
+<tr><td><code>find(fn)</code></td><td><code>(item: T) =&gt; boolean</code></td><td><code>T | undefined</code></td><td>trate o <code>undefined</code></td></tr>
+<tr><td><code>sort(fn)</code></td><td><code>(a: T, b: T) =&gt; number</code></td><td>o próprio array</td><td>sem comparador, ordena como texto</td></tr>
+</tbody>
+</table>
+</div>
+
+<div class="cenario">
+<p class="cen-titulo">O preço em texto que entrou na lista</p>
+<p>O formulário devolveu <code>"7"</code> e o código empilhou direto no <code>number[]</code>. Com
+<code>TS2345</code>, o erro apareceu na linha do <code>push</code> — e o conserto foi converter antes, com
+<code>Number(campo.value)</code>, no lugar de espalhar <code>NaN</code> pela soma. O tipo da lista funcionou
+como porteiro.</p>
+</div>
+
+<div class="cenario">
+<p class="cen-titulo">O carrinho any[] que engoliu um produto errado</p>
+<p>O carrinho foi criado como <code>const itens = []</code> e virou <code>any[]</code>. Um objeto sem o campo
+<code>preco</code> entrou sem reclamar, e o total do pedido saiu <code>NaN</code>. A anotação
+<code>const itens: ItemDoCarrinho[] = []</code> teria pegado o erro no minuto da criação, e não no fechamento
+do caixa.</p>
+</div>
+
+<div class="cenario">
+<p class="cen-titulo">O sort que ordenou como alfabeto</p>
+<p><code>[10, 9, 100].sort()</code> devolve <code>[10, 100, 9]</code>, porque o comparador padrão converte
+para texto. O relatório de vendas saiu fora de ordem e ninguém entendia o motivo. O conserto é
+<code>sort((a, b) =&gt; a - b)</code>, e o TypeScript ajuda porque a callback recebe <code>number</code> — se
+o array fosse de <code>string</code>, o erro apareceria na subtração.</p>
+</div>
+
+<dl class="anatomy">
+<dt>T[]</dt>
+<dd>Lista de <code>T</code>. A forma curta, usada na maioria dos casos. <code>number[]</code> é lista de
+números.</dd>
+<dt>Array&lt;T&gt;</dt>
+<dd>A mesma coisa escrita com genérico. Fica mais legível quando o item é união ou objeto grande.</dd>
+<dt>[T, U]</dt>
+<dd>Tupla: quantidade fixa de elementos, cada posição com um tipo. É lista com posições obrigatórias, e não
+lista de tamanho variável.</dd>
+<dt>readonly T[]</dt>
+<dd>Lista que não pode ser alterada. Sem <code>push</code>, sem <code>sort</code>, sem atribuição por
+índice.</dd>
+<dt>const l: T[] = []</dt>
+<dd>A forma certa de criar lista vazia. Sem a anotação, o tipo é <code>any[]</code> e a conferência se
+perde.</dd>
+<dt>l.find(fn)</dt>
+<dd>Primeiro item que casa, ou <code>undefined</code>. O tipo é sempre <code>T | undefined</code>.</dd>
+<dt>l.map(fn)</dt>
+<dd>Lista nova do tipo que a função devolver. Transforma <code>T[]</code> em <code>U[]</code>.</dd>
+</dl>
+
+<div class="table-wrap">
+<table class="ref">
+<thead><tr><th>Você escreveu</th><th>Tipo do array</th><th>O compilador faz</th></tr></thead>
+<tbody>
+<tr><td><code>const a = [4.5, 6]</code></td><td><code>number[]</code></td><td>infere e confere</td></tr>
+<tr><td><code>const a = []</code></td><td><code>any[]</code></td><td>reclama com <code>TS7034</code> quando usado sem tipo</td></tr>
+<tr><td><code>const a: number[] = []</code></td><td><code>number[]</code></td><td>confere cada <code>push</code></td></tr>
+<tr><td><code>const a = [4.5, "6"]</code></td><td><code>(string | number)[]</code></td><td>exige estreitar ao usar métodos</td></tr>
+<tr><td><code>const a = [[1], [2]]</code></td><td><code>number[][]</code></td><td>lista de listas, não lista de números</td></tr>
+</tbody>
+</table>
+</div>
+
+<div class="exercise">
+<p class="ex-titulo">Complete as operações do carrinho</p>
+<div class="ex-code">const precos: <input data-answer="number[]"> = [4.5, 6, 10];
+
+const rotulos = precos.<input data-answer="map">((p) => p.toFixed(2));
+const caros = precos.<input data-answer="filter">((p) => p > 5);
+const total = precos.<input data-answer="reduce">((soma, p) => soma + p, 0);
+const caro = precos.<input data-answer="find">((p) => p > 100);
+
+console.log(rotulos, caros, total, caro);</div>
+<p class="ex-dica">Dica: a anotação da lista é o tipo do item seguido de colchetes. Para transformar cada
+preço em texto formatado use <code>map</code>; para ficar só com os maiores, <code>filter</code>; para virar
+um valor só, <code>reduce</code> com inicial; e para pegar o primeiro que casa — podendo não achar —
+<code>find</code>.</p>
+</div>
+
+<div class="mc" data-answer="3"><p class="mc-q">1. Qual é o tipo de <code>const lista = []</code> no modo
+estrito?</p>
+<label><input type="radio" name="q1"> <code>never[]</code></label>
+<label><input type="radio" name="q1"> <code>unknown[]</code></label>
+<label><input type="radio" name="q1"> <code>any[]</code></label>
+</div>
+<div class="mc" data-answer="2"><p class="mc-q">2. O que <code>find</code> devolve quando nada casa com o
+predicado?</p>
+<label><input type="radio" name="q2"> uma lista vazia</label>
+<label><input type="radio" name="q2"> <code>undefined</code>, por isso o tipo é <code>T | undefined</code></label>
+<label><input type="radio" name="q2"> <code>null</code>, por isso o tipo é <code>T | null</code></label>
+</div>
+<div class="mc" data-answer="1"><p class="mc-q">3. Por que <code>itens.reduce((soma, item) =&gt; soma +
+item.preco)</code> dá <code>TS2365</code>?</p>
+<label><input type="radio" name="q3"> porque sem valor inicial o acumulador tem o tipo do item</label>
+<label><input type="radio" name="q3"> porque <code>reduce</code> exige três parâmetros</label>
+<label><input type="radio" name="q3"> porque <code>item.preco</code> não existe no tipo do item</label>
+</div>
+
+<h2>Resumo</h2>
+<p>Array no TypeScript é lista de um tipo só, escrita como <code>T[]</code> ou
+<code>Array&lt;T&gt;</code> — as duas formas são a mesma. Lista vazia precisa de anotação, senão vira
+<code>any[]</code> e perde a conferência. <code>push</code> exige item do tipo certo, <code>pop</code> devolve
+<code>T | undefined</code>, <code>map</code> devolve lista do tipo que a função retornar,
+<code>filter</code> devolve lista do mesmo tipo do item e <code>reduce</code> devolve um valor só — desde que
+você passe o valor inicial, que é o que define o tipo do acumulador. <code>find</code> sempre pode devolver
+<code>undefined</code>, e o compilador cobra o tratamento antes do acesso. Para listas que não devem ser
+alteradas, <code>readonly T[]</code>; para listas de dois papéis fixos, a tupla da próxima aula. Os erros que
+acompanham o assunto são <code>TS2345</code> (item errado entrando), <code>TS2365</code> (reduce sem
+inicial), <code>TS2339</code> (campo que não existe no item) e <code>TS18048</code> (find ou pop sem
+tratamento). Na próxima lição, <a href="tuplas.html">tuplas</a>: quando a posição importa tanto quanto o
+tipo.</p>
+
+<div class="pager"></div>
+</div>
+</main>
+</div>
+
+<script src="assets/site.js"></script>
+</body>
+</html>

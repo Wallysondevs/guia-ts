@@ -1,0 +1,529 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Typecheck no CI | Guia TypeScript</title>
+<meta name="description" content="Typecheck no CI: por que o bundler não confere tipos, como rodar tsc --noEmit e tsc -b na esteira, cache, ordem das etapas e os erros que só aparecem lá.">
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="assets/style.css">
+<script>(function(){try{var t=localStorage.getItem("tema");if(t)document.documentElement.setAttribute("data-theme",t);}catch(e){}})();</script>
+</head>
+<body>
+<div class="layout">
+<nav class="sidebar" id="sidebar" aria-label="Tópicos"></nav>
+<main class="main">
+<div class="content">
+<div class="pager"></div>
+
+<h1>Typecheck no <span class="hl">CI</span></h1>
+<p class="intro">Na loja da Ana, o deploy é automático: quem faz merge na branch principal vê o site
+publicado em quatro minutos. O problema é que essa publicação nunca confere tipo nenhum — o bundler que
+monta o pacote apaga as anotações e segue em frente, feliz. Na terça-feira passada um
+<code>undefined</code> chegou à tela do cliente porque a esteira não olhou para o que o
+<code>tsc</code> teria olhado em dois segundos. Nesta aula a Ana coloca o <code>tsc</code> dentro do CI, na
+ordem certa, com cache, e aprende a ler o log vermelho que aparece quinze minutos depois do push. Todas as
+caixas rodam o compilador de verdade — o mesmo que a esteira dela usa.</p>
+
+<div class="note">
+<strong>Você vai aprender</strong>
+<ul>
+  <li>Por que o bundler compila e ainda assim não faz typecheck.</li>
+  <li>O comando <code>tsc --noEmit</code> e o que exatamente ele confere.</li>
+  <li>Um workflow mínimo, com versão de Node e de TypeScript fixadas.</li>
+  <li>Monorepo: <code>tsc -b</code>, project references e o arquivo <code>.tsbuildinfo</code>.</li>
+  <li>Os erros que só aparecem no CI — e como descobrir qual é o seu.</li>
+  <li>Ordem das etapas, cache e as opções que desligam a conferência sem você perceber.</li>
+</ul>
+</div>
+
+<h2>1. O bundler compila, mas não confere</h2>
+<p>Quase todo projeto TypeScript moderno usa Vite, esbuild, swc ou o compilador do Next para transformar
+<code>.ts</code> em <code>.js</code>. Esses programas são rápidos por um motivo simples: eles
+<em>apagam</em> os tipos e não conferem nada. Não é preguiça, é projeto — a conferência de tipos exige
+olhar o programa inteiro, resolver imports, comparar assinaturas, e isso custa segundos ou minutos. O
+bundler só precisa produzir JavaScript válido.</p>
+<p>A consequência é a queixa mais comum de quem começa: “mas eu escrevi TypeScript e o build passou com um
+erro de tipo”. Passou porque ninguém perguntou ao <code>tsc</code>. O editor mostra o erro em vermelho, o
+build fica verde, o código vai para produção. O editor não é autoridade nenhuma: é só uma sugestão que
+depende de você estar com o arquivo aberto e ter clicado em salvar.</p>
+<p>O typecheck no CI fecha esse buraco transformando a conferência em etapa obrigatória. É uma etapa
+separada do build de propósito: build e typecheck falham por motivos diferentes, custam tempos diferentes e
+devem poder rodar em paralelo. Misturar os dois é o caminho mais curto para um log de duzentas linhas onde
+ninguém sabe se o problema foi de tipo, de bundler ou de import.</p>
+<p>Nesta aula, “CI” quer dizer qualquer lugar que roda comandos automaticamente — GitHub Actions, GitLab CI,
+CircleCI, Jenkins, um <em>hook</em> de pré-push. O conceito é o mesmo: ambiente limpo, um comando que sai com
+código diferente de zero quando algo está errado, e um portão que impede o merge.</p>
+
+<h2>2. O comando base: <code>tsc --noEmit</code></h2>
+<p>O coração do typecheck é uma linha. <code>npx tsc --noEmit</code> lê o <code>tsconfig.json</code> da
+pasta, compila os arquivos que o <code>include</code> e o <code>exclude</code> determinam, imprime os
+diagnósticos e <strong>não escreve arquivo nenhum</strong>. O <code>--noEmit</code> é o que garante que a
+etapa não suje o repositório nem brigue com o bundler que também gera JavaScript.</p>
+<p>Sem <code>--noEmit</code>, o <code>tsc</code> grava um <code>.js</code> ao lado de cada
+<code>.ts</code> (ou na pasta do <code>outDir</code>) e a esteira passa a ter dois artefatos disputando
+espaço. Em projeto que usa Vite, isso confunde: o bundler ignora o <code>.js</code> gerado, mas o editor
+passa a abrir o arquivo errado. A opção também deixa a etapa mais barata, porque a escrita em disco some do
+caminho.</p>
+<p>Vale saber o que exatamente esse comando confere: tipos, assinaturas, imports que não existem, campos
+que faltam, uniões mal estreitadas, propriedades possivelmente <code>undefined</code>. Não confere
+comportamento, não roda teste, não olha CSS. E ele para no primeiro arquivo com erro apenas na aparência —
+o <code>tsc</code> relata todos os erros do programa, então uma execução já devolve a lista inteira.</p>
+<p>Também é bom saber o que ele respeita: as opções do <code>tsconfig.json</code>. Se o arquivo tem
+<code>"strict": false</code> ou <code>"skipLibCheck": true</code>, o CI vai obedecer. É por isso que a
+configuração do CI não é o lugar de afrouxar nada — o padrão tem de ser o mesmo (ou mais rígido) que o
+local, como você vê na seção 9.</p>
+
+<div class="tryts" data-goal="ok:;;js:itens = []">
+  <p class="try-task">O modo estrito do CI recusa esta classe: a propriedade <code>itens</code> não tem
+  inicializador e ninguém a atribui no construtor. Dê o valor inicial que o carrinho precisa e confira no
+  JavaScript emitido que o campo sai com o array vazio.</p>
+<pre class="ts">class Carrinho {
+  itens: string[];
+
+  adicionar(item: string): void {
+    this.itens.push(item);
+  }
+}
+
+const carrinho = new Carrinho();
+carrinho.adicionar("café");
+console.log(carrinho.itens.length);
+</pre>
+<pre class="out">
+diagnósticos
+  TS2564 · linha 2, coluna 3 · Property 'itens' has no initializer and is not definitely assigned in the constructor.
+js emitido
+  "use strict";
+  class Carrinho {
+      itens;
+      adicionar(item) {
+          this.itens.push(item);
+      }
+  }
+  const carrinho = new Carrinho();
+  carrinho.adicionar("café");
+  console.log(carrinho.itens.length);
+rodou
+  ⨯ Cannot read properties of undefined (reading 'push')
+</pre>
+<pre class="solucao">class Carrinho {
+  itens: string[] = [];
+
+  adicionar(item: string): void {
+    this.itens.push(item);
+  }
+}
+
+const carrinho = new Carrinho();
+carrinho.adicionar("café");
+console.log(carrinho.itens.length);
+</pre>
+</div>
+
+<h2>3. Um workflow mínimo</h2>
+<p>No GitHub Actions, o typecheck cabe em cinco linhas depois do checkout: instalar as dependências de
+forma reprodutível (<code>npm ci</code>, que respeita o <code>package-lock.json</code> e não atualiza nada),
+instalar a versão certa de Node e rodar o comando. Não precisa de matriz, de serviço, de banco. É a etapa
+mais barata da esteira e a que mais vezes salva o time.</p>
+<p>Dois detalhes fazem diferença. O primeiro é a versão do Node: se o seu projeto usa
+<code>"engines": { "node": "&gt;=22" }</code>, fixe <code>node-version: 22</code> no workflow; o
+<code>ubuntu-latest</code> muda de versão maior sozinho com o tempo. O segundo é o cache do npm: com
+<code>cache: npm</code> no <code>setup-node</code>, o <code>npm ci</code> cai de trinta segundos para
+cinco.</p>
+<p>O mesmo comando do CI deve existir como script no <code>package.json</code>. A Ana usa
+<code>"typecheck": "tsc --noEmit -p tsconfig.json"</code> e o workflow chama
+<code>npm run typecheck</code>. Assim o comando que roda na esteira é literalmente o que ela roda na mesa;
+quando alguém perguntar “como eu reproduzo o erro do CI?”, a resposta é uma linha de terminal.</p>
+<p>Por último, o portão. Um workflow que roda mas não bloqueia o merge é decoração. Nas configurações do
+repositório, marque o job de typecheck como <em>required check</em> da branch principal; a partir daí, PR
+com diagnóstico não tem botão verde. Vale também disparar o workflow em <code>push</code> e em
+<code>pull_request</code>: o segundo roda no código da PR, o primeiro protege a branch principal de um merge
+feito direto pelo site. E cuidado com o gatilho <code>paths</code>: filtrar por <code>src/**</code> parece
+economia, mas um PR que só mexe no <code>tsconfig.json</code> também pode quebrar o typecheck.</p>
+
+<pre class="term">$ cat .github/workflows/ci.yml
+name: ci
+
+on: [push, pull_request]
+
+jobs:
+  tipos:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npm run typecheck
+</pre>
+
+<h2>4. Monorepo: <code>tsc -b</code> e project references</h2>
+<p>Quando o projeto cresce para um monorepo — <code>pacotes/preco</code>, <code>pacotes/pedido</code>,
+<code>apps/loja</code> —, rodar <code>tsc --noEmit</code> na raiz compila tudo de uma vez, e a conta chega a
+minutos. A solução do próprio TypeScript para isso são as <em>project references</em>: cada pacote tem seu
+<code>tsconfig.json</code>, e o <code>tsconfig</code> do app aponta para os pacotes que ele importa com
+<code>"references": [{ "path": "../pacotes/preco" }]</code>.</p>
+<p>Com as referências no lugar, o comando passa a ser <code>tsc -b</code> (abreviação de
+<code>tsc --build</code>). Ele monta o grafo de dependências, compila na ordem certa e — o ponto principal —
+guarda o resultado em um arquivo <code>.tsbuildinfo</code> por pacote. Na próxima execução, só recompila o
+que mudou. Em um monorepo de dez pacotes, isso transforma três minutos em vinte segundos.</p>
+<p>Para typecheck sem gerar saída, a combinação é <code>tsc -b --noEmit</code> (suportado nas versões
+recentes; em versões antigas, a alternativa é um <code>tsconfig</code> por pacote com
+<code>"noEmit": true</code>). Quando o cache parece mentir — o CI passa e o local falha, ou o contrário —,
+<code>tsc -b --force</code> joga o cache fora e recompila do zero. É o “desliga e liga” do TypeScript.</p>
+<p>O <code>.tsbuildinfo</code> é arquivo de cache e <strong>não</strong> deve ir para o git: ele vai para o
+cache da esteira. Se o CI guardar esse arquivo entre execuções, o ganho é grande; se ele ficar no
+repositório, você ganha conflito de merge em arquivo binário e um cache que nunca invalida na hora certa.
+Coloque <code>*.tsbuildinfo</code> no <code>.gitignore</code> hoje, antes que alguém comite o primeiro sem
+querer.</p>
+<p>Há ainda um detalhe de ordem: com referências, o <code>tsc -b</code> também gera as declarações
+(<code>.d.ts</code>) dos pacotes internos. Se o app importa <code>@loja/preco</code> e esse pacote não foi
+compilado antes, o CI acusa módulo inexistente. É por isso que a etapa não pode ser “compilar o app”: tem de
+ser o build do grafo inteiro, com as referências declaradas.</p>
+
+<h2>5. O CI vermelho que passa na sua máquina</h2>
+<p>A primeira vez que isso acontece é desconcertante: o colega jura que rodou tudo, o log diz
+<code>TS2345</code>, e ninguém mexeu no arquivo. Quase sempre é diferença de ambiente, e as causas se
+repetem.</p>
+<p>A mais comum é a versão do TypeScript. Se o <code>package.json</code> diz <code>"typescript": "^5.4.0"</code>,
+o <code>npm ci</code> pode resolver uma versão mais nova que a instalada na máquina de quem escreveu, e a
+inferência pode mudar. O sintoma é um erro que não existe localmente. A cura é fixar a versão exata
+(<code>"5.9.3"</code>, sem o circunflexo) e, se possível, checar a mesma versão no workflow.</p>
+<p>A segunda é o sistema de arquivos. Windows e macOS são <em>case-insensitive</em>; o runner Linux não.
+Um <code>import { Produto } from "./produto"</code> que aponta para <code>Produto.ts</code> funciona na
+máquina e falha no CI com <code>TS2307</code>. O conserto é no import, sempre. Há gente que nunca vê esse
+erro porque o bundler resolve por conta própria no local — e o <code>tsc</code> do CI, que não tem bundler,
+não resolve.</p>
+<p>A terceira é dependência que só existe localmente: alguém instalou um pacote com <code>npm i</code> e não
+commitou o <code>package.json</code>. No CI, <code>npm ci</code> instala exatamente o que está no lockfile e
+o import some com <code>TS2307</code>. A quarta é o <code>types</code> do <code>tsconfig</code>: se ele lista
+<code>["node", "vitest/globals"]</code> e o pacote não está nas dependências de desenvolvimento, os tipos
+não chegam.</p>
+<p>Quando nada disso explica, o roteiro é comparar ambiente, não rezar: rode no CI um
+<code>npx tsc --version</code> e um <code>node --version</code> e imprima no log. Duas linhas que resolvem
+a discussão antes de ela começar.</p>
+
+<div class="tryts" data-goal="ok:;;nao:TS18048;;rodou:29.90">
+  <p class="try-task">Este é o diagnóstico que acorda a Ana no CI e não aparecia com
+  <code>strictNullChecks</code> desligado: o desconto é opcional e a conta o usa direto. Trate o
+  <code>undefined</code> sem mudar o tipo do pedido.</p>
+<pre class="ts">interface Pedido {
+  total: number;
+  desconto?: number;
+}
+
+const pedido: Pedido = { total: 32.9, desconto: 3 };
+const comDesconto = pedido.total - pedido.desconto;
+
+console.log(comDesconto.toFixed(2));
+</pre>
+<pre class="out">
+diagnósticos
+  TS18048 · linha 7, coluna 36 · 'pedido.desconto' is possibly 'undefined'.
+js emitido
+  "use strict";
+  const pedido = { total: 32.9, desconto: 3 };
+  const comDesconto = pedido.total - pedido.desconto;
+  console.log(comDesconto.toFixed(2));
+rodou
+  29.90
+</pre>
+<pre class="solucao">interface Pedido {
+  total: number;
+  desconto?: number;
+}
+
+const pedido: Pedido = { total: 32.9, desconto: 3 };
+const comDesconto = pedido.total - (pedido.desconto ?? 0);
+
+console.log(comDesconto.toFixed(2));
+</pre>
+</div>
+
+<h2>6. Cache, paralelismo e tempo de esteira</h2>
+<p>Typecheck em projeto de tamanho médio roda em trinta segundos; em monorepo grande, passa de três minutos.
+Esse tempo é gasto a cada push, em cada PR, e o time sente. As alavancas, em ordem de retorno, são
+poucas.</p>
+<p>A primeira é o cache de dependências: <code>cache: npm</code> no <code>setup-node</code> economiza o
+download inteiro do <code>node_modules</code>, que costuma ser o maior pedaço em projetos pequenos.</p>
+<p>A segunda é o modo incremental. <code>--incremental</code> (ou <code>tsc -b</code>) grava o
+<code>.tsbuildinfo</code>, e o CI guarda esse diretório com <code>actions/cache</code>, com uma chave que
+inclui o hash do <code>package-lock.json</code>. Na prática, reduz o typecheck ao subconjunto de arquivos
+que a PR mexeu. O cuidado é não guardar cache de uma branch que pode envenenar a principal: use a chave com
+o nome da branch e uma chave de fallback.</p>
+<p>A terceira é rodar etapas independentes em paralelo. Lint, typecheck e testes não dependem um do outro;
+em vez de <code>a &amp;&amp; b &amp;&amp; c</code> em um job, são três jobs que começam juntos, ou três steps
+com <code>&amp;</code> e <code>wait</code>. O tempo total cai para o da etapa mais lenta.</p>
+<p>A quarta, mais estrutural: dividir o typecheck por pacote com uma matriz
+(<code>matrix: pacote: [preco, pedido, loja]</code>). Cada job roda só o seu pedaço. Só vale a pena quando o
+monorepo já tem project references e cada pacote compila sozinho.</p>
+<p>Uma quinta alavanca, que não é cache: não instale o que não precisa. Se o job de typecheck só precisa das
+dependências de produção e de desenvolvimento do pacote, um <code>npm ci --omit=optional</code> já corta
+alguns segundos. E resista à tentação de colocar o typecheck depois do build “para aproveitar o cache do
+bundler”: os dois não compartilham cache nenhum.</p>
+
+<h2>7. Lint, typecheck e formatação não são a mesma coisa</h2>
+<p>É comum o time colocar tudo no mesmo balde e chamar de “checagem”. São três ferramentas com papéis
+diferentes, e misturar as expectativas gera discussão boba em revisão de código.</p>
+<p>O <strong>typecheck</strong> pergunta se o programa está coerente: tipos batem, imports existem, campos
+estão lá. Ele não reclama de <code>console.log</code> esquecido, de variável não usada, de ordem de imports.
+O <strong>lint</strong> (ESLint) pergunta se o código segue as regras combinadas — e é a ferramenta que pode
+proibir <code>any</code>, exigir <code>===</code>, cobrar tratamento de <code>Promise</code>. A
+<strong>formatação</strong> (Prettier) não pergunta nada de conteúdo: só alinha espaços e quebras.</p>
+<p>O detalhe importante é que o ESLint moderno, com o plugin <code>typescript-eslint</code> em modo
+<em>type-aware</em>, usa o compilador por baixo dos panos. Ele é mais caro que o lint tradicional e depende
+de um <code>parserOptions.project</code> configurado. Isso não substitui o <code>tsc --noEmit</code>: o lint
+com tipos pega categorias específicas (promise não aguardada, comparação suspeita) e o typecheck pega a
+coerência estrutural. Em um projeto bem montado, os dois rodam.</p>
+<p>A ordem na esteira segue o custo: formatação primeiro (segundos), lint depois (dezenas de segundos),
+typecheck em seguida, build por último. Ferramenta barata que falha cedo evita gastar minutos para descobrir
+que faltou um espaço.</p>
+<p>Uma confusão frequente é achar que o Prettier “conserta” o código. Ele alinha espaços e quebras de linha,
+nada mais; um <code>any</code> continua <code>any</code> depois de formatado. Outra é achar que o ESLint
+substitui o typecheck porque o plugin de tipos usa o compilador: ele usa, mas para um conjunto de regras
+diferente. O <code>tsc</code> continua sendo o único que pergunta se o programa inteiro faz sentido.</p>
+
+<h2>8. Ler o log e fazer o log ser legível</h2>
+<p>O log do <code>tsc</code> tem formato fixo: <code>arquivo:linha:coluna - error TS1234:</code> e a
+mensagem em inglês. Aprender a ler isso é metade do trabalho de consertar; a outra metade é saber que o
+trecho sublinhado com <code>~~~~</code> aponta o ponto exato, e que a coluna às vezes aponta o começo da
+expressão, não o token culpado.</p>
+<p>No CI, o <code>--pretty</code> atrapalha: ele usa cores e códigos de escape que viram lixo no log
+arquivado. Use <code>--pretty false</code> no workflow para sair texto puro. Em troca, você perde a
+experiência bonita que tem no terminal local — que é onde ela importa.</p>
+<p>O GitHub Actions reconhece um formato simples de anotação:
+<code>::error file=src/carrinho.ts,line=7,col=17::mensagem</code>. Com um <code>grep</code> nos
+diagnósticos, dá para converter a saída do <code>tsc</code> em anotações na aba “Files changed” da PR — o
+erro aparece na linha do código, que é onde todo mundo procura. Não é obrigatório, mas muda o dia de quem
+revisa.</p>
+<p>Há um limite de anotações por execução (hoje, dez por step por padrão); projetos grandes agrupam por
+arquivo. Para o trabalho do dia a dia, o log puro já resolve: procure a primeira ocorrência de
+<code>error TS</code>, leia a linha apontada e conserte de baixo para cima quando houver erro em cascata —
+consertar o primeiro muitas vezes apaga os outros cinco.</p>
+
+<pre class="term">$ npx tsc --noEmit --pretty false
+src/carrinho.ts(7,17): error TS2339: Property 'itens' does not exist on type 'Carrinho'.
+
+$ echo $?
+2
+</pre>
+
+<dl class="anatomy">
+<dt>tsc --noEmit</dt>
+<dd>Confere o projeto e não escreve arquivo. É a etapa de typecheck propriamente dita.</dd>
+<dt>-p tsconfig.json</dt>
+<dd>Escolhe qual configuração usar. Em projeto com mais de um <code>tsconfig</code>, é o que evita conferir
+o arquivo errado.</dd>
+<dt>tsc -b</dt>
+<dd>Modo build com project references: monta o grafo, compila na ordem e reaproveita o cache.</dd>
+<dt>.tsbuildinfo</dt>
+<dd>Arquivo de cache do modo incremental. Nunca versionado; guardado no cache do CI.</dd>
+<dt>npm ci</dt>
+<dd>Instala exatamente o lockfile, sem atualizar nada. É o que dá reprodutibilidade ao ambiente.</dd>
+<dt>--pretty false</dt>
+<dd>Saída em texto puro, sem cor nem código de escape, para o log do CI ficar legível.</dd>
+</dl>
+
+<h2>9. As opções que desligam a conferência sem avisar</h2>
+<p>Toda configuração de TypeScript tem botões que fazem o compilador olhar menos. Alguns são legítimos,
+outros são anestesia. O typecheck no CI é justamente onde a diferença aparece.</p>
+<p>O primeiro é <code>skipLibCheck: true</code>. Ele pula a conferência dos arquivos <code>.d.ts</code> de
+terceiros e é quase obrigatório em projeto real, porque bibliotecas alheias brigam entre si. O problema é
+quando ele vira desculpa para não conferir as <em>suas</em> declarações: se você publica uma lib, ela
+precisa ser conferida com <code>skipLibCheck: false</code> em algum job.</p>
+<p>O segundo é <code>strict: false</code>. Ligar o modo estrito só no editor e desligar no CI é pior do que
+não ter: o time acredita estar protegido. Se o projeto ainda não está pronto para
+<code>strict: true</code>, tudo bem — mas então o CI deve rodar com a mesma configuração do local, e o
+trabalho de ligar o estrito deve ser um item do roadmap, não um silêncio.</p>
+<p>O terceiro é <code>continue-on-error: true</code> no step. Ele faz a esteira ficar verde mesmo quando o
+comando falha; alguém colocou ali “temporariamente” há oito meses. Se a etapa não pode bloquear ainda, use um
+job separado marcado como opcional, para que a falha continue visível.</p>
+<p>O quarto é o <code>@ts-ignore</code> em massa. Ele esconde o erro na origem, e o CI nunca vê. Regra
+prática: <code>@ts-expect-error</code> sim (com prazo e comentário), <code>@ts-ignore</code> não. E o
+quinto, mais sutil: cache velho de <code>.tsbuildinfo</code> ou de <code>node_modules</code> fazendo o CI
+passar por motivo errado. Um <code>--force</code> de vez em quando é santo remédio.</p>
+
+<div class="tryts" data-goal="ok:;;rodou:Cancelado">
+  <p class="try-task">O status <code>"cancelado"</code> ficou sem tratamento e o compilador reclama que a
+  função pode terminar sem <code>return</code>. Complete a função e imprima o rótulo de um pedido
+  cancelado.</p>
+<pre class="ts">type Status = "pago" | "pendente" | "cancelado";
+
+function rotulo(status: Status): string {
+  switch (status) {
+    case "pago":
+      return "Pago";
+    case "pendente":
+      return "Pendente";
+  }
+}
+
+console.log(rotulo("cancelado"));
+</pre>
+<pre class="out">
+diagnósticos
+  TS2366 · linha 3, coluna 34 · Function lacks ending return statement and return type does not include 'undefined'.
+js emitido
+  "use strict";
+  function rotulo(status) {
+      switch (status) {
+          case "pago":
+              return "Pago";
+          case "pendente":
+              return "Pendente";
+      }
+  }
+  console.log(rotulo("cancelado"));
+rodou
+  (sem saída no console)
+</pre>
+<pre class="solucao">type Status = "pago" | "pendente" | "cancelado";
+
+function rotulo(status: Status): string {
+  switch (status) {
+    case "pago":
+      return "Pago";
+    case "pendente":
+      return "Pendente";
+    case "cancelado":
+      return "Cancelado";
+  }
+}
+
+console.log(rotulo("cancelado"));
+</pre>
+</div>
+
+<h2>10. A esteira da loja da Ana</h2>
+<p>Com as peças no lugar, a esteira da loja ficou assim. No <em>pre-commit</em>, Prettier e ESLint nos
+arquivos alterados — segundos, feedback imediato. No <em>pre-push</em>, <code>npm run typecheck</code> local,
+que ela mesma configurou. No PR, o workflow completo: <code>npm ci</code>, formatação, lint, typecheck em
+paralelo com os testes de unidade, e build só depois que tudo passa. Na branch principal, os mesmos jobs
+mais a publicação.</p>
+<p>O tempo total caiu para um minuto e quarenta, e a ordem importa: quando a formatação falha, você nem
+espera o typecheck. Quando o typecheck falha, você não gasta tempo de build. O merge ficou bloqueado até o
+check de tipos ficar verde, e a Ana percebeu uma coisa curiosa: as PRs começaram a chegar menores, porque
+ninguém quer ver o CI vermelho e refazer.</p>
+<p>O roteiro para consertar CI vermelho virou rotina de time. Primeiro: leia a primeira linha de
+<code>error TS</code>, não a última. Segundo: reproduza local com o mesmo comando do
+<code>package.json</code>, não com o que você lembra de ter usado. Terceiro: se só o CI falha, compare
+versões (<code>npx tsc --version</code>) antes de mexer no código. Quarto: se o erro for em arquivo
+<code>.d.ts</code> de biblioteca, olhe a versão da biblioteca — atualizar costuma resolver.</p>
+<p>A última lição é de processo: o typecheck não existe para provar que o time erra. Existe para que o erro
+apareça no PR, com nome de arquivo e linha, em vez de aparecer no console do navegador do cliente às dez da
+manhã de sábado. Custa trinta segundos; é a etapa mais barata da loja.</p>
+
+<div class="cenario">
+<p class="cen-titulo">Passou na máquina, quebrou no CI</p>
+<p>A Ana rodou <code>npm run typecheck</code> e tudo ficou verde. O CI, o mesmo comando, acusou
+<code>TS2345</code> em um arquivo que ela não tocou. Causa: o <code>package.json</code> tinha
+<code>"typescript": "^5.3.0"</code> e o <code>npm ci</code> do runner instalou <code>5.9.3</code>, onde a
+inferência de um generic mudou de detalhe. O conserto foi fixar a versão exata e rodar
+<code>npm ci</code> também na máquina dela, para os dois ambientes usarem o mesmo compilador.</p>
+</div>
+
+<div class="cenario">
+<p class="cen-titulo">O import que só existe no Windows</p>
+<p>Um <code>import { Preco } from "./Preco"</code> funcionava na mesa de quem usa Windows, porque o sistema
+de arquivos ignora maiúsculas. No runner Linux, o arquivo é <code>preco.ts</code> e o import não resolve:
+<code>TS2307, Cannot find module './Preco'</code>. O editor do colega nunca reclamou. O conserto foi
+padronizar minúsculas em todos os caminhos e ligar
+<code>"forceConsistentCasingInFileNames": true</code> no <code>tsconfig</code>, para o erro aparecer antes do
+push.</p>
+</div>
+
+<div class="cenario">
+<p class="cen-titulo">A etapa que nunca falhava</p>
+<p>Durante um prazo apertado, alguém adicionou <code>continue-on-error: true</code> no step de typecheck para
+“destravar” um merge. Oito meses depois, o projeto tinha 213 diagnósticos escondidos e ninguém sabia. O CI
+estava verde em todas as PRs. A saída foi rodar o typecheck em um job próprio, sem o
+<code>continue-on-error</code>, e criar uma branch de mutirão para zerar os erros aos poucos, arquivo por
+arquivo.</p>
+</div>
+
+<h2>Resumo</h2>
+<p>Bundler compila, <code>tsc</code> confere — e como o bundler apaga os tipos sem olhar, o typecheck
+precisa ser uma etapa própria do CI. O comando base é <code>tsc --noEmit</code>, que lê o
+<code>tsconfig.json</code>, relata todos os diagnósticos e não escreve nada; em monorepo, vira
+<code>tsc -b</code>, com project references e cache em <code>.tsbuildinfo</code>. O workflow mínimo tem
+<code>npm ci</code>, versão de Node fixada, cache de dependências e o mesmo script que roda na máquina,
+marcado como check obrigatório. As falhas que só aparecem no CI quase sempre vêm de versão do TypeScript,
+de diferença entre maiúsculas e minúsculas, de dependência que não foi para o <code>package.json</code> ou de
+<code>types</code> mal configurado. Lint, formatação e typecheck são ferramentas diferentes, e a esteira
+ordena do mais barato para o mais caro. Desligar a conferência com <code>skipLibCheck</code>,
+<code>strict: false</code>, <code>continue-on-error</code> ou <code>@ts-ignore</code> em massa deixa a
+esteira verde e o problema intacto. Na próxima aula você vê como usar o sistema de tipos para impedir
+mistura de unidades — os brand types —, que é o tipo de erro que o CI pega com prazer.</p>
+
+<div class="table-wrap">
+<table class="ref">
+<thead><tr><th>Comando</th><th>O que faz</th><th>Quando usar</th></tr></thead>
+<tbody>
+<tr><td><code>tsc --noEmit</code></td><td>confere o projeto sem gerar arquivo</td><td>typecheck padrão</td></tr>
+<tr><td><code>tsc -p tsconfig.test.json</code></td><td>confere com outra configuração</td><td>incluir os testes de tipo</td></tr>
+<tr><td><code>tsc -b</code></td><td>compila respeitando project references</td><td>monorepo com pacotes</td></tr>
+<tr><td><code>tsc -b --force</code></td><td>ignora o cache e recompila tudo</td><td>cache suspeito</td></tr>
+<tr><td><code>eslint .</code></td><td>aplica regras de estilo e de código</td><td>etapa separada, antes do build</td></tr>
+</tbody>
+</table>
+</div>
+
+<div class="table-wrap">
+<table class="ref">
+<thead><tr><th>Sintoma no CI</th><th>Causa provável</th><th>Conserto</th></tr></thead>
+<tbody>
+<tr><td><code>TS2345</code> que não existe local</td><td>versão do TypeScript diferente</td><td>fixar a versão no <code>package.json</code></td></tr>
+<tr><td><code>TS2307</code> em import</td><td>maiúscula/minúscula ou pacote fora do lockfile</td><td>padronizar caminho, commitar <code>package.json</code></td></tr>
+<tr><td><code>Cannot find name 'describe'</code></td><td><code>types</code> do <code>tsconfig</code></td><td>instalar e listar o pacote de tipos</td></tr>
+<tr><td>CI verde com erro no editor</td><td><code>continue-on-error</code> ou cargo errado</td><td>rodar o typecheck em job próprio</td></tr>
+</tbody>
+</table>
+</div>
+
+<div class="exercise">
+<p class="ex-titulo">Complete o workflow do typecheck</p>
+<div class="ex-code">jobs:
+  tipos:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: <input data-answer="22">
+      - run: <input data-answer="npm ci">
+      - run: npm run <input data-answer="typecheck"></div>
+<p class="ex-dica">Dica: a versão do Node tem de ser a mesma do <code>engines</code> do projeto; a instalação
+reprodutível é <code>npm ci</code> (e não <code>npm install</code>); e o último passo chama o script do
+<code>package.json</code> que roda <code>tsc --noEmit</code>.</p>
+</div>
+
+<div class="mc" data-answer="3"><p class="mc-q">1. Por que o build do Vite pode passar com um erro de tipo
+no código?</p>
+<label><input type="radio" name="q1"> porque o Vite instala o TypeScript só no modo estrito</label>
+<label><input type="radio" name="q1"> porque o erro de tipo some quando o arquivo é salvo</label>
+<label><input type="radio" name="q1"> porque o Vite apaga os tipos sem conferi-los</label>
+</div>
+<div class="mc" data-answer="2"><p class="mc-q">2. O que o <code>--noEmit</code> muda no
+<code>tsc</code>?</p>
+<label><input type="radio" name="q2"> desliga a checagem de tipos e só formata</label>
+<label><input type="radio" name="q2"> confere e não escreve os arquivos <code>.js</code></label>
+<label><input type="radio" name="q2"> usa o cache do editor em vez do projeto</label>
+</div>
+<div class="mc" data-answer="1"><p class="mc-q">3. No monorepo, para que serve o arquivo
+<code>.tsbuildinfo</code>?</p>
+<label><input type="radio" name="q3"> guarda o estado da compilação para recompilar só o que mudou</label>
+<label><input type="radio" name="q3"> registra o log do CI para auditoria</label>
+<label><input type="radio" name="q3"> lista as dependências do <code>package.json</code></label>
+</div>
+
+<div class="pager"></div>
+</div>
+</main>
+</div>
+
+<script src="assets/site.js"></script>
+</body>
+</html>

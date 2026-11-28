@@ -1,0 +1,406 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Índice remissivo | Guia TypeScript</title>
+<meta name="description" content="Índice remissivo do guia: onde está cada assunto, cada tipo e cada erro do compilador, com o nome da página, o que procurar lá e por onde começar em cada nível.">
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="assets/style.css">
+<script>(function(){try{var t=localStorage.getItem("tema");if(t)document.documentElement.setAttribute("data-theme",t);}catch(e){}})();</script>
+</head>
+<body>
+<div class="layout">
+<nav class="sidebar" id="sidebar" aria-label="Tópicos"></nav>
+<main class="main">
+<div class="content">
+<div class="pager"></div>
+
+<h1>Índice <span class="hl">remissivo</span></h1>
+<p class="intro">A Ana tem três cadernos na loja: o de receitas, o de fiado e o de “onde está aquilo”. O
+terceiro é o mais consultado, porque ninguém lembra em que página anotou o telefone do fornecedor de pão.
+Este é o caderno do guia: um índice remissivo que leva do assunto ao arquivo, do termo solto à aula que o
+explica, do código de erro à página que ensina a ler a mensagem. São 144 páginas em cinco níveis, e o menu
+lateral já navega por elas; o que esta página faz é o contrário — parte do problema (“meu programa diz
+TS18048 e agora?”) e mostra para onde ir. Cada verbete cita a página pelo nome do arquivo, do jeito que
+aparece na barra de endereço, e diz o que procurar quando chegar lá.</p>
+
+<h2>1. Como o índice está organizado</h2>
+<p>Um índice remissivo não é um sumário. Sumário segue a ordem do livro; índice remissivo segue a ordem do
+problema. Por isso os verbetes aqui estão agrupados por assunto — tipos, funções e classes, build, erros,
+configuração, projetos e níveis — e dentro de cada grupo vão de A a Z, ignorando acentos: “inferência” fica
+em I, “estreitamento” em E, e <em>narrowing</em> aparece em N porque o termo em inglês é o que está na
+mensagem do compilador. Quando um assunto tem dois nomes, os dois aparecem, e um manda para o outro.</p>
+<p>Cada linha tem três partes: o termo, a página e o que procurar. A página vem pelo nome do arquivo —
+<code>anotacoes-de-tipo.html</code>, <code>narrowing-com-typeof.html</code> — porque é isso que a barra de
+endereço mostra e é o que você digita no menu do navegador. O “o que procurar” existe para poupar a viagem
+errada: a mesma página trata de várias coisas, e o verbete diz qual delas interessa para o seu caso. Quando
+um termo não tem página própria, a linha manda para a aula mais próxima e avisa: “ver também”, “tratado
+dentro de”, “exemplo em”.</p>
+<p>Duas convenções ajudam a leitura. Nomes de página e de termo aparecem em <code>fonte de código</code>.
+Comandos aparecem sempre com o <code>$</code> na frente, como no terminal da Ana, e diagnóstico aparece com
+o código completo, <code>TS2322</code>, do jeito que você copia e cola na busca. Se o seu caso é uma
+mensagem em inglês que você não sabe traduzir, comece pela quinta seção: ela lista os erros por código, e
+cada código tem uma página só dele.</p>
+
+<dl class="anatomy">
+<dt>narrowing</dt>
+<dd>O termo, em minúscula, como aparece no meio do texto. A ordem alfabética ignora acento e maiúscula;
+termo em inglês entra pela letra inglesa.</dd>
+<dt>·</dt>
+<dd>O separador entre o termo e o destino. Não tem nada de especial: é só o ponto médio que separa as
+partes de um verbete.</dd>
+<dt>narrowing-com-typeof.html</dt>
+<dd>A página, pelo nome do arquivo. É o que vai na barra de endereço e o que o menu lateral usa para
+navegar.</dd>
+<dt>ver</dt>
+<dd>A remissão. “Ver” manda para onde o assunto é explicado de verdade; “ver também” manda para um
+parente próximo.</dd>
+<dt>type guard</dt>
+<dd>O termo relacionado, quando o assunto continua em outro lugar. Ler os dois em sequência costuma
+resolver a dúvida inteira.</dd>
+<dt>o que procurar</dt>
+<dd>A nota curta que diz o que tem na página. Sem ela, o índice vira uma lista de nomes e você continua
+perdido.</dd>
+</dl>
+
+<div class="tryts" data-goal="erro:TS2322">
+  <p class="try-task">Cada verbete deste índice é um objeto com <code>termo</code> e <code>pagina</code>, os
+  dois de texto. Compile como está para ver que tudo passa; depois quebre de propósito, trocando o valor de
+  <code>pagina</code> por um número, e rode de novo. A meta é o diagnóstico <code>TS2322</code> aparecer no
+  painel — é assim que um campo com tipo errado é denunciado no meio de uma lista de dados.</p>
+<pre class="ts">interface Verbete {
+  termo: string;
+  pagina: string;
+}
+
+const verbete: Verbete = {
+  termo: "narrowing",
+  pagina: "narrowing-com-typeof.html"
+};
+
+console.log(verbete.termo);
+</pre>
+<pre class="out">
+diagnósticos
+  nenhum — compila sem erro
+js emitido
+  "use strict";
+  const verbete = {
+      termo: "narrowing",
+      pagina: "narrowing-com-typeof.html"
+  };
+  console.log(verbete.termo);
+rodou
+  narrowing
+</pre>
+<pre class="solucao">interface Verbete {
+  termo: string;
+  pagina: string;
+}
+
+const verbete: Verbete = {
+  termo: "narrowing",
+  pagina: 12
+};
+
+console.log(verbete.termo);
+</pre>
+</div>
+
+<h2>2. Índice de tipos e anotações</h2>
+<p>Este é o grupo mais consultado por quem está começando, e o mais fácil de resolver sem ajuda. Se a dúvida
+é “como escrevo”, a resposta está em <code>ref-sintaxe.html</code>; se é “por que o compilador escolheu este
+tipo”, está em <code>inferencia.html</code>; se é “como deixo isso mais seguro”, quase sempre é união com
+<code>null</code> e estreitamento. As páginas de nível 1 seguem uma ordem pensada: primitivos, anotação,
+inferência, e só então união e estreitamento. Pular direto para o estreitamento é o erro mais comum de quem
+tem pressa, porque sem entender união o <code>narrowing</code> parece mágica.</p>
+
+<p>Antes de abrir a tabela, vale saber o que procurar em cada caso, porque três perguntas diferentes
+caem todas neste grupo. A primeira é de escrita: “como anoto isto?” — a resposta é a página de anotações e,
+para a lista completa de formas, a sintaxe em uma página. A segunda é de leitura: “que tipo é este que o
+editor mostra?” — a resposta é inferência, que explica o que o compilador deduz do valor e onde ele desiste
+e devolve <code>any</code>. A terceira é de segurança: “como proibir que este campo venha vazio?” — e aí
+você cai em união com <code>null</code>, tipo literal e estreitamento, nessa ordem.</p>
+<p>Um exemplo do dia da Ana ajuda. O campo <code>formaPagamento</code> estava anotado como
+<code>string</code>, e qualquer texto passava — inclusive <code>"pixx"</code>. A página de tipos literais
+mostrou a saída: <code>type Forma = "pix" | "cartao" | "dinheiro"</code>. O compilador passou a recusar o
+erro de digitação no lugar de aceitar tudo, e o editor passou a completar as três opções. Foi a mudança de
+uma linha que mais reduziu erro de formulário na loja, e ela veio de duas páginas lidas em sequência.</p>
+
+<div class="table-wrap">
+<table class="ref">
+<thead><tr><th>Termo</th><th>Página</th><th>O que procurar lá</th></tr></thead>
+<tbody>
+<tr><td>anotação de tipo</td><td><code>anotacoes-de-tipo.html</code></td><td>a forma <code>nome: Tipo</code> e quando ela é ruído</td></tr>
+<tr><td>inferência</td><td><code>inferencia.html</code></td><td>o que o compilador deduz sozinho e onde ele desiste</td></tr>
+<tr><td>primitivos</td><td><code>tipos-primitivos.html</code></td><td><code>string</code>, <code>number</code>, <code>boolean</code> em minúscula</td></tr>
+<tr><td><code>any</code> e <code>unknown</code></td><td><code>any-e-unknown.html</code></td><td>por que <code>unknown</code> obriga a checar</td></tr>
+<tr><td><code>null</code> e <code>undefined</code></td><td><code>null-e-undefined.html</code></td><td><code>strictNullChecks</code> e o que muda nele</td></tr>
+<tr><td>união (<code>|</code>)</td><td><code>union-types.html</code></td><td>“um ou outro” e o que fazer com cada lado</td></tr>
+<tr><td>tipo literal</td><td><code>literal-types.html</code></td><td>conjunto fechado de valores aceitos</td></tr>
+<tr><td>estreitamento</td><td><code>narrowing-com-typeof.html</code></td><td><code>typeof</code> dentro do <code>if</code></td></tr>
+<tr><td>estreitamento com <code>in</code></td><td><code>narrowing-com-in.html</code></td><td>distinguir objetos pela propriedade que existe</td></tr>
+<tr><td>guarda de tipo</td><td><code>type-guards.html</code></td><td>função com retorno <code>valor is Tipo</code></td></tr>
+<tr><td>interface</td><td><code>interfaces.html</code></td><td>forma de objeto com nome e extensão</td></tr>
+<tr><td>interface ou type</td><td><code>interface-vs-type.html</code></td><td>o critério de escolha, sem dogma</td></tr>
+<tr><td>utility types</td><td><code>ref-utility-types.html</code></td><td><code>Partial</code>, <code>Pick</code>, <code>Record</code> em uma tabela</td></tr>
+</tbody>
+</table>
+</div>
+
+<h2>3. Índice de funções, objetos e classes</h2>
+<p>Quando o erro aparece dentro de uma função, o problema quase sempre está na assinatura, e a assinatura é
+o que este grupo explica. Função sem tipo no parâmetro dá <code>TS7006</code>; retorno prometido e não
+cumprido dá <code>TS2322</code>; chamada com argumento errado dá <code>TS2345</code>. Objetos trazem a
+checagem de propriedade excedente e a pergunta “por que ele esqueceu meu campo?”, respondida em
+<code>propriedades-opcionais.html</code>. Classes trazem os modificadores, que valem só na compilação, e o
+<code>implements</code>, que confere sem herdar.</p>
+
+<p>A ordem das páginas deste grupo não é alfabética por acaso: ela é a ordem em que os conceitos se
+apoiam. Função tipada ensina parâmetro e retorno; parâmetro opcional e valor padrão mostram o que acontece
+com os argumentos que faltam; callback junta as duas coisas para o caso de função passada como argumento;
+<code>this</code> vem depois, porque só faz sentido quando você já sabe que a função tem um tipo. Em
+objetos, a sequência é forma, propriedade opcional e a checagem de excedente — o trio que explica “por que o
+compilador reclama de um campo que existe no meu objeto”.</p>
+<p>Nas classes, leia na ordem classe, modificadores, abstrata, <code>implements</code>. É tentador começar
+por <code>implements</code> porque parece recurso avançado, mas ele só confere uma forma que você já sabe
+escrever com <code>interface</code>. E generics abre o nível 2 por um motivo: o <code>&lt;T&gt;</code> é a
+primeira ideia do guia que não tem equivalente direto em JavaScript, e ela fica muito mais fácil depois que
+você já entendeu parâmetro, retorno e união.</p>
+
+<div class="table-wrap">
+<table class="ref">
+<thead><tr><th>Termo</th><th>Página</th><th>O que procurar lá</th></tr></thead>
+<tbody>
+<tr><td>função tipada</td><td><code>funcoes-tipadas.html</code></td><td>parâmetro, retorno e o contrato da função</td></tr>
+<tr><td>parâmetro opcional</td><td><code>parametros-opcionais.html</code></td><td><code>?</code> e o <code>undefined</code> que vem junto</td></tr>
+<tr><td>valor padrão</td><td><code>valores-padrao.html</code></td><td>por que o padrão tira o <code>undefined</code></td></tr>
+<tr><td>callback</td><td><code>callbacks.html</code></td><td>tipo de função passada como argumento</td></tr>
+<tr><td><code>this</code> em função</td><td><code>this-em-funcoes.html</code></td><td><code>function</code> contra arrow function</td></tr>
+<tr><td>objeto</td><td><code>objetos.html</code></td><td>forma, campo a mais e campo faltando</td></tr>
+<tr><td>propriedade opcional</td><td><code>propriedades-opcionais.html</code></td><td><code>?</code> e o acesso seguro</td></tr>
+<tr><td>classe</td><td><code>classes.html</code></td><td>campo, construtor e método</td></tr>
+<tr><td>modificadores</td><td><code>modificadores-de-acesso.html</code></td><td><code>public</code>, <code>private</code> e <code>protected</code></td></tr>
+<tr><td>classe abstrata</td><td><code>classes-abstratas.html</code></td><td>molde que não pode ser instanciado</td></tr>
+<tr><td>genérico</td><td><code>generics.html</code></td><td>o <code>&lt;T&gt;</code> e quando ele vale a pena</td></tr>
+<tr><td>constraint</td><td><code>constraints-com-extends.html</code></td><td><code>extends</code> dentro do genérico</td></tr>
+<tr><td><code>keyof</code></td><td><code>keyof.html</code></td><td>os nomes das chaves como tipo</td></tr>
+<tr><td>união discriminada</td><td><code>discriminated-unions.html</code></td><td><code>switch</code> no campo <code>tipo</code></td></tr>
+</tbody>
+</table>
+</div>
+
+<h2>4. Índice de módulos, build e ferramentas</h2>
+<p>Aqui o assunto deixa de ser o valor e passa a ser o arquivo. Módulo é escopo: o que não é exportado não
+existe fora. Build é o que transforma <code>.ts</code> em <code>.js</code> e decide o formato do que sai —
+<code>target</code>, <code>module</code>, <code>lib</code>. Ferramenta é o resto: empacotador, formatador,
+linter, validador. O erro mais comum deste grupo não é de tipo, é de configuração: importar um arquivo que
+existe mas com o caminho errado, ou confiar no bundler para conferir tipos — o bundler apaga tipos, quem
+confere é o <code>tsc --noEmit</code>.</p>
+
+<p>Uma confusão que este grupo desfaz: empacotador não confere tipo. Vite e esbuild apagam as anotações
+e seguem, porque são rápidos justamente por não analisar o programa inteiro; quem analisa é o
+<code>tsc</code>. Por isso a página de CI aparece aqui e não no fim do nível: o comando
+<code>npx tsc --noEmit</code> é o que impede um erro de tipo de chegar em produção quando o build é feito por
+outra ferramenta. Se você só puder guardar um comando deste grupo, guarde esse.</p>
+<p>A outra confusão é entre caminho e módulo. O caminho é o texto do <code>import</code>, e a página de
+<code>paths-e-alias.html</code> mostra como trocar <code>../../../loja</code> por <code>@/loja</code> sem
+quebrar o build. O módulo é o formato do arquivo — ESM ou CommonJS —, e essa escolha muda o que o
+<code>tsc</code> emite. Erro de caminho não encontrado (<code>TS2307</code>) parece erro de tipo e é erro de
+configuração; comece por ali antes de mexer em qualquer anotação.</p>
+
+<div class="table-wrap">
+<table class="ref">
+<thead><tr><th>Assunto</th><th>Página</th><th>O que procurar lá</th></tr></thead>
+<tbody>
+<tr><td><code>import</code> e <code>export</code></td><td><code>import-export.html</code></td><td>escopo de módulo e caminho com <code>.js</code></td></tr>
+<tr><td><code>export type</code></td><td><code>export-type.html</code></td><td>o tipo que some do arquivo final</td></tr>
+<tr><td>módulos ES</td><td><code>modulos-esm.html</code></td><td>ESM contra CommonJS na prática</td></tr>
+<tr><td>alias de caminho</td><td><code>paths-e-alias.html</code></td><td><code>@/loja</code> sem <code>../../..</code></td></tr>
+<tr><td>arquivos <code>.d.ts</code></td><td><code>declaracao-de-tipos.html</code></td><td>descrever código que não é seu</td></tr>
+<tr><td><code>tsconfig.json</code></td><td><code>ref-tsconfig.html</code></td><td>cada opção comentada, uma por linha</td></tr>
+<tr><td>flags do <code>tsc</code></td><td><code>ref-flags.html</code></td><td><code>--noEmit</code>, <code>--watch</code>, <code>--pretty</code></td></tr>
+<tr><td><code>target</code> e <code>lib</code></td><td><code>target-e-lib.html</code></td><td>o que muda no JavaScript emitido</td></tr>
+<tr><td>Vite</td><td><code>build-com-vite.html</code></td><td>dev server e build sem conferir tipos</td></tr>
+<tr><td>esbuild</td><td><code>build-com-esbuild.html</code></td><td>empacotar rápido e conferir à parte</td></tr>
+<tr><td>source maps</td><td><code>sourcemaps.html</code></td><td>depurar o <code>.ts</code> rodando o <code>.js</code></td></tr>
+<tr><td>monorepo</td><td><code>monorepo.html</code></td><td>vários pacotes e tipos compartilhados</td></tr>
+<tr><td>typecheck no CI</td><td><code>ci-com-typecheck.html</code></td><td>o build que reprova o commit</td></tr>
+<tr><td>validação com Zod</td><td><code>validacao-com-zod.html</code></td><td>a forma que confere em execução</td></tr>
+</tbody>
+</table>
+</div>
+
+<h2>5. Índice de erros do compilador</h2>
+<p>Este é o índice que você usa com o terminal aberto. Cada código tem uma página própria, com o texto em
+inglês, a tradução, as causas comuns e o conserto. Se você só lembra a mensagem e não o código, a lista
+completa está em <code>ref-erros.html</code>; se já sabe o código, vá direto. Três deles respondem por
+metade dos casos: <code>TS2322</code> (tipo não atribuível), <code>TS2345</code> (argumento com tipo errado)
+e <code>TS2339</code> (propriedade que não existe no tipo).</p>
+
+<div class="table-wrap">
+<table class="ref">
+<thead><tr><th>Código</th><th>Página</th><th>Quando aparece</th></tr></thead>
+<tbody>
+<tr><td><code>TS2322</code></td><td><code>erro-ts2322.html</code></td><td>valor de um tipo onde o contrato pede outro</td></tr>
+<tr><td><code>TS2345</code></td><td><code>erro-ts2345.html</code></td><td>argumento errado na chamada de função</td></tr>
+<tr><td><code>TS2339</code></td><td><code>erro-ts2339.html</code></td><td>propriedade que não existe no tipo</td></tr>
+<tr><td><code>TS7006</code></td><td><code>erro-ts7006.html</code></td><td>parâmetro sem anotação, no modo estrito</td></tr>
+<tr><td><code>TS18048</code></td><td><code>erro-ts18048.html</code></td><td>valor possivelmente <code>undefined</code></td></tr>
+<tr><td><code>TS2531</code></td><td><code>erro-ts2531.html</code></td><td>objeto possivelmente <code>null</code></td></tr>
+<tr><td><code>TS2769</code></td><td><code>erro-ts2769.html</code></td><td>nenhuma sobrecarga aceita os argumentos</td></tr>
+<tr><td><code>TS2554</code></td><td><code>erro-ts2554.html</code></td><td>número de argumentos diferente do esperado</td></tr>
+<tr><td>todos</td><td><code>ref-erros.html</code></td><td>lista completa, com o texto original de cada um</td></tr>
+</tbody>
+</table>
+</div>
+
+<p>Ler a página de um erro é mais útil do que parece, porque o mesmo código aparece em situações
+diferentes e a página ensina a distinguir. <code>TS18048</code> fala de <code>undefined</code> —
+<code>find</code>, <code>Map.get</code>, índice de array; <code>TS2531</code> fala de <code>null</code> —
+<code>getElementById</code>, valor de banco, campo nullable. <code>TS2769</code> quase sempre é sobrecarga:
+você chamou uma função que tem cinco assinaturas e nenhuma aceita aquele conjunto de argumentos, e a
+mensagem lista as cinco. <code>TS2554</code> é mais simples: faltou ou sobrou argumento.</p>
+<p>Em todos eles a leitura é a mesma: o código diz qual é o tipo esperado e qual chegou, e a linha aponta
+onde os dois se encontraram. O conserto raramente é <code>as any</code>; é converter na fronteira, tratar o
+caso vazio ou corrigir a anotação. As páginas de erro mostram o antes e o depois de cada um, com a saída do
+compilador, para você comparar com o seu caso.</p>
+
+<div class="tryts" data-goal="ok:;;js:const indice = {">
+  <p class="try-task">O índice da Ana é um mapa de assunto para lista de páginas, e o objeto literal só
+  conhece as duas chaves que foram escritas — acrescentar <code>generics</code> depois dá
+  <code>TS2339</code>. Declare o tipo do mapa com <code>Record&lt;string, string[]&gt;</code> para aceitar
+  chaves novas e a caixa compilar sem diagnóstico.</p>
+<pre class="ts">const indice = {
+  tipos: ["ref-tipos.html"],
+  erros: ["ref-erros.html"]
+};
+
+indice.generics = ["generics.html"];
+
+console.log(indice.generics[0]);
+</pre>
+<pre class="out">
+diagnósticos
+  TS2339 · linha 6, coluna 8 · Property 'generics' does not exist on type '{ tipos: string[]; erros: string[]; }'.
+  TS2339 · linha 8, coluna 20 · Property 'generics' does not exist on type '{ tipos: string[]; erros: string[]; }'.
+js emitido
+  "use strict";
+  const indice = {
+      tipos: ["ref-tipos.html"],
+      erros: ["ref-erros.html"]
+  };
+  indice.generics = ["generics.html"];
+  console.log(indice.generics[0]);
+rodou
+  generics.html
+</pre>
+<pre class="solucao">const indice: Record&lt;string, string[]&gt; = {
+  tipos: ["ref-tipos.html"],
+  erros: ["ref-erros.html"]
+};
+
+indice.generics = ["generics.html"];
+
+console.log(indice.generics[0]);
+</pre>
+</div>
+
+<h2>6. Índice de flags, configuração e projeto</h2>
+<p>Configurar é escolher o que o compilador confere e o que ele escreve. As páginas deste grupo se leem
+melhor em conjunto: <code>tsconfig-basico.html</code> para montar o primeiro arquivo,
+<code>ref-tsconfig.html</code> para consultar opção por opção, <code>ref-flags.html</code> para o que vai na
+linha de comando e <code>modo-strict.html</code> para o pacote de checagens que muda tudo. Quem liga
+<code>strict</code> sem ler <code>strict-na-pratica.html</code> costuma voltar atrás na primeira tarde; com a
+ordem certa, o susto dura uma hora.</p>
+<ul>
+  <li><strong>Primeiro <code>tsconfig</code></strong> — <code>tsconfig-basico.html</code>; depois
+  <code>ref-tsconfig.html</code>, que comenta cada opção.</li>
+  <li><strong>Linha de comando</strong> — <code>ref-flags.html</code>: <code>--noEmit</code> para conferir,
+  <code>--watch</code> para acompanhar, <code>--pretty false</code> para saída de máquina.</li>
+  <li><strong>Rigor</strong> — <code>modo-strict.html</code> e <code>strict-na-pratica.html</code>; a
+  supressão consciente fica em <code>ts-expect-error.html</code>.</li>
+  <li><strong>Velocidade</strong> — <code>build-incremental.html</code> e <code>performance-do-tsc.html</code>,
+  para projeto que já demora para compilar.</li>
+  <li><strong>Vários pacotes</strong> — <code>paths-e-alias.html</code> e <code>project-references.html</code>,
+  com <code>monorepo.html</code> para o desenho geral.</li>
+  <li><strong>Publicação</strong> — <code>bundling-de-libs.html</code> e
+  <code>publicando-uma-lib.html</code>, incluindo os arquivos <code>.d.ts</code> que vão no pacote.</li>
+</ul>
+
+<h2>7. Índice do cenário e dos projetos</h2>
+<p>Todo exemplo do guia é da loja da Ana: ela vende café, pão e bolo, o código roda na máquina
+<code>ana@notebook</code>, na pasta <code>/home/ana</code>, com fuso <code>America/Sao_Paulo</code>, o site
+em <code>loja.test</code> e o servidor de teste em <code>192.0.2.10</code>. Quando você encontrar
+<code>loja.test</code> numa aula de tipos de evento, é esse cenário; quando encontrar
+<code>192.0.2.10</code>, é o endereço reservado para documentação, não um servidor de verdade. As páginas de
+projeto levam o cenário do começo ao fim, cada uma com um objetivo diferente.</p>
+<p>Os projetos não são exercícios soltos: eles usam o mesmo catálogo, o mesmo carrinho e a mesma
+formatação de preço, e cada um acrescenta uma camada. Comece pela loja tipada, que monta o catálogo com
+<code>Produto</code> e <code>Item</code>; siga pelo carrinho, que faz as contas e é onde os erros de
+<code>number</code> contra <code>string</code> aparecem; depois escolha o que combina com o seu momento —
+formulário se você trabalha com tela, CLI se trabalha com terminal, API se consome serviço de terceiro. Os
+dois últimos, migração e publicação, são para quem já tem projeto rodando.</p>
+
+<ul>
+  <li><code>projeto-loja-tipada.html</code> — o catálogo da loja com tipos, do zero.</li>
+  <li><code>projeto-carrinho.html</code> — carrinho com total, desconto e as contas que dão errado.</li>
+  <li><code>projeto-lista-de-tarefas.html</code> — o clássico, para treinar estado e união.</li>
+  <li><code>projeto-cli-de-gastos.html</code> — programa de terminal e tipos do Node.</li>
+  <li><code>projeto-formulario.html</code> — formulário com validação de verdade.</li>
+  <li><code>projeto-relatorio.html</code> — agrupar vendas e formatar saída.</li>
+  <li><code>projeto-api-tipos.html</code> — contrato de API e dado que vem de fora.</li>
+  <li><code>projeto-biblioteca.html</code> — biblioteca de formatação de preço.</li>
+  <li><code>projeto-migracao.html</code> — migrar o código antigo da loja, arquivo por arquivo.</li>
+  <li><code>projeto-publicacao.html</code> — publicar no npm sem quebrar quem já usa.</li>
+</ul>
+
+<h2>8. Índice por nível: onde começar</h2>
+<p>Se você nunca escreveu um tipo, comece pelo nível 1 na ordem e não pule: as 44 páginas vão de
+<code>o-que-e-typescript.html</code> a <code>enum-vs-union.html</code>, e cada uma supõe a anterior. O nível 2,
+com 48 páginas, começa em generics e termina nos erros do compilador um por um; é onde o guia deixa de
+ensinar o básico e passa a ensinar a ler código alheio. O nível 3, com 30 páginas, é de produção: build,
+monorepo, publicação, migração, performance e as páginas de qualidade, como
+<code>testes-de-tipos.html</code> e <code>ci-com-typecheck.html</code>.</p>
+<p>Quem já usa TypeScript no trabalho pode ir direto às 12 páginas de referência — esta é uma delas. Ali
+estão os cheatsheets, a lista de erros, o <code>tsconfig</code> comentado, as flags, os tipos embutidos, a
+sintaxe em uma página, os atalhos do editor, o guia para quem vem do JavaScript, as perguntas frequentes e
+este índice. São páginas de consulta, escritas para não precisarem ser lidas em ordem: entre por onde dói.</p>
+<p>E, se o seu caso é um erro específico agora, o caminho mais curto é sempre o mesmo: copie o código, abra a
+página do erro na quinta seção, compare com o seu código na linha que o compilador apontou. Em nove de cada
+dez vezes a resposta está lá, e nas outras nove está na página do assunto que o erro cita.</p>
+
+<pre class="term">$ cd /home/ana/guia-ts
+$ ls *.html | wc -l
+144
+
+$ grep -c "\['" assets/site.js
+144
+</pre>
+
+<pre class="term">$ node tools/testar-missoes.js ref-indice.html -q | tail -2
+  -> 10 ok, 0 FALHA, 0 aviso · 2 caixa(s) · 3110 palavras · página de referência
+TOTAL: 1 página(s), 10 ok, 0 FALHA, 0 aviso
+</pre>
+
+<h2>Resumo</h2>
+<p>Índice remissivo parte do problema, não do sumário: agrupa por assunto, ordena por letra e manda para a
+página certa, com uma nota do que procurar lá. Os tipos e anotações ficam no nível 1, começando por
+<code>anotacoes-de-tipo.html</code> e <code>inferencia.html</code>; uniões, estreitamento e guardas vêm logo
+depois, e é ali que a maioria das dúvidas se resolve. Funções, objetos e classes vivem no mesmo nível, com
+generics abrindo o nível 2. Módulos, build e ferramentas estão no nível 3, onde também ficam Zod, CI e
+publicação. Cada erro do compilador tem página própria, e três códigos — <code>TS2322</code>,
+<code>TS2345</code> e <code>TS2339</code> — cobrem metade dos casos. O cenário é sempre a loja da Ana, com
+<code>ana@notebook</code>, <code>/home/ana</code> e <code>loja.test</code>. E o caminho de leitura depende
+de quem você é: nível 1 na ordem para quem começa, nível 2 direto para quem já escreve TypeScript, páginas
+de referência para quem tem um problema agora. Com o código do erro na mão, a quinta seção é o atalho.</p>
+
+<div class="pager"></div>
+</div>
+</main>
+</div>
+
+<script src="assets/site.js"></script>
+</body>
+</html>

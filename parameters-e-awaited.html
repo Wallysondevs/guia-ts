@@ -1,0 +1,502 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Parameters e Awaited | Guia TypeScript</title>
+<meta name="description" content="Parameters e Awaited no TypeScript: ler a lista de parâmetros como tupla, indexar o primeiro argumento e desembrulhar promessas com Awaited, sem repetir assinaturas.">
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="assets/style.css">
+<script>(function(){try{var t=localStorage.getItem("tema");if(t)document.documentElement.setAttribute("data-theme",t);}catch(e){}})();</script>
+</head>
+<body>
+<div class="layout">
+<nav class="sidebar" id="sidebar" aria-label="Tópicos"></nav>
+<main class="main">
+<div class="content">
+<div class="pager"></div>
+
+<h1>Parameters e <span class="hl">Awaited</span></h1>
+<p class="intro">A Ana escreveu uma função de registro que envolve a de total: ela recebe os argumentos, anota no
+console e repassa para a original. Para não repetir a assinatura, declarou a lista à mão — e errou a ordem, o que
+rendeu três erros em cascata. No mesmo arquivo, outra função virou <code>async</code> quando passou a buscar o
+produto no servidor, e o tipo derivado do retorno começou a reclamar de propriedades que não existem. As duas
+dores têm a mesma origem — copiar informação que já existe — e as duas têm remédio: <code>Parameters</code> lê a
+lista de parâmetros e <code>Awaited</code> atravessa a promessa até o valor de dentro.</p>
+
+<div class="note">
+<strong>Você vai aprender</strong>
+<ul>
+  <li>Como <code>Parameters&lt;typeof f&gt;</code> devolve uma tupla com os parâmetros de f.</li>
+  <li>Por que tupla e não array, e o que muda com parâmetro opcional e com rest.</li>
+  <li>Como indexar a tupla para pegar só o primeiro argumento: <code>[0]</code>.</li>
+  <li>Como <code>Awaited&lt;T&gt;</code> desembrulha <code>Promise</code> em qualquer profundidade.</li>
+  <li>Por que <code>Awaited</code> não é <code>await</code> e o que ele não garante.</li>
+  <li>Como combinar os dois com <code>ReturnType</code> num cliente de API.</li>
+</ul>
+</div>
+
+<h2>1. A assinatura copiada e o retorno que virou promessa</h2>
+<p>Quem escreve código de infraestrutura conhece o problema: você quer uma função que faça algo antes ou depois
+de outra, mantendo os mesmos argumentos e o mesmo retorno. É o caso do registro, do medidor de tempo, do
+tratamento de erro. A tentação é declarar os tipos à mão:
+<code>type Args = [string, number]</code>. Funciona até a ordem mudar na função original — e a ordem muda, porque
+as assinaturas evoluem. Aí os erros aparecem longe, no lugar em que o argumento é passado, e a mensagem fala de
+<code>string</code> onde se esperava <code>number</code>.</p>
+<p>A segunda dor apareceu quando a loja passou a buscar o produto no servidor. A função ganhou
+<code>async</code>, e o retorno deixou de ser o produto para ser uma promessa de produto. Todo o código que
+derivava o tipo com <code>ReturnType</code> passou a receber <code>Promise&lt;Produto&gt;</code>, e as
+propriedades que funcionavam antes — <code>nome</code>, <code>preco</code> — deixaram de existir no tipo. A
+mensagem “property 'preco' does not exist on type 'Promise&lt;...&gt;'” é o sintoma clássico de quem esqueceu de
+desembrulhar.</p>
+<p>As duas ferramentas desta aula atacam justamente a repetição. <code>Parameters</code> devolve a lista de
+parâmetros de uma função como uma tupla tipada, na ordem certa e com os opcionais no lugar. <code>Awaited</code>
+devolve o valor que a promessa carrega, atravessando camadas se houver mais de uma. Nenhuma das duas executa
+nada: são tipos que leem outros tipos.</p>
+
+<h2>2. Parameters: a lista de argumentos como tipo</h2>
+<p>A definição é <code>type Parameters&lt;T extends (...args: any) =&gt; any&gt; = T extends (...args: infer P)
+=&gt; any ? P : never</code>. Lê-se “se T é uma função, capture a lista de parâmetros em P”. O resultado não é um
+array qualquer: é uma <strong>tupla</strong>, e a diferença é o que faz a ferramenta valer a pena. Em uma tupla, a
+posição tem tipo próprio: <code>[valor: number, moeda: string]</code> significa que o primeiro elemento é número e
+o segundo é texto. Em um array, todos os elementos teriam o mesmo tipo.</p>
+<p>Em <code>function registrarTotal(valor: number, moeda: string)</code>, o
+<code>Parameters&lt;typeof registrarTotal&gt;</code> é <code>[valor: number, moeda: string]</code> — com os nomes
+dos parâmetros preservados no tipo, o que ajuda na hora de ler o erro. Se a função tiver um opcional
+<code>moeda?: string</code>, a tupla fica <code>[valor: number, moeda?: string]</code> e passa a aceitar a chamada
+com um elemento só. Se tiver rest, como <code>...itens: string[]</code>, a tupla termina em rest e aceita zero ou
+mais.</p>
+<p>O uso mais direto é tipar o repasse: <code>function chamar(args: Args) { return original(...args) }</code>. O
+spread de uma tupla tipada é aceito pelo compilador porque ele consegue casar posição por posição. Se você
+declarar <code>Args</code> como um array comum, o spread perde a informação e o erro volta. A tupla é a forma do
+compilador dizer “esta lista tem exatamente esta forma”.</p>
+
+<p>Funciona com qualquer coisa que seja função: declaração, arrow function guardada em constante, método de
+objeto e até a função importada de outro arquivo, desde que você escreva <code>Parameters&lt;typeof nome&gt;</code>.
+O que não funciona é passar o valor direto, como <code>Parameters&lt;registrarTotal&gt;</code> — aí o compilador
+reclama de restrição não satisfeita, porque em posição de tipo o nome sozinho não é o tipo da função.</p>
+
+<h2>3. Indexar a tupla: pegando um argumento só</h2>
+<p>Como tupla tem posição tipada, você pode indexar o tipo:
+<code>Parameters&lt;typeof f&gt;[0]</code> é o tipo do primeiro parâmetro, e <code>[1]</code> é o do segundo. Isso
+resolve o caso de uma função auxiliar que precisa do primeiro argumento sem se importar com o resto — muito comum
+em cache, em validação de identificador e em chave de mapa.</p>
+<p>A leitura de <code>Parameters&lt;typeof buscar&gt;[0]</code> é: “pegue a tupla dos parâmetros, depois o
+elemento da posição zero”. Você já viu indexação de tipo em arrays, com <code>T[number]</code>, que devolve a
+união de todos os elementos. Com a tupla é diferente: o índice é uma posição concreta, e o resultado é o tipo
+daquela posição, não uma união.</p>
+<p>Se você indexar com um número fora do intervalo, o resultado é <code>undefined</code> ou erro, dependendo da
+configuração — e é aí que a tupla mostra a diferença de um array. Em um array comum, qualquer índice devolve o
+tipo do elemento. Na tupla, o compilador sabe quantos elementos existem e cobra por isso. É a mesma ideia do
+comprimento conhecido em tempo de compilação.</p>
+
+<dl class="anatomy">
+<dt>Parameters&lt;typeof registrarTotal&gt;</dt>
+<dd>A tupla <code>[valor: number, moeda: string]</code>. Não é array: cada posição tem o seu tipo.</dd>
+<dt>[valor: number, moeda: string]</dt>
+<dd>A forma literal da tupla, com os nomes dos parâmetros preservados. É o que aparece nas mensagens de erro.</dd>
+<dt>Parameters&lt;typeof f&gt;[0]</dt>
+<dd>O tipo do primeiro parâmetro. Posição concreta, e não a união de todos os elementos.</dd>
+<dt>T extends (...args: any) =&gt; any</dt>
+<dd>A restrição do Parameters: o argumento tem de ser uma função. Um objeto ou um primitivo dá
+<code>TS2344</code>.</dd>
+<dt>Awaited&lt;Promise&lt;Produto&gt;&gt;</dt>
+<dd><code>Produto</code>. Atravessa a promessa e devolve o que está dentro.</dd>
+<dt>Awaited&lt;T&gt;</dt>
+<dd>Se T não for promessa, devolve T. A operação é segura em qualquer tipo — só não faz nada quando não há o que
+desembrulhar.</dd>
+</dl>
+
+<h2>4. Parameters na prática</h2>
+<p>A caixa abaixo tem o erro de ordem. A função original recebe <code>valor: number</code> e
+<code>moeda: string</code>; a tupla declarada à mão diz <code>[string, number]</code>. O compilador encontra três
+problemas: o spread passa texto onde se espera número, e a chamada de teste passa número onde a tupla pede texto
+(nos dois elementos). Três mensagens para um erro de digitação — é assim que a cópia manual cobra.</p>
+<p>Trocar a tupla por <code>Parameters&lt;typeof registrarTotal&gt;</code> resolve os três de uma vez, porque a
+ordem e os tipos passam a vir da função. Se amanhã alguém acrescentar um terceiro parâmetro, o tipo acompanha e a
+função de repasse continua compilando sem edição.</p>
+
+<div class="tryts" data-goal="texto:nenhum;;rodou:BRL 32.90">
+  <p class="try-task">A tupla <code>Args</code> foi escrita à mão com a ordem errada. Troque por
+  <code>Parameters&lt;typeof registrarTotal&gt;</code> para a caixa compilar e imprimir
+  <code>BRL 32.90</code>.</p>
+<pre class="ts">function registrarTotal(valor: number, moeda: string): string {
+  return moeda + ' ' + valor.toFixed(2);
+}
+
+type Args = [string, number];
+
+function chamar(args: Args): string {
+  return registrarTotal(...args);
+}
+
+console.log(chamar([32.9, 'BRL']));
+</pre>
+<pre class="out">
+diagnósticos
+  TS2345 · linha 8, coluna 25 · Argument of type 'string' is not assignable to parameter of type 'number'.
+  TS2322 · linha 11, coluna 21 · Type 'number' is not assignable to type 'string'.
+  TS2322 · linha 11, coluna 27 · Type 'string' is not assignable to type 'number'.
+js emitido
+  "use strict";
+  function registrarTotal(valor, moeda) {
+      return moeda + ' ' + valor.toFixed(2);
+  }
+  function chamar(args) {
+      return registrarTotal(...args);
+  }
+  console.log(chamar([32.9, 'BRL']));
+rodou
+  BRL 32.90
+</pre>
+<pre class="solucao">function registrarTotal(valor: number, moeda: string): string {
+  return moeda + ' ' + valor.toFixed(2);
+}
+
+type Args = Parameters&lt;typeof registrarTotal&gt;;
+
+function chamar(args: Args): string {
+  return registrarTotal(...args);
+}
+
+console.log(chamar([32.9, 'BRL']));
+</pre>
+</div>
+
+<p>Repare que o painel mostra <code>BRL 32.90</code> nas duas versões. O JavaScript da tupla errada é o mesmo, e a
+função original sabe lidar com os valores na ordem em que chegam — porque a chamada passa número e texto na ordem
+certa, mesmo que a tupla diga o contrário. O erro é só de tipo, e é justamente o tipo que protege a próxima
+alteração: no dia em que a ordem da função mudar, o repasse continua correto.</p>
+
+<pre class="term">$ npx tsc --noEmit
+
+main.ts:8:25 - error TS2345: Argument of type 'string' is not assignable to parameter of type 'number'.
+main.ts:11:21 - error TS2322: Type 'number' is not assignable to type 'string'.
+main.ts:11:27 - error TS2322: Type 'string' is not assignable to type 'number'.
+
+Found 3 errors in the same file.
+</pre>
+<p>Três erros, uma causa. Quando o compilador aponta o mesmo trecho em linhas seguidas, vale parar e procurar a
+raiz antes de consertar cada mensagem. Aqui a raiz é a declaração da tupla na linha 5, que nem aparece na lista —
+o que aparece são as consequências. Consertar as consequências uma por uma é o caminho mais longo.</p>
+
+<h2>5. Awaited: o valor dentro da promessa</h2>
+<p>Uma função <code>async</code> devolve uma promessa. Isso é regra da linguagem, não escolha do TypeScript: mesmo
+que o corpo devolva um objeto literal, o valor sai embrulhado. Consequência direta: o <code>ReturnType</code> de
+uma função <code>async</code> é <code>Promise&lt;T&gt;</code>, e não <code>T</code>. Quem tipava o retorno antes do
+<code>async</code> passa a ter um tipo errado, com as propriedades todas “inexistentes”.</p>
+<p><code>Awaited&lt;T&gt;</code> desembrulha. A definição é recursiva: se T é uma promessa que resolve em V,
+devolve <code>Awaited&lt;V&gt;</code>; se não é promessa, devolve T. O resultado é que
+<code>Awaited&lt;Promise&lt;Produto&gt;&gt;</code> é <code>Produto</code>,
+<code>Awaited&lt;Promise&lt;Promise&lt;number&gt;&gt;&gt;</code> é <code>number</code> — porque a recursão
+continua — e <code>Awaited&lt;string&gt;</code> é <code>string</code>, sem drama.</p>
+<p>Com união ele distribui: <code>Awaited&lt;string | Promise&lt;number&gt;&gt;</code> é
+<code>string | number</code>. É útil quando uma função às vezes devolve o valor direto e às vezes devolve promessa,
+o que acontece em código que foi migrando para <code>async</code> por partes. E não importa se a promessa é do
+JavaScript nativo ou um objeto que “parece” uma promessa com <code>then</code>: a definição olha a forma, como
+quase tudo em TypeScript.</p>
+
+<div class="tryts" data-goal="ok:;;rodou:32.9">
+  <p class="try-task">A busca virou <code>async</code>, então o tipo derivado do retorno é uma promessa e o objeto
+  não cabe nele. Envolva o <code>ReturnType</code> com <code>Awaited</code> para compilar e imprimir
+  <code>32.9</code>.</p>
+<pre class="ts">async function buscarProduto(id: number) {
+  return { id, nome: 'Café', preco: 32.9 };
+}
+
+type Produto = ReturnType&lt;typeof buscarProduto&gt;;
+
+const p: Produto = { id: 1, nome: 'Café', preco: 32.9 };
+
+console.log(p.preco);
+</pre>
+<pre class="out">
+diagnósticos
+  TS2353 · linha 7, coluna 22 · Object literal may only specify known properties, and 'id' does not exist in type 'Promise&lt;{ id: number; nome: string; preco: number; }&gt;'.
+  TS2339 · linha 9, coluna 15 · Property 'preco' does not exist on type 'Promise&lt;{ id: number; nome: string; preco: number; }&gt;'.
+js emitido
+  "use strict";
+  async function buscarProduto(id) {
+      return { id, nome: 'Café', preco: 32.9 };
+  }
+  const p = { id: 1, nome: 'Café', preco: 32.9 };
+  console.log(p.preco);
+rodou
+  32.9
+</pre>
+<pre class="solucao">async function buscarProduto(id: number) {
+  return { id, nome: 'Café', preco: 32.9 };
+}
+
+type Produto = Awaited&lt;ReturnType&lt;typeof buscarProduto&gt;&gt;;
+
+const p: Produto = { id: 1, nome: 'Café', preco: 32.9 };
+
+console.log(p.preco);
+</pre>
+</div>
+
+<p>Os dois diagnósticos do código inicial contam a história toda. O <code>TS2353</code> diz que <code>id</code>
+não existe no tipo <code>Promise&lt;{...}&gt;</code> — o objeto que você passou não tem <code>then</code>,
+<code>catch</code> nem <code>finally</code>. O <code>TS2339</code> diz que <code>preco</code> também não. Nenhum
+dos dois fala de <code>async</code>, e é por isso que a mensagem assusta: ela descreve a promessa como se fosse o
+objeto, e você não escreveu <code>Promise</code> em lugar nenhum. O culpado é o <code>async</code> na declaração.</p>
+
+<h2>6. Awaited não é await</h2>
+<p>Essa distinção é a mais importante da aula. <code>await</code> é uma operação de tempo de execução: ela pausa a
+função até a promessa resolver e devolve o valor. <code>Awaited</code> é uma operação de tipo: ela não pausa nada,
+não espera nada e não existe no JavaScript emitido. Uma serve para o programa rodar; a outra, para o compilador
+saber o que vai sair.</p>
+<p>Por isso <code>Awaited</code> não transforma uma promessa em valor. Se você escrever
+<code>const p: Awaited&lt;ReturnType&lt;typeof buscar&gt;&gt; = buscar(1)</code>, o compilador recusa: o lado
+direito é uma promessa, o esquerdo é o produto. O tipo derivado só descreve o que sai depois do
+<code>await</code>; quem faz a espera é o <code>await</code>, dentro de uma função <code>async</code> ou em um
+<code>.then</code>.</p>
+<p>E não há mágica com erro: uma promessa pode rejeitar, e o <code>Awaited</code> não diz nada sobre isso. Se a
+chamada falha, o <code>await</code> lança; se ninguém trata, a exceção sobe. Tipo não substitui
+<code>try/catch</code>, do mesmo jeito que anotação não substitui validação.</p>
+
+<p>Na prática, a divisão de trabalho é essa: o tipo derivado diz <em>o que</em> sai depois da espera, e o
+<code>await</code> faz a espera acontecer. Bibliotecas costumam aceitar os dois mundos — uma função que devolve dado
+e uma que devolve promessa do dado — e resolvem isso com <code>Awaited</code> na assinatura: o parâmetro é
+<code>T | Promise&lt;T&gt;</code>, o tipo interno é <code>Awaited&lt;T&gt;</code>. Você vai escrever bastante
+disso quando tipar wrappers de API.</p>
+
+<h2>7. Os dois juntos num cliente de API</h2>
+<p>A composição clássica do par é o cliente que tipa o pedido a partir da função: <code>Parameters</code> para o
+que entra, <code>Awaited&lt;ReturnType&gt;</code> para o que sai. Com
+<code>type Buscar = typeof buscarPorId</code>, você escreve <code>Parameters&lt;Buscar&gt;</code> e
+<code>Awaited&lt;ReturnType&lt;Buscar&gt;&gt;</code> e ganha os dois lados da assinatura sem repetir nada. Se a
+função ganhar um parâmetro ou mudar o retorno, os dois tipos acompanham.</p>
+<p>Esse é o tipo de derivação que sustenta biblioteca de cliente HTTP, camada de cache e wrapper de métricas.
+Também é o tipo de derivação que produz mensagens ilegíveis: quando algo não bate, o erro cita
+<code>Awaited&lt;ReturnType&lt;typeof buscarPorId&gt;&gt;</code> ou a tupla
+<code>[id: number]</code>, e o leitor precisa montar o quebra-cabeça. Por isso a prática é dar nome
+intermediário — <code>Parametros</code>, <code>Resultado</code> — como no exemplo abaixo.</p>
+
+<div class="tryts" data-goal="ok:;;rodou:Café">
+  <p class="try-task">O <code>Resultado</code> foi derivado do retorno de uma função <code>async</code> sem
+  desembrulhar a promessa. Use <code>Awaited&lt;ReturnType&lt;Buscar&gt;&gt;</code> para a caixa compilar e
+  imprimir <code>Café</code>.</p>
+<pre class="ts">async function buscarPorId(id: number) {
+  return { id, nome: 'Café' };
+}
+
+type Buscar = typeof buscarPorId;
+type Parametros = Parameters&lt;Buscar&gt;;
+type Resultado = ReturnType&lt;Buscar&gt;;
+
+function montarPedido(id: Parametros[0]): Resultado {
+  return { id, nome: 'Café' };
+}
+
+console.log(montarPedido(1).nome);
+</pre>
+<pre class="out">
+diagnósticos
+  TS2353 · linha 10, coluna 12 · Object literal may only specify known properties, and 'id' does not exist in type 'Promise&lt;{ id: number; nome: string; }&gt;'.
+  TS2339 · linha 13, coluna 29 · Property 'nome' does not exist on type 'Promise&lt;{ id: number; nome: string; }&gt;'.
+js emitido
+  "use strict";
+  async function buscarPorId(id) {
+      return { id, nome: 'Café' };
+  }
+  function montarPedido(id) {
+      return { id, nome: 'Café' };
+  }
+  console.log(montarPedido(1).nome);
+rodou
+  Café
+</pre>
+<pre class="solucao">async function buscarPorId(id: number) {
+  return { id, nome: 'Café' };
+}
+
+type Buscar = typeof buscarPorId;
+type Parametros = Parameters&lt;Buscar&gt;;
+type Resultado = Awaited&lt;ReturnType&lt;Buscar&gt;&gt;;
+
+function montarPedido(id: Parametros[0]): Resultado {
+  return { id, nome: 'Café' };
+}
+
+console.log(montarPedido(1).nome);
+</pre>
+</div>
+
+<p>O parâmetro <code>id: Parametros[0]</code> é a outra metade da lição: se a função de busca passar a receber
+<code>id: string</code>, o tipo do parâmetro de <code>montarPedido</code> muda sozinho, e quem chama com número
+recebe erro. É a assinatura inteira derivada, sem uma linha copiada.</p>
+
+<h2>8. O que as duas ferramentas não pegam</h2>
+<p>Sobrecarga é o limite mais conhecido. Quando a função tem várias assinaturas,
+<code>Parameters</code> e <code>ReturnType</code> usam a última — normalmente a de implementação, que costuma ser
+a mais frouxa. Em uma função que aceita <code>number</code> ou <code>string</code> e devolve o mesmo tipo, o tipo
+derivado pode sair como <code>any</code> ou como uma das variantes, e você descobre no uso. Onde há sobrecarga,
+prefira escrever o tipo que precisa.</p>
+<p>Genérico é o segundo limite. Em <code>function primeiro&lt;T&gt;(itens: T[]): T</code>, os parâmetros são
+<code>[itens: T[]]</code> com T ainda aberto, e o retorno é <code>T</code> sem ligação com a chamada. Derivar de
+uma função genérica sem instanciá-la costuma dar <code>unknown</code>, e aí você perde a informação em vez de
+ganhar. A instanciação de tipos genéricos é um assunto à parte, e o guia volta nele no nível 3.</p>
+<p>O terceiro limite é o <code>this</code>. Métodos que dependem do contexto não são representados na tupla de
+parâmetros, e derivar de um método extraído do objeto pode dar erro de contexto. Se o caso for esse, leia a
+assinatura na documentação e anote — não há atalho que valha a pena.</p>
+
+<p>Um caso que engana e vale reconhecer: quando a função declara um parâmetro falso de <code>this</code>, como
+<code>function (this: Janela, id: number)</code>, esse parâmetro não entra na tupla e não pode ser passado no
+spread — o TypeScript o trata como contexto, e não como argumento. O repasse com <code>...args</code> funciona,
+mas o tipo do <code>this</code> se perde no caminho. Em método de classe, prefira receber a função já ligada com
+<code>bind</code> ou usar uma arrow function.</p>
+
+<h2>9. Onde economiza código de verdade</h2>
+<p>Nos wrappers, o <code>Parameters</code> é o que permite escrever uma vez e repassar sempre. Nos testes, ele
+serve para montar os argumentos de uma chamada a partir da própria função, sem duplicar a lista. Em formulário e
+em rota, aparece na forma de <code>Parameters&lt;typeof handler&gt;[0]</code> para tipar o corpo da requisição.
+Três usos, uma ideia: a assinatura mora em um lugar só.</p>
+<p>O <code>Awaited</code> aparece em toda camada que consome API. Quando você tem
+<code>type Resposta = Awaited&lt;ReturnType&lt;typeof buscarProduto&gt;&gt;</code>, a tela, o cache e o teste
+falam do produto resolvido, e não da promessa. É também o que permite escrever uma função que devolve
+<code>Promise&lt;T&gt;</code> ou <code>T</code> e tipar o resultado de forma uniforme.</p>
+<p>Um alerta de manutenção: derivar tipo de função é ótimo enquanto a função é estável. Se ela muda toda semana,
+cada mudança se espalha por todos os derivados e o time perde a noção de onde o contrato começa. Nesse caso, o
+certo é declarar o tipo de entrada e saída com nome próprio e fazer a função cumprir o contrato — aí o tipo é a
+fonte, e não a consequência.</p>
+
+<pre class="term">$ node dist/main.js
+
+BRL 32.90
+32.9
+Café
+</pre>
+<p>As três linhas são as saídas das três caixas desta aula. Elas são idênticas nas versões com erro e nas
+corrigidas, e isso é o retrato do que utility type faz: muda a conferência, não o programa. O que muda, para
+quem escreve, é o momento em que o problema aparece — na linha que você acabou de digitar, e não no caixa da
+loja.</p>
+
+<h2>10. Erros comuns e como ler</h2>
+<p><code>TS2344</code> aparece quando o argumento não é função: <code>Parameters&lt;string&gt;</code> reclama que
+<code>string</code> não satisfaz <code>(...args: any) =&gt; any</code>. Também aparece quando você esquece o
+<code>typeof</code>, do mesmo jeito que no <code>ReturnType</code>. <code>TS2345</code> é o argumento errado na
+chamada — no caso do spread de tupla, ele costuma vir em três cópias, uma por posição. E <code>TS2322</code> é a
+atribuição incompatível, que no caso do <code>Awaited</code> significa “você está tentando guardar a promessa no
+lugar do valor”.</p>
+<p>Uma heurística que resolve a maioria: quando o erro falar de <code>then</code>, <code>catch</code> ou
+<code>finally</code>, ou quando citar <code>Promise&lt;...&gt;</code> e você não escreveu promessa, procure um
+<code>async</code> na declaração da função de origem. Quando o erro falar de posição de argumento, procure uma
+tupla escrita à mão. Os dois consertos são sempre derivar em vez de copiar.</p>
+
+<div class="table-wrap">
+<table class="ref">
+<thead><tr><th>Tipo</th><th>Recebe</th><th>Devolve</th><th>Exemplo da loja</th></tr></thead>
+<tbody>
+<tr><td><code>Parameters&lt;F&gt;</code></td><td>o tipo de uma função</td><td>tupla dos parâmetros</td><td><code>[valor: number, moeda: string]</code></td></tr>
+<tr><td><code>Parameters&lt;F&gt;[0]</code></td><td>a mesma coisa</td><td>o primeiro parâmetro</td><td><code>number</code></td></tr>
+<tr><td><code>Awaited&lt;Promise&lt;T&gt;&gt;</code></td><td>uma promessa</td><td>o valor de dentro</td><td><code>Produto</code></td></tr>
+<tr><td><code>Awaited&lt;T&gt;</code></td><td>qualquer tipo</td><td>o próprio T, se não for promessa</td><td><code>string</code> continua <code>string</code></td></tr>
+<tr><td><code>Awaited&lt;string | Promise&lt;number&gt;&gt;</code></td><td>união</td><td>união desembrulhada</td><td><code>string | number</code></td></tr>
+<tr><td><code>Awaited</code> com três promessas</td><td>promessa aninhada</td><td>o valor final</td><td>recursivo até o fim</td></tr>
+</tbody>
+</table>
+</div>
+<p>A tabela é curta porque as duas ferramentas são curtas. Toda a dificuldade está em lembrar que
+<code>async</code> embrulha o retorno e que tupla não é array. Com essas duas ideias no lugar, o resto é
+leitura.</p>
+
+<div class="table-wrap">
+<table class="ref">
+<thead><tr><th>Diagnóstico</th><th>O que quer dizer</th><th>Conserto</th></tr></thead>
+<tbody>
+<tr><td><code>TS2344</code></td><td>o argumento não é uma função</td><td>use <code>typeof f</code></td></tr>
+<tr><td><code>TS2345</code> no spread</td><td>a tupla tem a ordem ou o tamanho errado</td><td>derive com <code>Parameters</code></td></tr>
+<tr><td><code>TS2353</code> citando <code>Promise</code></td><td>o alvo é a promessa, não o valor</td><td>envolva com <code>Awaited</code></td></tr>
+<tr><td><code>TS2339</code> em <code>Promise&lt;T&gt;</code></td><td>a propriedade existe no valor, não na promessa</td><td>desembrulhe antes de acessar</td></tr>
+<tr><td><code>TS2322</code> com promessa</td><td>guardou a promessa onde se espera o valor</td><td>use <code>await</code> ou mude o tipo</td></tr>
+<tr><td><code>TS2554</code></td><td>número de argumentos diferente</td><td>a tupla e a função não têm o mesmo tamanho</td></tr>
+</tbody>
+</table>
+</div>
+<p>A última linha conecta com o próximo nível do guia, que tem uma aula só sobre <code>TS2554</code>. Por ora,
+guarde a associação: erro de contagem ou de ordem de argumentos costuma nascer de uma assinatura copiada à mão,
+que é exatamente o que <code>Parameters</code> elimina.</p>
+
+<div class="cenario">
+<p class="cen-titulo">O wrapper que passou a mandar texto onde ia número</p>
+<p>A função de registro declarava os argumentos como <code>[string, number]</code>. Quando a função original
+trocou a ordem, o wrapper continuou compilando por acaso e o log saiu com os campos trocados. O
+<code>Parameters</code> teria acompanhado a troca sem edição, e o erro não teria existido.</p>
+</div>
+
+<div class="cenario">
+<p class="cen-titulo">O produto que virou Promise&lt;Produto&gt;</p>
+<p>A busca ganhou <code>async</code> em uma terça-feira. Na quarta, a tela do produto não compilava mais e o time
+achou que era o framework. Era o <code>Awaited</code> faltando: o tipo derivado descrevia a promessa, e a tela
+queria o produto. Uma palavra resolveu.</p>
+</div>
+
+<div class="cenario">
+<p class="cen-titulo">O Awaited que não esperou</p>
+<p>Alguém trocou <code>const p = await buscar(1)</code> por
+<code>const p: Awaited&lt;ReturnType&lt;typeof buscar&gt;&gt; = buscar(1)</code>, achando que o tipo fazia a
+espera. O compilador recusou, e a explicação virou uma linha na documentação interna: tipo descreve, await
+espera.</p>
+</div>
+
+<div class="exercise">
+<p class="ex-titulo">Complete os tipos</p>
+<div class="ex-code">function buscarProduto(id: number, nome: string) {
+  return { id, nome };
+}
+
+// a tupla de parâmetros da função
+type Args = <input data-answer="Parameters&lt;typeof buscarProduto&gt;">;
+
+// o tipo do primeiro parâmetro
+type Id = <input data-answer="Parameters&lt;typeof buscarProduto&gt;[0]">;
+
+// o retorno de uma função async, sem a promessa
+async function carregar() {
+  return { nome: 'Café' };
+}
+type Carregado = <input data-answer="Awaited&lt;ReturnType&lt;typeof carregar&gt;&gt;">;</div>
+<p class="ex-dica">Dica: <code>Parameters</code> precisa do <em>tipo</em> da função, então use
+<code>typeof</code>; a posição do parâmetro entra entre colchetes depois do tipo; e para tirar a promessa do
+retorno, envolva o <code>ReturnType</code> com <code>Awaited</code>.</p>
+</div>
+
+<div class="mc" data-answer="3"><p class="mc-q">1. O que <code>Parameters&lt;typeof f&gt;</code> devolve para
+<code>f(valor: number, moeda?: string)</code>?</p>
+<label><input type="radio" name="q1"> um array <code>(number | string)[]</code></label>
+<label><input type="radio" name="q1"> a tupla <code>[valor: number, moeda: string]</code>, sem opcional</label>
+<label><input type="radio" name="q1"> a tupla <code>[valor: number, moeda?: string]</code></label>
+</div>
+<div class="mc" data-answer="2"><p class="mc-q">2. Qual é o resultado de
+<code>Awaited&lt;Promise&lt;number&gt;&gt;</code>?</p>
+<label><input type="radio" name="q2"> <code>Promise&lt;number&gt;</code>, sem mudança</label>
+<label><input type="radio" name="q2"> <code>number</code></label>
+<label><input type="radio" name="q2"> <code>unknown</code></label>
+</div>
+<div class="mc" data-answer="1"><p class="mc-q">3. O que o <code>Awaited</code> faz em tempo de execução?</p>
+<label><input type="radio" name="q3"> nada: ele só muda o tipo, quem espera é o <code>await</code></label>
+<label><input type="radio" name="q3"> espera a promessa resolver, como o <code>await</code></label>
+<label><input type="radio" name="q3"> converte a promessa em valor síncrono</label>
+</div>
+
+<h2>Resumo</h2>
+<p><code>Parameters&lt;typeof f&gt;</code> devolve a lista de parâmetros de uma função como tupla tipada, com
+ordem, opcionais e rest preservados; indexar a tupla com <code>[0]</code> pega um argumento específico. Ela exige
+o tipo da função, e não o valor, além de uma função de verdade — daí o <code>TS2344</code> quando falta o
+<code>typeof</code>. <code>Awaited&lt;T&gt;</code> atravessa promessas em qualquer profundidade e devolve o valor
+de dentro, distribui sobre uniões e não faz nada quando não há promessa; ele não espera nada, isso é papel do
+<code>await</code>. Funções <code>async</code> devolvem <code>Promise&lt;T&gt;</code>, então o
+<code>ReturnType</code> delas precisa de <code>Awaited</code> na volta. Os dois sofrem com sobrecarga e com
+genérico não instanciado: onde o caso é exótico, anote o tipo em vez de derivar. Na próxima aula você escreve os
+próprios mapped types, o mecanismo que está por trás de todos os utility types que você viu até aqui.</p>
+
+<div class="pager"></div>
+</div>
+</main>
+</div>
+
+<script src="assets/site.js"></script>
+</body>
+</html>

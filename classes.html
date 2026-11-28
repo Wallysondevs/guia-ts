@@ -1,0 +1,576 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Classes | Guia TypeScript</title>
+<meta name="description" content="Classes no TypeScript: campos tipados, construtor, métodos com this, o erro TS2564 do campo sem inicializador, herança com super e o que a classe vira no JavaScript.">
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="assets/style.css">
+<script>(function(){try{var t=localStorage.getItem("tema");if(t)document.documentElement.setAttribute("data-theme",t);}catch(e){}})();</script>
+</head>
+<body>
+<div class="layout">
+<nav class="sidebar" id="sidebar" aria-label="Tópicos"></nav>
+<main class="main">
+<div class="content">
+<div class="pager"></div>
+
+<h1><span class="hl">Classes</span></h1>
+<p class="intro">Até agora a Ana descreveu os produtos da loja com interfaces: formatos de objeto que existem
+só no papel, para o compilador conferir. Na semana em que ela precisou de comportamento — calcular o preço
+final, montar a etiqueta, guardar quantas unidades sobraram na prateleira —, a interface não deu conta,
+porque ela não guarda código. A resposta é a classe: um molde que cria objetos de verdade, com campos,
+construtor e métodos, e que o JavaScript do navegador também entende. Nesta aula você vai ver como anotar
+esse molde, o que o modo estrito cobra de um campo que ninguém inicializou e por que esquecer o
+<code>new</code> é o tropeço mais comum de quem vem do JavaScript.</p>
+
+<div class="note">
+<strong>Você vai aprender</strong>
+<ul>
+  <li>O que uma classe tem que uma interface não tem: código que roda.</li>
+  <li>Como declarar campos com tipo e como o construtor os preenche.</li>
+  <li>Métodos, o <code>this</code> que aponta para a instância e a anotação de retorno.</li>
+  <li>O que é <code>TS2564</code> e as três formas de resolver o campo sem inicializador.</li>
+  <li>Como a instância vira um tipo e por que a comparação de classes é estrutural.</li>
+  <li><code>new</code>, <code>extends</code> e <code>super</code> no mínimo que você precisa saber.</li>
+</ul>
+</div>
+
+<h2>1. Classe é molde, objeto é coisa</h2>
+<p>Uma classe é a receita de um objeto. Ela diz quais campos cada objeto daquele tipo vai ter, como eles são
+preenchidos e quais métodos ele sabe executar. Sozinha, a classe não é nada na prateleira: é o molde. Quem
+cria a coisa é o operador <code>new</code>, que chama o construtor e devolve uma <em>instância</em> — um
+objeto independente, com os seus próprios valores. A Ana tem uma classe <code>Produto</code> e três
+instâncias: café, pão e bolo. Mudar o preço do café não mexe no preço do pão, porque cada instância guarda
+os seus dados.</p>
+<p>A interface, que você já conhece, descreve apenas o formato: ela some quando o programa roda e não tem
+método nenhum com corpo. A classe é diferente em dois pontos que importam. Primeiro, ela existe em tempo de
+execução: o JavaScript emitido tem a classe, o construtor e os métodos. Segundo, ela carrega comportamento:
+uma função que calcula o preço final mora dentro da classe e é reutilizada por todas as instâncias sem
+cópia.</p>
+<p>Existe uma terceira diferença, mais sutil e mais útil: o nome da classe serve como dois tipos ao mesmo
+tempo. Em <code>const cafe: Produto</code>, <code>Produto</code> significa “uma instância de
+<code>Produto</code>”. Em <code>new Produto('Café', 32.9)</code>, <code>Produto</code> é o valor que
+construímos. O compilador sabe separar os dois usos, e é por isso que raramente você precisa escrever
+<code>typeof Produto</code> — só em casos de genérico e de fábrica, que ficam para o nível 2.</p>
+<p>Quando usar classe em vez de interface? Quando existir comportamento e mais de uma instância dele. Se a
+Ana só quisesse conferir o formato de um objeto que veio da API, a interface bastava. Como ela quer que o
+objeto saiba montar etiqueta e contar margem, a classe é o lugar natural desse código.</p>
+
+<h2>2. Campos, construtor e o new</h2>
+<p>A declaração de uma classe tem três partes que você vai escrever mil vezes. A primeira são os campos, com
+nome e tipo, como numa interface. A segunda é o construtor, o método especial chamado pelo <code>new</code>,
+que recebe os valores iniciais e os guarda com <code>this.campo = valor</code>. A terceira são os métodos,
+que veremos na próxima seção. Campos sem valor na declaração ficam esperando o construtor; campos com valor
+já nascem preenchidos em cada instância.</p>
+<p>O <code>this</code> dentro do construtor e dos métodos aponta para a instância que está sendo usada
+naquele momento. Não é a classe: é o objeto. Essa distinção parece acadêmica até o dia em que você chama o
+mesmo método em dois objetos diferentes e vê dois resultados diferentes — cada um leu o seu próprio
+<code>this.preco</code>.</p>
+<p>Os parâmetros do construtor também têm tipo, e são eles que obrigam quem chama a passar as coisas certas.
+Sem anotação, o modo estrito reclama com <code>TS7006</code>, do mesmo jeito que numa função comum. É comum
+a tentação de anotar o campo e deixar o parâmetro sem tipo, achando que o compilador “vai ligar os dois”; ele
+não liga. E há um problema mais silencioso, que é o construtor receber o valor e esquecer de guardá-lo — é o
+que a caixa do fim desta seção mostra.</p>
+
+<dl class="anatomy">
+<dt>class Produto</dt>
+<dd>A declaração do molde. O nome com maiúscula é convenção, não regra, mas todo o mundo em TypeScript
+espera maiúscula em classe e minúscula em variável.</dd>
+<dt>nome: string;</dt>
+<dd>Um campo da instância. Cada objeto criado com <code>new</code> ganha o seu próprio <code>nome</code>,
+com este tipo.</dd>
+<dt>constructor(nome: string, preco: number)</dt>
+<dd>O método chamado pelo <code>new</code>. Recebe os valores iniciais, com tipos próprios, e é onde os
+campos costumam ser preenchidos.</dd>
+<dt>this.nome = nome;</dt>
+<dd>A atribuição que liga o parâmetro ao campo. O <code>this</code> é a instância recém-criada; sem essa
+linha, o campo fica vazio.</dd>
+<dt>etiqueta(): string</dt>
+<dd>Um método. Os parênteses levam os parâmetros; a anotação depois deles é o tipo do retorno, conferido
+em cada <code>return</code>.</dd>
+<dt>new Produto('Café', 32.9)</dt>
+<dd>A criação da instância. Sem <code>new</code>, o construtor não é chamado e o compilador responde
+<code>TS2348</code>.</dd>
+</dl>
+
+<div class="tryts" data-goal="ok:;;js:this.preco = preco">
+  <p class="try-task">O construtor recebe o <code>preco</code>, mas esquece de guardá-lo, e o modo estrito
+  cobra com <code>TS2564</code>. Atribua o valor ao campo <code>this.preco</code> e veja a etiqueta sair
+  certa.</p>
+<pre class="ts">class Produto {
+  nome: string;
+  preco: number;
+
+  constructor(nome: string, preco: number) {
+    this.nome = nome;
+  }
+
+  etiqueta(): string {
+    return this.nome + ': R$ ' + this.preco.toFixed(2);
+  }
+}
+
+const cafe = new Produto('Café', 32.9);
+
+console.log(cafe.etiqueta());
+</pre>
+<pre class="out">
+diagnósticos
+  TS2564 · linha 3, coluna 3 · Property 'preco' has no initializer and is not definitely assigned in the constructor.
+js emitido
+  "use strict";
+  class Produto {
+      nome;
+      preco;
+      constructor(nome, preco) {
+          this.nome = nome;
+      }
+      etiqueta() {
+          return this.nome + ': R$ ' + this.preco.toFixed(2);
+      }
+  }
+  const cafe = new Produto('Café', 32.9);
+  console.log(cafe.etiqueta());
+rodou
+  ⨯ Cannot read properties of undefined (reading 'toFixed')
+</pre>
+<pre class="solucao">class Produto {
+  nome: string;
+  preco: number;
+
+  constructor(nome: string, preco: number) {
+    this.nome = nome;
+    this.preco = preco;
+  }
+
+  etiqueta(): string {
+    return this.nome + ': R$ ' + this.preco.toFixed(2);
+  }
+}
+
+const cafe = new Produto('Café', 32.9);
+
+console.log(cafe.etiqueta());
+</pre>
+</div>
+
+<p>A mensagem <code>Property 'preco' has no initializer and is not definitely assigned in the constructor</code>
+merece uma leitura devagar: o campo não tem valor na declaração e o compilador não conseguiu provar que o
+construtor o preenche em todos os caminhos. Isso só aparece no modo estrito, com
+<code>strictPropertyInitialization</code> ligado — e no projeto da Ana ele está. O aviso é bom: sem ele, o
+primeiro acesso a <code>this.preco</code> viraria <code>undefined</code> e a conta sairia
+<em>NaN</em>.</p>
+
+<h2>3. Métodos e o this</h2>
+<p>Método é função que mora na classe e é chamada pelo objeto: <code>cafe.etiqueta()</code>. A diferença
+prática para uma função solta é que o método enxerga o <code>this</code>, ou seja, os campos da instância que
+o chamou. É isso que permite escrever a conta uma vez e usá-la em mil produtos, cada um com o seu preço. A
+anotação de retorno funciona igual à de qualquer função: o compilador confere cada <code>return</code> e
+reclama se você prometer um tipo e devolver outro.</p>
+<p>O ponto delicado é que o <code>this</code> depende de <em>como</em> o método é chamado. Em
+<code>cafe.etiqueta()</code>, o objeto está à esquerda do ponto e o <code>this</code> é ele. Se você guardar
+o método numa variável e chamar depois, o <code>this</code> se perde: em JavaScript moderno, ele vira
+<code>undefined</code> e o acesso a <code>this.nome</code> estoura com “cannot read properties of undefined”.
+O TypeScript ajuda a evitar o tropeço, mas não impede todos os caminhos, porque ele não controla o momento da
+chamada.</p>
+<p>A defesa mais usada é escrever o método como <em>arrow function de campo</em>:
+<code>etiqueta = (): string =&gt; ...</code>. Nesse formato, o <code>this</code> fica preso à instância na
+hora da criação, e a função pode ser passada como callback sem perder o contexto. O custo é que cada
+instância ganha a sua própria cópia da função, em vez de compartilhar uma no protótipo. Para uma loja de
+bairro, o custo é irrelevante; para milhares de instâncias, vale pensar.</p>
+<p>Um hábito que paga: anotar sempre o retorno dos métodos que outras partes do código chamam. O ganho não é
+o compilador saber o tipo — ele já sabe —, é ele conferir o corpo contra a sua intenção. Quando alguém
+acrescenta um <code>return</code> novo no meio do método e o tipo não bate, você descobre na hora.</p>
+
+<h2>4. O campo que o compilador exigiu inicializar</h2>
+<p>O erro <code>TS2564</code> é o primeiro que todo mundo encontra ao escrever a primeira classe em modo
+estrito, e ele tem três consertos legítimos. O primeiro é atribuir no construtor, como na caixa acima: o
+campo é obrigatório e a única forma de preenchê-lo é pelo <code>new</code>. O segundo é dar um valor na
+própria declaração — <code>estoque: number = 0</code> —, o que faz sentido quando existe um padrão honesto
+para aquele campo. O terceiro é declarar o campo como opcional, com <code>estoque?: number</code>, e aí o
+tipo passa a dizer a verdade: pode não estar preenchido e quem ler precisa tratar.</p>
+<p>Existe um quarto caminho, a exclamação de “definitely assigned”: <code>preco!: number</code>. Ela diz ao
+compilador “confie em mim, isso vai ser preenchido em algum lugar”. Serve para código que inicializa o campo
+por fora — num framework, num método chamado depois do construtor —, e é uma promessa sem rede: se o
+preenchimento não acontecer, o programa roda com <code>undefined</code> e o erro aparece longe de você. Para
+quem está começando, trate o <code>!</code> como último recurso.</p>
+<p>A escolha entre os três consertos honestos é uma decisão sobre o dado, não sobre o compilador. Todo
+produto tem preço no momento da criação? Então o campo é obrigatório e o construtor recebe o valor. Nem todo
+produto tem código de barras? Então o campo é opcional. O estoque começa em zero quando ninguém informou?
+Então é valor padrão na declaração. Cada resposta leva a um formato diferente, e é essa diferença que faz o
+tipo valer a pena.</p>
+
+<div class="cenario">
+<p class="cen-titulo">O this que se perdeu no callback</p>
+<p>A Ana passou <code>cafe.etiqueta</code> como callback para um <code>map</code> que monta as linhas da
+etiqueta e o programa estourou com “cannot read properties of undefined”. O compilador não tinha como saber:
+o tipo da função estava certo, o problema era o momento da chamada. O conserto é declarar
+<code>etiqueta = (): string =&gt; ...</code>, prendendo o <code>this</code> na instância, ou chamar
+<code>cafe.etiqueta()</code> dentro de uma função anônima.</p>
+</div>
+
+<h2>5. A instância também é um tipo</h2>
+<p>Quando você escreve <code>function etiqueta(p: Produto)</code>, o parâmetro <code>p</code> aceita
+instâncias daquela classe. O tipo é o formato da instância, não a classe em si: campos e assinaturas de
+métodos. Isso significa que o compilador compara formatos, e não etiquetas de origem — o TypeScript é
+estrutural. Se a classe tem <code>nome</code>, <code>preco</code> e <code>etiqueta()</code>, um objeto
+literal com esses três membros, escrito à mão, passa na conferência sem nunca ter sido construído com
+<code>new</code>.</p>
+<p>Essa característica surpreende no começo e tem uma exceção importante que você vai conhecer na aula de
+modificadores: se a classe tem pelo menos um campo <code>private</code> ou <code>protected</code>, a
+comparação deixa de ser puramente estrutural e só instâncias daquela classe (ou de subclasses) passam. É o
+jeito de escrever “este tipo é meu, ninguém inventa um igual”.</p>
+<p>Na prática, a Ana usa a anotação de instância em dois lugares: nos parâmetros de funções que recebem
+produtos e no array de itens do carrinho, <code>const carrinho: Produto[] = []</code>. No segundo caso a
+anotação é obrigatória, porque <code>[]</code> sozinho seria inferido como <code>never[]</code> e o
+<code>push(cafe)</code> não compilaria. É o mesmo problema do array vazio que já apareceu nas aulas de
+anotação, agora com um tipo de classe no lugar de um primitivo.</p>
+<p>Ajuda separar as perguntas quando o compilador reclama. “O objeto tem os membros que o tipo pede?” é a
+pergunta estrutural, e a resposta é sim ou não com base na lista de campos e métodos. “Este objeto foi criado
+pela classe?” é a pergunta de identidade, e o TypeScript só faz essa quando há membro privado envolvido. Quem
+sabe qual das duas está sendo feita lê o diagnóstico muito mais rápido.</p>
+
+<div class="cenario">
+<p class="cen-titulo">O objeto literal que não tinha o método</p>
+<p>A Ana tentou economizar e escreveu <code>const pao: Produto = { nome: 'Pão', preco: 8.5 }</code>. O
+compilador recusou: faltava <code>etiqueta</code>. O tipo da classe inclui os métodos, porque um objeto que
+se diz <code>Produto</code> precisa saber montar a etiqueta. A correção é usar <code>new Produto('Pão',
+8.5)</code> — ou criar um segundo tipo, menor, só com os campos, se o que ela quer é descrever dado e não
+comportamento.</p>
+</div>
+
+<h2>6. Herdar de uma classe com extends e super</h2>
+<p>Classe pode herdar de classe, e a sintaxe é a mesma palavra da aula anterior: <code>class Bebida extends
+Produto</code>. A filha recebe os campos e os métodos do pai, pode acrescentar os seus e pode sobrescrever um
+método para mudar o comportamento. Diferente da interface, aqui existe código de verdade sendo reaproveitado,
+o que é útil e perigoso na mesma medida: herança de classe cria acoplamento entre pai e filha.</p>
+<p>A regra que mais gera erro é o <code>super</code>. Se a filha tem construtor, ela precisa chamar
+<code>super(...)</code> antes de usar o <code>this</code>, e o compilador cobra isso com
+<code>TS2377</code>. O motivo é de execução: o objeto só ganha os campos do pai depois que o construtor do
+pai roda. Esquecer o <code>super</code>, ou chamá-lo depois de ler <code>this.nome</code>, quebra em tempo de
+execução se o compilador não pegar antes.</p>
+
+<pre class="term" data-title="main.ts" data-cwd="~/loja">class Perecivel extends Produto {
+  validade: string;
+
+  constructor(nome: string, preco: number, validade: string) {
+    super(nome, preco);          // primeiro o pai; só depois o this
+    this.validade = validade;
+  }
+
+  venceu(hoje: string): boolean {
+    return this.validade &lt; hoje;
+  }
+}
+
+const pao = new Perecivel('Pão', 8.5, '2025-12-01');
+console.log(pao.etiqueta(), pao.venceu('2025-12-20'));
+</pre>
+
+<p>Repare que a filha ganhou <code>etiqueta()</code> de graça, porque o método foi herdado. Esse é o ganho
+real da herança: reaproveitar comportamento. O custo aparece quando a hierarquia cresce e um método do pai
+passa a fazer coisas que a filha não esperava. Na dúvida, prefira composição — uma classe que <em>tem</em>
+outra, em vez de uma que <em>é</em> outra —, e guarde a herança para quando a relação for realmente “é um tipo
+de”.</p>
+
+<div class="cenario">
+<p class="cen-titulo">O super esquecido</p>
+<p>A filha <code>Perecivel</code> recebia nome e preço, mas o construtor dela atribuía
+<code>this.nome</code> sem chamar <code>super</code>. O compilador respondeu <code>TS2377</code> e o
+programa, se tivesse rodado, teria estourado com “must call super constructor”. A ordem importa: primeiro
+<code>super(nome, preco)</code>, depois os campos da própria filha.</p>
+</div>
+
+<h2>7. Classe, interface ou objeto literal?</h2>
+<p>As três ferramentas descrevem objetos, e a escolha não é gosto pessoal: cada uma resolve um problema
+diferente. A interface descreve formato e não gera código, então serve para contrato entre partes do sistema e
+para conferir dado que vem de fora. O objeto literal é a coisa em si, criada na hora, ótima para configuração
+e para valores únicos. A classe gera código, tem construtor e métodos, e serve quando existe comportamento
+compartilhado por várias instâncias.</p>
+
+<div class="table-wrap">
+<table class="ref">
+<thead><tr><th>Você precisa de…</th><th>Use</th><th>Porque</th></tr></thead>
+<tbody>
+<tr><td>Conferir o formato de um JSON que chegou</td><td>interface</td><td>não gera código e descreve só a forma</td></tr>
+<tr><td>Uma configuração usada uma vez</td><td>objeto literal</td><td>o valor e o tipo podem ser inferidos juntos</td></tr>
+<tr><td>Dez produtos com o mesmo comportamento</td><td>classe + <code>new</code></td><td>o código dos métodos é escrito uma vez</td></tr>
+<tr><td>Garantir que ninguém invente um objeto com esse formato</td><td>classe com campo <code>private</code></td><td>a comparação deixa de ser estrutural</td></tr>
+<tr><td>Compartilhar comportamento com uma variação</td><td>classe com <code>extends</code></td><td>métodos do pai são herdados</td></tr>
+</tbody>
+</table>
+</div>
+
+<p>Um erro comum de quem vem de linguagens com orientação a objetos mais rígida é criar classe para tudo,
+inclusive para dado puro que atravessa a API. Isso enche o projeto de <code>new</code> em lugares onde um
+objeto literal bastava e obriga o dado a passar por construtores que não fazem nada além de atribuir. O
+contrário também machuca: modelar tudo como objeto literal e depois descobrir que a mesma conta de margem
+está copiada em cinco arquivos.</p>
+<p>A pergunta que resolve: “o código precisa ser executado ou o dado só precisa ser descrito?”. Se precisa ser
+executado e reaproveitado por muitos objetos, classe. Se só precisa ser descrito, interface ou literal. E se
+o mesmo dado precisa das duas coisas, classe com os métodos e uma interface separada para o contrato — que é
+exatamente o assunto da aula de <code>implements</code>.</p>
+
+<h2>8. O que a classe vira no JavaScript</h2>
+<p>Diferente da interface, a classe não desaparece: ela vira código. O <code>tsc</code> apaga as anotações de
+tipo, apaga <code>public</code> e <code>readonly</code>, e mantém a classe, o construtor e os métodos. Os
+métodos vão para o protótipo, o que significa uma cópia só na memória, compartilhada por todas as instâncias.
+Os campos declarados com valor — <code>estoque: number = 0</code> — ficam como campo de instância, cada
+objeto com o seu.</p>
+
+<pre class="term" data-title="main.js — o mesmo arquivo depois do tsc">class Produto {
+    nome;
+    preco;
+    estoque = 0;
+    constructor(nome, preco) {
+        this.nome = nome;
+        this.preco = preco;
+    }
+    etiqueta() {
+        return this.nome + ': R$ ' + this.preco.toFixed(2);
+    }
+}
+const cafe = new Produto('Café', 32.9);
+console.log(cafe.etiqueta());
+</pre>
+
+<p>Compare com o arquivo <code>.ts</code> e note o que sumiu: os tipos dos campos, os tipos dos parâmetros, a
+anotação de retorno de <code>etiqueta</code>. Nada disso existe aqui. O que ficou é exatamente a classe que
+você teria escrito à mão em JavaScript, e é por isso que o depurador do navegador mostra um objeto comum,
+com protótipo e com <code>instanceof Produto</code> funcionando.</p>
+<p>Uma consequência prática dessa transparência: qualquer coisa que dependa de tipo — um campo
+<code>private</code>, por exemplo — não protege em tempo de execução. O objeto continua com o campo lá, e
+quem chamar de JavaScript puro pode ler. O TypeScript protege quem escreve TypeScript; a fronteira do sistema
+é outra história. Voltaremos nisso na aula de modificadores de acesso.</p>
+<p>Mais uma diferença que o depurador mostra: método comum mora no protótipo, função de campo mora na
+instância. Se você declarar <code>etiqueta = (): string =&gt; ...</code>, o JavaScript emitido põe
+<code>this.etiqueta = () =&gt; ...</code> dentro do construtor, e cada produto passa a ter a sua cópia da
+função. O resultado é o mesmo; o custo de memória, não.</p>
+
+<h2>9. Os erros desta aula</h2>
+<p>Quatro códigos aparecem na primeira semana de classe, e todos têm conserto previsível. <code>TS2564</code>
+é o campo sem inicializador, já visto: atribua no construtor, dê um valor na declaração ou marque como
+opcional. <code>TS2348</code> é chamar a classe sem <code>new</code>, e a mensagem é literalmente “você quis
+dizer <code>new</code>?”. <code>TS2554</code> é número errado de argumentos no <code>new</code> — faltou um
+ou sobrou outro. <code>TS2322</code> dentro de um método é o retorno que não bate com a anotação.</p>
+
+<p>Um detalhe de ordem economiza tempo: quando dois desses erros aparecem juntos, o segundo costuma ser
+consequência do primeiro. Um campo que ficou sem atribuição no construtor gera <code>TS2564</code> na
+declaração e, mais abaixo, um <code>TS2322</code> na conta que usa o campo. Conserte de cima para baixo,
+rodando o compilador a cada passo: o número de erros cai rápido.</p>
+
+<div class="table-wrap">
+<table class="ref">
+<thead><tr><th>Código</th><th>Mensagem, em resumo</th><th>Conserto</th></tr></thead>
+<tbody>
+<tr><td><code>TS2564</code></td><td>o campo não tem inicializador nem é atribuído no construtor</td><td>atribuir, dar valor padrão ou marcar <code>?</code></td></tr>
+<tr><td><code>TS2348</code></td><td>este valor não é chamável; faltou <code>new</code></td><td>escrever <code>new Classe(...)</code></td></tr>
+<tr><td><code>TS2554</code></td><td>esperava N argumentos e recebeu M</td><td>conferir a lista de parâmetros do construtor</td></tr>
+<tr><td><code>TS2322</code></td><td>este tipo de retorno não é o prometido</td><td>corrigir o <code>return</code> ou a anotação</td></tr>
+</tbody>
+</table>
+</div>
+
+<div class="tryts" data-goal="rodou:Café;;nao:TS2348">
+  <p class="try-task">A classe existe, mas o código a chama como se fosse função e o compilador responde
+  <code>TS2348</code>. Crie a instância com <code>new</code> para o programa rodar e imprimir o nome.</p>
+<pre class="ts">class Produto {
+  nome: string;
+  preco: number;
+
+  constructor(nome: string, preco: number) {
+    this.nome = nome;
+    this.preco = preco;
+  }
+}
+
+const cafe = Produto('Café', 32.9);
+
+console.log(cafe.nome);
+</pre>
+<pre class="out">
+diagnósticos
+  TS2348 · linha 11, coluna 14 · Value of type 'typeof Produto' is not callable. Did you mean to include 'new'?
+js emitido
+  "use strict";
+  class Produto {
+      nome;
+      preco;
+      constructor(nome, preco) {
+          this.nome = nome;
+          this.preco = preco;
+      }
+  }
+  const cafe = Produto('Café', 32.9);
+  console.log(cafe.nome);
+rodou
+  ⨯ Class constructor Produto cannot be invoked without 'new'
+</pre>
+<pre class="solucao">class Produto {
+  nome: string;
+  preco: number;
+
+  constructor(nome: string, preco: number) {
+    this.nome = nome;
+    this.preco = preco;
+  }
+}
+
+const cafe = new Produto('Café', 32.9);
+
+console.log(cafe.nome);
+</pre>
+</div>
+
+<h2>10. Ler o diagnóstico de uma classe</h2>
+<p>Diagnóstico de classe quase sempre aponta para uma destas três coisas: um campo que o construtor não
+preencheu, uma chamada com os argumentos errados ou um retorno que não combina com a anotação. O caminho é
+sempre começar pelo nome que aparece na mensagem. Se for um campo, olhe o construtor inteiro e pergunte em
+quais caminhos ele recebe valor. Se for a classe, olhe a linha do <code>new</code> e conte os argumentos. Se
+for um tipo de retorno, olhe o <code>return</code> apontado.</p>
+<p>Vale lembrar de um detalhe que confunde: um diagnóstico em cascata. Quando o construtor não preenche um
+campo, às vezes aparecem dois erros — o <code>TS2564</code> na declaração e um segundo lá embaixo, no uso, por
+causa do tipo que ficou incompleto. Conserte o primeiro e rode de novo: o segundo costuma desaparecer
+sozinho.</p>
+
+<pre class="term" data-cwd="~/loja">$ npx tsc --noEmit
+
+main.ts:3:3 - error TS2564: Property 'preco' has no initializer and is not definitely
+assigned in the constructor.
+
+3   preco: number;
+    ~~~~~
+Found 1 error in main.ts:3
+</pre>
+
+<p>Uma dica de leitura que vale para toda a vida: o compilador fala em “definitely assigned”, ou seja, ele
+tentou provar que existe uma atribuição em todos os caminhos do construtor e não conseguiu. Se você atribui
+dentro de um <code>if</code>, ele não consegue; se atribui direto, sim. É por isso que mover a atribuição
+para fora da condição costuma resolver o <code>TS2564</code> sem mudar nada mais.</p>
+
+<div class="tryts" data-goal="ok:;;nao:TS2322">
+  <p class="try-task">O método <code>etiqueta</code> devolve texto, mas está anotado como <code>number</code>
+  e o compilador responde <code>TS2322</code>. Corrija a anotação de retorno para o código compilar limpo.</p>
+<pre class="ts">class Produto {
+  nome: string;
+  preco: number;
+
+  constructor(nome: string, preco: number) {
+    this.nome = nome;
+    this.preco = preco;
+  }
+
+  etiqueta(): number {
+    return this.nome + ': R$ ' + this.preco.toFixed(2);
+  }
+}
+
+const cafe = new Produto('Café', 32.9);
+
+console.log(cafe.etiqueta());
+</pre>
+<pre class="out">
+diagnósticos
+  TS2322 · linha 11, coluna 5 · Type 'string' is not assignable to type 'number'.
+js emitido
+  "use strict";
+  class Produto {
+      nome;
+      preco;
+      constructor(nome, preco) {
+          this.nome = nome;
+          this.preco = preco;
+      }
+      etiqueta() {
+          return this.nome + ': R$ ' + this.preco.toFixed(2);
+      }
+  }
+  const cafe = new Produto('Café', 32.9);
+  console.log(cafe.etiqueta());
+rodou
+  Café: R$ 32.90
+</pre>
+<pre class="solucao">class Produto {
+  nome: string;
+  preco: number;
+
+  constructor(nome: string, preco: number) {
+    this.nome = nome;
+    this.preco = preco;
+  }
+
+  etiqueta(): string {
+    return this.nome + ': R$ ' + this.preco.toFixed(2);
+  }
+}
+
+const cafe = new Produto('Café', 32.9);
+
+console.log(cafe.etiqueta());
+</pre>
+</div>
+
+<div class="exercise">
+<p class="ex-titulo">Complete a classe</p>
+<div class="ex-code">class Produto {
+  nome: <input data-answer="string">;
+  preco: <input data-answer="number">;
+
+  constructor(nome: string, preco: number) {
+    this.nome = nome;
+    this.preco = preco;
+  }
+
+  etiqueta(): <input data-answer="string"> {
+    return this.nome + ': R$ ' + this.preco.toFixed(2);
+  }
+}
+
+const cafe = <input data-answer="new"> Produto('Café', 32.9);</div>
+<p class="ex-dica">Dica: os campos e o retorno de <code>etiqueta</code> são tipos primitivos; o
+<code>nome</code> é texto e o <code>preco</code> é número. A concatenação com texto sempre devolve
+<code>string</code>. E instância de classe só nasce com <code>new</code>.</p>
+</div>
+
+<div class="mc" data-answer="2"><p class="mc-q">1. O que acontece se o construtor não atribuir um campo
+obrigatório?</p>
+<label><input type="radio" name="q1"> o campo vira <code>null</code> automaticamente</label>
+<label><input type="radio" name="q1"> o modo estrito reclama com <code>TS2564</code></label>
+<label><input type="radio" name="q1"> a classe não compila de jeito nenhum, mesmo sem modo estrito</label>
+</div>
+<div class="mc" data-answer="3"><p class="mc-q">2. Por que <code>const p: Produto = { nome: 'Pão', preco:
+8.5 }</code> é recusado quando <code>Produto</code> tem o método <code>etiqueta()</code>?</p>
+<label><input type="radio" name="q2"> porque objeto literal nunca pode ser atribuído a uma classe</label>
+<label><input type="radio" name="q2"> porque falta escrever <code>new</code> antes das chaves</label>
+<label><input type="radio" name="q2"> porque o tipo da instância inclui os métodos, e o literal não tem</label>
+</div>
+<div class="mc" data-answer="1"><p class="mc-q">3. Qual é a diferença central entre uma interface e uma
+classe?</p>
+<label><input type="radio" name="q3"> a classe gera código e pode ter comportamento; a interface só descreve</label>
+<label><input type="radio" name="q3"> a interface aceita mais campos do que a classe</label>
+<label><input type="radio" name="q3"> a classe só existe em tempo de compilação</label>
+</div>
+
+
+<h2>Resumo</h2>
+<p>Classe é molde, instância é coisa: a classe descreve campos e métodos, o <code>new</code> chama o
+construtor e devolve um objeto independente. Campos têm tipo; o construtor recebe valores tipados e os guarda
+com <code>this.campo = valor</code>; métodos enxergam o <code>this</code> e devem ter retorno anotado quando
+outros chamam. O modo estrito cobra que todo campo seja inicializado, e o erro é <code>TS2564</code> — resolva
+atribuindo no construtor, dando valor na declaração ou marcando o campo como opcional, e deixe o
+<code>!</code> para o último caso. A instância é um tipo, e a comparação é estrutural, exceto quando existe
+membro privado. Herança usa <code>extends</code> e <code>super</code>, na ordem certa. No JavaScript emitido a
+classe continua existindo, sem os tipos; a interface, não. Na próxima aula você fecha o cerco em volta dos
+dados com <code>public</code>, <code>private</code> e <code>protected</code> — o que muda de verdade quando o
+campo do custo não pode sair por aí.</p>
+
+<div class="pager"></div>
+</div>
+</main>
+</div>
+
+<script src="assets/site.js"></script>
+</body>
+</html>

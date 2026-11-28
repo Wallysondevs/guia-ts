@@ -1,0 +1,532 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Getters com validação | Guia TypeScript</title>
+<meta name="description" content="Getters com validação no TypeScript: valor calculado em vez de cópia, get que confere na leitura, somente leitura com TS2540, getter em interface e as armadilhas de custo.">
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="assets/style.css">
+<script>(function(){try{var t=localStorage.getItem("tema");if(t)document.documentElement.setAttribute("data-theme",t);}catch(e){}})();</script>
+</head>
+<body>
+<div class="layout">
+<nav class="sidebar" id="sidebar" aria-label="Tópicos"></nav>
+<main class="main">
+<div class="content">
+<div class="pager"></div>
+
+<h1>Getters com <span class="hl">validação</span></h1>
+<p class="intro">O cupom da loja da Ana saiu com o total de ontem. Ela tinha um campo <code>total</code> que
+era atualizado em três lugares diferentes, e o quarto lugar — o botão de adicionar item — esqueceu de
+atualizar. O conserto não foi achar o lugar esquecido: foi parar de guardar o total. Se o total é sempre
+<code>soma dos itens</code>, ele não precisa existir como campo; precisa existir como <code>get</code>. Nesta
+aula você vê como um getter elimina cópia de estado, como usar o getter para validar na leitura, por que
+propriedade sem <code>set</code> vira somente leitura com <code>TS2540</code> e quais armadilhas de custo
+aparecem quando o getter faz mais do que parece.</p>
+
+<div class="note">
+<strong>Você vai aprender</strong>
+<ul>
+  <li>O que é um getter e por que ele evita campo duplicado e valor desatualizado.</li>
+  <li>Como escrever getter calculado: <code>get total()</code>, <code>get margem()</code>, <code>get
+  vazio()</code>.</li>
+  <li>Como validar na leitura e as três respostas possíveis: valor, padrão ou exceção.</li>
+  <li>Por que getter sem <code>set</code> é somente leitura — e o que diz o <code>TS2540</code>.</li>
+  <li>Como um getter cumpre uma interface com <code>readonly</code>.</li>
+  <li>As armadilhas: getter caro, com efeito colateral, e o que vai para o JSON.</li>
+</ul>
+</div>
+
+<h2>1. O total que ficou velho no cupom</h2>
+<p>Cada campo guardado é uma promessa de que alguém vai mantê-lo sincronizado. O <code>total</code> do
+carrinho da Ana era um campo; os itens eram outro; e toda operação que mudava os itens precisava lembrar de
+recalcular o total. Três operações lembravam. A quarta, escrita seis meses depois por outra pessoa, não
+lembrava. O bug não foi de TypeScript — foi de desenho —, mas o TypeScript tem uma ferramenta que torna o
+desenho errado impossível de escrever: o getter.</p>
+<p>A ideia é simples. Se o valor é derivado de outros, não guarde o valor: calcule na hora da leitura. Um
+<code>get total()</code> que percorre os itens nunca fica desatualizado, porque não existe cópia para
+desatualizar. Também não existe a pergunta “quem atualiza isso?”, porque ninguém atualiza: o valor é
+consequência. Em código de loja, isso resolve total de pedido, margem de produto, quantidade de itens, frete
+grátis a partir de um valor.</p>
+<p>Getter não é exclusividade de classe. Objeto literal aceita <code>get preco() { … }</code> desde o
+JavaScript antigo, e a sintaxe é a mesma. A diferença é que em classe você tem campo privado, tipo de retorno e
+a possibilidade de validar com calma. Como o guia inteiro é sobre a loja, vamos usar classe — e vale saber que
+tudo o que aparece aqui funciona também no objeto solto.</p>
+
+<p>Vale reconhecer o padrão no código dos outros. Quando você vê uma classe com campo
+<code>_total</code> e um método <code>recalcular()</code> chamado em cinco lugares, está vendo a versão manual
+do getter — e a versão manual sempre tem um lugar esquecido. Quando vê uma classe em que o total só existe como
+<code>get</code> e ninguém chama nada, está vendo a versão que não tem como ficar velha. A diferença de
+manutenção é grande com o tempo, e o código fica menor.</p>
+
+<h2>2. <code>get</code> é uma função disfarçada de propriedade</h2>
+<p>Você escreve <code>get preco(): number { return this._preco; }</code> e usa como se fosse campo:
+<code>produto.preco</code>, sem parênteses. O JavaScript transforma isso num acessor no protótipo. Quem lê
+não sabe se está lendo um campo ou chamando uma função, e essa é a graça: você pode começar com campo e
+trocar por getter depois sem mudar uma linha de quem consome.</p>
+<p>Três regras de sintaxe. Primeira: getter não recebe parâmetro — <code>get preco(v: number)</code> dá
+<code>TS1054</code>, “um acessor <code>get</code> não pode ter parâmetros”. Segunda: getter precisa devolver
+valor — sem <code>return</code>, o compilador responde <code>TS2378</code>, “um acessor <code>get</code> deve
+retornar um valor”, junto com <code>TS2355</code>. Terceira: o tipo de retorno é declarado depois dos
+parênteses, igual a método, e vale a pena declarar sempre — é ele que protege quem consome.</p>
+<p>O corpo do getter roda toda vez que alguém lê a propriedade. Não há cache, não há memoização automática.
+Se o getter soma cem itens, ele soma cem itens em cada leitura, inclusive dentro de um <code>for</code> que
+lê o total a cada volta. A seção 8 volta nisso com números; por ora, guarde a regra: getter é cálculo, e
+cálculo custa.</p>
+
+<p>Getter também aparece em objeto literal e em interface. No literal, a sintaxe é
+<code>get preco() { … }</code> dentro do objeto; o acessor é propriedade própria e aparece em
+<code>Object.keys</code>. Em interface, o getter não é declarado como <code>get</code>: declara-se a
+propriedade, como <code>readonly preco: number</code>. Quem implementa escolhe se é campo ou acessor, e quem
+consome não precisa saber.</p>
+
+<dl class="anatomy">
+<dt>get preco(): number</dt>
+<dd>Declaração do acessor de leitura. Sem parâmetros, com tipo de retorno. Chama-se sem parênteses:
+<code>produto.preco</code>.</dd>
+<dt>return this._preco</dt>
+<dd>O corpo. Roda a cada leitura, então precisa ser barato ou precisar mesmo ser recalculado.</dd>
+<dt>get total(): number</dt>
+<dd>Getter calculado: deriva de outros campos em vez de guardar cópia. O caso do carrinho da Ana.</dd>
+<dt>set preco(valor: number)</dt>
+<dd>O par do getter, para escrita. Sem ele, a propriedade é somente leitura e atribuir dá
+<code>TS2540</code>.</dd>
+<dt>readonly preco: number</dt>
+<dd>Na interface, aceita tanto campo <code>readonly</code> quanto getter. É a forma de prometer “só
+leitura”.</dd>
+<dt>static get taxa(): number</dt>
+<dd>Getter de classe: lido como <code>Config.taxa</code>, útil para constante calculada uma vez.</dd>
+</dl>
+
+<h2>3. Getter calculado no carrinho</h2>
+<p>A caixa abaixo tem o bug exato da Ana. O carrinho guarda <code>total</code> como campo, inicializa com o
+primeiro item e, quando um item novo entra, só empilha no array. O total impresso é o de antes. O compilador
+não reclama, porque do ponto de vista dele está tudo certo: <code>total</code> é <code>number</code>, o array
+é <code>number[]</code>, e nada promete que os dois combinam.</p>
+<p>O conserto é trocar o campo por <code>get total()</code>. O corpo percorre <code>itens</code> e devolve a
+soma. A partir daí, qualquer alteração no array aparece no total sem ninguém chamar nada. Não há ordem de
+chamada para errar, não há inicialização para esquecer, não há <code>total = 0</code> espalhado pelo
+construtor.</p>
+<p>Um detalhe de estilo que o time da Ana adotou: todo getter derivado leva nome de coisa, não de ação.
+<code>total</code>, <code>quantidade</code>, <code>margem</code>, <code>vazio</code>. Se o nome precisa de
+verbo, como <code>calcularTotal</code>, é sinal de que a operação tem custo relevante e talvez devesse ser
+método — a seção 7 mostra a distinção com calma.</p>
+
+<p>Há uma armadilha de identidade que vale conhecer agora. Se o getter devolve um array novo a cada leitura
+— <code>get itens() { return [...this._itens]; }</code> —, cada acesso produz objeto diferente, e comparações
+como <code>carrinho.itens === carrinho.itens</code> dão <code>false</code>. Biblioteca que compara referência
+para decidir se re-renderiza pode entrar em laço. Cópia defensiva é boa ideia; só não pode ser surpresa. Se a lista é longa, copiar a cada leitura
+também pesa, e aí o getter devolve a referência interna mesmo — decisão que precisa estar escrita em algum
+lugar do código.</p>
+
+<div class="tryts" data-goal="rodou:total 10">
+  <p class="try-task">O carrinho guarda o total como campo e ele fica velho quando um item entra. Troque o
+  campo por um getter que soma <code>itens</code>, até o painel imprimir <code>total 10</code>.</p>
+<pre class="ts">class Carrinho {
+  itens: number[] = [4.5];
+
+  total = 4.5;
+
+  adicionar(preco: number) {
+    this.itens.push(preco);
+  }
+}
+
+const c = new Carrinho();
+c.adicionar(5.5);
+console.log('total', c.total);
+</pre>
+<pre class="out">
+diagnósticos
+  nenhum — compila sem erro
+js emitido
+  "use strict";
+  class Carrinho {
+      itens = [4.5];
+      total = 4.5;
+      adicionar(preco) {
+          this.itens.push(preco);
+      }
+  }
+  const c = new Carrinho();
+  c.adicionar(5.5);
+  console.log('total', c.total);
+rodou
+  total 4.5
+</pre>
+<pre class="solucao">class Carrinho {
+  itens: number[] = [4.5];
+
+  get total(): number {
+    return this.itens.reduce((soma, item) =&gt; soma + item, 0);
+  }
+
+  adicionar(preco: number) {
+    this.itens.push(preco);
+  }
+}
+
+const c = new Carrinho();
+c.adicionar(5.5);
+console.log('total', c.total);
+</pre>
+</div>
+
+<h2>4. Validar na leitura: valor, padrão ou exceção</h2>
+<p>Getter também é lugar de validação, mas é preciso escolher o que fazer quando o valor não presta. Há três
+respostas possíveis e cada uma serve a um contexto. A primeira é devolver o valor mesmo, quando o problema é
+recuperável: preço vazio vira <code>0</code>, quantidade negativa vira <code>0</code>. A segunda é devolver
+um padrão explícito, como <code>'sem preço'</code>, e deixar quem exibe decidir. A terceira é lançar
+exceção, e essa é a mais forte: o programa para ali, com uma mensagem que diz o que está errado.</p>
+<p>Exceção no getter tem um custo de desenho: qualquer leitura pode explodir, inclusive a que aparece dentro
+de um <code>console.log</code> de depuração ou de um template de tela. Em código de loja, a Ana usa exceção
+quando o valor inválido indica erro de programação — preço negativo em produto já criado —, e usa padrão
+quando o dado pode legitimamente estar incompleto, como um produto sem foto. A regra é: exceção para o que
+nunca deveria acontecer; padrão para o que pode acontecer.</p>
+<p>Uma terceira via, mais elegante quando o dado é opcional, é o getter devolver <code>number | null</code>.
+O tipo obriga quem consome a tratar o caso, sem exceção e sem valor mágico. O modo estrito do TypeScript não
+deixa ninguém esquecer: a primeira leitura sem checagem dá <code>TS18047</code>, “possivelmente
+<code>null</code>”. É a mesma filosofia do resto do guia: empurrar a decisão para o tipo.</p>
+
+<div class="tryts" data-goal="ok:;;rodou:R$ 4.50">
+  <p class="try-task">O getter esqueceu o <code>return</code> e o compilador acusa <code>TS2378</code>. Devolva
+  o preço guardado depois de conferir se ele é um número positivo — se não for, lance
+  <code>new Error('preço inválido')</code> — até o painel compilar e imprimir <code>R$ 4.50</code>.</p>
+<pre class="ts">class Produto {
+  constructor(private _preco: number) {}
+
+  get preco(): number {
+    const valor = this._preco;
+  }
+}
+
+const p = new Produto(4.5);
+console.log('R$', p.preco.toFixed(2));
+</pre>
+<pre class="out">
+diagnósticos
+  TS2378 · linha 4, coluna 7 · A 'get' accessor must return a value.
+  TS2355 · linha 4, coluna 16 · A function whose declared type is neither 'undefined', 'void', nor 'any' must return a value.
+js emitido
+  "use strict";
+  class Produto {
+      _preco;
+      constructor(_preco) {
+          this._preco = _preco;
+      }
+      get preco() {
+          const valor = this._preco;
+      }
+  }
+  const p = new Produto(4.5);
+  console.log('R$', p.preco.toFixed(2));
+rodou
+  ⨯ Cannot read properties of undefined (reading 'toFixed')
+</pre>
+<pre class="solucao">class Produto {
+  constructor(private _preco: number) {}
+
+  get preco(): number {
+    if (!Number.isFinite(this._preco) || this._preco &lt;= 0) {
+      throw new Error('preço inválido');
+    }
+    return this._preco;
+  }
+}
+
+const p = new Produto(4.5);
+console.log('R$', p.preco.toFixed(2));
+</pre>
+</div>
+
+<div class="table-wrap">
+<table class="ref">
+<thead><tr><th>Na leitura inválida</th><th>Quando usar</th><th>Quem consome recebe</th></tr></thead>
+<tbody>
+<tr><td>devolver <code>0</code> ou vazio</td><td>dado incompleto é normal</td><td>um valor, sem aviso</td></tr>
+<tr><td>devolver padrão explícito</td><td>a tela sabe exibir “sem preço”</td><td>texto ou número combinado</td></tr>
+<tr><td>lançar <code>Error</code></td><td>o estado é erro de programação</td><td>exceção com mensagem</td></tr>
+<tr><td>devolver <code>number | null</code></td><td>ausência é parte do domínio</td><td>união que obriga checagem</td></tr>
+<tr><td>não validar no getter</td><td>a validação já aconteceu na escrita</td><td>o valor cru, confiando no setter</td></tr>
+</tbody>
+</table>
+</div>
+
+<p>Uma confusão frequente é achar que validação no getter substitui validação na escrita. Não substitui:
+o getter confere o valor na hora em que ele é lido, o que pode ser tarde. Se o preço só é validado quando o
+cupom é impresso, o dado inválido já circulou pelo carrinho, pelo cálculo de frete e pelo desconto. Validar na
+escrita, com <code>set</code>, impede que o valor ruim entre; validar na leitura impede que ele saia. As duas
+juntas formam a cerca completa, e é por isso que a próxima aula desta trilha é sobre setters.</p>
+
+<h2>5. Sem <code>set</code>, a propriedade é somente leitura</h2>
+<p>Se você declara só o <code>get</code>, o TypeScript passa a considerar a propriedade somente leitura. A
+linha <code>p.preco = 9.9</code> não compila: <code>TS2540</code>, “não é possível atribuir a
+<code>preco</code> porque é uma propriedade somente leitura”. Em execução, o erro é outro e mais feio:
+“Cannot set property preco of #&lt;Produto&gt; which has only a getter”.</p>
+<p>Isso é proteção de compilação, não de execução — como sempre no guia. Quem tiver o objeto como
+<code>any</code>, ou mexer via <code>Object.defineProperty</code>, consegue trocar. Mas a promessa vale para o
+seu código, e é justamente no seu código que o acidente aconteceria: alguém reajustando o preço do produto
+achando que o campo é público, quando na verdade ele é derivado de outro lugar.</p>
+<p>Quando a escrita faz sentido, você declara o par <code>set preco(valor: number)</code> e decide ali o que
+aceitar. Esse é o assunto da aula de setters e encapsulamento, e vale a pena separar as duas ideias: getter
+sem setter é a forma mais barata de dizer “isto é calculado, não mexa”; getter com setter é a forma de dizer
+“pode mexer, mas do meu jeito”.</p>
+
+<div class="tryts" data-goal="erro:TS2540">
+  <p class="try-task">O produto tem getter e não tem setter, então a leitura funciona e a escrita não. Acrescente
+  a linha <code>p.preco = 9.9;</code> depois da criação e confira no painel o <code>TS2540</code> avisando que
+  a propriedade é somente leitura.</p>
+<pre class="ts">class Produto {
+  constructor(private _preco: number) {}
+
+  get preco(): number {
+    return this._preco;
+  }
+}
+
+const p = new Produto(4.5);
+console.log('preço', p.preco);
+</pre>
+<pre class="out">
+diagnósticos
+  nenhum — compila sem erro
+js emitido
+  "use strict";
+  class Produto {
+      _preco;
+      constructor(_preco) {
+          this._preco = _preco;
+      }
+      get preco() {
+          return this._preco;
+      }
+  }
+  const p = new Produto(4.5);
+  console.log('preço', p.preco);
+rodou
+  preço 4.5
+</pre>
+<pre class="solucao">class Produto {
+  constructor(private _preco: number) {}
+
+  get preco(): number {
+    return this._preco;
+  }
+}
+
+const p = new Produto(4.5);
+console.log('preço', p.preco);
+
+p.preco = 9.9;
+console.log('novo preço', p.preco);
+</pre>
+</div>
+
+<div class="cenario">
+<p class="cen-titulo">O relatório tentou “corrigir” o total</p>
+<p>Um estagiário viu o total do pedido vir errado e escreveu <code>pedido.total = 0</code> para “zerar e
+recalcular”. Como <code>total</code> era getter, o código nem compilou, e ele descobriu no editor — em vez de
+descobrir em produção, quando o total voltasse <code>undefined</code> no cupom. O erro <code>TS2540</code>
+existe para transformar um bug de dados em uma mensagem de cinco segundos.</p>
+</div>
+
+<h2>6. Getter, interface e a promessa de só leitura</h2>
+<p>Uma interface descreve forma, não implementação. Se ela diz <code>readonly preco: number</code>, quem
+implementa pode cumprir com campo <code>readonly</code>, com getter ou com campo comum — o compilador só
+cobra que exista leitura. Isso é útil quando metade das classes guarda o valor e a outra metade calcula: o
+consumidor não precisa saber qual é qual.</p>
+<p>O <code>readonly</code> da interface tem um efeito colateral bom: quem recebe o tipo pela interface não
+consegue atribuir, mesmo que a classe concreta tenha setter. É a mesma lógica de expor o mínimo necessário —
+se a função só precisa ler o preço, receba <code>{ readonly preco: number }</code> e pronto. Você acabou de
+proibir uma escrita sem escrever uma linha de validação. É o mesmo raciocínio de receber
+<code>ReadonlyArray</code> em vez de <code>Array</code>: o tipo já diz o que a função faz com o valor.</p>
+<p>Em classe abstrata, o getter pode ser abstrato: <code>abstract get preco(): number</code>. A mãe promete a
+leitura, cada filha decide se guarda, calcula ou valida. A aula de classes abstratas mostra a mecânica; aqui
+basta notar que getter combina com contrato, porque é só uma assinatura com <code>return</code>.</p>
+
+<div class="cenario">
+<p class="cen-titulo">A interface readonly segurou a escrita acidental</p>
+<p>A tela de listagem recebia <code>Produto[]</code> e um trecho de código antigo fazia
+<code>produto.preco = produto.preco * 1.1</code> “só para exibir”. Quando o tipo da lista virou
+<code>readonly Produto[]</code> com <code>preco</code> somente leitura, o compilador apontou o trecho e o
+time viu que ele estava mudando o preço real por causa de uma formatação. O conserto foi criar
+<code>get precoFormatado()</code> e parar de escrever.</p>
+</div>
+
+<h2>7. Getter ou método?</h2>
+<p>A regra prática é rápida: se a leitura é barata, sem efeito colateral e sempre devolve a mesma coisa para o
+mesmo estado, getter. Se é caro, se acessa disco ou rede, se muda o objeto ou se depende de parâmetro, método.
+O getter parece propriedade, e quem lê propriedade não espera pagar o preço de uma consulta.</p>
+<p>Há uma armadilha de depuração nessa escolha. Um getter aparece no inspetor do navegador como valor, e é
+fácil achar que é dado guardado. Se ele calcula, a leitura no inspetor executa o cálculo — e, se ele lança,
+o inspetor mostra o erro. Já um método aparece como função, e ninguém chama sem querer. Em código de time, isso
+muda a experiência de quem investiga um bug às pressas.</p>
+<p>Outro critério: o nome. <code>get total()</code> lê bem; <code>getCalcularTotal()</code> não existe, mas
+<code>calcularTotal()</code> existe e é honesto. Quando o time tem dúvida, escreve método e, se depois ficar
+claro que é leitura pura, troca por getter — a troca não quebra quem consome, porque
+<code>obj.total</code> e <code>obj.total()</code> são chamadas diferentes, mas o nome do getter nasce do
+método sem parâmetros.</p>
+
+<p>Em código de interface gráfica, o getter ganha um papel extra: ele é a leitura previsível que o framework
+observa. Quando a tela pede <code>carrinho.total</code> a cada renderização, o valor está sempre certo, sem
+ninguém precisar avisar que mudou. O preço é que o cálculo roda a cada quadro — e é por isso que a seção 8
+insiste no custo. Getter combina com tela pequena e cálculo barato; com cálculo caro, vira gargalo
+silencioso.</p>
+
+<div class="table-wrap">
+<table class="ref">
+<thead><tr><th>Situação</th><th>Getter</th><th>Método</th></tr></thead>
+<tbody>
+<tr><td>soma de campos já em memória</td><td>sim</td><td>desnecessário</td></tr>
+<tr><td>consulta a banco ou rede</td><td>nunca</td><td>sim, com nome de ação</td></tr>
+<tr><td>precisa de parâmetro</td><td>impossível (<code>TS1054</code>)</td><td>sim</td></tr>
+<tr><td>muda o estado do objeto</td><td>não</td><td>sim</td></tr>
+<tr><td>formatação para exibição</td><td>sim, se barata</td><td>também aceitável</td></tr>
+<tr><td>valor que pode lançar exceção</td><td>com cuidado</td><td>mais previsível</td></tr>
+</tbody>
+</table>
+</div>
+
+<h2>8. As armadilhas do getter</h2>
+<p>A primeira é custo escondido. <code>for (const item of itens) { total += carrinho.total; }</code> soma o
+carrinho inteiro a cada volta, porque o getter roda a cada leitura. Com dez itens, ninguém nota; com dez mil,
+o relatório demora. A saída é guardar em variável local (<code>const t = carrinho.total</code>) ou transformar
+em método com nome que denuncie o custo.</p>
+<p>A segunda é efeito colateral. Um getter que incrementa contador, grava log ou altera outro campo quebra a
+expectativa de quem lê. Pior: ferramentas de depuração leem propriedades para exibir, então o efeito acontece
+sem ninguém chamar. Se precisa registrar acesso, use método explícito.</p>
+<p>A terceira é a serialização, e ela surpreende. Getter de classe mora no protótipo, e <code>JSON.stringify</code>
+só percorre propriedades próprias do objeto: o getter fica de fora. Já um getter escrito dentro de um objeto
+literal é propriedade própria e entra no JSON, executando o cálculo na hora de serializar. O resultado prático
+é que o mesmo “campo” aparece em um lugar e desaparece no outro, e o bug de API começa aí.</p>
+
+<div class="cenario">
+<p class="cen-titulo">A tela recalculava o frete a cada tecla</p>
+<p>O resumo do pedido mostrava <code>frete</code> e <code>total</code> por getter, e o formulário re-renderizava
+o resumo a cada tecla digitada. Cada tecla recalculava a tabela de frete inteira, com uma varredura de cepas.
+O conserto foi trocar <code>get frete()</code> por <code>calcularFrete()</code> e chamar uma vez, quando o cep
+muda. O getter não era o culpado; o desenho de “propriedade que faz trabalho” era.</p>
+</div>
+
+<pre class="term">$ node -e "…"   # o mesmo teste, no terminal da Ana
+
+{ "_preco": 4.5, "preco": 4.5 }   # getter de objeto literal: entra no JSON
+{ "_p": 10 }                      # getter de classe: fica de fora
+</pre>
+<p>Repare que no segundo caso o campo privado <code>_p</code> apareceu. Privacidade de compilação não protege
+serialização: <code>private</code> não impede <code>JSON.stringify</code> de incluir a propriedade. Quem
+precisa esconder de verdade usa campo com <code>#</code> ou monta o objeto de saída à mão, campo por campo.</p>
+
+<h2>9. O que o JavaScript mostra</h2>
+<p>No arquivo emitido, o getter continua getter: <code>get preco() { return this._preco; }</code> no corpo da
+classe, com as anotações apagadas. Não vira função com nome diferente, não vira campo calculado na criação. É
+acessor de verdade, e funciona em qualquer navegador moderno.</p>
+<p>Por estar no protótipo, ele é compartilhado por todas as instâncias — uma definição, mil objetos. Isso é
+bom para memória e é a razão de o getter não poder guardar estado próprio. Se você precisa de cache por
+objeto, declare um campo e preencha no getter com uma condição, aceitando o risco de o cache ficar velho.</p>
+<p>A leitura do arquivo emitido também mostra por que <code>get preco()</code> e
+<code>preco = 4.5</code> não são intercambiáveis na inspeção: o primeiro mora no protótipo e o segundo no
+objeto. <code>Object.keys</code> mostra o campo e não mostra o getter; <code>hasOwnProperty</code> idem. É
+essa diferença que explica o comportamento do JSON da seção anterior — e também por que
+<code>Object.getOwnPropertyDescriptor(obj, 'preco')</code> devolve <code>undefined</code> enquanto
+<code>Object.getOwnPropertyDescriptor(Produto.prototype, 'preco')</code> devolve o par de funções.</p>
+
+<pre class="term">$ npx tsc main.ts &amp;&amp; sed -n '1,12p' main.js
+
+class Produto {
+    _preco;
+    constructor(_preco) {
+        this._preco = _preco;
+    }
+    get preco() {
+        return this._preco;
+    }
+}
+</pre>
+
+<p>Uma última leitura útil é a do inspetor. Em navegador, um getter de classe aparece na aba de protótipo do
+objeto, não na lista de propriedades próprias. Se você clica nele, a leitura acontece na hora — e é assim que
+muita gente descobre que o cálculo tinha custo. Saber onde olhar economiza a caçada: se o valor não está nas
+propriedades, está no acessor.</p>
+
+<h2>10. O getter que a Ana adotou</h2>
+<p>Depois do susto do cupom, o time fechou três combinados. Primeiro: valor derivado não é campo — é
+<code>get</code>. Segundo: getter que valida documento no nome ou na seção, e a validação precisa ser
+explicada em uma linha de comentário, porque quem lê <code>get preco()</code> não espera uma exceção. Terceiro:
+getter caro vira método, para o custo aparecer na chamada.</p>
+<p>O ganho aparece na contagem de linhas e na contagem de bugs. O carrinho ficou sem o campo
+<code>total</code>, sem o método <code>recalcular</code> e sem os três lugares que chamavam
+<code>recalcular</code>. O que sobrou foi uma soma de duas linhas, lida a cada acesso. Menos código, menos
+estado, menos oportunidade de esquecer.</p>
+<p>Se você só puder guardar uma ideia desta aula, guarde esta: getter é a forma de dizer “este valor existe,
+mas não é guardado”. Tudo o mais — validação, somente leitura, interface — vem de graça quando você aceita
+essa ideia. E, no dia em que o cálculo ficar caro, você troca por método com nome honesto, e o tipo continua
+protegendo quem consome.</p>
+
+<p>O que o getter não resolve: dado que vem de fora. Se o preço chega de uma API e a API manda texto, o
+getter pode converter na leitura, mas aí ele deixa de ser leitura barata e vira validação disfarçada. A regra
+do time da Ana é converter na fronteira, com validação explícita, e deixar o getter cuidando só do que é
+derivado de estado já confiável.</p>
+
+<div class="exercise">
+<p class="ex-titulo">Complete o carrinho</p>
+<div class="ex-code">class Carrinho {
+  itens: number[] = [4.5, 0.5];
+
+  <input data-answer="get"> total(): number {
+    return this.itens.reduce((soma, item) =&gt; soma + item, 0);
+  }
+
+  get quantidade(): number {
+    return this.itens.<input data-answer="length">;
+  }
+}
+
+const c = new Carrinho();
+console.log(c.<input data-answer="total">);</div>
+<p class="ex-dica">Dica: o primeiro espaço é a palavra que transforma o método em acessor de leitura. O segundo
+é a propriedade de array que diz quantos itens existem. No último, chame o getter sem parênteses.</p>
+</div>
+
+<div class="mc" data-answer="3"><p class="mc-q">1. Por que trocar o campo <code>total</code> por
+<code>get total()</code> resolve o cupom desatualizado?</p>
+<label><input type="radio" name="q1"> porque o getter guarda o total em cache</label>
+<label><input type="radio" name="q1"> porque o getter é chamado no construtor</label>
+<label><input type="radio" name="q1"> porque o valor passa a ser calculado na leitura, sem cópia para
+  desatualizar</label>
+</div>
+<div class="mc" data-answer="1"><p class="mc-q">2. O que o <code>TS2540</code> significa num getter sem
+setter?</p>
+<label><input type="radio" name="q2"> que a propriedade é somente leitura e não aceita atribuição</label>
+<label><input type="radio" name="q2"> que o getter precisa de um parâmetro</label>
+<label><input type="radio" name="q2"> que o getter não pode lançar exceção</label>
+</div>
+<div class="mc" data-answer="2"><p class="mc-q">3. O que acontece com o custo quando o getter soma uma lista
+grande?</p>
+<label><input type="radio" name="q3"> o compilador cria um cache automático na primeira leitura</label>
+<label><input type="radio" name="q3"> o cálculo roda em toda leitura, inclusive dentro de laços</label>
+<label><input type="radio" name="q3"> o getter vira campo na compilação</label>
+</div>
+
+<h2>Resumo</h2>
+<p>Getter é o acessor de leitura, escrito <code>get preco(): number { … }</code> e usado sem parênteses. Ele
+não guarda valor: roda a cada leitura, e é aí que está sua força — valor derivado, como o total do carrinho,
+deixa de precisar de campo e de sincronização. Getter não aceita parâmetro (<code>TS1054</code>) e precisa
+retornar valor (<code>TS2378</code> e <code>TS2355</code>). Para validar na leitura, escolha entre devolver
+padrão, devolver <code>number | null</code> ou lançar exceção — exceção fica para o que nunca deveria
+acontecer. Sem <code>set</code>, a propriedade é somente leitura e atribuir dá <code>TS2540</code>; em
+interface, <code>readonly preco</code> aceita campo ou getter e proíbe escrita de quem consome. Getter combina
+com classe abstrata (<code>abstract get preco(): number</code>) e com contrato de interface. As armadilhas
+são custo escondido em laço, efeito colateral e serialização: getter de classe fica no protótipo e não entra
+no <code>JSON.stringify</code>, getter de objeto literal entra. No JavaScript emitido, o getter continua
+getter, com as anotações apagadas.</p>
+
+<div class="pager"></div>
+</div>
+</main>
+</div>
+
+<script src="assets/site.js"></script>
+</body>
+</html>

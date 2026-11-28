@@ -1,0 +1,491 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Namespaces | Guia TypeScript</title>
+<meta name="description" content="Namespaces no TypeScript: agrupar código com namespace, o IIFE que sai no JavaScript, fusão de declarações, declare namespace e por que módulos ES tomaram o lugar.">
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="assets/style.css">
+<script>(function(){try{var t=localStorage.getItem("tema");if(t)document.documentElement.setAttribute("data-theme",t);}catch(e){}})();</script>
+</head>
+<body>
+<div class="layout">
+<nav class="sidebar" id="sidebar" aria-label="Tópicos"></nav>
+<main class="main">
+<div class="content">
+<div class="pager"></div>
+
+<h1><span class="hl">Namespaces</span></h1>
+<p class="intro">Antes de o JavaScript ter módulos, a loja da Ana agrupava código com um objeto vazio e uma
+função que se chamava sozinha. O TypeScript olhou para esse truque, que todo mundo repetia à mão, e deu um
+nome a ele: <code>namespace</code>. Hoje o recurso está em segundo plano — módulos ES resolvem o mesmo
+problema melhor —, mas ele continua em todo projeto que já passou dos cinco anos, em todas as bibliotecas
+antigas e em todo arquivo <code>.d.ts</code> que declara algo global. Esta aula é sobre entender o que
+existe, saber quando usar e, principalmente, saber quando não usar.</p>
+
+<div class="note">
+<strong>Você vai aprender</strong>
+<ul>
+  <li>O que um <code>namespace</code> resolve e o que ele emite no JavaScript.</li>
+  <li>Por que o <code>export</code> de dentro do namespace não é o <code>export</code> de módulo.</li>
+  <li>Como dois arquivos podem declarar o mesmo namespace — e como isso dá errado.</li>
+  <li><code>declare namespace</code> e o mundo das bibliotecas globais.</li>
+  <li>Quais erros aparecem: <code>TS2339</code>, <code>TS2709</code>, <code>TS2503</code> e <code>TS2451</code>.</li>
+  <li>Como migrar um namespace para arquivos com <code>import</code> e <code>export</code>.</li>
+</ul>
+</div>
+
+<h2>1. Antes dos módulos, o problema dos nomes</h2>
+<p>Em 2012, quando o TypeScript nasceu, o JavaScript não tinha módulos. Todo arquivo carregado na página
+dividia o mesmo espaço de nomes, e a única forma de não colidir era inventar prefixos:
+<code>lojaComDesconto</code>, <code>lojaTaxa</code>, <code>lojaTotal</code>. Quem tinha mais cuidado
+envelopava tudo numa função que rodava na hora — o famoso IIFE — e expunha só o que precisava:</p>
+<p>Aquele objeto vazio com funções penduradas era o padrão da época. O TypeScript pegou o padrão e o
+transformou em sintaxe: <code>namespace Loja { ... }</code>. O compilador gera exatamente o objeto e o IIFE
+que você escreveria à mão, e ainda confere os tipos de quem acessa <code>Loja.comDesconto</code>. Por um
+tempo o recurso se chamou “módulo interno”, e você ainda encontra esse nome em tutorial antigo e em mensagem
+de erro antiga.</p>
+<p>O problema que ele resolve é o de agrupamento: em vez de trinta funções soltas no escopo global, você tem
+um nome — <code>Loja</code> — e trinta funções dentro dele. O que ele <em>não</em> resolve é o resto:
+carregamento, dependência entre arquivos, ordem, isolamento de verdade. Para isso era preciso módulo, e
+módulo só chegou ao JavaScript em 2015, três anos depois.</p>
+<p>Por isso o conselho oficial do TypeScript, desde a versão 1.5, é o mesmo: use módulos ES para código de
+aplicação; guarde namespaces para declaração de tipos globais. Entender por que esse conselho existe é o
+assunto do resto da aula.</p>
+
+<h2>2. A sintaxe e o que sai no JavaScript</h2>
+<p>Um namespace é declarado com a palavra <code>namespace</code>, um nome e um bloco. Dentro dele, tudo
+funciona como em qualquer lugar: <code>const</code>, <code>function</code>, <code>interface</code>,
+<code>class</code>. A diferença é que, para um membro ser visível de fora, ele precisa da palavra
+<code>export</code> — e aqui está a pegadinha que mais confunde: esse <code>export</code> não é o
+<code>export</code> de módulo. Ele quer dizer apenas “este membro é público dentro do namespace”; o arquivo
+continua sendo um script, sem <code>import</code> nem <code>export</code> de módulo.</p>
+<p>Membro sem <code>export</code> é privado ao namespace do jeito mais literal possível: ele existe no
+JavaScript emitido, mas não é pendurado no objeto. Você consegue chamá-lo de dentro, não de fora. Se
+esquecer o <code>export</code> em uma função que o resto do programa usa, o compilador reclama com
+<code>TS2339</code>, “Property 'comDesconto' does not exist on type 'typeof Loja'”, e a mensagem é
+literalmente verdadeira: a propriedade não existe no objeto.</p>
+<p>O JavaScript emitido mostra o mecanismo sem mistério: o compilador cria uma <code>var Loja;</code>,
+declara uma função que recebe <code>Loja</code> como parâmetro e a chama na hora, passando
+<code>Loja || (Loja = {})</code>. Cada membro exportado vira uma atribuição <code>Loja.membro = ...</code>
+dentro dessa função. É o IIFE da seção 1, gerado por você.</p>
+
+<pre class="term">$ npx tsc --outDir dist
+$ cat dist/loja.js
+"use strict";
+var Loja;
+(function (Loja) {
+    Loja.taxa = 0.1;
+    function comDesconto(preco) {
+        return preco * (1 - Loja.taxa);
+    }
+    Loja.comDesconto = comDesconto;
+})(Loja || (Loja = {}));
+</pre>
+
+<dl class="anatomy">
+<dt>namespace Loja { … }</dt>
+<dd>Declara o agrupamento. Gera uma <code>var Loja</code> e um IIFE que preenche o objeto na carga do
+arquivo.</dd>
+<dt>export const taxa = 0.1;</dt>
+<dd>Marca o membro como público do namespace. Sem essa palavra, ele existe no arquivo e não no objeto.</dd>
+<dt>Loja.Precos.taxa</dt>
+<dd>O acesso de fora, com o nome completo. Namespace aninhado é só um objeto dentro do outro.</dd>
+<dt>namespace Loja.Precos { … }</dt>
+<dd>Açúcar para declarar o aninhado sem repetir chaves. Não cria nada novo: o objeto
+<code>Loja.Precos</code> é o mesmo.</dd>
+<dt>declare namespace Loja { … }</dt>
+<dd>Declaração sem implementação: só o formato, para o compilador saber o que existe em tempo de execução.
+É o que vive nos arquivos <code>.d.ts</code>.</dd>
+<dt>import Atalho = Loja.Precos;</dt>
+<dd>Encurta o nome dentro do arquivo. É sintaxe do TypeScript, não um <code>import</code> de módulo, e vira
+uma atribuição no JavaScript.</dd>
+</dl>
+
+<div class="tryts" data-goal="ok:;;js:Loja.comDesconto = comDesconto;">
+  <p class="try-task">O membro foi declarado sem a palavra que o torna público, então fora do namespace ele
+  não existe. Torne <code>comDesconto</code> público e confira no JavaScript emitido a linha que o
+  compilador acrescenta: é ela que pendura a função no objeto <code>Loja</code>.</p>
+<pre class="ts">namespace Loja {
+  const taxa = 0.1;
+
+  function comDesconto(preco: number): number {
+    return preco * (1 - taxa);
+  }
+}
+
+console.log(Loja.comDesconto(10));
+</pre>
+<pre class="out">
+diagnósticos
+  TS2339 · linha 9, coluna 18 · Property 'comDesconto' does not exist on type 'typeof Loja'.
+js emitido
+  "use strict";
+  var Loja;
+  (function (Loja) {
+      const taxa = 0.1;
+      function comDesconto(preco) {
+          return preco * (1 - taxa);
+      }
+  })(Loja || (Loja = {}));
+  console.log(Loja.comDesconto(10));
+rodou
+  ⨯ Loja.comDesconto is not a function
+</pre>
+<pre class="solucao">namespace Loja {
+  const taxa = 0.1;
+
+  export function comDesconto(preco: number): number {
+    return preco * (1 - taxa);
+  }
+}
+
+console.log(Loja.comDesconto(10));
+</pre>
+</div>
+
+<h2>3. Aninhar e o nome comprido</h2>
+<p>Namespace dentro de namespace é a forma de separar áreas dentro de uma área: <code>Loja.Precos</code>,
+<code>Loja.Estoque</code>, <code>Loja.Pedidos</code>. A sintaxe com ponto, <code>namespace Loja.Precos
+{...}</code>, é apenas econômica — evita três níveis de chaves. O efeito é idêntico ao de declarar
+<code>namespace Precos</code> dentro de <code>namespace Loja</code> com <code>export</code>.</p>
+<p>O preço de aninhar é o nome comprido no ponto de uso: <code>Loja.Precos.comDesconto(preco)</code> em cada
+chamada. Para isso o TypeScript tem uma forma de apelido, <code>import Atalho = Loja.Precos</code>, que
+parece um import e não é: não carrega módulo, não participa do grafo de dependências e vira uma atribuição
+no JavaScript. É útil em código legado e raro em código novo.</p>
+<p>Como o aninhamento não cria nada além de objetos, o acesso é o mesmo de um objeto comum: se o nível
+intermediário não for exportado, os de dentro ficam inalcançáveis de fora, mesmo que estejam marcados com
+<code>export</code>. Esquecer o <code>export</code> no nível intermediário é um erro silencioso no editor
+(o autocompletar mostra as opções) e barulhento no compilador.</p>
+<p>Uma consequência de projeto: quem aninha demais acaba com nomes de quatro níveis, e nomes de quatro
+níveis são um sinal de que a divisão deveria ser em arquivos, não em chaves. O namespace é uma ferramenta de
+agrupamento, não de arquitetura.</p>
+<p>O JavaScript emitido deixa o custo visível. Cada nível aninhado gera um IIFE próprio e uma linha
+<code>Precos = Loja.Precos || (Loja.Precos = {})</code>, que cria o objeto interno só se ele ainda não
+existir. Dois níveis viram duas funções que rodam na carga do arquivo; quatro níveis viram quatro. Em código
+de navegador isso também é tempo de inicialização, e num bundle é código que o otimizador não consegue
+remover.</p>
+
+<h2>4. Fusão: o mesmo namespace em dois arquivos</h2>
+<p>O recurso mais característico dos namespaces é a fusão. Dois arquivos podem declarar
+<code>namespace Loja</code> — um com <code>Precos</code>, outro com <code>Estoque</code> — e os dois pedaços
+se juntam num objeto só em tempo de execução. É assim que bibliotecas antigas organizam plugins: cada
+arquivo estende o namespace principal sem tocar no original.</p>
+<p>A fusão tem uma exigência que ninguém adivinha no começo: ela só funciona em arquivos que sejam
+<em>scripts</em>, ou seja, sem <code>import</code> nem <code>export</code> de módulo. Se o arquivo se torna
+módulo, o namespace dele passa a ser local, e dois módulos com o mesmo nome de namespace não se veem. É a
+razão de tanta biblioteca antiga ter arquivos sem nenhum import, cheia de <code>/// &lt;reference
+path="…" /&gt;</code> no topo para dizer a ordem de carregamento.</p>
+<p>A fusão também erra em silêncio de um jeito específico: dois arquivos declarando o <em>mesmo</em> membro
+não fundem, brigam. As duas funções <code>Loja.taxa</code> viram <code>TS2451</code>, “Cannot redeclare
+block-scoped variable 'taxa'”, e o compilador aponta as duas declarações. Em time grande, isso acontece
+quando duas pessoas criam o mesmo helper em arquivos diferentes, cada uma convencida de que está sozinha.</p>
+<p>Ordem importa: como cada arquivo roda o seu IIFE na carga, um arquivo que usa <code>Loja.Precos</code>
+precisa que o arquivo que declara <code>Loja.Precos</code> já tenha rodado. No navegador, isso é ordem de
+<code>&lt;script&gt;</code>; no Node, ordem de <code>require</code>. Nenhum dos dois é verificado pelo
+compilador — e é exatamente esse buraco que os módulos vieram tapar.</p>
+
+<div class="cenario">
+<p class="cen-titulo">A fusão que não fundiu</p>
+<p>Dois arquivos da loja declaravam <code>namespace Loja</code> com um membro <code>taxa</code> cada. A ideia
+era que um sobrescrevesse o outro no ambiente de teste. O compilador reprovou com dois
+<code>TS2451</code>: fusão não é sobrescrita. O conserto foi dar nomes distintos
+(<code>Loja.taxaPadrao</code> e <code>Loja.taxaPromocional</code>) e deixar a escolha para o código que
+chama, em vez de para a ordem de carga.</p>
+</div>
+
+<h2>5. declare namespace: só no papel</h2>
+<p>Existe uma forma de namespace que não gera JavaScript nenhum: <code>declare namespace</code>. Ela diz ao
+compilador “existe um objeto com este nome e esta forma em tempo de execução, confie em mim”. É a
+ferramenta para descrever biblioteca global — aquela que se pendura em <code>window</code> e não tem
+<code>import</code>.</p>
+<p>O caso clássico é o jQuery, que existe como <code>$</code> no escopo global. O pacote
+<code>@types/jquery</code> é, essencialmente, um arquivo com <code>declare namespace $</code> cheio de
+métodos. Quem usa escreve <code>$('#total')</code> e o compilador sabe o que é. O mesmo vale para
+bibliotecas de data antigas, para a API do Google Analytics e para qualquer script que a loja cole no HTML
+antes do bundle.</p>
+<p>A declaração precisa casar com o que existe de verdade. Se o <code>declare namespace</code> promete uma
+função que a biblioteca não tem, o erro só aparece em execução, com o clássico
+<code>Loja.formatar is not a function</code>. O compilador não tem como conferir o que ele mesmo não
+implementou.</p>
+<pre class="term">$ npx tsc --declaration --outDir dist
+$ cat dist/loja.d.ts
+declare namespace Loja {
+    const taxa = 0.1;
+    namespace Precos {
+        function comDesconto(preco: number): number;
+    }
+}
+$ cat dist/loja.d.ts | wc -l
+6
+</pre>
+
+<p>Hoje, quando você instala um pacote com tipo, o <code>declare namespace</code> vem pronto dentro do
+<code>.d.ts</code>. Você só escreve um à mão em dois casos: biblioteca sem tipos publicados, ou código
+global seu que precisa ser descrito — e o segundo caso quase sempre significa que o código deveria ser
+módulo.</p>
+
+<h2>6. Namespaces não substituem módulos</h2>
+<p>Com módulos ES, cada arquivo tem o seu escopo e o seu <code>export</code>, e o namespace fica redundante
+para organizar aplicação. Pior: os dois juntos produzem uma mistura confusa. Um arquivo de módulo pode ter
+<code>export namespace Loja { ... }</code>, e aí quem quiser usar precisa importar <code>Loja</code> e
+acessar <code>Loja.Precos.taxa</code> — dois níveis de nome onde um bastaria.</p>
+<p>O substituto direto do namespace em mundo de módulos é o arquivo: <code>loja/precos.ts</code> exporta
+<code>taxa</code> e <code>comDesconto</code>, e quem precisa importa dali. Quando o agrupamento é mesmo
+necessário — porque são muitos nomes relacionados —, o padrão é o import de namespace:
+<code>import * as precos from './loja/precos'</code>, que dá o mesmo <code>precos.taxa</code> sem inventar
+sintaxe nova e com tree-shaking funcionando.</p>
+<p>Há uma diferença de fundo que vale entender: o namespace é um objeto mutável criado na carga, e o bundler
+não consegue provar que um membro não é usado. O <code>import * as</code> é uma ligação estática, e o
+otimizador sabe exatamente o que foi usado. Um namespace de duzentos membros entra inteiro no bundle; um
+módulo com duzentos exports entra só o que alguém importou.</p>
+<p>Some a isso a questão de ordem de carga e você tem o resumo: namespace é uma solução de escopo;
+módulo é uma solução de escopo, carregamento e análise. Quando as três coisas importam, o módulo ganha.</p>
+
+<div class="table-wrap">
+<table class="ref">
+<thead><tr><th>Critério</th><th><code>namespace</code></th><th>módulo ES</th></tr></thead>
+<tbody>
+<tr><td>escopo próprio</td><td>sim, dentro do objeto</td><td>sim, no arquivo</td></tr>
+<tr><td>carrega dependência</td><td>não; depende de ordem de script</td><td>sim, pelo <code>import</code></td></tr>
+<tr><td>tree-shaking</td><td>não: o objeto entra inteiro</td><td>sim: entra o que foi importado</td></tr>
+<tr><td>fusão entre arquivos</td><td>sim, por declaração repetida</td><td>não; o nome é do módulo</td></tr>
+<tr><td>funciona em <code>.d.ts</code> global</td><td>sim, é o caso principal</td><td>só com <code>declare module</code></td></tr>
+<tr><td>recomendado hoje</td><td>só para tipos globais</td><td>para todo o código de aplicação</td></tr>
+</tbody>
+</table>
+</div>
+
+<div class="tryts" data-goal="ok:;;js:Precos = Loja.Precos || (Loja.Precos = {})">
+  <p class="try-task">Um namespace dentro do outro: <code>Loja.Precos</code>. O acesso de fora errou o nome
+  do membro. Corrija e veja no JavaScript emitido como o aninhado é montado — um segundo IIFE que cria
+  <code>Loja.Precos</code> se ele ainda não existir.</p>
+<pre class="ts">namespace Loja {
+  export namespace Precos {
+    export const taxa = 0.1;
+  }
+}
+
+console.log(Loja.Precos.taxas);
+</pre>
+<pre class="out">
+diagnósticos
+  TS2551 · linha 7, coluna 25 · Property 'taxas' does not exist on type 'typeof Precos'. Did you mean 'taxa'?
+js emitido
+  "use strict";
+  var Loja;
+  (function (Loja) {
+      let Precos;
+      (function (Precos) {
+          Precos.taxa = 0.1;
+      })(Precos = Loja.Precos || (Loja.Precos = {}));
+  })(Loja || (Loja = {}));
+  console.log(Loja.Precos.taxas);
+rodou
+  (sem saída no console)
+</pre>
+<pre class="solucao">namespace Loja {
+  export namespace Precos {
+    export const taxa = 0.1;
+  }
+}
+
+console.log(Loja.Precos.taxa);
+</pre>
+</div>
+
+<h2>7. Onde o namespace ainda vale a pena</h2>
+<p>Três lugares, e todos têm a ver com tipo, não com execução. O primeiro é o arquivo <code>.d.ts</code> de
+biblioteca global, que já apareceu na seção 5. O segundo é a fusão para acrescentar método estático a uma
+função ou classe existente — é assim que muita biblioteca declara <code>express.json</code> ao lado de
+<code>express()</code>.</p>
+<p>O terceiro é o aumento de tipo de terceiros. Quando a Ana precisou acrescentar um campo ao
+<code>Request</code> do Express, o caminho foi um arquivo com <code>declare global { namespace
+Express { interface Request { cliente?: string } } }</code>. O namespace ali é o endereço do tipo dentro da
+biblioteca, e a fusão de interface faz o resto. É o mesmo mecanismo da aula de <code>export type</code>, com
+outra roupa.</p>
+<p>Fora disso, o custo aparece rápido. Namespace declarado dentro de um módulo não se funde com nada,
+confunde quem lê e não é apagável pelo bundler. Em código de aplicação novo, o veredito é simples: não use.
+Se você precisa agrupar, crie uma pasta; se precisa de um nome curto, crie um arquivo <code>index.ts</code>.</p>
+<div class="cenario">
+<p class="cen-titulo">A biblioteca sem tipos e o declare de emergência</p>
+<p>Uma biblioteca de impressão de cupom não publicava tipos. O editor sublinhava <code>Impressora.cupom</code>
+com <code>TS2503</code>, “Cannot find namespace 'Impressora'”. O time escreveu um
+<code>impressora.d.ts</code> com <code>declare namespace Impressora</code> e as três funções que realmente
+usavam — nada além disso. Funcionou por dois anos; o risco continuou sendo o mesmo: se a biblioteca mudasse
+uma assinatura, o compilador não teria como saber.</p>
+</div>
+
+<p>Existe ainda um caso de transição: projeto em migração de script global para módulo. Aí o namespace serve
+de andaime — mantém os nomes funcionando enquanto os arquivos viram módulos, um por vez. O andaime sai no
+fim da obra.</p>
+
+<h2>8. O custo escondido: nada é apagável</h2>
+<p>Namespace gera código, sempre. Um arquivo com um namespace de trinta membros produz um IIFE de trinta
+atribuições, mesmo que ninguém use nada. E não é descuido do compilador: o objeto é mutável, então qualquer
+código — inclusive código de outra biblioteca — pode pendurar propriedades nele em tempo de execução. O
+otimizador não tem como provar que um membro é morto.</p>
+<p>Em projeto pequeno, o desperdício é irrelevante. Em biblioteca publicada, ele vira reclamação de tamanho
+de bundle: o usuário importa uma função e leva o namespace inteiro. Foi por isso que bibliotecas grandes
+reescreveram a API em módulos, e por isso que os pacotes antigos têm versão “ESM” com o mesmo nome.</p>
+<p>Há também o custo de leitura. Num arquivo com namespace, você não sabe o que vem de onde: dentro do bloco,
+todos os nomes parecem locais, e os que vêm de fora do arquivo dependem de ordem de carregamento global. Num
+módulo, cada dependência está escrita no topo, e o grafo é explícito. Essa diferença é a que mais pesa no dia
+a dia de quem entra no projeto depois.</p>
+<p>Vale medir antes de decidir. O comando <code>npx tsc --outDir dist</code> seguido de uma olhada no
+arquivo emitido mostra o tamanho do IIFE; se ele tem trinta linhas, não é problema de ninguém. O problema
+aparece em biblioteca compartilhada por dez projetos, onde cada um paga o custo inteiro.</p>
+
+<p>Nada disso é motivo para sair reescrevendo código antigo que funciona. É motivo para não criar namespace
+novo em 2025 e para tratar cada um que aparece como candidato a virar arquivo quando houver tempo.</p>
+
+<h2>9. Os erros que aparecem</h2>
+<p>Quatro códigos cobrem quase tudo. <code>TS2339</code> é o membro que não existe no objeto — quase sempre
+falta de <code>export</code> dentro do namespace ou nome errado no acesso. <code>TS2709</code> é o namespace
+usado como tipo: <code>const preco: Loja</code> não faz sentido, porque <code>Loja</code> é um objeto, não
+uma forma. <code>TS2503</code>, “Cannot find namespace 'X'”, é o namespace que o arquivo não conhece; aparece
+em projeto sem a declaração carregada ou com <code>types</code> limitando os pacotes.</p>
+<p>O quarto é <code>TS2451</code>, o membro duplicado na fusão. Ele é o mais chato dos quatro porque o
+conserto não é sintático: duas pessoas declararam a mesma coisa, e alguém precisa decidir qual fica. Ver o
+código é fácil; a conversa é que dá trabalho.</p>
+<p>Além dos códigos, há a família de erros que o compilador não pega: <code>Loja is not defined</code> por
+ordem de script, <code>Loja.formatar is not a function</code> por declaração que não corresponde à
+implementação, e comportamento diferente entre o navegador e o Node pela mesma razão. São erros de
+carregamento, e a única defesa é migrar para módulos, onde a ordem é consequência do grafo.</p>
+
+<div class="table-wrap">
+<table class="ref">
+<thead><tr><th>Código</th><th>O que dizer em voz alta</th><th>Conserto</th></tr></thead>
+<tbody>
+<tr><td><code>TS2339</code></td><td>“esse membro não está no objeto”</td><td>acrescentar <code>export</code> ou corrigir o nome</td></tr>
+<tr><td><code>TS2709</code></td><td>“namespace não é tipo”</td><td>usar uma interface de dentro dele</td></tr>
+<tr><td><code>TS2503</code></td><td>“não conheço esse namespace”</td><td>incluir o <code>.d.ts</code> ou o <code>reference</code></td></tr>
+<tr><td><code>TS2451</code></td><td>“dois arquivos declararam o mesmo membro”</td><td>renomear um dos dois</td></tr>
+</tbody>
+</table>
+</div>
+
+<div class="tryts" data-goal="ok:;;rodou:Café 4.5">
+  <p class="try-task">A anotação tenta usar o namespace como se fosse o formato de um produto, e o
+  compilador recusa com <code>TS2709</code>. O tipo mora <em>dentro</em> do namespace: anote com
+  <code>Loja.Produto</code> e veja o café sair na saída.</p>
+<pre class="ts">namespace Loja {
+  export interface Produto {
+    nome: string;
+    preco: number;
+  }
+}
+
+const cafe: Loja = { nome: 'Café', preco: 4.5 };
+
+console.log(cafe.nome, cafe.preco);
+</pre>
+<pre class="out">
+diagnósticos
+  TS2709 · linha 8, coluna 13 · Cannot use namespace 'Loja' as a type.
+js emitido
+  "use strict";
+  const cafe = { nome: 'Café', preco: 4.5 };
+  console.log(cafe.nome, cafe.preco);
+rodou
+  Café 4.5
+</pre>
+<pre class="solucao">namespace Loja {
+  export interface Produto {
+    nome: string;
+    preco: number;
+  }
+}
+
+const cafe: Loja.Produto = { nome: 'Café', preco: 4.5 };
+
+console.log(cafe.nome, cafe.preco);
+</pre>
+</div>
+
+<h2>10. Migrando um namespace para módulos</h2>
+<p>O roteiro é mecânico e o time da Ana já fez duas vezes. Primeiro, cada namespace vira um arquivo: os
+membros exportados viram <code>export</code> de módulo, os não exportados continuam privados ao arquivo. O
+nome do arquivo é o nome que o namespace tinha em minúscula. Depois, cada uso de
+<code>Loja.Precos.comDesconto</code> vira <code>comDesconto</code> importado de
+<code>'./loja/precos'</code> — e é aqui que a ferramenta de renomeação do editor economiza o dia.</p>
+<p>O passo mais delicado é o que ninguém lembra: a ordem de carga. Num projeto de namespaces, o
+<code>&lt;script&gt;</code> do HTML ou o <code>require</code> do Node tinham uma ordem escolhida a dedo.
+Num mundo de módulos, essa ordem é derivada do grafo, e arquivos que dependiam de já estar carregados
+passam a falhar na primeira vez. A varredura é simples: procure quem usa um namespace antes de declará-lo,
+porque esse alguém dependia da ordem.</p>
+<p>O último passo é a limpeza. Depois que tudo é módulo, os arquivos não precisam mais de
+<code>/// &lt;reference&gt;</code>, e o <code>namespace</code> que sobrou em algum lugar pode ser apagado —
+a não ser que ele seja a declaração de uma biblioteca global, caso em que ele fica e ganha um comentário
+dizendo por quê.</p>
+<p>A recompensa aparece no build: o bundle encolhe, a ordem deixa de ser problema e o editor passa a saber
+exatamente de onde vem cada nome. É a diferença entre um projeto que se explica pela estrutura de pastas e
+um que se explica por um documento que ninguém manteve atualizado.</p>
+
+<div class="cenario">
+<p class="cen-titulo">O prefixo que ficou em duzentos lugares</p>
+<p>Depois da migração, o código continuava chamando <code>Loja.Precos.comDesconto</code>, porque um
+<code>export * as Loja</code> mantinha o nome antigo vivo. Funcionava, mas cada import carregava a loja
+inteira e o tree-shaking não cortava nada. O conserto foi trocar o barril por imports diretos, arquivo por
+arquivo, começando pelos mais usados. Levou duas tardes e reduziu o bundle em quarenta por cento.</p>
+</div>
+
+<div class="mc" data-answer="1"><p class="mc-q">1. O <code>export</code> dentro de um <code>namespace</code>
+significa o quê?</p>
+<label><input type="radio" name="q1"> que o membro é público dentro do namespace; o arquivo continua script</label>
+<label><input type="radio" name="q1"> que o arquivo virou um módulo ES</label>
+<label><input type="radio" name="q1"> que o membro será apagado do JavaScript emitido</label>
+</div>
+<div class="mc" data-answer="3"><p class="mc-q">2. Dois arquivos declaram <code>namespace Loja</code> com o
+mesmo membro <code>taxa</code>. O que acontece?</p>
+<label><input type="radio" name="q2"> o segundo sobrescreve o primeiro em silêncio</label>
+<label><input type="radio" name="q2"> os dois são ignorados até alguém usar</label>
+<label><input type="radio" name="q2"> o compilador acusa <code>TS2451</code>: fusão não é sobrescrita</label>
+</div>
+<div class="mc" data-answer="2"><p class="mc-q">3. Qual é o substituto moderno de um namespace de aplicação?</p>
+<label><input type="radio" name="q3"> uma classe com membros estáticos</label>
+<label><input type="radio" name="q3"> um arquivo com <code>export</code>, importado de onde é usado</label>
+<label><input type="radio" name="q3"> um objeto congelado pendurado em <code>globalThis</code></label>
+</div>
+
+<div class="exercise">
+<p class="ex-titulo">Complete o namespace e o acesso</p>
+<div class="ex-code">namespace Loja {
+  <input data-answer="export"> const taxa = 0.1;
+
+  export namespace Precos {
+    export function comDesconto(preco: number): number {
+      return preco * (1 - taxa);
+    }
+  }
+}
+
+console.log(Loja.<input data-answer="Precos">.comDesconto(10));</div>
+<p class="ex-dica">Dica: a primeira lacuna é a palavra que torna o membro público dentro do namespace. A
+segunda é o nível intermediário do caminho até <code>comDesconto</code>.</p>
+</div>
+
+<h2>Resumo</h2>
+<p><code>namespace</code> é a formalização do IIFE com objeto que o JavaScript usava antes dos módulos:
+agrupa nomes num objeto e emite esse objeto na carga do arquivo. Dentro dele, o <code>export</code> marca o
+que é público — e não tem nada a ver com export de módulo; sem ele, o membro existe no JavaScript e não no
+objeto, o que gera <code>TS2339</code> no primeiro acesso de fora. Namespaces aninhados são objetos dentro
+de objetos, e o emit mostra o segundo IIFE criando o nível intermediário. Dois arquivos podem fundir o mesmo
+namespace, desde que sejam scripts, e falham com <code>TS2451</code> quando declaram o mesmo membro, porque
+fusão não é sobrescrita. <code>declare namespace</code> descreve biblioteca global sem gerar código, e é o
+uso que sobreviveu ao tempo, junto com a fusão para acrescentar tipos a terceiros. Para aplicação, módulos
+ES fazem o mesmo trabalho melhor: escopo por arquivo, dependência explícita, ordem derivada do grafo e
+tree-shaking que funciona. O custo escondido do namespace é justamente esse — o objeto é mutável, então
+nada pode ser provado morto e o bundle carrega tudo. Use namespace para descrever tipos globais; use arquivo
+para o resto. Na próxima aula, o formato em que essas declarações globais vivem: os arquivos
+<code>.d.ts</code>.</p>
+
+<div class="pager"></div>
+</div>
+</main>
+</div>
+
+<script src="assets/site.js"></script>
+</body>
+</html>

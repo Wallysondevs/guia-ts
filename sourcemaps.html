@@ -1,0 +1,487 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Source maps | Guia TypeScript</title>
+<meta name="description" content="Source maps na loja da Ana: como o navegador volta do JavaScript gerado ao .ts original, sourceMap no tsc, --sourcemap no esbuild e no Vite, declarationMap e os mapas em produção.">
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="assets/style.css">
+<script>(function(){try{var t=localStorage.getItem("tema");if(t)document.documentElement.setAttribute("data-theme",t);}catch(e){}})();</script>
+</head>
+<body>
+<div class="layout">
+<nav class="sidebar" id="sidebar" aria-label="Tópicos"></nav>
+<main class="main">
+<div class="content">
+<div class="pager"></div>
+
+<h1>Source <span class="hl">maps</span></h1>
+<p class="intro">Um cliente da Ana reclamou que o botão de finalizar pedido não funcionava. Ela abriu o console
+do navegador e encontrou <code>TypeError: t is not a function</code> em <code>main.js:1:48213</code> — uma
+linha, uma coluna, nenhum nome que exista no código dela. O culpado não era o erro em si: era o fato de ela
+estar lendo o arquivo errado. O navegador roda o JavaScript que o build gerou, não o TypeScript que ela
+escreveu, e sem um <strong>source map</strong> os dois não têm nenhuma ligação. Nesta aula a Ana liga esse
+mapa, entende o que tem dentro dele e descobre por que ele às vezes aponta para o lugar certo e às vezes
+mostra um código que ela nunca escreveu.</p>
+
+<div class="note">
+<strong>Você vai aprender</strong>
+<ul>
+  <li>O que é um source map e por que o navegador precisa dele.</li>
+  <li>O que tem dentro do arquivo <code>.map</code>: <code>sources</code>, <code>mappings</code>, <code>sourcesContent</code>.</li>
+  <li>Como ligar o mapa no <code>tsc</code>, no esbuild e no Vite.</li>
+  <li>Por que baixar o alvo do compilador embaralha a linha que o depurador mostra.</li>
+  <li>Como usar o mapa para achar um bug de conta — e o que ele não conserta.</li>
+  <li>O que é <code>declarationMap</code> e para que serve num pacote publicado.</li>
+  <li>O que decidir sobre o mapa em produção.</li>
+</ul>
+</div>
+
+<h2>1. O erro que apontou para o arquivo errado</h2>
+<p>Quando o build termina, o arquivo que vai para o navegador não é o que a Ana escreveu. Ele passou por três
+transformações: as anotações de tipo foram apagadas, os módulos foram juntados e os nomes locais foram
+encurtados. A função que ela chamou de <code>calcularTotalDoPedido</code> virou <code>t</code>; o arquivo
+<code>src/pedidos/total.ts</code> virou a linha 1 de <code>main.js</code>. Para o computador está tudo certo —
+o comportamento é idêntico. Para quem depura, é um mapa perdido.</p>
+<p>Sem um mapa, o depurador só pode falar do que existe: o arquivo gerado. Ele mostra <code>main.js</code>,
+linha 1, coluna 48213, e a variável <code>t</code>. Você não tem como saber de qual função se trata sem
+procurar no código minificado, o que é pior do que adivinhar. A mensagem de erro aponta para um lugar que não
+existe no seu projeto, e o tempo que você gasta traduzindo é maior que o tempo de consertar.</p>
+<p>O source map resolve isso com uma ideia simples: um arquivo à parte que diz “a posição X do arquivo gerado
+corresponde à posição Y do arquivo original”. O navegador lê esse arquivo e passa a mostrar
+<code>total.ts:14</code> no lugar de <code>main.js:1</code>. Não muda em nada o que roda; muda onde você olha.
+É o tipo de recurso que não dá para ver funcionando e que você sente falta no minuto em que falta.</p>
+<p>O detalhe histórico que ajuda a entender: o mapa nasceu para JavaScript minificado, não para TypeScript.
+A indústria já tinha o problema de depurar arquivo minificado quando o TypeScript chegou, e o formato foi
+reaproveitado. É por isso que o mapa fala de “arquivo original” e não de “arquivo TypeScript”: o original
+pode ser <code>.ts</code>, <code>SCSS</code>, <code>JSX</code> ou qualquer coisa que um build transforme.</p>
+
+<h2>2. O que tem dentro do arquivo .map</h2>
+<p>O mapa é um JSON, e é menor do que parece. Os campos que importam são cinco, e cada um responde a uma
+pergunta do depurador. Vale conhecer cada peça, porque metade dos problemas de mapa é um desses campos
+apontando para o lugar errado — e a mensagem de erro do navegador não fala deles.</p>
+
+<dl class="anatomy">
+<dt>version</dt>
+<dd>A versão do formato. Hoje é <code>3</code> em tudo que você vai encontrar; se aparecer outro número, é
+sinal de ferramenta antiga ou de arquivo corrompido.</dd>
+<dt>file</dt>
+<dd>O nome do arquivo gerado a que este mapa pertence. Serve para o depurador conferir se pegou o mapa certo
+— mapa de outro arquivo produz linha errada sem aviso.</dd>
+<dt>sources</dt>
+<dd>A lista de arquivos originais, com caminho relativo ao mapa. É aqui que o depurador busca o
+<code>.ts</code>. Caminho errado significa “não achei o arquivo original”, e o depurador cai de volta no
+gerado.</dd>
+<dt>sourcesContent</dt>
+<dd>Opcional: o texto dos originais embutido no mapa. Com ele, o depurador mostra o código mesmo quando o
+servidor não publica o <code>.ts</code> — e é também o campo que expõe o seu código a quem baixar o
+mapa.</dd>
+<dt>mappings</dt>
+<dd>A tradução propriamente dita, codificada em Base64 VLQ para ocupar pouco espaço. É a lista de pares
+“posição gerada → posição original”, com o nome do símbolo quando existe.</dd>
+<dt>names</dt>
+<dd>Os nomes originais dos símbolos que foram renomeados. É daqui que o depurador tira
+<code>calcularTotalDoPedido</code> quando o arquivo gerado tem <code>t</code>.</dd>
+</dl>
+
+<p>O arquivo gerado aponta para o mapa com um comentário na última linha:
+<code>//# sourceMappingURL=main.js.map</code>. O navegador lê esse comentário, baixa o mapa e monta a
+tradução. Se o comentário estiver lá e o mapa não existir, o console mostra um aviso de 404 e você continua
+vendo o arquivo gerado. Se o mapa existir e o comentário não, o navegador nem tenta — é o caso dos mapas
+“escondidos”, que você vai ver na seção 8.</p>
+
+<h2>3. Ligando o mapa no tsc</h2>
+<p>No <code>tsconfig.json</code>, uma opção liga o mapa: <code>"sourceMap": true</code>. A partir daí, cada
+<code>main.js</code> ganha um <code>main.js.map</code> ao lado e o comentário no fim. Existem variações:
+<code>inlineSourceMap</code> põe o mapa dentro do próprio <code>.js</code> em Base64, o que evita um arquivo
+mas engorda o pacote; <code>inlineSources</code> embute o texto do <code>.ts</code> no mapa; e
+<code>sourceRoot</code> prefixa o caminho dos originais, útil quando os arquivos são servidos de outra
+máquina.</p>
+
+<pre class="term">ana@notebook:~/loja$ npx tsc -p tsconfig.build.json --sourceMap
+
+ana@notebook:~/loja$ tail -c 300 dist/main.js
+  console.log(total);
+}
+//# sourceMappingURL=main.js.map
+
+ana@notebook:~/loja$ head -c 300 dist/main.js.map
+{"version":3,"file":"main.js","sourceRoot":"","sources":["../src/main.ts"],
+"sourcesContent":["const precos = [4.5, 12.9];\nconst total = precos.reduce(..."],
+"names":[],"mappings":"AAAA,MAAM,MAAM,GAAG,CAAC,GAAG,EAAE,IAAI,CAAC,CAAC"}</pre>
+
+<p>Repare em dois detalhes que explicam a maioria dos mapas quebrados. O primeiro é o caminho:
+<code>../src/main.ts</code> é relativo ao mapa, que está em <code>dist/</code>. Se você publicar só
+<code>dist/</code>, esse caminho não existe no servidor — e é por isso que o <code>sourcesContent</code>
+importa: com o texto embutido, o depurador não precisa do arquivo original para mostrar o código. O segundo é
+que o <code>sourcesContent</code> só aparece quando você liga <code>inlineSources</code>; o exemplo acima tem
+porque a Ana ligou.</p>
+<p>Sem <code>sourcesContent</code> e sem os <code>.ts</code> publicados, o mapa continua funcionando para
+números de linha e nomes, mas o depurador mostra o esqueleto vazio no lugar do código. É um meio-termo
+razoável para projeto interno e ruim para depuração de produção, onde você não tem o projeto aberto na
+máquina.</p>
+<p>Uma opção vizinha, <code>declarationMap</code>, faz o mesmo para os arquivos <code>.d.ts</code>: gera um
+<code>.d.ts.map</code> que liga a declaração ao fonte. O efeito prático é o “ir para a definição” atravessar
+a fronteira do pacote e abrir o <code>.ts</code> em vez do <code>.d.ts</code>. Em monorepo, é a diferença
+entre depurar a sua biblioteca e depurar a declaração dela.</p>
+
+<h2>4. O mapa no esbuild e no Vite</h2>
+<p>No esbuild, a opção é <code>--sourcemap</code>, e o padrão gera o arquivo externo com o comentário no fim.
+Existem três variações: <code>--sourcemap=inline</code> embute no pacote,
+<code>--sourcemap=external</code> gera o arquivo sem o comentário e <code>--sourcemap=both</code> faz as duas
+coisas. No Vite, a opção fica no <code>vite.config.ts</code>, em <code>build.sourcemap</code>, e aceita
+<code>true</code>, <code>'inline'</code> e <code>'hidden'</code>. O <code>'hidden'</code> é o favorito de
+quem usa serviço de monitoramento de erro: o mapa existe para ser enviado ao serviço, mas o comentário não é
+publicado, então ninguém no navegador o encontra por acidente.</p>
+<p>Há uma diferença de comportamento que confunde. Em desenvolvimento, o Vite já entrega os seus
+<code>.ts</code> e o navegador os mostra direto, sem mapa nenhum — o mapa só entra em cena quando o arquivo
+foi transformado. Já no build, tudo é empacotado e minificado, e o mapa é a única ponte. É comum a pessoa
+depurar por semanas em desenvolvimento sem nunca ter visto um mapa e concluir que o assunto não existe.</p>
+<p>No Node, o mapa também precisa ser ativado na execução: <code>node --enable-source-maps dist/main.js</code>
+faz o rastro de pilha usar o mapa. Sem essa opção, o erro mostra a linha do <code>.js</code> e a pilha inteira
+com nomes que você não reconhece. É a mesma ideia do navegador, aplicada ao servidor.</p>
+<pre class="term">ana@notebook:~/loja$ node dist/main.js
+
+/home/ana/loja/dist/main.js:1
+const t=[4.5,12.9].reduce((e,o)=>e+o,0);throw new Error("pedido inválido");
+
+Error: pedido inválido
+    at main.js:1:52
+
+ana@notebook:~/loja$ node --enable-source-maps dist/main.js
+
+Error: pedido inválido
+    at conferirPedido (src/pedidos/total.ts:14:11)</pre>
+
+<p>Por último, a opção que muita gente esquece: um build com <code>--minify</code> e sem mapa é o pior dos
+mundos para depurar. Se você minifica, gere mapa. Se não quer publicar o mapa, gere e envie para o serviço de
+erro; o que não vale é minificar e ficar sem nenhum dos dois.</p>
+
+<h2>5. A linha que muda quando o alvo é antigo</h2>
+<p>O mapa não serve só para nomes encurtados. Ele serve, principalmente, para código reescrito. Quando você
+compila para um alvo antigo, o <code>tsc</code> não só apaga tipos: ele reescreve estruturas inteiras.
+<code>class</code> vira função, <code>async</code> vira máquina de estados, <code>for...of</code> vira laço com
+índice, e cada reescrita muda a contagem de linhas do arquivo gerado. Uma classe de três linhas pode virar
+quarenta linhas de JavaScript, todas elas antes do seu código de verdade.</p>
+<p>A caixa abaixo mostra o fenômeno com o exemplo mais comum: herança. No JavaScript antigo, estender uma
+classe exige uma função auxiliar, a <code>__extends</code>, que o compilador injeta no topo do arquivo. Ela tem
+umas quinze linhas que não existem no seu código. Sem mapa, um erro na linha 4 da sua classe aparece na linha
+22 do arquivo gerado; com mapa, o depurador continua dizendo linha 4.</p>
+
+<div class="tryts" data-goal="ok:;;js:var __extends;;rodou:Café" data-target="ES5">
+  <p class="try-task">Esta caixa compila para ES5. Crie uma classe <code>Cafe</code> que estende
+  <code>Bebida</code> e use um objeto dela, até o painel compilar sem erro, o JavaScript emitido mostrar o
+  auxiliar <code>__extends</code> e o console imprimir <code>Café</code>.</p>
+<pre class="ts">class Bebida {
+  constructor(readonly nome: string) {}
+}
+
+const bebida = new Bebida('Café');
+
+console.log(bebida.nome);
+</pre>
+<pre class="out">
+diagnósticos
+  nenhum — compila sem erro
+js emitido
+  "use strict";
+  var Bebida = /** @class */ (function () {
+      function Bebida(nome) {
+          this.nome = nome;
+      }
+      return Bebida;
+  }());
+  var bebida = new Bebida('Café');
+  console.log(bebida.nome);
+rodou
+  Café
+</pre>
+<pre class="solucao">class Bebida {
+  constructor(readonly nome: string) {}
+}
+
+class Cafe extends Bebida {
+  constructor() {
+    super('Café');
+  }
+}
+
+const bebida = new Cafe();
+
+console.log(bebida.nome);
+</pre>
+</div>
+
+<p>Role o painel até a seção “js emitido” e conte as linhas antes de chegar em
+<code>var Bebida = /** @class */</code>. Cada uma delas é uma linha que o depurador teria de atravessar sem
+mapa. O comentário <code>/** @class */</code> é um resquício do compilador, útil justamente para quem lê o
+arquivo gerado e quer achar onde começa o seu código.</p>
+<p>O mesmo acontece com <code>async</code>: um alvo ES5 transforma uma função assíncrona numa máquina de
+estados com dois auxiliares, <code>__awaiter</code> e <code>__generator</code>, que ocupam dezenas de linhas.
+Se o seu projeto precisa de ES5, o mapa não é luxo: é a única forma de depurar. Se não precisa, suba o alvo —
+menos transformação significa mapa mais fiel e arquivo final menor.</p>
+
+<div class="cenario">
+<p class="cen-titulo">O depurador abria o arquivo gerado</p>
+<p>A Ana colocou um <code>debugger</code> na função de total e o navegador parou em
+<code>main.js:1</code>, com a variável <code>t</code>. Ela passou uma tarde procurando um problema de mapa
+quando o problema era de configuração: o <code>sourceMap</code> estava desligado no
+<code>tsconfig.build.json</code> dela. Ligar a opção, refazer o build e recarregar com o painel de fontes
+aberto devolveu o nome original, o arquivo <code>.ts</code> e a linha certa. Antes de investigar o mapa,
+confira se ele existe.</p>
+</div>
+
+<h2>6. Depurar com o mapa: o que ele não conserta</h2>
+<p>Com o mapa ligado, o depurador mostra o seu arquivo, com os seus nomes, e o ponto de parada funciona. Isso
+muda o trabalho de depuração, mas não muda o programa. A caixa abaixo é o lembrete: o mapa leva você até a
+linha do <code>return</code>, e é ali que você descobre que a fórmula está errada. Nenhum mapa conserta
+fórmula.</p>
+<p>O exercício é o desconto da loja. A função promete aplicar uma taxa, mas multiplica o preço pela taxa em
+vez de tirar a taxa do preço. O código compila, os tipos batem, o build passa, e o cliente paga 6,58 por um
+pão de 32,90. É o tipo de bug que o depurador encontra em trinta segundos, desde que você esteja olhando para
+a linha certa — e é aí que o mapa ganha o salário.</p>
+
+<div class="tryts" data-goal="rodou:26.32">
+  <p class="try-task">A função <code>comDesconto</code> deveria aplicar 20% de desconto sobre 32,90, mas
+  devolve o valor da taxa. Corrija a fórmula até o painel imprimir <code>26.32</code>.</p>
+<pre class="ts">function comDesconto(preco: number, taxa: number): number {
+  return preco * taxa;
+}
+
+console.log(comDesconto(32.9, 0.2).toFixed(2));
+</pre>
+<pre class="out">
+diagnósticos
+  nenhum — compila sem erro
+js emitido
+  "use strict";
+  function comDesconto(preco, taxa) {
+      return preco * taxa;
+  }
+  console.log(comDesconto(32.9, 0.2).toFixed(2));
+rodou
+  6.58
+</pre>
+<pre class="solucao">function comDesconto(preco: number, taxa: number): number {
+  return preco * (1 - taxa);
+}
+
+console.log(comDesconto(32.9, 0.2).toFixed(2));
+</pre>
+</div>
+
+<p>No navegador, o roteiro é este: abra o painel de fontes, procure o arquivo <code>.ts</code> (ele aparece na
+árvore quando o mapa está certo), clique na margem da linha do <code>return</code> e execute de novo. Pare a
+execução, inspecione <code>preco</code> e <code>taxa</code>, avalie <code>preco * taxa</code> no console e
+compare com <code>preco * (1 - taxa)</code>. Ver os dois números lado a lado resolve mais rápido que reler a
+função.</p>
+<p>Um truque que economiza tempo: com o mapa, o depurador aceita <code>console.log</code> na linha do seu
+<code>.ts</code> e mostra o resultado como se o código não tivesse sido transformado. Você pode até escrever
+um <code>debugger</code> temporário no fonte TypeScript e esquecer de tirar — ele para na linha certa, e o
+esquecimento aparece no teste, não em produção.</p>
+
+<h2>7. Quando o mapa não é suficiente</h2>
+<p>Há casos em que o código gerado não é uma tradução linha a linha, e sim outro programa. O exemplo clássico
+é o laço com <code>let</code> compilado para ES5: para preservar o escopo de bloco, o compilador cria uma
+função auxiliar e move o corpo do laço para dentro dela. O resultado tem uma função que você nunca escreveu,
+chamada <code>_loop_1</code>, e o mapa precisa mapear o interior dela para o seu laço.</p>
+<p>Nesse caso, o mapa funciona — mas o comportamento do programa também muda se você escrever
+<code>var</code>. A caixa abaixo é a demonstração: com <code>var</code>, as três funções enxergam o mesmo
+<code>i</code>, que já terminou em 3; com <code>let</code>, cada iteração tem o seu. O JavaScript gerado para
+o segundo caso é bem diferente do primeiro, e é por isso que o depurador no ES5 mostra um código que não
+parece o seu.</p>
+
+<div class="tryts" data-goal="rodou:0,1,2;;js:_loop_1" data-target="ES5">
+  <p class="try-task">As três funções guardadas deveriam imprimir <code>0,1,2</code>, mas imprimem o mesmo
+  número três vezes. Troque <code>var</code> por <code>let</code> no laço até o painel imprimir
+  <code>0,1,2</code> e o JavaScript emitido mostrar o auxiliar <code>_loop_1</code>.</p>
+<pre class="ts">const descontos: (() =&gt; number)[] = [];
+
+for (var i = 0; i &lt; 3; i++) {
+  descontos.push(() =&gt; i);
+}
+
+console.log(descontos.map((d) =&gt; d()).join(','));
+</pre>
+<pre class="out">
+diagnósticos
+  nenhum — compila sem erro
+js emitido
+  "use strict";
+  var descontos = [];
+  for (var i = 0; i &lt; 3; i++) {
+      descontos.push(function () { return i; });
+  }
+  console.log(descontos.map(function (d) { return d(); }).join(','));
+rodou
+  3,3,3
+</pre>
+<pre class="solucao">const descontos: (() =&gt; number)[] = [];
+
+for (let i = 0; i &lt; 3; i++) {
+  descontos.push(() =&gt; i);
+}
+
+console.log(descontos.map((d) =&gt; d()).join(','));
+</pre>
+</div>
+
+<p>Há ainda os casos em que o mapa simplesmente não representa o que aconteceu: código gerado por
+transformação de JSX, CSS-in-JS, macro de compilação. Nesses, o mapa aponta para o lugar mais próximo, e você
+aprende a desconfiar da coluna. Também há o caso clássico do mapa velho: você mudou o arquivo, o build não
+rodou e o navegador usa o mapa antigo. O sintoma é o depurador mostrar uma linha que não corresponde ao
+código — sinal de cache, não de mapa quebrado.</p>
+
+<div class="cenario">
+<p class="cen-titulo">O mapa estava velho e a linha não batia</p>
+<p>Depois de mover uma função de arquivo, a Ana parou num ponto que não existia: o depurador mostrava a linha
+12 de <code>total.ts</code>, e na linha 12 havia um comentário. O build não tinha rodado desde a mudança, mas o
+servidor servia o <code>.js</code> da versão nova por causa do cache. A pista é sempre a mesma: a linha não faz
+sentido no código que você está lendo. Antes de suspeitar do mapa, olhe o horário dos arquivos em
+<code>dist</code> e rode o build de novo.</p>
+</div>
+
+<h2>8. Mapa em produção: publicar, esconder ou enviar</h2>
+<p>Três estratégias são usadas no mercado, e a escolha depende de quem vai ler o erro. A primeira é publicar
+o mapa junto com o pacote: qualquer pessoa abre o painel de fontes e lê o seu código TypeScript original. É
+ótimo para projeto aberto e aceitável para site interno; para produto comercial, é entregar o código de
+graça.</p>
+<p>A segunda é gerar o mapa sem publicar: você guarda o arquivo no servidor, sobe apenas o pacote. Serve para
+depurar com o mapa na mão, mas não ajuda quando o erro acontece na máquina do cliente. A terceira é gerar o
+mapa e enviá-lo ao serviço de monitoramento de erro — Sentry, Bugsnag, Rollbar —, que traduz o rastro de
+pilha do lado dele. Para isso, o mapa precisa incluir <code>sourcesContent</code>, porque o serviço não tem
+acesso ao seu repositório; e o comentário <code>sourceMappingURL</code> pode ser omitido, que é o modo
+<code>'hidden'</code> do Vite e o <code>--sourcemap=external</code> do esbuild.</p>
+
+<div class="table-wrap">
+<table class="ref">
+<thead><tr><th>Ferramenta</th><th>Opção</th><th>Resultado</th></tr></thead>
+<tbody>
+<tr><td>tsc</td><td><code>"sourceMap": true</code></td><td><code>.js.map</code> ao lado, com comentário</td></tr>
+<tr><td>tsc</td><td><code>"inlineSourceMap": true</code></td><td>mapa em Base64 dentro do <code>.js</code></td></tr>
+<tr><td>esbuild</td><td><code>--sourcemap</code></td><td>arquivo externo com comentário</td></tr>
+<tr><td>esbuild</td><td><code>--sourcemap=external</code></td><td>arquivo externo sem comentário</td></tr>
+<tr><td>Vite</td><td><code>build.sourcemap: true</code></td><td>mapa publicado em <code>dist</code></td></tr>
+<tr><td>Vite</td><td><code>build.sourcemap: 'hidden'</code></td><td>mapa gerado, sem o comentário no arquivo</td></tr>
+<tr><td>Node</td><td><code>--enable-source-maps</code></td><td>rastro de pilha traduzido no servidor</td></tr>
+</tbody>
+</table>
+</div>
+
+<div class="cenario">
+<p class="cen-titulo">O mapa publicado entregou o código</p>
+<p>A Ana publicou o site com <code>sourcemap: true</code> para facilitar a vida dela. Um mês depois, alguém
+baixou o <code>.map</code> de <code>dist</code> e leu o <code>sourcesContent</code> inteiro, com nomes de
+tabela e a lógica de desconto. Não era segredo industrial, mas também não era para estar ali. A correção foi
+trocar para <code>'hidden'</code> e enviar o mapa ao serviço de erro. Mapa é código-fonte: trate como
+código-fonte.</p>
+</div>
+
+<h2>9. declarationMap e o “ir para a definição”</h2>
+<p>Quem publica biblioteca tem um problema parecido, mas na direção contrária. O consumidor instala o pacote e
+usa <code>ctrl+clique</code> numa função; o editor abre o <code>.d.ts</code>, porque é o único arquivo que
+existe no pacote. O <code>.d.ts</code> tem a assinatura e nenhum comentário útil sobre a implementação. Com
+<code>declarationMap: true</code>, o pacote ganha um <code>.d.ts.map</code> por declaração, e o editor segue
+até o <code>.ts</code> — desde que o fonte esteja no pacote ou acessível.</p>
+<p>Isso tem um custo: o <code>.d.ts.map</code> aponta para o <code>.ts</code>, então o pacote precisa incluir
+o <code>src</code> para o salto funcionar. Muitas bibliotecas fazem exatamente isso: publicam <code>dist</code>
+e <code>src</code> só para o salto de definição. Se você não quiser publicar o fonte, deixe o
+<code>declarationMap</code> desligado: um mapa que aponta para arquivo inexistente é pior que nenhum, porque
+o editor abre uma aba vazia e você perde tempo achando que é bug.</p>
+<p>Vale notar que o <code>declarationMap</code> não tem relação com o <code>sourceMap</code>: um é para o
+depurador de runtime, o outro para o editor. Você pode ter um ligado e o outro desligado sem problema, e a
+biblioteca que quer boa experiência de consumo normalmente tem os dois.</p>
+<p>O teste é simples. Numa pasta temporária, instale o seu pacote com <code>npm pack</code> e
+<code>npm install</code> do arquivo gerado; abra um arquivo qualquer, escreva o nome de uma função exportada e
+use “ir para a definição”. Se abrir o <code>.d.ts</code>, o salto parou na declaração — o que é aceitável. Se
+abrir o <code>.ts</code> com o corpo da função, o <code>declarationMap</code> está funcionando. Se abrir uma
+aba vazia, o mapa aponta para um arquivo que você não publicou: desligue a opção ou inclua o
+<code>src</code>.</p>
+
+<h2>10. Erros comuns com mapas</h2>
+<p>O primeiro é esquecer de ligar a opção e passar horas investigando um mapa que não existe. O segundo é
+publicar o <code>dist</code> sem publicar o <code>src</code> e sem <code>inlineSources</code>: o mapa
+funciona para linha e nome, mas o depurador não mostra o código. O terceiro é o caminho relativo errado — mapa
+gerado em <code>dist/</code> apontando para <code>src/main.ts</code> em vez de
+<code>../src/main.ts</code>, o que acontece quando você move a pasta de saída e não refaz o build.</p>
+<p>O quarto é o mapa velho. Build incremental, cache do bundler e cache do servidor se combinam para servir um
+<code>.js</code> novo com um <code>.js.map</code> antigo, e o resultado é o depurador parando na linha errada
+com o código certo. Se a linha parecer impossível, apague <code>dist</code> e o cache e rode de novo. O quinto
+é minificar sem gerar mapa, que já apareceu na seção 4 e continua sendo o erro mais caro da lista.</p>
+<div class="table-wrap">
+<table class="ref">
+<thead><tr><th>Sintoma</th><th>Causa provável</th><th>O que fazer</th></tr></thead>
+<tbody>
+<tr><td>depurador mostra <code>main.js:1</code></td><td>mapa desligado ou não publicado</td><td>ligar <code>sourceMap</code> e refazer o build</td></tr>
+<tr><td>aba do <code>.ts</code> vazia</td><td>sem <code>sourcesContent</code> e sem o fonte no servidor</td><td>ligar <code>inlineSources</code></td></tr>
+<tr><td>linha que não corresponde ao código</td><td>mapa velho no cache</td><td>apagar <code>dist</code> e recompilar</td></tr>
+<tr><td>erro de 404 no console</td><td>comentário aponta para um <code>.map</code> inexistente</td><td>publicar o mapa ou usar modo escondido</td></tr>
+</tbody>
+</table>
+</div>
+
+<p>O sexto é de expectativa: achar que o mapa conserta o erro. Ele não conserta nada; ele só diz onde olhar.
+Um dos maiores ganhos de quem aprende a usar mapa é parar de procurar no arquivo errado — e descobrir que o
+bug estava no lugar onde o TypeScript não olha, como a fórmula da seção 6.</p>
+
+<h2>Resumo</h2>
+<p>Source map é um arquivo JSON que liga cada posição do JavaScript gerado à posição correspondente no arquivo
+original. Ele existe porque o build apaga tipo, junta módulo e encurta nome, e sem ele o erro em produção
+aponta para <code>main.js:1</code> com uma variável chamada <code>t</code>. Os campos que importam são
+<code>sources</code> (quais arquivos originais), <code>sourcesContent</code> (o texto deles, opcional),
+<code>names</code> (os nomes antes do minificador) e <code>mappings</code> (a tradução em Base64 VLQ). No
+<code>tsc</code> a opção é <code>sourceMap</code>; no esbuild, <code>--sourcemap</code>; no Vite,
+<code>build.sourcemap</code>; e no Node é preciso <code>--enable-source-maps</code> para o rastro de pilha
+usar o mapa. Baixar o alvo do compilador reescreve o código e injeta auxiliares como <code>__extends</code> e
+<code>_loop_1</code>, e é aí que o mapa deixa de ser conforto e passa a ser obrigatório. O mapa não conserta
+lógica: ele leva você até a linha, e a fórmula errada continua errada. Em produção, decida entre publicar,
+esconder e enviar para um serviço de erro — e lembre que <code>sourcesContent</code> é o seu código-fonte indo
+junto. Na próxima aula, a Ana mexe nas duas opções que mais mudam o formato do que sai do compilador:
+<code>target</code> e <code>lib</code>.</p>
+
+<div class="exercise">
+<p class="ex-titulo">Complete as opções de mapa</p>
+<div class="ex-code">// tsconfig.json
+{ "compilerOptions": { "sourceMap": <input data-answer="true">, "inlineSources": true } }
+
+// build no terminal
+npx esbuild src/main.ts --bundle --minify <input data-answer="--sourcemap"> --outfile=dist/main.js
+
+// execução no Node
+node <input data-answer="--enable-source-maps"> dist/main.js</div>
+<p class="ex-dica">Dica: a primeira opção é booleana e liga o <code>.js.map</code>. A segunda é a opção do
+esbuild que gera o arquivo de mapa. A terceira é a opção do Node que faz o rastro de pilha usar o mapa — sem
+ela, o servidor continua mostrando a linha do arquivo gerado.</p>
+</div>
+
+<div class="mc" data-answer="3"><p class="mc-q">1. Para que serve o campo <code>sourcesContent</code> do
+mapa?</p>
+<label><input type="radio" name="q1"> para comprimir o arquivo de mapa</label>
+<label><input type="radio" name="q1"> para listar os arquivos que o build ignorou</label>
+<label><input type="radio" name="q1"> para o depurador mostrar o código sem o <code>.ts</code> no servidor</label>
+</div>
+
+<div class="mc" data-answer="1"><p class="mc-q">2. Você compilou com <code>target: "ES5"</code> e o arquivo
+gerado ficou cheio de <code>__extends</code> e <code>__awaiter</code>. Qual é a consequência para a
+depuração?</p>
+<label><input type="radio" name="q2"> as linhas do gerado não correspondem às do fonte, e o mapa passa a ser indispensável</label>
+<label><input type="radio" name="q2"> o mapa deixa de funcionar, porque o alvo é antigo</label>
+<label><input type="radio" name="q2"> o depurador passa a mostrar o código TypeScript sem precisar de mapa</label>
+</div>
+
+<div class="mc" data-answer="2"><p class="mc-q">3. Qual é a diferença entre <code>sourceMap</code> e
+<code>declarationMap</code>?</p>
+<label><input type="radio" name="q3"> nenhuma: são dois nomes para a mesma opção</label>
+<label><input type="radio" name="q3"> um serve ao depurador em execução; o outro, ao “ir para a definição” no editor</label>
+<label><input type="radio" name="q3"> um é para TypeScript; o outro, só para React</label>
+</div>
+
+<div class="pager"></div>
+</div>
+</main>
+</div>
+
+<script src="assets/site.js"></script>
+</body>
+</html>

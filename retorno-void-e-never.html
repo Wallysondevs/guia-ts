@@ -1,0 +1,473 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>void e never: funções que não devolvem valor | Guia TypeScript</title>
+<meta name="description" content="Retorno void e never no TypeScript: a função que só age, a função que nunca termina, o que o compilador recusa em cada caso e como usar never para fechar uniões.">
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="assets/style.css">
+<script>(function(){try{var t=localStorage.getItem("tema");if(t)document.documentElement.setAttribute("data-theme",t);}catch(e){}})();</script>
+</head>
+<body>
+<div class="layout">
+<nav class="sidebar" id="sidebar" aria-label="Tópicos"></nav>
+<main class="main">
+<div class="content">
+<div class="pager"></div>
+
+<h1>Retorno <span class="hl">void</span> e never: quando não há valor</h1>
+<p class="intro">Nem toda função da loja da Ana devolve um preço. Algumas só registram um pedido, avisam a
+cozinha, gravam uma linha no histórico. Outras não devolvem nada porque nunca voltam: interrompem o programa
+com um erro. São dois mundos diferentes, e o TypeScript deu um tipo para cada um — <code>void</code> para a
+função que age e termina, <code>never</code> para a que não termina. Nesta aula a Ana aprende a anotar os
+dois, a reconhecer quando o compilador está cobrando a diferença e a usar <code>never</code> como fecho de
+união. O motor roda o compilador de verdade dentro da caixa.</p>
+
+<div class="note">
+<strong>Você vai aprender</strong>
+<ul>
+  <li>O que <code>void</code> significa no retorno de uma função.</li>
+  <li>Por que devolver valor numa função <code>void</code> é recusado.</li>
+  <li>O que acontece quando alguém guarda e usa o retorno de uma função <code>void</code>.</li>
+  <li>O que <code>never</code> significa e por que <code>throw</code> combina com ele.</li>
+  <li>Como <code>never</code> ajuda a fechar uma união de tipos e a pegar caso esquecido.</li>
+  <li>A diferença entre <code>void</code>, <code>undefined</code> e <code>any</code> no retorno.</li>
+</ul>
+</div>
+
+<h2>1. Duas funções que não devolvem</h2>
+<p>Em JavaScript, toda função devolve alguma coisa: se não tem <code>return</code> com valor, devolve
+<code>undefined</code>. Isso é verdade em tempo de execução e não ajuda em nada na hora de ler código. O
+TypeScript separa dois casos que o JavaScript mistura. O primeiro é a função que age e termina:
+<code>registrar</code>, <code>avisar</code>, <code>salvar</code>. Ela devolve <code>void</code>, e o que
+importa nela é o efeito, não o valor. O segundo é a função que nunca chega ao fim: lança um erro, entra em
+laço infinito, encerra o processo. Ela devolve <code>never</code>, e o que importa nela é justamente a
+promessa de que nada segue depois da chamada.</p>
+<p>A diferença não é acadêmica. <code>void</code> diz "não conte com um valor daqui"; <code>never</code> diz
+"não conte com o código depois daqui". O compilador usa as duas informações de jeitos diferentes. Com
+<code>void</code>, ele impede que alguém use o resultado. Com <code>never</code>, ele sabe que a linha
+seguinte é inalcançável e não reclama de variável não inicializada, de função sem retorno em todos os
+caminhos, nem de nada do gênero.</p>
+<p>Uma analogia que funciona na loja: <code>void</code> é o bilhete que a Ana entrega ao entregador — o
+serviço foi feito, não há troco. <code>never</code> é o alarme de incêndio: quando toca, o expediente
+acabou, nada depois faz sentido. Confundir os dois leva a anotar <code>void</code> em função que lança erro
+(sem ganho nenhum) ou <code>never</code> em função que apenas registra e volta (erro de compilação na
+hora).</p>
+
+<h2>2. void: a função que age e termina</h2>
+<p><code>void</code> é o tipo de retorno de quem não devolve valor utilizável. A anotação vai depois dos
+parênteses: <code>function registrar(pedido: string): void { console.log(pedido); }</code>. Não é preciso
+escrever <code>return undefined</code>; um <code>return;</code> vazio é aceito, e o fim do corpo também. O
+compilador confere se nenhum caminho tenta devolver valor e libera a função.</p>
+<p>Anotar <code>void</code> tem um efeito prático pequeno no corpo e um efeito grande na leitura. No corpo,
+quase nada muda: a função continua podendo fazer o que quiser, e o <code>return</code> sem valor continua
+valendo. Na leitura, muda tudo: quem vê <code>: void</code> sabe que não precisa guardar o resultado, e quem
+revisa sabe que a função foi feita para o efeito. Em código grande, esse aviso economiza tempo de leitura e
+evita a tentação de encadear chamadas como se houvesse valor.</p>
+<p>Existe um detalhe que surpreende: função sem anotação que não devolve nada é inferida como
+<code>void</code>, não como <code>undefined</code>. A diferença aparece quando você tenta usar o retorno.
+Com <code>void</code>, o compilador recusa quase tudo; com <code>undefined</code>, ele aceita comparar com
+<code>undefined</code> e pouco mais. Na prática, os dois dizem "não tem valor aqui", e o
+<code>void</code> é o que aparece nas assinaturas que você vai ler por aí.</p>
+
+<dl class="anatomy">
+<dt>): void {</dt>
+<dd>O retorno de função que age e termina. Não devolve valor utilizável; <code>return;</code> vazio e fim de
+corpo são aceitos.</dd>
+<dt>): never {</dt>
+<dd>O retorno de função que não volta. O corpo precisa terminar de um jeito que o controle não chegue ao
+fim: <code>throw</code> ou laço infinito.</dd>
+<dt>return;</dt>
+<dd>Saída antecipada em função <code>void</code>. Sem valor depois da palavra, só para encerrar o
+caminho.</dd>
+<dt>throw new Error(mensagem)</dt>
+<dd>O jeito mais comum de nunca voltar. Depois desta linha, nada no corpo roda e o tipo pode ser
+<code>never</code>.</dd>
+<dt>() =&gt; void</dt>
+<dd>Tipo de callback cujo retorno é ignorado. Aceita função que devolve qualquer coisa — regra especial só
+para a posição de parâmetro.</dd>
+<dt>const caso: never = status;</dt>
+<dd>O fecho de união no <code>default</code> do <code>switch</code>. Compila enquanto todos os casos estão
+tratados e quebra quando aparece um novo.</dd>
+</dl>
+
+<h2>3. Onde void aparece no dia a dia</h2>
+<p>O caso mais comum é a função de efeito: gravar, imprimir, avisar, navegar. O segundo é o callback de
+evento: o manipulador de clique não devolve nada, e a assinatura do evento espera <code>void</code>. O
+terceiro é o retorno de métodos que só alteram o objeto, como <code>push</code> e <code>sort</code> — o
+<code>sort</code> devolve a própria lista, e o <code>forEach</code> devolve <code>void</code>. Saber isso
+evita a linha <code>const lista = itens.push(novo)</code>, que compila com erro e, se você calar o erro,
+guarda um número no lugar da lista.</p>
+<p>O <code>console.log</code> também é <code>void</code>. Isso explica um erro clássico de quem quer devolver
+algo e escreve <code>return console.log(preco)</code>: a função passa a devolver <code>void</code>, e quem
+chama recebe <code>undefined</code>. O compilador pega o caso quando a função tem anotação de retorno
+diferente de <code>void</code>, e é mais um motivo para anotar o retorno de função pública.</p>
+
+<p>Há um terceiro lugar onde <code>void</code> aparece e quase ninguém nota: o retorno de função que só
+dispara outra ação, como <code>function avisar() { console.log('oi') }</code>. O TypeScript infere
+<code>void</code> sozinho, sem anotação. Isso significa que a assinatura documenta o efeito mesmo quando você
+não escreve nada, e explica por que o editor reclama quando alguém tenta guardar esse resultado.</p>
+
+<pre class="term">$ node -e "const r = console.log('Pedido fechado'); console.log(typeof r)" 
+Pedido fechado
+undefined
+
+$ npx tsc --noEmit
+main.ts:3:10 - error TS2322: Type 'void' is not assignable to type 'number'.
+</pre>
+<p>A primeira linha confirma o que a documentação diz: <code>console.log</code> devolve <code>undefined</code>,
+porque o tipo dele é <code>void</code>. A segunda mostra o compilador recusando uma função anotada como
+<code>number</code> que devolve o resultado de <code>console.log</code>. São dois jeitos de dizer a mesma
+coisa, e o segundo chega antes de o programa rodar.</p>
+
+<h2>4. Devolver valor numa função void</h2>
+<p>Se a função promete <code>void</code> e o corpo faz <code>return pedido.length</code>, o compilador
+responde <code>TS2322</code>: "Type 'number' is not assignable to type 'void'". A mensagem parece estranha —
+por que não posso devolver um número se ninguém vai usar? — e a resposta é que a assinatura é a promessa. Se
+você quer devolver o comprimento, o retorno deve ser <code>number</code>; se quer só registrar, o corpo não
+devolve nada.</p>
+<p>Existe uma confusão comum aqui: achar que <code>void</code> e "qualquer coisa" são compatíveis. Não são,
+na direção do retorno. Na direção do parâmetro existe uma regra especial, que a seção 5 mostra, e é dela que
+vem o mal-entendido. Dentro do corpo, devolver valor onde se prometeu <code>void</code> é erro simples e
+fácil de consertar: apague o <code>return</code> com valor, ou mude a anotação.</p>
+<p>A escolha entre os dois consertos é de desenho. Função que devolve um dado costuma ser mais testável, e
+função que só imprime é mais difícil de verificar. Se o resultado serve para alguma coisa, devolva e deixe
+quem chama decidir o que fazer. Se não serve, <code>void</code> e pronto — mas então não faz sentido fingir
+que a função produz algo.</p>
+
+<div class="tryts" data-goal="ok:;;js:function registrar(pedido);;rodou:Registrado: Pedido #12">
+  <p class="try-task">A função promete <code>void</code> e devolve o comprimento do texto. Deixe o corpo
+  apenas registrar o pedido, sem <code>return</code> com valor, e confira no JavaScript emitido que a
+  assinatura ficou sem tipos.</p>
+<pre class="ts">function registrar(pedido: string): void {
+  return pedido.length;
+}
+
+registrar('Pedido #12');
+</pre>
+<pre class="out">
+diagnósticos
+  TS2322 · linha 2, coluna 3 · Type 'number' is not assignable to type 'void'.
+js emitido
+  "use strict";
+  function registrar(pedido) {
+      return pedido.length;
+  }
+  registrar('Pedido #12');
+rodou
+  (sem saída no console)
+</pre>
+<pre class="solucao">function registrar(pedido: string): void {
+  console.log('Registrado: ' + pedido);
+}
+
+registrar('Pedido #12');
+</pre>
+</div>
+
+<h2>5. void em callback: a regra que aceita tudo</h2>
+<p>Quando <code>void</code> aparece como tipo de retorno de um <em>parâmetro</em> — um callback —, o
+TypeScript aplica uma regra especial e generosa: a função passada pode devolver qualquer coisa. Se a
+assinatura pede <code>() =&gt; void</code>, você pode passar <code>() =&gt; 42</code>,
+<code>() =&gt; "feito"</code> ou <code>() =&gt; lista.push(item)</code>. O compilador aceita, e o valor
+devolvido é simplesmente ignorado.</p>
+<p>A regra existe por um motivo prático: quem escreve o callback não controla o tipo de retorno das funções
+que já existem. <code>array.forEach</code> espera <code>(valor) =&gt; void</code>, e uma função que devolve
+número serve perfeitamente; exigir <code>void</code> explícito obrigaria a envolver tudo em chaves com
+<code>return;</code> no fim. A generosidade é intencional e não abre buraco: como o retorno é ignorado, não
+há como o valor vazar para lugar nenhum.</p>
+<p>Isso não vale para o retorno da função que você está declarando. Se a assinatura diz
+<code>function x(): void</code>, devolver valor é erro. A regra especial é só para o tipo de callback — a
+posição em que a função é <em>recebida</em>, não a posição em que é declarada. Guardar essa distinção evita
+a conclusão errada de que <code>void</code> é frouxo.</p>
+<p>Na loja, a regra aparece o tempo todo. O <code>forEach</code> do carrinho aceita callback que devolve
+número, texto ou nada, porque o retorno é descartado. Já o ouvinte de evento de um botão
+(<code>(evento: MouseEvent) =&gt; void</code>) aceita qualquer retorno e ignora. O perigo é o contrário:
+achar que, por aceitar tudo, o callback pode fazer qualquer coisa — ele continua precisando receber os
+argumentos que o chamador entrega, e é aí que o <code>TS2345</code> pega o parâmetro a mais.</p>
+
+<h2>6. Usar o retorno de uma função void</h2>
+<p>O outro lado do problema é quem chama. <code>const resultado = avisar('Pedido fechado')</code> compila,
+porque atribuir <code>void</code> a uma variável é permitido; o que não compila é usar
+<code>resultado.length</code>, porque <code>void</code> não tem propriedade nenhuma. O diagnóstico é
+<code>TS2339</code>: "Property 'length' does not exist on type 'void'". Em execução, o programa estoura com
+<code>Cannot read properties of undefined</code>.</p>
+<p>A leitura útil é: se você chegou em <code>void</code>, a função que chamou não devolve valor. Não adianta
+procurar o problema na propriedade nem no tipo do objeto; o problema está na chamada. Ou a função deveria
+devolver algo e a assinatura está errada, ou a chamada não deveria estar guardando nada. As duas correções
+são de uma linha, e a escolha depende do que a função faz de verdade.</p>
+<p>Um sintoma parecido aparece com função que devolve <code>undefined</code> explicitamente. Aí o erro é
+<code>TS18048</code>, "possibly undefined", e a solução pode ser tratar com <code>??</code>. Com
+<code>void</code>, não há o que tratar: não existe valor, só efeito. Confundir os dois diagnósticos faz
+gente tentar <code>??</code> em cima de <code>void</code>, o que não resolve nada.</p>
+
+<div class="tryts" data-goal="ok:;;nao:undefined;;rodou:Aviso: Pedido fechado">
+  <p class="try-task">A função <code>avisar</code> devolve <code>void</code>, mas a linha seguinte guarda o
+  resultado e lê <code>length</code> dele. Tire a variável e a leitura, deixando só a chamada — o painel não
+  pode conter <code>undefined</code> e precisa mostrar a linha do aviso.</p>
+<pre class="ts">function avisar(mensagem: string): void {
+  console.log('Aviso: ' + mensagem);
+}
+
+const resultado = avisar('Pedido fechado');
+console.log(resultado.length);
+</pre>
+<pre class="out">
+diagnósticos
+  TS2339 · linha 6, coluna 23 · Property 'length' does not exist on type 'void'.
+js emitido
+  "use strict";
+  function avisar(mensagem) {
+      console.log('Aviso: ' + mensagem);
+  }
+  const resultado = avisar('Pedido fechado');
+  console.log(resultado.length);
+rodou
+  Aviso: Pedido fechado
+  ⨯ Cannot read properties of undefined (reading 'length')
+</pre>
+<pre class="solucao">function avisar(mensagem: string): void {
+  console.log('Aviso: ' + mensagem);
+}
+
+avisar('Pedido fechado');
+</pre>
+</div>
+
+<h2>7. never: a função que não termina</h2>
+<p><code>never</code> é o tipo de retorno de uma função que não chega ao fim. Não é "devolve nada": é "não
+devolve nunca", porque o controle não volta para quem chamou. O exemplo canônico é a função que lança:
+<code>function falhar(mensagem: string): never { throw new Error(mensagem); }</code>. Depois do
+<code>throw</code>, o corpo termina, mas o programa não continua dali — a exceção sobe.</p>
+<p>O compilador é rigoroso com <code>never</code>. Se você anota <code>: never</code> e o corpo tem um fim
+alcançável, ele responde <code>TS2534</code>: "A function returning 'never' cannot have a reachable end
+point". Em outras palavras: você prometeu que ninguém volta, e esse caminho aqui volta. O conserto é lançar,
+entrar em laço infinito ou, se a função às vezes retorna, trocar o tipo para <code>void</code>.</p>
+<p>Na prática, <code>never</code> aparece em três lugares: função que lança, função que aborta o processo e
+função que só tem laço infinito — <code>function vigiar(): never { while (true) { ... } }</code>. Também
+aparece em união de tipos, quando o compilador quer dizer "esta união não tem valor possível", e é aí que ele
+rende mais, como a próxima seção mostra.</p>
+<p>Uma confusão frequente é achar que <code>void</code> e <code>never</code> são o mesmo "nada". A diferença
+aparece no fluxo: depois de uma chamada <code>void</code>, o código continua; depois de uma chamada
+<code>never</code>, o compilador considera o resto inalcançável. É por isso que <code>falhar()</code> fecha o
+caminho de erro de uma função anotada como <code>number</code>, enquanto <code>avisar()</code> não fecha
+nada. A escolha do tipo muda o que o compilador consegue deduzir dali para baixo.</p>
+
+<h2>8. never como fecho de união</h2>
+<p>A aplicação mais útil de <code>never</code> não é na função que lança: é no <code>switch</code> que
+precisa cobrir todos os casos de uma união. Você declara a variável com o tipo <code>never</code> no
+<code>default</code>; enquanto todos os casos estiverem tratados, ela compila; no dia em que alguém
+acrescentar uma opção nova na união e esquecer o <code>case</code>, a variável deixa de ser
+<code>never</code> e o compilador reclama. É um teste automatizado de completude, sem biblioteca nenhuma.</p>
+<p>O mesmo raciocínio vale para a função de erro. Se <code>falhar</code> devolve <code>never</code>, o
+compilador sabe que a linha depois da chamada é inalcançável e não cobra retorno ali. Um
+<code>if (!item) { falhar('item ausente') }</code> dentro de função anotada como <code>number</code> passa a
+compilar limpo, porque o caminho que faltava retorno não existe mais. Sem <code>never</code>, o mesmo
+<code>if</code> deixaria um caminho sem retorno e você levaria <code>TS2366</code>.</p>
+<p>Uma armadilha: <code>never</code> não é <code>void</code> e não pode ser usado como valor de retorno
+comum. Você não escreve <code>return never</code>. E <code>never</code> é subtipo de todos os tipos, então
+uma função que devolve <code>never</code> pode ser usada onde se espera <code>number</code>,
+<code>string</code> ou qualquer coisa — o que é correto, já que ela não devolve nada. É bom saber para não se
+assustar quando o compilador aceitar uma chamada que parece incompatível.</p>
+
+<pre class="term">$ npx tsc --noEmit
+
+main.ts:12:11 - error TS2322: Type '"cancelado"' is not assignable to type 'never'.
+
+12   const casoNaoTratado: never = status;
+                                      ~~~~~~
+
+Found 1 error.
+</pre>
+<p>A mensagem é estranha na primeira vez: como assim um texto não é atribuível a <code>never</code>? A
+explicação está no fluxo. Naquele ponto do <code>switch</code>, todos os casos da união já foram tratados, e
+o compilador estreitou o tipo de <code>status</code> para <code>never</code> — não sobra nenhum valor
+possível. Quando alguém acrescenta <code>"cancelado"</code> na união, sobra um valor, e ele deixa de ser
+<code>never</code>. O erro é o aviso de que o novo caso ficou de fora.</p>
+
+<div class="tryts" data-goal="ok:;;js:throw new Error(mensagem);;rodou:33.8">
+  <p class="try-task">A função promete <code>never</code> e termina sem lançar: o compilador recusa com
+  <code>TS2534</code>. Troque o <code>console.log</code> por um <code>throw</code> para o caminho de erro
+  não voltar, e confira que o cálculo normal continua imprimindo o total.</p>
+<pre class="ts">function falhar(mensagem: string): never {
+  console.log('Erro: ' + mensagem);
+}
+
+function total(itens: number[]): number {
+  if (itens.length === 0) {
+    falhar('Pedido sem itens');
+  }
+  return itens.reduce((a, b) =&gt; a + b, 0);
+}
+
+console.log(total([32.9, 0.9]));
+</pre>
+<pre class="out">
+diagnósticos
+  TS2534 · linha 1, coluna 36 · A function returning 'never' cannot have a reachable end point.
+js emitido
+  "use strict";
+  function falhar(mensagem) {
+      console.log('Erro: ' + mensagem);
+  }
+  function total(itens) {
+      if (itens.length === 0) {
+          falhar('Pedido sem itens');
+      }
+      return itens.reduce((a, b) =&gt; a + b, 0);
+  }
+  console.log(total([32.9, 0.9]));
+rodou
+  33.8
+</pre>
+<pre class="solucao">function falhar(mensagem: string): never {
+  throw new Error(mensagem);
+}
+
+function total(itens: number[]): number {
+  if (itens.length === 0) {
+    falhar('Pedido sem itens');
+  }
+  return itens.reduce((a, b) =&gt; a + b, 0);
+}
+
+console.log(total([32.9, 0.9]));
+</pre>
+</div>
+
+<h2>9. void, undefined, never e any</h2>
+<p>Quatro tipos que os iniciantes trocam entre si, e a diferença é curta. <code>void</code> é ausência de
+valor no retorno de uma função. <code>undefined</code> é um valor, o valor que existe quando nada foi
+atribuído. <code>never</code> é ausência de retorno porque o controle não volta. <code>any</code> é a
+ausência de checagem, e é o único que não deveria estar nesta lista.</p>
+<p>A confusão mais cara é usar <code>any</code> onde cabia <code>void</code>. Função de efeito anotada como
+<code>: any</code> aceita devolver qualquer coisa e permite ao chamador usar o resultado — e o chamador vai
+usar, porque o editor não avisa nada. O erro aparece em execução. <code>void</code> custa o mesmo número de
+letras e evita o problema inteiro.</p>
+<p>Outra troca comum é <code>void</code> por <code>undefined</code>. Em função que não devolve nada, o
+TypeScript infere <code>void</code>, e escrever <code>: undefined</code> muda a promessa: passa a exigir que
+todo <code>return</code> devolva <code>undefined</code> explicitamente. Funciona, mas ninguém ganha nada, e
+a mensagem de erro fica mais confusa quando alguém tenta devolver um valor. Para "não devolve nada", use
+<code>void</code>; para "campo vazio", use <code>undefined</code>. São coisas diferentes com nomes
+parecidos.</p>
+
+<div class="table-wrap">
+<table class="ref">
+<thead><tr><th>Tipo</th><th>Significa</th><th>Uso típico</th><th>Uso errado</th></tr></thead>
+<tbody>
+<tr><td><code>void</code></td><td>função age e não devolve valor</td><td>registrar, avisar, evento</td><td>guardar o resultado</td></tr>
+<tr><td><code>undefined</code></td><td>valor ausente, mas presente</td><td>campo que pode não existir</td><td>usar sem tratar</td></tr>
+<tr><td><code>never</code></td><td>o controle nunca volta</td><td><code>throw</code>, laço infinito, exaustão</td><td>anotar em função que termina</td></tr>
+<tr><td><code>any</code></td><td>checagem desligada</td><td>quase nunca</td><td>calar diagnóstico</td></tr>
+<tr><td><code>void</code> em callback</td><td>retorno ignorado</td><td><code>forEach</code>, ouvintes</td><td>esperar que o valor chegue</td></tr>
+</tbody>
+</table>
+</div>
+
+<h2>10. Erros comuns e como ler</h2>
+<p>Três diagnósticos dominam esta aula. <code>TS2322</code> aparece quando o corpo devolve valor numa função
+<code>void</code>. <code>TS2339</code> aparece quando alguém usa o retorno de uma função <code>void</code>
+como se fosse objeto. <code>TS2534</code> aparece quando uma função <code>never</code> tem fim alcançável.
+Em todos, a mensagem em inglês é literal e curta — vale traduzir a frase inteira em vez de decorar o
+número.</p>
+<p>Há ainda um erro que o compilador não dá: a função <code>void</code> que na verdade precisava devolver
+dado. O código compila, o chamador faz <code>await</code> ou lê a variável, e recebe <code>undefined</code>.
+Nada estoura até alguém chamar um método. A defesa é a mesma de sempre: se o resultado serve para alguma
+coisa, o tipo do retorno deve dizer isso, e o nome da função deve deixar claro que há retorno.</p>
+
+<div class="table-wrap">
+<table class="ref">
+<thead><tr><th>Código</th><th>Quando aparece</th><th>Conserto</th></tr></thead>
+<tbody>
+<tr><td><code>TS2322</code></td><td><code>return valor</code> em função <code>void</code></td><td>tirar o valor ou mudar o retorno</td></tr>
+<tr><td><code>TS2339</code></td><td>propriedade lida em <code>void</code></td><td>não guardar o resultado</td></tr>
+<tr><td><code>TS2534</code></td><td>função <code>never</code> com fim alcançável</td><td>lançar erro ou trocar por <code>void</code></td></tr>
+<tr><td><code>TS2366</code></td><td>caminho sem retorno em função anotada</td><td>fechar com <code>never</code> ou devolver</td></tr>
+</tbody>
+</table>
+</div>
+
+<div class="cenario">
+<p class="cen-titulo">O relatório saiu com a palavra undefined</p>
+<p>Uma função que deveria devolver a linha do relatório terminava com <code>return console.log(texto)</code>.
+O <code>console.log</code> imprimiu o texto certinho no console e devolveu <code>void</code>, então a função
+passou a devolver <code>undefined</code>. O arquivo gerado saiu com a palavra <code>undefined</code> em todas
+as linhas. O conserto foi separar: a função devolve o texto, quem chama imprime.</p>
+</div>
+
+<div class="cenario">
+<p class="cen-titulo">O alerta de erro não parou o fluxo</p>
+<p>A validação chamava uma função de erro anotada como <code>void</code> que só fazia
+<code>console.log</code>. O programa seguia em frente com o dado inválido, porque nada interrompia. Quando a
+função passou a <code>never</code> com <code>throw</code>, o fluxo parou de verdade e o compilador passou a
+saber que o código depois da chamada não roda. O tipo chama a atenção para a diferença entre avisar e
+abortar.</p>
+</div>
+
+<div class="cenario">
+<p class="cen-titulo">O switch esqueceu o caso novo</p>
+<p>O status do pedido era uma união de três textos e o <code>switch</code> tratava os três. Alguém acrescentou
+<code>"cancelado"</code> e esqueceu o <code>case</code>; o pedido cancelado caiu no caminho de
+<code>default</code> e foi impresso como "em preparo". Depois da correção, o <code>default</code> declara uma
+variável <code>never</code>: no próximo caso esquecido, o build quebra antes de chegar ao cliente.</p>
+</div>
+
+<h2>Resumo</h2>
+<p><code>void</code> é o retorno de função que age e termina sem devolver valor; devolver valor ali dá
+<code>TS2322</code>, e usar o resultado de uma chamada <code>void</code> dá <code>TS2339</code>. Quando
+<code>void</code> aparece como tipo de um callback, a regra é generosa e aceita função que devolve qualquer
+coisa, porque o retorno é ignorado — mas isso vale para a posição de parâmetro, não para a assinatura da
+função que você declara. <code>never</code> é o retorno de função que não volta: <code>throw</code>, laço
+infinito, aborto. Anotar <code>never</code> em função que termina dá <code>TS2534</code>, e o compilador
+cobra o fim inalcançável. O uso mais rentável de <code>never</code> é fechar uniões: uma variável
+<code>never</code> no <code>default</code> do <code>switch</code> transforma caso esquecido em erro de
+compilação. Na dúvida entre <code>void</code>, <code>undefined</code> e <code>never</code>, pergunte o que
+volta: nada de útil, um valor ausente, ou o controle nunca mais. A próxima aula pega as funções curtas, as
+arrow functions, e mostra como anotar parâmetro e retorno nessa forma mais compacta.</p>
+
+<div class="exercise">
+<p class="ex-titulo">Complete os retornos</p>
+<div class="ex-code">function registrar(pedido: string): <input data-answer="void"> {
+  console.log('Registrado: ' + pedido);
+}
+
+function falhar(mensagem: string): <input data-answer="never"> {
+  throw new Error(mensagem);
+}
+
+function total(preco: number, quantidade: number): <input data-answer="number"> {
+  return preco * quantidade;
+}</div>
+<p class="ex-dica">Dica: a primeira função só imprime, então não devolve valor; a segunda lança e não volta;
+a terceira devolve o resultado da multiplicação, que é número.</p>
+</div>
+
+<div class="mc" data-answer="2"><p class="mc-q">1. O que a anotação <code>): void {</code> promete?</p>
+<label><input type="radio" name="q1"> que a função devolve <code>undefined</code> como valor</label>
+<label><input type="radio" name="q1"> que a função age e não devolve valor utilizável</label>
+<label><input type="radio" name="q1"> que a função nunca termina</label>
+</div>
+<div class="mc" data-answer="3"><p class="mc-q">2. Uma função anotada <code>): never</code> termina sem
+lançar erro. O que o compilador faz?</p>
+<label><input type="radio" name="q2"> aceita e devolve <code>undefined</code></label>
+<label><input type="radio" name="q2"> aceita, mas avisa no editor com um sublinhado leve</label>
+<label><input type="radio" name="q2"> recusa com <code>TS2534</code>, porque o fim é alcançável</label>
+</div>
+<div class="mc" data-answer="1"><p class="mc-q">3. Por que passar <code>() =&gt; 42</code> para um parâmetro
+tipado <code>() =&gt; void</code> compila?</p>
+<label><input type="radio" name="q3"> porque o retorno do callback é ignorado pela regra de
+<code>void</code></label>
+<label><input type="radio" name="q3"> porque <code>void</code> aceita qualquer tipo em qualquer
+posição</label>
+<label><input type="radio" name="q3"> porque o número é convertido em <code>undefined</code></label>
+</div>
+
+<div class="pager"></div>
+</div>
+</main>
+</div>
+
+<script src="assets/site.js"></script>
+</body>
+</html>

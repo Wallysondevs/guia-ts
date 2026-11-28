@@ -1,0 +1,502 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Generics em APIs | Guia TypeScript</title>
+<meta name="description" content="Generics em APIs no TypeScript: buscar de T, envelope com Resposta e Paginado, constraints com extends, keyof T, validadores e os erros TS2314 e TS2344.">
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="assets/style.css">
+<script>(function(){try{var t=localStorage.getItem("tema");if(t)document.documentElement.setAttribute("data-theme",t);}catch(e){}})();</script>
+</head>
+<body>
+<div class="layout">
+<nav class="sidebar" id="sidebar" aria-label="Tópicos"></nav>
+<main class="main">
+<div class="content">
+<div class="pager"></div>
+
+<h1>Generics em <span class="hl">APIs</span></h1>
+<p class="intro">O site da Ana fala com quatro endpoints: pedidos, produtos, clientes e frete. Todos
+devolvem JSON, todos passam pela mesma função de busca, e cada um tem um formato diferente. Escrever
+quatro funções é duplicação; escrever uma que devolve <code>any</code> é perder a proteção justamente na
+hora em que o dado entra. Generics existem para esse caso: você escreve a função uma vez, deixando um
+espaço em branco para o formato, e quem chama preenche o espaço com o tipo daquele endpoint. Nesta aula a
+Ana aprende a ler e a escrever esses espaços — o <code>&lt;T&gt;</code> —, a limitá-los com
+<code>extends</code>, a dar um padrão sensato e, principalmente, a não confundir genérico com validação.</p>
+
+<div class="note">
+<strong>Você vai aprender</strong>
+<ul>
+  <li>Por que uma função de busca precisa de um parâmetro de tipo.</li>
+  <li>Como ler <code>&lt;T&gt;</code>, onde ele entra e quem escolhe o valor.</li>
+  <li>O envelope <code>Resposta&lt;T&gt;</code> e a lista <code>Paginado&lt;T&gt;</code>.</li>
+  <li>Constraints com <code>extends</code>: para que servem e como não exagerar.</li>
+  <li>Defaults com <code>T = unknown</code> e o perigo de <code>T = any</code>.</li>
+  <li>Como ler <code>TS2314</code>, <code>TS2344</code> e “Expected 0 type arguments”.</li>
+</ul>
+</div>
+
+<h2>1. Uma função de busca, quatro formatos de resposta</h2>
+<p>A primeira tentativa da Ana foi honesta e errada. Ela escreveu
+<code>function buscar(caminho: string)</code>, e o retorno saiu como <code>Promise&lt;any&gt;</code>, porque
+o <code>fetch</code> e o <code>json()</code> devolvem <code>any</code>. Funcionou no primeiro dia: o editor
+não reclamou de nada e a tela de pedidos apareceu. No segundo dia veio o bug — ela escreveu
+<code>resposta.totl</code> e ninguém avisou.</p>
+<p>A segunda tentativa foi a duplicação: <code>buscarPedidos</code>, <code>buscarProdutos</code>,
+<code>buscarClientes</code>, <code>buscarFrete</code>, quatro funções com o mesmo corpo e tipos diferentes.
+Funciona, e é o que muita gente faz. O problema aparece na quinta rota, e depois na décima: o mesmo
+tratamento de erro, o mesmo cabeçalho, o mesmo tempo limite, copiado dez vezes. Quando um bug de rede
+aparece, você conserta em nove lugares e esquece o décimo.</p>
+<p>A terceira tentativa é o assunto desta aula. A função é uma só, e o formato da resposta é um
+<em>parâmetro</em> dela — não um parâmetro de valor, que existe em tempo de execução, mas um parâmetro de
+tipo, que existe só na cabeça do compilador:
+<code>function buscar&lt;T&gt;(caminho: string): Promise&lt;T&gt;</code>. Quem chama escreve
+<code>buscar&lt;Pedido&gt;("/api/pedidos")</code> e recebe <code>Promise&lt;Pedido&gt;</code>. O
+<code>T</code> é o espaço em branco; o <code>Pedido</code> é o que preenche.</p>
+
+<h2>2. Como ler o &lt;T&gt; e quem escolhe o valor</h2>
+<p>O nome <code>T</code> é convenção, não regra: poderia ser <code>Resposta</code>,
+<code>Formato</code> ou <code>QualquerCoisa</code>. O time do TypeScript usa <code>T</code> para “o tipo
+principal” e a comunidade copiou. Ler a assinatura em voz alta ajuda:
+<code>function buscar&lt;T&gt;(caminho: string): Promise&lt;T&gt;</code> diz “para qualquer tipo T que
+você me disser, eu devolvo uma promessa desse tipo”.</p>
+<p>Há duas pontas nessa conversa. A <strong>declaração</strong> é a linha da função, e ela diz que existe
+um tipo desconhecido chamado <code>T</code>. O <strong>argumento</strong> é o que o chamador escreve entre
+os sinais de menor e maior: em <code>buscar&lt;Pedido&gt;(…)</code>, o <code>Pedido</code> é o argumento
+de tipo. Você também pode omitir o argumento e deixar o compilador deduzir pelo que passou como valor —
+assunto da seção 8.</p>
+<p>Dentro do corpo da função, <code>T</code> é só um nome: você não pode acessar propriedades dele, porque
+ninguém sabe quais são. É exatamente o mesmo motivo pelo qual <code>unknown</code> não deixa acessar nada.
+Para o corpo usar algo de <code>T</code>, você precisa de um <code>extends</code> (seção 5) ou de uma
+asserção explícita. A caixa abaixo mostra a asserção no lugar em que ela costuma ser aceitável: dentro de
+um cache, onde o valor foi guardado pela própria função.</p>
+
+<dl class="anatomy">
+<dt>&lt;T&gt;</dt>
+<dd>A declaração do parâmetro de tipo, logo depois do nome da função. Diz “existe um tipo desconhecido
+aqui”.</dd>
+<dt>&lt;Pedido&gt;</dt>
+<dd>O argumento de tipo, escrito na chamada. Preenche o espaço que a declaração abriu.</dd>
+<dt>T extends X</dt>
+<dd>O limite: aceita qualquer tipo que tenha, no mínimo, a forma de <code>X</code>. Libera o corpo para
+usar os campos de <code>X</code>.</dd>
+<dt>T = unknown</dt>
+<dd>O valor padrão, usado quando ninguém escreve o argumento. Nunca use <code>any</code> aqui.</dd>
+<dt>keyof T</dt>
+<dd>A união dos nomes de campo de <code>T</code>: <code>"id" | "total"</code>. É o que limita a chave numa
+função de atualização.</dd>
+<dt>T[K]</dt>
+<dd>O tipo do campo <code>K</code> dentro de <code>T</code>. Liga o valor à chave, e é o que faz
+<code>atualizar</code> conferir os dois.</dd>
+<dt>Promise&lt;T&gt;</dt>
+<dd>Uma promessa que resolve em <code>T</code>. É o retorno de toda função de busca genérica.</dd>
+</dl>
+
+<div class="tryts" data-goal="ok:;;rodou:12">
+  <p class="try-task">O cache guarda valores de tipos variados, e <code>pegar</code> devolve
+  <code>unknown</code> — por isso ler <code>pedido.total</code> não compila. Torne <code>pegar</code>
+  genérica, deixe o chamador dizer o formato e faça a caixa imprimir <code>12</code>.</p>
+<pre class="ts">
+const cache: Record&lt;string, unknown&gt; = {
+  pedido: { total: 12 }
+};
+
+function pegar(chave: string): unknown {
+  return cache[chave];
+}
+
+const pedido = pegar("pedido");
+
+console.log(pedido.total);
+</pre>
+<pre class="out">
+diagnósticos
+  TS18046 · linha 11, coluna 13 · 'pedido' is of type 'unknown'.
+js emitido
+  "use strict";
+  const cache = {
+      pedido: { total: 12 }
+  };
+  function pegar(chave) {
+      return cache[chave];
+  }
+  const pedido = pegar("pedido");
+  console.log(pedido.total);
+rodou
+  12
+</pre>
+<pre class="solucao">
+const cache: Record&lt;string, unknown&gt; = {
+  pedido: { total: 12 }
+};
+
+function pegar&lt;T&gt;(chave: string): T {
+  return cache[chave] as T;
+}
+
+const pedido = pegar&lt;{ total: number }&gt;("pedido");
+
+console.log(pedido.total);
+</pre>
+</div>
+
+<div class="cenario">
+<p class="cen-titulo">O buscar Pedido que recebeu um erro</p>
+<p>A API caiu e respondeu <code>{"erro": "indisponivel"}</code> com status 200. O
+<code>buscar&lt;Pedido&gt;</code> devolveu esse objeto como se fosse um pedido, e a tela mostrou
+“R$ undefined” no total. O genérico não mentiu: ele prometeu o tipo que a Ana escolheu, não o conteúdo que
+o servidor mandou. O conserto foi passar um validador junto com o tipo — seção 3.</p>
+</div>
+
+<h2>3. T é promessa do chamador, não validação</h2>
+<p>Este é o mal-entendido que mais custa caro com genéricos. Quando você escreve
+<code>buscar&lt;Pedido&gt;("/api/pedidos")</code>, ninguém foi até o servidor conferir se a resposta é um
+pedido. O <code>&lt;Pedido&gt;</code> é uma escolha sua, e o compilador acredita. A função
+<code>buscar</code> tem o mesmo problema do <code>JSON.parse</code> da aula anterior: o dado entra como
+<code>any</code> e sai com o tipo que você pediu, sem verificação no meio.</p>
+<p>A solução é juntar genérico com validador. Em vez de pedir só o tipo, a função pede também a função que
+prova o tipo: <code>function buscar&lt;T&gt;(caminho: string, validar: (x: unknown) =&gt; x is T):
+Promise&lt;T&gt;</code>. Agora o <code>T</code> do parâmetro <code>validar</code> e o <code>T</code> do
+retorno são o mesmo, e o chamador é obrigado a entregar uma verificação que o compilador conhece. Se ele
+passar <code>ehPedido</code>, recebe <code>Promise&lt;Pedido&gt;</code>; se não passar nada, não compila.</p>
+<p>Esse é o desenho que fecha o ciclo entre as duas aulas. O genérico não substitui a validação; ele
+<em>transporta</em> a validação do lugar onde ela foi escrita para todas as chamadas. E o custo é baixo:
+uma função <code>ehPedido</code> de cinco linhas serve para o projeto inteiro.</p>
+
+<h2>4. Envelopes genéricos: Resposta e Paginado</h2>
+<p>Quase toda API embrulha o dado num envelope. Na loja é sempre o mesmo:
+<code>{ dados: …, meta: { pagina, total } }</code>. Em vez de repetir esse formato em cada rota, você
+escreve uma vez com um espaço em branco: <code>interface Resposta&lt;T&gt; { dados: T; meta: Meta }</code>.
+Aí <code>Resposta&lt;Pedido&gt;</code> é a rota de pedidos e <code>Resposta&lt;Produto[]&gt;</code> é a
+de produtos, sem duplicar o <code>meta</code>.</p>
+<p>O mesmo vale para lista paginada: <code>interface Paginado&lt;T&gt; { itens: T[]; pagina: number;
+paginas: number }</code>. Repare que o <code>T</code> aparece duas vezes no pensamento e uma no código: o
+envelope é igual, o item muda. É a assinatura clássica de que um genérico vale a pena — mesma estrutura,
+conteúdo variável.</p>
+<p>Um detalhe que pega todo mundo: um tipo genérico <em>sempre</em> precisa do argumento, a menos que
+tenha um valor padrão. Escrever <code>const lista: Paginado = …</code> dá <code>TS2314</code>, “Generic
+type 'Paginado&lt;T&gt;' requires 1 type argument(s)”. A mensagem é literal e a correção é óbvia —
+<code>Paginado&lt;Pedido&gt;</code> —, mas ela assusta porque o erro aparece na declaração da variável, e
+não onde o tipo foi criado. A caixa abaixo reproduz exatamente isso.</p>
+
+<div class="tryts" data-goal="ok:;;nao:TS2314">
+  <p class="try-task">O tipo <code>Paginado</code> foi declarado com um parâmetro e usado sem argumento, e
+  o compilador reclama com <code>TS2314</code>. Escolha o tipo do item, preencha a lista e imprima quantos
+  itens vieram.</p>
+<pre class="ts">
+interface Paginado&lt;T&gt; {
+  itens: T[];
+  total: number;
+}
+
+const pagina: Paginado = { itens: [], total: 0 };
+</pre>
+<pre class="out">
+diagnósticos
+  TS2314 · linha 6, coluna 15 · Generic type 'Paginado&lt;T&gt;' requires 1 type argument(s).
+js emitido
+  "use strict";
+  const pagina = { itens: [], total: 0 };
+rodou
+  (sem saída no console)
+</pre>
+<pre class="solucao">
+interface Paginado&lt;T&gt; {
+  itens: T[];
+  total: number;
+}
+
+const pagina: Paginado&lt;{ id: string }&gt; = { itens: [{ id: "p1" }], total: 1 };
+
+console.log(pagina.itens.length);
+</pre>
+</div>
+
+<pre class="term">$ curl -s http://loja.test/api/pedidos
+{"dados":[{"id":"p1","total":32.9}],"meta":{"pagina":1,"paginas":3}}
+
+// a descrição do que o servidor manda, escrita uma vez
+interface Resposta&lt;T&gt; { dados: T; meta: { pagina: number; paginas: number } }
+
+type ListaDePedidos = Resposta&lt;Pedido[]&gt;;
+type ListaDeProdutos = Resposta&lt;Produto[]&gt;;
+</pre>
+<p>Olhe o <code>curl</code> e o tipo lado a lado: o envelope é o mesmo, o conteúdo de <code>dados</code>
+muda. É essa observação — feita com o JSON na frente — que decide se um genérico é a ferramenta certa. Se
+a estrutura também mudasse a cada rota, genérico não ajudaria; seria um tipo por rota.</p>
+
+<h2>5. Constraints: T extends { id: string }</h2>
+<p>Um genérico sem limite não permite nada dentro do corpo, e às vezes a função precisa de um mínimo. A
+lista de pedidos da loja sempre tem identificador, e a Ana quer uma função que devolva o primeiro item
+pelo id. Sem limite, <code>itens[0].id</code> não compila, porque <code>T</code> pode ser qualquer coisa.
+Com limite, compila: <code>function porId&lt;T extends { id: string }&gt;(itens: T[], id: string): T |
+undefined</code>.</p>
+<p>O <code>extends</code> aqui não tem nada a ver com herança de classe: significa “T pode ser qualquer
+tipo, desde que tenha pelo menos esta forma”. É o mesmo raciocínio estrutural das interfaces — o que
+importa é a forma, não o nome. E o limite vale nos dois lados: dentro do corpo, você ganha acesso a
+<code>id</code>; nas chamadas, o compilador recusa um tipo que não tenha <code>id</code>.</p>
+<p>O erro da recusa é <code>TS2344</code>, “Type 'Resumo' does not satisfy the constraint '{ id: string; }
+'. Property 'id' is missing in type 'Resumo' but required in type '{ id: string; }'”. Duas dicas de
+leitura: o primeiro nome é o tipo que você passou, e o segundo é o limite que ele não cumpriu. Na prática,
+ou o seu tipo está incompleto, ou o limite está apertado demais — e vale considerar os dois lados antes de
+sair mudando o código.</p>
+
+<div class="tryts" data-goal="erro:TS2344">
+  <p class="try-task">A primeira chamada respeita o limite <code>{ id: string }</code>. Acrescente a
+  segunda, com um tipo que não tem <code>id</code>, e leia o <code>TS2344</code> explicando qual
+  propriedade falta — o exercício é entender o limite, não removê-lo.</p>
+<pre class="ts">
+function primeiro&lt;T extends { id: string }&gt;(itens: T[]): T {
+  return itens[0];
+}
+
+interface Pedido {
+  id: string;
+  total: number;
+}
+
+const p = primeiro&lt;Pedido&gt;([{ id: "p1", total: 12 }]);
+</pre>
+<pre class="out">
+diagnósticos
+  nenhum — compila sem erro
+js emitido
+  "use strict";
+  function primeiro(itens) {
+      return itens[0];
+  }
+  const p = primeiro([{ id: "p1", total: 12 }]);
+rodou
+  (sem saída no console)
+</pre>
+<pre class="solucao">
+function primeiro&lt;T extends { id: string }&gt;(itens: T[]): T {
+  return itens[0];
+}
+
+interface Resumo {
+  total: number;
+}
+
+const p = primeiro&lt;Resumo&gt;([{ total: 12 }]);
+</pre>
+</div>
+
+<div class="cenario">
+<p class="cen-titulo">A lista vazia que virou undefined na tela</p>
+<p>A rota de paginação devolveu <code>dados: []</code> porque o dia ainda não teve pedido. O código
+acessava <code>resposta.dados[0].total</code> e estourou. O tipo <code>Pedido[]</code> estava certo — array
+de pedidos, inclusive vazio —, mas o índice zero não existe. O conserto foi declarar o retorno como
+<code>T | undefined</code> e tratar o caso na tela. Tipo não é garantia de conteúdo; é garantia de
+formato.</p>
+</div>
+
+<h2>6. Defaults: T = unknown, nunca T = any</h2>
+<p>Um parâmetro de tipo pode ter valor padrão: <code>interface Paginado&lt;T = unknown&gt;</code>. Com
+isso, <code>Paginado</code> sozinho vira <code>Paginado&lt;unknown&gt;</code>, e o <code>TS2314</code>
+desaparece. Em tipo de envelope isso é útil, porque o formato externo é conhecido e o item pode ser
+preenchido depois. Em função, quase nunca é: um <code>function buscar&lt;T = unknown&gt;</code> permite
+chamar <code>buscar(url)</code> sem dizer o formato, e você recebe <code>Promise&lt;unknown&gt;</code> —
+que é seguro, mas inútil sem estreitamento.</p>
+<p>O padrão que nunca se usa é <code>&lt;T = any&gt;</code>. Ele é pior que não ter padrão, porque
+transforma o esquecimento em <code>any</code> silencioso: quem não preencheu o espaço em branco recebe um
+tipo que aceita tudo, e o erro passa. Se a sua biblioteca tem <code>T = any</code> numa assinatura pública,
+trate como dívida técnica: o consumidor não é avisado de nada.</p>
+<p>Regra prática do time da Ana: default <code>unknown</code> em tipo de envelope, sem default em função
+que busca dado de fora, e <code>any</code> em genérico só em código de migração, com prazo para sair.</p>
+
+<h2>7. keyof T e T[K] dentro de helpers</h2>
+<p>Dois operadores fazem mágica com genéricos e aparecem em toda biblioteca. <code>keyof T</code> é a união
+dos nomes de campo de <code>T</code> — para <code>{ id: string; total: number }</code>, é
+<code>"id" | "total"</code>. E <code>T[K]</code> é o tipo do campo <code>K</code> dentro de
+<code>T</code>. Juntos, eles permitem escrever uma função de atualização que confere a chave e o valor:
+<code>function atualizar&lt;T, K extends keyof T&gt;(alvo: T, chave: K, valor: T[K])</code>.</p>
+<p>O ganho é concreto: <code>atualizar(pedido, "total", "doze")</code> não compila, porque o valor tem de
+ser <code>number</code>; <code>atualizar(pedido, "totl", 12)</code> também não, porque a chave não existe.
+É a mesma proteção que você já tem ao acessar <code>pedido.total</code>, agora numa função que recebe o
+nome do campo como texto. Sem genéricos, essa função seria <code>(alvo: any, chave: string, valor:
+any)</code> e não conferiria nada.</p>
+<p>Na mesma família estão os helpers que o próprio TypeScript traz: <code>Partial&lt;T&gt;</code> deixa
+todos os campos opcionais, <code>Pick&lt;T, K&gt;</code> escolhe alguns, <code>Omit&lt;T, K&gt;</code>
+remove alguns e <code>Record&lt;K, V&gt;</code> monta um índice. Todos recebem <code>T</code> como
+argumento, e é por isso que aparecem tanto em API: dá para descrever o corpo de um <code>PATCH</code> como
+<code>Partial&lt;Pedido&gt;</code> sem escrever nada novo, e o compilador continua conferindo.</p>
+
+<div class="cenario">
+<p class="cen-titulo">O typo que criou um campo novo</p>
+<p>Antes de aprender <code>keyof</code>, a Ana tinha um <code>atualizar(alvo: any, chave: string, valor:
+any)</code>. Ela digitou <code>atualizar(pedido, "totl", 32.9)</code> e o objeto ganhou uma propriedade
+nova, com o total antigo intacto. O compilador não disse nada, porque a assinatura aceitava qualquer texto.
+Com <code>K extends keyof T</code>, o erro apareceria na hora de escrever a chave.</p>
+</div>
+
+<h2>8. Quando deixar a inferência escolher</h2>
+<p>Escrever <code>&lt;Pedido&gt;</code> em toda chamada é cansativo e, na maioria das vezes,
+desnecessário. O compilador deduz o argumento de tipo pelos valores: em
+<code>primeiro([{ id: "p1", total: 12 }])</code>, ele conclui que <code>T</code> é
+<code>{ id: string; total: number }</code> e não precisa que você diga. A regra que economiza discussão:
+<strong>escreva o argumento de tipo só quando não houver valor do qual deduzir</strong> — e o caso típico é
+justamente a função de busca, porque o formato não aparece em nenhum parâmetro, só na sua cabeça.</p>
+<p>Um cuidado com a inferência: ela escolhe o tipo mais específico que serve, e às vezes isso é bom demais.
+<code>const precos = [32.9, 4.5]</code> vira <code>number[]</code> tranquilamente, mas
+<code>const status = "pago"</code> vira a string literal <code>"pago"</code> — útil em união, surpreendente
+em objeto. Quando a inferência apertar demais, anote o tipo da variável; quando ela afrouxar, use
+<code>as const</code> para congelar literais.</p>
+<p>E há um caso em que anotar é obrigatório: função genérica cujo <code>T</code> não aparece em nenhum
+parâmetro, como <code>function vazio&lt;T&gt;(): T[]</code>. Sem argumento explícito, o compilador deduz
+<code>unknown</code> e você recebe <code>unknown[]</code>. É o compilador sendo honesto com a falta de
+informação.</p>
+
+<h2>9. Os erros dos genéricos</h2>
+<p>Quatro mensagens cobrem quase tudo. <code>TS2314</code> é tipo genérico usado sem argumento — “requires
+1 type argument(s)”. <code>TS2344</code> é tipo que não cumpre o limite do <code>extends</code>. “Expected
+0 type arguments, but got 1” é o contrário do primeiro: você passou argumento para uma função ou tipo que
+não é genérico, e o compilador estranha. E <code>TS2322</code> aparece quando o <code>T = unknown</code>
+padrão entra em jogo e você tenta usar o resultado como tipo concreto.</p>
+<p>Há ainda o erro invisível: genérico com <code>T = any</code>, ou função que devolve
+<code>Promise&lt;any&gt;</code> porque o <code>fetch</code> não foi tipado. Nenhuma linha vermelha, nenhum
+aviso, e o bug chega no cliente. Se você escreveu um genérico e o editor não reclama de nada mesmo quando
+você passa o tipo errado, desconfie: provavelmente o <code>T</code> não está ligado a nada.</p>
+
+<pre class="term">$ npx tsc --noEmit
+
+src/api.ts:12:20 - error TS2314: Generic type 'Paginado&lt;T&gt;' requires 1
+  type argument(s).
+
+12   const lista: Paginado = await listar(...);
+                      ~~~~~~~~
+
+src/api.ts:18:31 - error TS2344: Type 'ResumoSemanal' does not satisfy the
+  constraint '{ id: string; }'. Property 'id' is missing in type
+  'ResumoSemanal' but required in type '{ id: string; }'.
+
+Found 2 errors.
+</pre>
+<p>As duas mensagens são de arquivo só e não têm mistério. Na primeira, falta o argumento:
+<code>Paginado&lt;Pedido&gt;</code>. Na segunda, o tipo passado não tem <code>id</code>, e a mensagem diz
+qual propriedade faltou e em qual dos dois lados. Nenhuma das duas pede mudança no corpo da função — é
+sempre na borda, no tipo que o chamador escolheu.</p>
+
+<div class="table-wrap">
+<table class="ref">
+<thead><tr><th>Sintaxe</th><th>Lê-se</th><th>Onde aparece</th></tr></thead>
+<tbody>
+<tr><td><code>&lt;T&gt;</code></td><td>um tipo que o chamador escolhe</td><td>declaração da função</td></tr>
+<tr><td><code>&lt;Pedido&gt;</code></td><td>o argumento de tipo, escolhido agora</td><td>na chamada</td></tr>
+<tr><td><code>T extends X</code></td><td>qualquer tipo que tenha a forma X</td><td>limite de <code>T</code></td></tr>
+<tr><td><code>T = unknown</code></td><td>valor padrão quando ninguém diz</td><td>declaração do genérico</td></tr>
+<tr><td><code>keyof T</code></td><td>união dos nomes de campo</td><td>helpers de atualização</td></tr>
+<tr><td><code>T[K]</code></td><td>o tipo do campo K</td><td>valor da atualização</td></tr>
+<tr><td><code>Promise&lt;T&gt;</code></td><td>promessa que resolve em T</td><td>retorno da busca</td></tr>
+</tbody>
+</table>
+</div>
+
+<div class="table-wrap">
+<table class="ref">
+<thead><tr><th>Código</th><th>Mensagem</th><th>Conserto</th></tr></thead>
+<tbody>
+<tr><td><code>TS2314</code></td><td>Generic type 'Paginado&lt;T&gt;' requires 1 type argument(s)</td><td>passe <code>&lt;Pedido&gt;</code> ou dê um padrão</td></tr>
+<tr><td><code>TS2344</code></td><td>Type 'X' does not satisfy the constraint</td><td>complete o tipo ou relaxe o limite</td></tr>
+<tr><td><code>TS2558</code></td><td>Expected 0 type arguments, but got 1</td><td>a função não é genérica</td></tr>
+<tr><td><code>TS2322</code></td><td>Type 'unknown' is not assignable…</td><td>o padrão <code>unknown</code> apareceu</td></tr>
+</tbody>
+</table>
+</div>
+
+<h2>10. O cliente de API da loja</h2>
+<p>Juntando as peças, o cliente que a Ana escreveu tem três funções e quatro tipos. As funções:
+<code>buscar&lt;T&gt;(caminho, validar)</code>, que devolve <code>Promise&lt;T&gt;</code>;
+<code>listar&lt;T&gt;(caminho, validar)</code>, que devolve <code>Promise&lt;Paginado&lt;T&gt;&gt;</code>;
+e <code>atualizar&lt;T, K extends keyof T&gt;(alvo, chave, valor)</code>, que serve para o carrinho. Os
+tipos: <code>Resposta&lt;T&gt;</code>, <code>Paginado&lt;T&gt;</code>, <code>Falha</code> e
+<code>Pedido</code>. Nada mais. Uma função de rede para ler, uma para listar, uma para editar em memória.</p>
+<p>O desenho tem duas regras que vale levar para qualquer projeto.
+<strong>Genéricos no limite, tipos concretos por dentro</strong>: as funções públicas são genéricas porque
+atendem a todas as rotas, mas cada rota tem a sua função de borda com tipo concreto —
+<code>carregarPedidos(): Promise&lt;Paginado&lt;Pedido&gt;&gt;</code> —, e o resto da aplicação chama essa
+função, não a genérica. <strong>Validador junto do tipo</strong>: nenhuma chamada passa um
+<code>&lt;T&gt;</code> sem passar também a função que prova o <code>T</code>.</p>
+<p>Com esse desenho, adicionar uma rota nova custa três linhas — o tipo do dado, um validador e uma função
+de borda — e o erro de formato aparece na hora de escrever, não no caixa da loja. E se um dia a API mudar,
+o compilador aponta todas as chamadas afetadas de uma vez, que é o motivo de tudo isso existir.</p>
+
+<div class="exercise">
+<p class="ex-titulo">Complete as assinaturas do cliente</p>
+<div class="ex-code">interface Resposta&lt;T&gt; {
+  dados: <input data-answer="T">;
+  meta: { pagina: number };
+}
+
+function buscar&lt;T&gt;(
+  caminho: string,
+  validar: (x: unknown) =&gt; x is <input data-answer="T">
+): Promise&lt;T&gt; {
+  return fetch(caminho).then((r) =&gt; r.json()).then((d) =&gt; {
+    if (!validar(d)) throw new Error("resposta inesperada");
+    return d;
+  });
+}
+
+function primeiro&lt;T extends { id: string }&gt;(itens: T[]): T | <input data-answer="undefined"> {
+  return itens[0];
+}
+
+interface Paginado&lt;T = <input data-answer="unknown">&gt; {
+  itens: T[];
+  total: number;
+}
+
+function atualizar&lt;T, K extends <input data-answer="keyof"> T&gt;(alvo: T, chave: K, valor: T[K]): void {
+  alvo[chave] = valor;
+}</div>
+<p class="ex-dica">Dica: o envelope guarda o tipo que o chamador escolheu, e o validador devolve um
+<code>x is</code> desse mesmo tipo — os dois são o mesmo nome de uma letra. O primeiro item de uma lista
+pode não existir, então o retorno é o tipo ou o que significa ausência. O padrão seguro de um genérico não
+é <code>any</code>, é o tipo de “não sei”. E a chave de <code>atualizar</code> é limitada pelos nomes de
+campo de <code>T</code>, com o operador que produz essa união.</p>
+</div>
+
+<div class="mc" data-answer="2"><p class="mc-q">1. Em <code>function buscar&lt;T&gt;(caminho: string):
+Promise&lt;T&gt;</code>, quem escolhe o que é <code>T</code>?</p>
+<label><input type="radio" name="q1"> o servidor, pelo formato da resposta</label>
+<label><input type="radio" name="q1"> o compilador, lendo o corpo da função</label>
+<label><input type="radio" name="q1"> quem chama, ao escrever <code>buscar&lt;Pedido&gt;</code> ou ao deixar a inferência deduzir</label>
+</div>
+<div class="mc" data-answer="3"><p class="mc-q">2. Para que serve <code>T extends { id: string }</code>?</p>
+<label><input type="radio" name="q2"> para herdar de uma classe chamada <code>id</code></label>
+<label><input type="radio" name="q2"> para obrigar o chamador a instalar um pacote de tipos</label>
+<label><input type="radio" name="q2"> para garantir que o tipo tenha <code>id</code>, podendo usá-lo no corpo</label>
+</div>
+<div class="mc" data-answer="1"><p class="mc-q">3. O que <code>buscar&lt;Pedido&gt;(url)</code> garante sobre
+a resposta?</p>
+<label><input type="radio" name="q3"> garante o tipo declarado, não o conteúdo que o servidor mandou</label>
+<label><input type="radio" name="q3"> garante que o JSON tem todos os campos de <code>Pedido</code></label>
+<label><input type="radio" name="q3"> garante que o servidor respondeu com status 200</label>
+</div>
+
+<h2>Resumo</h2>
+<p>Generics em API resolvem um problema específico: mesma função, formato de resposta variável. O
+<code>&lt;T&gt;</code> é um espaço em branco que quem chama preenche, e o corpo da função só pode usar o
+que o <code>extends</code> garante existir. Envelopes como <code>Resposta&lt;T&gt;</code> e
+<code>Paginado&lt;T&gt;</code> descrevem o formato comum uma vez e recebem o conteúdo como argumento — e
+usar o tipo genérico sem argumento dá <code>TS2314</code>, a não ser que exista um padrão. Esse padrão
+deve ser <code>unknown</code>, nunca <code>any</code>: <code>any</code> transforma esquecimento em silêncio.
+Constraints com <code>extends</code> liberam o corpo para acessar campos, e violá-las dá
+<code>TS2344</code> com a propriedade que faltou. Os operadores <code>keyof T</code> e <code>T[K]</code>
+permitem helpers que conferem chave e valor, no mesmo espírito de <code>Partial</code>, <code>Pick</code> e
+<code>Record</code>. O ponto mais importante da aula, e o mais fácil de esquecer: <code>T</code> é uma
+promessa do chamador, não uma validação do servidor — por isso a função de busca recebe o validador junto
+com o tipo, e o genérico transporta a verificação em vez de substituí-la. Com isso, adicionar uma rota é
+barato e o erro de formato aparece na hora de escrever. Você terminou o nível 3 sabendo ler os tipos que
+vêm do navegador, do Node, do JSON e das dependências; a partir daqui o que falta é prática de projeto.</p>
+
+<div class="pager"></div>
+</div>
+</main>
+</div>
+
+<script src="assets/site.js"></script>
+</body>
+</html>

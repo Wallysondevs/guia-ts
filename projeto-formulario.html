@@ -1,0 +1,523 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Projeto: formulário validado | Guia TypeScript</title>
+<meta name="description" content="Projeto guiado de um formulário validado em TypeScript: campos que chegam como texto, união discriminada no resultado, erro por campo e conversão do preço na fronteira.">
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="assets/style.css">
+<script>(function(){try{var t=localStorage.getItem("tema");if(t)document.documentElement.setAttribute("data-theme",t);}catch(e){}})();</script>
+</head>
+<body>
+<div class="layout">
+<nav class="sidebar" id="sidebar" aria-label="Tópicos"></nav>
+<main class="main">
+<div class="content">
+<div class="pager"></div>
+
+<h1>Projeto: formulário <span class="hl">validado</span></h1>
+<p class="intro">A Ana abriu o painel da loja numa terça de manhã e viu o estrago: um produto salvo sem nome,
+outro com preço negativo e um terceiro com <code>R$ 32,90</code> digitado no campo de preço — o total do
+pedido virou <code>NaN</code> e a nota saiu errada. O formulário que ela mesma escreveu não valida nada; ele
+só envia o que o navegador entregou. Nesta aula ela monta o módulo de validação do formulário em TypeScript:
+um tipo para os campos, uma união para o resultado, mensagem por campo e a conversão do preço feita na
+fronteira, com o compilador conferindo cada passo. Tudo roda de verdade nas caixas abaixo, com o mesmo
+compilador do <code>tsc</code> que ela usa no terminal.</p>
+
+<div class="note">
+<strong>Você vai aprender</strong>
+<ul>
+  <li>Por que todo campo de formulário chega como <code>string</code>, inclusive o <code>type="number"</code>.</li>
+  <li>Como modelar o resultado da validação com união discriminada e estreitamento de tipo.</li>
+  <li>Como guardar mensagem por campo com <code>Record&lt;Campo, string[]&gt;</code>.</li>
+  <li>Converter preço com <code>Number</code>, <code>Number.isFinite</code> e <code>toFixed</code> sem mentir para o compilador.</li>
+  <li>Como o <code>never</code> transforma esquecimento em erro de compilação.</li>
+  <li>Os erros <code>TS7053</code>, <code>TS2339</code> e <code>TS2366</code> traduzidos para o dia a dia da loja.</li>
+</ul>
+</div>
+
+<h2>1. O formulário que aceita qualquer coisa</h2>
+<p>O formulário da Ana tem quatro campos: nome do produto, preço, estoque e categoria. Ele foi escrito em
+JavaScript num sábado, com um <code>required</code> no HTML e a esperança de que o navegador resolvesse o
+resto. Na segunda-feira o primeiro problema apareceu: <code>required</code> só impede o envio quando o campo
+está vazio — ele não impede que alguém digite três espaços, não impede preço negativo, não impede
+<code>"abc"</code> no lugar de <code>32.90</code>. E o pior: a validação do HTML roda no navegador, então
+qualquer requisição feita fora da tela passa direto por ela.</p>
+<p>O segundo problema foi mais caro. O preço chegou como <code>"R$ 32,90"</code> — com símbolo, com vírgula,
+copiado de uma planilha — e a conta do total somou texto com número. O JavaScript não reclamou de nada: ele
+concatenou. O total do pedido virou <code>"032.90"</code> e a nota fiscal saiu com esse valor. Nenhum erro no
+console, nenhum aviso no editor, nenhum teste vermelho. Só um cliente irritado no dia seguinte.</p>
+<p>O que a Ana quer não é <em>mais</em> validação: é validação que o compilador consiga cobrar. A diferença é
+grande. Uma função que devolve <code>true</code> ou <code>false</code> não informa nada ao restante do
+programa — quem chamou continua com uma string na mão e nenhuma pista de que ela já foi conferida. Já uma
+função que devolve «os dados convertidos» ou «a lista de erros» obriga quem chamou a escolher um dos dois
+caminhos antes de usar o valor. É esse desenho que a aula monta, peça por peça, começando pelo tipo mais
+básico do projeto: a forma do formulário.</p>
+
+<h2>2. O que o formulário entrega é sempre texto</h2>
+<p>Este é o fato que resolve metade dos bugs de formulário: <code>&lt;input&gt;</code> não tem tipo de valor,
+tem tipo de <em>controle</em>. A propriedade <code>value</code> de qualquer input — inclusive do
+<code>type="number"</code> — é uma string. Se o usuário digita <code>32.90</code>, você recebe
+<code>"32.90"</code>. Se digita <code>abc</code> num campo numérico, o navegador pode até recusar a tecla,
+mas o valor continua sendo string, e um campo vazio entrega <code>""</code>, não <code>null</code>.</p>
+<p>Antes mesmo do valor, existe outra fronteira: a busca do elemento. <code>document.querySelector('#preco')</code>
+devolve <code>Element | null</code>, porque o seletor pode não achar nada. Quem chama precisa provar que o
+elemento existe antes de ler <code>.value</code>. No modo estrito, o compilador não deixa passar:</p>
+
+<pre class="term">$ npx tsc --noEmit
+
+painel.ts:4:18 - error TS2531: Object is possibly 'null'.
+
+4 const campo = document.querySelector('#preco');
+                 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+Found 1 error in painel.ts
+</pre>
+
+<p>A tradução é simples: «esse seletor pode não achar nada, e você está lendo uma propriedade de algo que pode
+ser nulo». O conserto tem duas linhas — buscar, conferir, e só então usar — e é a mesma forma que você vai
+repetir em todo lugar do projeto. Uma tabela ajuda a memorizar o que cada campo entrega:</p>
+
+<div class="table-wrap">
+<table class="ref">
+<thead><tr><th>Campo</th><th>O que chega no código</th><th>Tipo em TypeScript</th></tr></thead>
+<tbody>
+<tr><td><code>&lt;input type="text"&gt;</code></td><td>o texto digitado, sem tratamento</td><td><code>string</code></td></tr>
+<tr><td><code>&lt;input type="number"&gt;</code></td><td>o texto digitado, mesmo inválido</td><td><code>string</code></td></tr>
+<tr><td><code>&lt;input type="checkbox"&gt;</code></td><td>marcado ou não (via <code>.checked</code>)</td><td><code>boolean</code></td></tr>
+<tr><td><code>&lt;select&gt;</code></td><td>o <code>value</code> da opção escolhida</td><td><code>string</code></td></tr>
+<tr><td><code>localStorage</code></td><td>o texto guardado, ou nada</td><td><code>string | null</code></td></tr>
+</tbody>
+</table>
+</div>
+<p>Repare que não existe <code>number</code> nessa tabela. Isso não é descuido: é a regra. O número só nasce
+quando <em>você</em> converte, e a conversão precisa de um lugar — um único lugar, no começo do fluxo. Se a
+conversão acontece em cinco pontos diferentes, cinco pontos diferentes podem discordar, e é assim que a Ana
+chegou em <code>"032.90"</code>.</p>
+
+<h2>3. A forma do formulário e a forma do resultado</h2>
+<p>Com o que chega definido, o resto do módulo é desenho de tipos. São três tipos, e cada um tem um papel: o
+primeiro descreve o que o formulário entrega (tudo texto); o segundo descreve o que a validação aceita
+(convertido, pronto para salvar); o terceiro descreve a resposta da validação, que pode ser sucesso ou lista de
+erros. Separar «cru» de «limpo» é o que impede a confusão de tratar um como o outro.</p>
+<p>Comece pelo cru. <code>interface Formulario { nome: string; preco: string; estoque: string; categoria:
+string }</code>. Repare que <code>preco</code> é <code>string</code> mesmo sendo um número do ponto de vista do
+negócio: o tipo descreve o dado que está ali <em>naquele momento</em>, não o que ele significa. Essa distinção
+parece boba até o dia em que alguém anota <code>preco: number</code>, recebe <code>"32.90"</code> do DOM e
+passa a mentir para o compilador em todas as funções seguintes.</p>
+<p>Depois o limpo: <code>interface ProdutoNovo { nome: string; preco: number; estoque: number; categoria:
+Categoria }</code>. Este tipo é o contrato de saída — quem recebe um <code>ProdutoNovo</code> pode somar,
+arredondar e formatar sem medo. E por último o resultado, que é assunto da próxima seção. Essa divisão em três
+é a espinha do módulo: uma função converte cru em limpo, ou devolve a lista de erros que impediu a conversão.</p>
+
+<dl class="anatomy">
+<dt>Formulario</dt>
+<dd>O que o DOM entrega: <code>nome: string</code>, <code>preco: string</code>, <code>estoque:
+string</code>, <code>categoria: string</code>. Nada foi conferido ainda; é o material bruto da validação.</dd>
+<dt>ProdutoNovo</dt>
+<dd>O que a loja aceita guardar: <code>preco: number</code>, <code>estoque: number</code>,
+<code>categoria: Categoria</code>. Só existe depois que a validação passou.</dd>
+<dt>Resultado</dt>
+<dd>A resposta da validação: <code>{ ok: true; produto: ProdutoNovo }</code> ou <code>{ ok: false; erros:
+string[] }</code>. A união obriga quem chama a escolher um caminho.</dd>
+<dt>Campo</dt>
+<dd><code>'nome' | 'preco' | 'estoque' | 'categoria'</code>. Um tipo de união de literais que serve para
+indexar o mapa de erros sem deixar passar nome de campo inventado.</dd>
+</dl>
+
+<h2>4. Resultado como união discriminada</h2>
+<p>Existem três jeitos de devolver o resultado de uma validação, e dois deles dão problema. O primeiro é
+devolver <code>string[]</code> e convencionar que lista vazia significa sucesso: funciona, mas quem chama precisa
+lembrar da convenção, e nada no tipo diz que os dados foram convertidos. O segundo é devolver um objeto com
+<code>ok: boolean</code> e um campo <code>produto?</code> opcional: aí quem chama é obrigado a tratar o caso
+impossível «deu certo mas não tem produto».</p>
+<p>O terceiro jeito é o que o TypeScript faz bem: uma união com um discriminante. <code>type Resultado = { ok:
+true; produto: ProdutoNovo } | { ok: false; erros: string[] }</code>. O campo <code>ok</code> não é só um
+booleano: ele é literal, e por isso o compilador consegue separar a união em dois mundos. Dentro de
+<code>if (resultado.ok)</code>, o tipo passa a ser o do sucesso, e <code>resultado.produto</code> existe. No
+<code>else</code>, o tipo passa a ser o do fracasso, e <code>resultado.erros</code> existe. Isso é
+estreitamento — o mesmo compilador, com a mesma inferência, sabendo mais a cada linha.</p>
+
+<div class="tryts" data-goal="ok:;;rodou:erros: 2">
+  <p class="try-task">A validação devolve uma união, mas o código lê <code>resultado.erros</code> direto,
+  sem conferir <code>ok</code>. O compilador recusa. Trate os dois casos com <code>if</code> e mostre
+  <code>erros: 2</code> no painel.</p>
+<pre class="ts">type Resultado = { ok: true } | { ok: false; erros: string[] };
+
+function validarProduto(nome: string, preco: string): Resultado {
+  const erros: string[] = [];
+  if (nome.trim() === '') erros.push('Informe o nome do produto.');
+  if (!Number.isFinite(Number(preco)) || Number(preco) &lt;= 0)
+    erros.push('O preco precisa ser maior que zero.');
+  if (erros.length === 0) return { ok: true };
+  return { ok: false, erros };
+}
+
+const resultado = validarProduto('', '0');
+
+console.log(resultado.erros.length);
+</pre>
+<pre class="out">
+diagnósticos
+  TS2339 · linha 14, coluna 23 · Property 'erros' does not exist on type 'Resultado'. Property 'erros' does not exist on type '{ ok: true; }'.
+js emitido
+  "use strict";
+  function validarProduto(nome, preco) {
+      const erros = [];
+      if (nome.trim() === '')
+          erros.push('Informe o nome do produto.');
+      if (!Number.isFinite(Number(preco)) || Number(preco) &lt;= 0)
+          erros.push('O preco precisa ser maior que zero.');
+      if (erros.length === 0)
+          return { ok: true };
+      return { ok: false, erros };
+  }
+  const resultado = validarProduto('', '0');
+  console.log(resultado.erros.length);
+rodou
+  2
+</pre>
+<pre class="solucao">type Resultado = { ok: true } | { ok: false; erros: string[] };
+
+function validarProduto(nome: string, preco: string): Resultado {
+  const erros: string[] = [];
+  if (nome.trim() === '') erros.push('Informe o nome do produto.');
+  if (!Number.isFinite(Number(preco)) || Number(preco) &lt;= 0)
+    erros.push('O preco precisa ser maior que zero.');
+  if (erros.length === 0) return { ok: true };
+  return { ok: false, erros };
+}
+
+const resultado = validarProduto('', '0');
+
+if (resultado.ok) {
+  console.log('formulario ok');
+} else {
+  console.log('erros:', resultado.erros.length);
+}
+</pre>
+</div>
+
+<p>O erro <code>TS2339</code> dessa caixa diz: «a propriedade <code>erros</code> não existe no tipo
+<code>Resultado</code>» e, logo depois, a parte útil: «não existe em <code>{ ok: true }</code>». Ele está
+avisando que o caminho de sucesso não tem lista de erros — e que você tentou lê-la de qualquer jeito. Ao
+tratar o <code>if</code>, o erro desaparece sem nenhum <code>as</code>, sem <code>any</code>, sem
+<code>!</code>. Esse é o teste de um bom desenho de tipos: o conserto não precisa de força.</p>
+
+<div class="cenario">
+<p class="cen-titulo">O <code>undefined</code> que apareceu na tela da Ana</p>
+<p>Antes da união, o código devolvia <code>{ ok, erros, produto }</code> sempre, com campos vazios. Quando deu
+certo, <code>erros</code> era <code>[]</code>; quando deu errado, <code>produto</code> era <code>undefined</code>
+— e alguma tela acabou imprimindo <code>undefined</code> para o cliente. O tipo não ajudava porque
+<code>produto?: ProdutoNovo</code> é opcional nos dois casos. Com a união, o estado impossível deixa de
+existir: ou tem produto, ou tem erros, nunca os dois nem nenhum.</p>
+</div>
+
+<h2>5. Mensagem por campo com <code>Record&lt;Campo, string[]&gt;</code></h2>
+<p>Quando a validação falha num formulário de quatro campos, o que a tela precisa é de uma mensagem embaixo de
+cada campo errado. Guardar tudo numa lista solta funciona para o resumo, mas não para pintar o campo em
+vermelho. O jeito mais limpo é um objeto indexado pelo nome do campo, e o tipo que descreve isso é
+<code>Record</code>: <code>Record&lt;Campo, string[]&gt;</code> obriga a existir uma chave para cada campo do
+formulário, e o compilador cobra as que faltarem.</p>
+<p>O ganho não é cosmético. Se você escreve <code>erros.nomeDoProduto</code> quando o campo se chama
+<code>nome</code>, o compilador recusa. Se você passa uma string qualquer para indexar, ele também recusa, e é
+essa recusa que aparece na caixa abaixo: o parâmetro está anotado como <code>string</code>, mas o mapa só
+aceita as quatro chaves do tipo <code>Campo</code>. A mensagem é longa e assusta na primeira vez; traduzida,
+diz apenas «texto genérico não serve como nome de campo aqui».</p>
+
+<div class="tryts" data-goal="ok:;;rodou:nome: 1">
+  <p class="try-task">A função <code>anotar</code> recebe o campo como <code>string</code> e não consegue
+  indexar o mapa de erros. Troque o tipo do parâmetro pelo tipo <code>Campo</code> para a caixa compilar e
+  imprimir <code>nome: 1</code>.</p>
+<pre class="ts">type Campo = 'nome' | 'preco' | 'estoque';
+
+const erros: Record&lt;Campo, string[]&gt; = { nome: [], preco: [], estoque: [] };
+
+function anotar(campo: string, mensagem: string): void {
+  erros[campo].push(mensagem);
+}
+
+anotar('nome', 'Informe o nome do produto.');
+console.log('nome:', erros.nome.length);
+</pre>
+<pre class="out">
+diagnósticos
+  TS7053 · linha 6, coluna 3 · Element implicitly has an 'any' type because expression of type 'string' can't be used to index type 'Record&lt;Campo, string[]&gt;'. No index signature with a parameter of type 'string' was found on type 'Record&lt;Campo, string[]&gt;'.
+js emitido
+  "use strict";
+  const erros = { nome: [], preco: [], estoque: [] };
+  function anotar(campo, mensagem) {
+      erros[campo].push(mensagem);
+  }
+  anotar('nome', 'Informe o nome do produto.');
+  console.log('nome:', erros.nome.length);
+rodou
+  nome: 1
+</pre>
+<pre class="solucao">type Campo = 'nome' | 'preco' | 'estoque';
+
+const erros: Record&lt;Campo, string[]&gt; = { nome: [], preco: [], estoque: [] };
+
+function anotar(campo: Campo, mensagem: string): void {
+  erros[campo].push(mensagem);
+}
+
+anotar('nome', 'Informe o nome do produto.');
+console.log('nome:', erros.nome.length);
+</pre>
+</div>
+
+<p><code>TS7053</code> é o código do «estou indexando com um tipo que o objeto não conhece». Ele aparece quando
+a chave é <code>string</code> e o alvo é um objeto fechado, ou quando o índice é <code>number</code> e o objeto
+não tem assinatura de índice. A tradução para a loja é direta: o mapa de erros foi declarado com quatro nomes
+possíveis, e a função aceitou qualquer texto. Uma das duas pontas está errada, e a certa é o parâmetro — quem
+chama deve passar um nome de campo de verdade.</p>
+
+<div class="table-wrap">
+<table class="ref">
+<thead><tr><th>Campo</th><th>Regra</th><th>Mensagem quando falha</th></tr></thead>
+<tbody>
+<tr><td><code>nome</code></td><td>depois de <code>trim</code>, pelo menos 3 letras</td><td>Informe o nome do produto.</td></tr>
+<tr><td><code>preco</code></td><td>número finito e maior que zero</td><td>O preço precisa ser maior que zero.</td></tr>
+<tr><td><code>estoque</code></td><td>inteiro maior ou igual a zero</td><td>O estoque não pode ser negativo.</td></tr>
+<tr><td><code>categoria</code></td><td>uma das categorias da loja</td><td>Escolha uma categoria da lista.</td></tr>
+</tbody>
+</table>
+</div>
+
+<h2>6. Converter o preço sem mentir: <code>Number</code>, <code>isFinite</code>, <code>toFixed</code></h2>
+<p>Aqui está o ponto em que o TypeScript salva a Ana de verdade. Anotar <code>preco: number</code> não
+converte nada: a anotação só declara o que já está lá. Quem converte é <code>Number</code>, e a conversão tem
+três passos que precisam andar juntos — converter, conferir se o resultado é um número utilizável, e só então
+usar em conta. Pular o passo do meio é o que produz <code>NaN</code>, e <code>NaN</code> tem a propriedade
+irritante de contaminar toda soma em que entra sem disparar exceção nenhuma.</p>
+<p><code>Number("32.90")</code> devolve <code>32.9</code>. <code>Number("32,90")</code> devolve
+<code>NaN</code>, porque a vírgula não é separador decimal em JavaScript. <code>Number("")</code> devolve
+<code>0</code> — e essa é a pegadinha da caixa vazia: o campo vazio passa como zero e o produto entra de graça
+na loja. Por isso a conferência não é «o resultado é diferente de <code>NaN</code>», e sim
+<code>Number.isFinite(valor)</code>, que reprova <code>NaN</code>, <code>Infinity</code> e
+<code>-Infinity</code> de uma vez.</p>
+<p>Na saída, <code>toFixed(2)</code> é o que dá duas casas para a tela e para a nota. Ele devolve
+<code>string</code> — e é importante perceber isso, porque quem tenta somar o resultado de
+<code>toFixed</code> está somando texto de novo. A regra do projeto da Ana ficou assim: dentro do módulo, preço
+é <code>number</code>; na borda de exibição, vira <code>string</code> com <code>toFixed</code> ou com
+<code>Intl.NumberFormat</code>; na borda de entrada, volta a <code>number</code> com <code>Number</code>. Três
+formatos, três momentos, nenhum atalho.</p>
+
+<dl class="anatomy">
+<dt>Number(texto)</dt>
+<dd>A conversão. Devolve <code>number</code> sempre — inclusive <code>NaN</code> quando o texto não é
+numérico. Nunca devolve erro nem lança exceção.</dd>
+<dt>Number.isFinite(n)</dt>
+<dd>A conferência. <code>true</code> só para número finito e de verdade. É o teste que separa
+<code>32.9</code> de <code>NaN</code> e de <code>Infinity</code>.</dd>
+<dt>Number.isInteger(n)</dt>
+<dd>Para campos de contagem, como estoque: reprova <code>2.5</code> unidades de café.</dd>
+<dt>valor.toFixed(2)</dt>
+<dd>A formatação de saída. Devolve <code>string</code> e arredonda. Não serve para continuar calculando; serve
+para mostrar e gravar em texto.</dd>
+</dl>
+
+<div class="cenario">
+<p class="cen-titulo">O preço que chegou com vírgula</p>
+<p>A cliente colou <code>32,90</code> no campo, copiado da planilha. <code>Number("32,90")</code> devolveu
+<code>NaN</code>, o total virou <code>NaN</code> e a loja mandou a nota com esse texto. O conserto é na
+fronteira, e é curto: trocar a vírgula por ponto antes de converter, recusar o que não for número e mostrar a
+mensagem do campo em vez do valor esquisito. Depois disso, a regra ficou escrita no tipo — o que sai da
+validação é <code>number</code>, e quem duvidar do <code>NaN</code> enfrenta o compilador.</p>
+</div>
+
+<h2>7. Mensagem de erro exaustiva com <code>never</code></h2>
+<p>Formulário que cresce ganha regra nova, e regra nova ganha código de erro novo. Se as mensagens moram num
+<code>switch</code>, esquecer de tratar um dos casos é questão de tempo — e o efeito é uma mensagem
+<code>undefined</code> na cara do cliente. O TypeScript tem uma ferramenta específica para esse esquecimento:
+quando o retorno é anotado como <code>string</code> e algum caminho do <code>switch</code> não retorna, o
+compilador reclama com <code>TS2366</code>, «a função não tem retorno no fim e o tipo de retorno não inclui
+<code>undefined</code>».</p>
+<p>Essa reclamação é o que transforma um bug de produção em erro de compilação. A caixa abaixo tem um
+<code>switch</code> que trata dois dos três erros; a meta não pede um <code>default</code> qualquer, pede o
+caso real resolvido. A solução mostra também o <code>default</code> com <code>never</code>: se no futuro
+alguém acrescentar um quarto erro ao tipo e esquecer o <code>case</code>, a variável do <code>default</code>
+deixa de ser <code>never</code> e o compilador acusa na hora.</p>
+
+<div class="tryts" data-goal="js:case 'caro':;;rodou:O bolo custa caro demais.">
+  <p class="try-task">O <code>switch</code> esqueceu o caso <code>'caro'</code>. Complete a mensagem, mantenha
+  o retorno <code>string</code> e confira no painel a linha <code>case 'caro':</code> no JavaScript emitido.</p>
+<pre class="ts">type Erro = 'vazio' | 'curto' | 'caro';
+
+function mensagem(e: Erro): string {
+  switch (e) {
+    case 'vazio': return 'Preencha o campo.';
+    case 'curto': return 'Use pelo menos 3 letras.';
+  }
+}
+
+console.log(mensagem('caro'));
+</pre>
+<pre class="out">
+diagnósticos
+  TS2366 · linha 3, coluna 29 · Function lacks ending return statement and return type does not include 'undefined'.
+js emitido
+  "use strict";
+  function mensagem(e) {
+      switch (e) {
+          case 'vazio': return 'Preencha o campo.';
+          case 'curto': return 'Use pelo menos 3 letras.';
+      }
+  }
+  console.log(mensagem('caro'));
+rodou
+  (sem saída no console)
+</pre>
+<pre class="solucao">type Erro = 'vazio' | 'curto' | 'caro';
+
+function mensagem(e: Erro): string {
+  switch (e) {
+    case 'vazio': return 'Preencha o campo.';
+    case 'curto': return 'Use pelo menos 3 letras.';
+    case 'caro': return 'O bolo custa caro demais.';
+    default: {
+      const inesperado: never = e;
+      return inesperado;
+    }
+  }
+}
+
+console.log(mensagem('caro'));
+</pre>
+</div>
+
+<pre class="term">$ npx tsc --noEmit
+
+validacao.ts:3:30 - error TS2366: Function lacks ending return statement and
+return type does not include 'undefined'.
+
+3 function mensagem(e: Erro): string {
+                               ~~~~~~
+
+Found 1 error in validacao.ts
+</pre>
+
+<p>Note o detalhe do painel: o JavaScript é emitido mesmo com erro, e a linha <code>case 'caro':</code> aparece
+lá. O compilador não impede a geração por causa de um diagnóstico — ele avisa e segue. Quem decide parar é o
+seu processo de build, com <code>--noEmitOnError</code> ou com o pipeline de integração falhando.</p>
+
+<h2>8. Os erros comuns de quem valida formulário</h2>
+<p>O primeiro e mais caro é validar depois de salvar. Se a função grava o produto e só então confere, a
+validação virou relatório de estrago. A ordem certa é sempre a mesma: converter, conferir, e só com o objeto
+limpo na mão chamar a função que grava. O tipo ajuda a impor isso quando a função de gravar recebe
+<code>ProdutoNovo</code> e não <code>Formulario</code> — aí não existe caminho de código que grave texto cru.</p>
+<p>O segundo é calar o compilador com <code>as any</code>. Toda vez que a união reclama e a resposta é um
+<code>as</code>, você apagou exatamente a informação que veio buscar. Se o código «não compila sem
+<code>as</code>», o desenho dos tipos está errado em algum lugar — quase sempre porque dois formatos de dado
+foram tratados como um só. O terceiro é confiar no <code>required</code> do HTML achando que ele é validação:
+ele é conveniência de tela, e some no primeiro <code>fetch</code> feito por fora.</p>
+<p>O quarto erro é mensagem duplicada. Se a função de validação devolve <code>string[]</code>, a tela não sabe
+onde pintar cada mensagem e acaba mostrando tudo num bloco só. O mapa por campo existe justamente para isso, e
+o custo é pequeno: um <code>Record</code> e um laço no fim da função. O quinto é esquecer de limpar o mapa
+entre uma validação e outra — o erro de ontem fica pendurado no campo que já foi corrigido.</p>
+
+<div class="table-wrap">
+<table class="ref">
+<thead><tr><th>Erro comum</th><th>O que aparece</th><th>O que fazer</th></tr></thead>
+<tbody>
+<tr><td>validar depois de gravar</td><td>produto inválido no banco</td><td>validar antes; gravar só recebe <code>ProdutoNovo</code></td></tr>
+<tr><td><code>as any</code> para calar a união</td><td>compila e quebra em produção</td><td>tratar <code>if (resultado.ok)</code> nos dois caminhos</td></tr>
+<tr><td>confiar no <code>required</code></td><td>requisição direta passa</td><td>validar sempre no servidor também</td></tr>
+<tr><td>mensagens numa lista solta</td><td>tudo num bloco só</td><td><code>Record&lt;Campo, string[]&gt;</code></td></tr>
+<tr><td>não limpar o mapa</td><td>erro antigo no campo corrigido</td><td>zerar no começo de cada validação</td></tr>
+</tbody>
+</table>
+</div>
+
+<h2>9. O projeto em arquivos e o que testar</h2>
+<p>Com os tipos prontos, o módulo se divide em quatro arquivos pequenos. <code>campos.ts</code> tem os tipos
+<code>Campo</code>, <code>Categoria</code>, <code>Formulario</code> e <code>ProdutoNovo</code>.
+<code>validacao.ts</code> tem a função que converte e confere, devolvendo <code>Resultado</code>.
+<code>mensagens.ts</code> tem o <code>switch</code> exaustivo. <code>index.ts</code> junta os três e é o único
+arquivo que a tela importa. Essa separação não é enfeite: ela deixa a validação ser testada sem DOM, e testar
+sem DOM é o que faz o teste rodar em milissegundos.</p>
+<p>O que vale testar é pouco e cobre muito: nome vazio, nome com três espaços, preço com vírgula, preço zero,
+preço negativo, estoque <code>2.5</code>, categoria fora da lista, e o caminho feliz. Oito casos, uma função
+pura, sem navegador no meio. O terminal da Ana ficou assim:</p>
+
+<pre class="term">$ cd /home/ana/loja &amp;&amp; npx tsc --noEmit &amp;&amp; node --test
+
+ok 1 - recusa nome vazio
+ok 2 - recusa nome com espacos
+ok 3 - aceita preco com virgula
+ok 4 - recusa preco zero
+ok 5 - recusa estoque fracionado
+ok 6 - recusa categoria inventada
+ok 7 - devolve ProdutoNovo no caminho feliz
+ok 8 - nao grava nada quando falha
+
+# pass 8
+</pre>
+
+<p>Duas coisas nesse terminal merecem atenção. A primeira é o <code>npx tsc --noEmit</code> antes do teste: se
+o compilador reclamou, o teste nem roda, e o time economiza o tempo de descobrir no teste o que o tipo já
+sabia. A segunda é que não há nenhum <code>any</code> no módulo — a lista de erros é <code>string[]</code>, o
+produto é <code>ProdutoNovo</code>, o campo é <code>Campo</code>. É isso que faz a validação valer: o
+compilador não sabe se o dado está certo, mas sabe se o <em>formato</em> está, e o formato é o que quebra o
+código na madrugada.</p>
+
+<div class="exercise">
+<p class="ex-titulo">Complete os tipos do módulo de validação</p>
+<div class="ex-code">type Campo = <input data-answer="'nome' | 'preco'">;
+
+type Resultado =
+  | { ok: <input data-answer="true"> }
+  | { ok: false; erros: <input data-answer="string[]"> };
+
+function anotar(campo: <input data-answer="Campo">, mensagem: string): void {
+  erros[campo].push(mensagem);
+}</div>
+<p class="ex-dica">Dica: o sucesso usa <code>ok: true</code> (literal, não <code>boolean</code>) para o
+compilador conseguir separar os dois lados da união. Já a lista de erros é <code>string[]</code>, e o
+parâmetro de <code>anotar</code> tem de ser o tipo <code>Campo</code> — com <code>string</code>, o compilador
+reclama de <code>TS7053</code>.</p>
+</div>
+
+<div class="mc" data-answer="2"><p class="mc-q">1. Qual é o tipo de <code>preco</code> num formulário cujo
+input é <code>&lt;input type="number"&gt;</code>?</p>
+<label><input type="radio" name="q1"> <code>number</code>, porque o input é numérico</label>
+<label><input type="radio" name="q1"> <code>string</code>, porque <code>.value</code> é sempre texto</label>
+<label><input type="radio" name="q1"> <code>number | string</code>, conforme o que foi digitado</label>
+</div>
+<div class="mc" data-answer="3"><p class="mc-q">2. Para que serve o campo <code>ok</code> numa união
+<code>{ ok: true } | { ok: false; erros: string[] }</code>?</p>
+<label><input type="radio" name="q2"> para deixar o objeto mais legível na tela</label>
+<label><input type="radio" name="q2"> para substituir a validação de verdade</label>
+<label><input type="radio" name="q2"> para o compilador separar a união e estreitar o tipo no <code>if</code></label>
+</div>
+<div class="mc" data-answer="1"><p class="mc-q">3. O que <code>Number("")</code> devolve?</p>
+<label><input type="radio" name="q3"> <code>0</code>, e por isso campo vazio precisa ser conferido antes</label>
+<label><input type="radio" name="q3"> <code>NaN</code>, que já é recusado por qualquer conta</label>
+<label><input type="radio" name="q3"> <code>null</code>, que o compilador obriga a tratar</label>
+</div>
+
+<h2>Resumo</h2>
+<p>Formulário validado é um projeto de fronteira: tudo o que entra é texto, e o trabalho é converter, conferir
+e só então confiar. O módulo da Ana tem três tipos — <code>Formulario</code> (o que o DOM entrega),
+<code>ProdutoNovo</code> (o que a loja aceita guardar) e <code>Resultado</code> (a resposta, como união
+discriminada com <code>ok: true</code> ou <code>ok: false</code> e a lista de erros). O discriminante permite o
+estreitamento: dentro de <code>if (resultado.ok)</code> o produto existe, no <code>else</code> existem os
+erros, e o estado impossível deixa de ser representável. O mapa <code>Record&lt;Campo, string[]&gt;</code>
+guarda uma mensagem por campo, e o parâmetro precisa ser do tipo <code>Campo</code> — com <code>string</code>,
+o compilador responde <code>TS7053</code>. A conversão mora num único lugar: <code>Number</code> para
+converter, <code>Number.isFinite</code> para conferir, <code>toFixed</code> ou <code>Intl</code> para exibir.
+O <code>switch</code> de mensagens ganha o <code>default</code> com <code>never</code>: acrescentar um erro
+novo ao tipo e esquecer o <code>case</code> passa a ser erro de compilação, não bug de produção. Por último, a
+ordem que salva a loja: validar antes de gravar, e testar a função pura sem DOM. Na próxima página do nível de
+projetos, os mesmos tipos atravessam a rede: é a vez da API com tipos.</p>
+
+<div class="pager"></div>
+</div>
+</main>
+</div>
+
+<script src="assets/site.js"></script>
+</body>
+</html>

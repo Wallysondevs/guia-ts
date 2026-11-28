@@ -1,0 +1,440 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Tipando JSON | Guia TypeScript</title>
+<meta name="description" content="Tipando JSON no TypeScript: por que JSON.parse devolve any, o caminho de any para unknown, type guards com x is T, o que JSON não tem e como validar na fronteira.">
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="assets/style.css">
+<script>(function(){try{var t=localStorage.getItem("tema");if(t)document.documentElement.setAttribute("data-theme",t);}catch(e){}})();</script>
+</head>
+<body>
+<div class="layout">
+<nav class="sidebar" id="sidebar" aria-label="Tópicos"></nav>
+<main class="main">
+<div class="content">
+<div class="pager"></div>
+
+<h1>Tipando <span class="hl">JSON</span></h1>
+<p class="intro">A Ana conectou o painel da loja a uma API e escreveu <code>const produto = await
+resposta.json()</code>. O editor completou <code>produto.preco.toFixed(2)</code> sem reclamar, o código
+compilou sem uma linha vermelha e o painel quebrou na primeira venda: o servidor mandava o preço como texto. O
+culpado tem nome — <code>JSON.parse</code> devolve <code>any</code>, e <code>any</code> desliga a conferência.
+Nesta aula você troca o silêncio por um caminho honesto: começar em <code>unknown</code>, validar na fronteira
+e só então deixar o tipo afirmar alguma coisa.</p>
+
+<div class="note">
+<strong>Você vai aprender</strong>
+<ul>
+  <li>Por que <code>JSON.parse</code> devolve <code>any</code> e o que o <code>as</code> faz de verdade.</li>
+  <li>Por que <code>unknown</code> é o ponto de partida correto para dado de fora.</li>
+  <li>Como escrever um type guard com <code>x is Produto</code> e conferir o objeto campo por campo.</li>
+  <li>Validar JSON aninhado com <code>Array.isArray</code> e <code>every</code>.</li>
+  <li>O que JSON não tem: <code>Date</code>, <code>undefined</code>, função e número grande sem perda.</li>
+  <li>Onde fica a fronteira e como bibliotecas de esquema resolvem o trabalho.</li>
+</ul>
+</div>
+
+<h2>1. O <code>any</code> que vem do <code>JSON.parse</code></h2>
+<p>A assinatura de <code>JSON.parse</code> na biblioteca do TypeScript é <code>parse(text: string, reviver?:
+…) : any</code>. Ela tem que ser assim: o compilador não abre a internet, não lê arquivo e não conhece o
+contrato do servidor. O melhor que ele pode dizer é “isto é alguma coisa”. <code>any</code> é a forma de dizer
+isso, e o preço é que toda operação em cima de <code>any</code> passa sem conferência.</p>
+<p>O efeito prático é imediato e enganoso. Você digita <code>produto.preco.toFixed(2)</code>, o editor aceita,
+o compilador aceita, o build passa. Em execução, <code>produto.preco</code> é o texto <code>'4.50'</code> e
+<code>'4.50'.toFixed</code> é <code>undefined</code> — a chamada estoura com <code>TypeError: produto.preco.toFixed
+is not a function</code>. O erro não é do TypeScript: é o compilador sendo sincero sobre não saber nada.</p>
+<p>A partir daqui há três posturas possíveis. A primeira é aceitar o <code>any</code> e seguir, que é o que
+metade dos projetos faz até a primeira venda quebrada. A segunda é afirmar um tipo com <code>as</code>, o que
+cala o compilador sem conferir nada. A terceira é tratar o dado como desconhecido de verdade, validar o que
+chegou e só então tipar. O resto da aula é sobre a terceira.</p>
+
+<h2>2. A forma: <code>JSON.parse(texto) as Produto</code></h2>
+<p>A escrita mais comum é <code>const produto = JSON.parse(texto) as Produto</code>. O <code>as</code> diz ao
+compilador “trate este valor como <code>Produto</code>”. Como o valor é <code>any</code>, qualquer afirmação é
+aceita — <code>any</code> é compatível com tudo. A partir dali o autocompletar funciona, a conferência
+funciona, e todo o resto do arquivo acredita no tipo que você afirmou.</p>
+<p>É uma forma legítima de escrever quando você <em>validou</em> antes. O problema é usá-la como se fosse
+validação. <code>as Produto</code> não olha o objeto, não confere campo, não converte texto em número e não
+trata campo ausente. Se o servidor mandar <code>preco: '4.50'</code>, o tipo diz <code>number</code> e o valor
+é texto — e o compilador não tem como saber, porque a informação nunca passou por ele.</p>
+<p>Vale comparar com o <code>as</code> aplicado a um literal escrito no arquivo. Ali o compilador confere se os
+dois tipos se sobrepõem e chega a recusar com <code>TS2352</code> quando não há relação. Aqui não há o que
+conferir: a origem é <code>any</code>. É a diferença entre assinar um documento que você leu e assinar um
+envelope fechado.</p>
+
+<dl class="anatomy">
+<dt>JSON.parse(texto)</dt>
+<dd>Devolve <code>any</code>. Não há conferência nenhuma a partir daqui, e qualquer acesso passa.</dd>
+<dt>JSON.parse(texto) as Produto</dt>
+<dd>Afirmação. O tipo muda, o valor não. Só use depois de validar.</dd>
+<dt>const dados: unknown = JSON.parse(texto)</dt>
+<dd>O começo honesto. O compilador exige estreitamento antes de qualquer acesso (<code>TS18046</code>).</dd>
+<dt>function ehProduto(x: unknown): x is Produto</dt>
+<dd>Type guard. A assinatura promete que, se a função devolver <code>true</code>, o argumento é
+<code>Produto</code>.</dd>
+<dt>if (ehProduto(dados)) { … }</dt>
+<dd>Depois do <code>if</code>, dentro do bloco, <code>dados</code> é <code>Produto</code>. Fora, continua
+<code>unknown</code>.</dd>
+<dt>Array.isArray(x)</dt>
+<dd>Estreita para array e permite validar os itens um por um antes de confiar no conjunto.</dd>
+</dl>
+
+<h2>3. <code>unknown</code>: o começo honesto</h2>
+<p>A anotação <code>unknown</code> existe justamente para dado de fora. Ela diz “não sei o que é isto, e não
+vou deixar você usar sem checar”. Qualquer acesso a propriedade, chamada de método ou operação aritmética dá
+<code>TS18046</code>: “'dados' is of type 'unknown'”. É chato por dez minutos e depois é a rede de proteção do
+projeto.</p>
+<p>O caminho para sair do <code>unknown</code> é estreitar com código de execução. <code>typeof x ===
+'string'</code> estreita para <code>string</code>; <code>typeof x === 'object' &amp;&amp; x !== null</code>
+estreita para objeto não nulo; <code>Array.isArray(x)</code> estreita para array; <code>'preco' in x</code>
+estreita para objeto que tem a chave. Cada teste é uma linha de JavaScript comum, e o compilador entende
+todas.</p>
+<p>O detalhe que pega é que <code>typeof null === 'object'</code> em JavaScript, então o teste de objeto precisa
+incluir <code>x !== null</code>. Sem isso o compilador não estreita direito e o código estoura quando o
+servidor manda <code>null</code>. É o tipo de detalhe que separa validação de teatro de validação.</p>
+
+<div class="tryts" data-goal="erro:TS18046;;texto:unknown">
+  <p class="try-task">O dado está como <code>any</code> e o acesso passa sem conferência. Troque a anotação
+  para <code>unknown</code> e veja o compilador exigir checagem com <code>TS18046</code> — a missão fecha
+  quando a mensagem aparecer no painel.</p>
+<pre class="ts">const dados: any = JSON.parse('{"nome":"Café","preco":4.5}');
+
+console.log(dados.nome.toUpperCase());
+</pre>
+<pre class="out">
+diagnósticos
+  nenhum — compila sem erro
+js emitido
+  "use strict";
+  const dados = JSON.parse('{"nome":"Café","preco":4.5}');
+  console.log(dados.nome.toUpperCase());
+rodou
+  CAFÉ
+</pre>
+<pre class="solucao">const dados: unknown = JSON.parse('{"nome":"Café","preco":4.5}');
+
+console.log(dados.nome.toUpperCase());
+</pre>
+</div>
+
+<h2>4. Validar com as próprias mãos</h2>
+<p>O jeito mais direto de validar é uma função que recebe <code>unknown</code> e devolve <code>boolean</code>,
+conferindo campo por campo. O problema é que <code>boolean</code> não ajuda o compilador: depois do
+<code>if</code>, o argumento continua <code>unknown</code>. A solução é o <em>type guard</em>, cuja assinatura é
+<code>x is Produto</code> em vez de <code>boolean</code>.</p>
+<p>A anotação <code>x is Produto</code> é uma promessa: “se eu devolver <code>true</code>, o argumento é
+<code>Produto</code>”. O compilador acredita e, dentro do bloco do <code>if</code>, trata <code>x</code> como o
+tipo prometido. A responsabilidade é toda sua, e é por isso que o corpo da função precisa conferir de verdade
+cada campo que o tipo promete — se prometer <code>preco: number</code> e só checar <code>nome</code>, você
+reintroduziu o <code>as</code> com outro nome.</p>
+<p>O corpo usa as ferramentas da seção anterior. Para objeto não nulo, <code>typeof x === 'object' &amp;&amp; x
+!== null</code>. Para acessar campos com segurança antes de saber o tipo, uma asserção local para
+<code>{ nome?: unknown; preco?: unknown }</code> resolve sem espalhar <code>any</code>. Depois é
+<code>typeof</code> em cada campo, e a função devolve um booleano que significa alguma coisa.</p>
+
+<div class="tryts" data-goal="ok:;;nao:TS18046;;rodou:Café">
+  <p class="try-task">A função <code>ehProduto</code> devolve <code>boolean</code>, então dentro do
+  <code>if</code> o dado continua <code>unknown</code> e o acesso a <code>nome</code> não compila. Troque o
+  retorno por um type guard — <code>x is Produto</code> — para o compilador acreditar na checagem.</p>
+<pre class="ts">type Produto = { nome: string; preco: number };
+
+function ehProduto(x: unknown): boolean {
+  if (typeof x !== 'object' || x === null) return false;
+  const p = x as { nome?: unknown; preco?: unknown };
+  return typeof p.nome === 'string' &amp;&amp; typeof p.preco === 'number';
+}
+
+const dados: unknown = JSON.parse('{"nome":"Café","preco":4.5}');
+
+if (ehProduto(dados)) {
+  console.log(dados.nome);
+}
+</pre>
+<pre class="out">
+diagnósticos
+  TS18046 · linha 12, coluna 15 · 'dados' is of type 'unknown'.
+js emitido
+  "use strict";
+  function ehProduto(x) {
+      if (typeof x !== 'object' || x === null)
+          return false;
+      const p = x;
+      return typeof p.nome === 'string' &amp;&amp; typeof p.preco === 'number';
+  }
+  const dados = JSON.parse('{"nome":"Café","preco":4.5}');
+  if (ehProduto(dados)) {
+      console.log(dados.nome);
+  }
+rodou
+  Café
+</pre>
+<pre class="solucao">type Produto = { nome: string; preco: number };
+
+function ehProduto(x: unknown): x is Produto {
+  if (typeof x !== 'object' || x === null) return false;
+  const p = x as { nome?: unknown; preco?: unknown };
+  return typeof p.nome === 'string' &amp;&amp; typeof p.preco === 'number';
+}
+
+const dados: unknown = JSON.parse('{"nome":"Café","preco":4.5}');
+
+if (ehProduto(dados)) {
+  console.log(dados.nome);
+}
+</pre>
+</div>
+
+<h2>5. Por que <code>as</code> não é validação</h2>
+<p>Vale insistir, porque é o erro que mais custa caro. <code>as</code> é uma operação de tipo, sem efeito em
+execução. Ela não percorre o objeto, não converte campo, não preenche valor padrão e não remove chave extra. Se
+o JSON tem <code>preco: '4.50'</code> e o tipo afirma <code>preco: number</code>, o programa segue com texto na
+variável. Toda conta que usar esse campo vai produzir <code>'4.50' * 2</code> = <code>9</code> ou
+<code>'4.50' + 2</code> = <code>'4.502'</code>, dependendo do operador.</p>
+<p>O sintoma clássico aparece longe da causa: o total do pedido sai com <code>NaN</code>, ou com os textos
+concatenados, e a linha que quebrou está em outro arquivo. Quem depura perde tempo procurando no lugar errado,
+porque o tipo garantia que ali era número.</p>
+<p>A postura correta é: <code>as</code> só depois da validação, como atalho para dizer ao compilador o que a
+validação já provou. Se você não validou, use <code>unknown</code> e um guard. A tabela abaixo mostra os quatro
+níveis de confiança, do mais fraco ao mais forte.</p>
+
+<div class="table-wrap">
+<table class="ref">
+<thead><tr><th>Abordagem</th><th>O compilador confere?</th><th>Garante em execução?</th><th>Custo</th></tr></thead>
+<tbody>
+<tr><td><code>JSON.parse</code> sem anotação (<code>any</code>)</td><td>não</td><td>não</td><td>zero, e o bug vem depois</td></tr>
+<tr><td><code>JSON.parse(x) as Produto</code></td><td>não</td><td>não</td><td>uma linha, e a mentira fica no código</td></tr>
+<tr><td><code>unknown</code> + type guard</td><td>sim, depois do guard</td><td>sim, se o guard for correto</td><td>uma função por tipo</td></tr>
+<tr><td>biblioteca de esquema (Zod, valibot)</td><td>sim, derivado do esquema</td><td>sim, e converte junto</td><td>uma dependência e um esquema por tipo</td></tr>
+</tbody>
+</table>
+</div>
+
+<h2>6. JSON aninhado: array e objeto dentro de objeto</h2>
+<p>Dado real raramente é plano. O pedido da loja tem itens, cada item tem produto e quantidade, e o pedido
+inteiro pode vir dentro de um envelope com <code>dados</code> e <code>erro</code>. Validar isso exige descer
+nível por nível, com <code>Array.isArray</code> para os arrays e <code>every</code> para conferir todos os
+itens.</p>
+<p>O padrão é uma função de guarda para cada tipo, chamando as menores umas às outras:
+<code>ehItem</code> valida um item, <code>ehPedido</code> valida o objeto e usa <code>itens.every(ehItem)</code>.
+Como <code>every</code> devolve <code>boolean</code>, a composição fica natural. O compilador estreita no bloco
+do <code>if</code> e o código de negócio trabalha com o tipo completo.</p>
+<p>Um exemplo de composição: a função <code>ehPedido</code> confere que o valor é objeto não nulo, que
+<code>itens</code> existe e que <code>Array.isArray(itens)</code> é verdadeiro; só então chama
+<code>itens.every(ehItem)</code>. Como <code>every</code> devolve <code>boolean</code>, o resultado compõe com os
+outros testes numa única expressão de retorno. Cada nível tem a sua função, e cada função confere só o seu nível
+— quem lê consegue achar o campo problemático pelo nome da função que falhou.</p>
+<p>Para o nível mais superficial, o tipo recursivo <code>Json</code> da aula anterior serve como etapa
+intermediária: você recebe <code>unknown</code>, confere que é <code>Json</code>, e a partir daí pode percorrer
+a estrutura com segurança antes de montar o objeto de domínio. É trabalho, e é o trabalho que o
+<code>as</code> fingia fazer.</p>
+
+<h2>7. O que JSON não tem</h2>
+<p>Validar fica mais fácil quando você aceita que JSON é um formato pobre. Ele tem texto, número, booleano,
+<code>null</code>, array e objeto — e só. Data não existe: o que você recebe é texto no formato ISO, e
+comparar com <code>Date</code> exige converter. <code>undefined</code> não existe: campo ausente simplesmente
+some, e o que você lê é <code>undefined</code> na propriedade que não veio. Função não existe, e
+<code>NaN</code> e <code>Infinity</code> viram <code>null</code> na serialização.</p>
+<p>Número tem outra pegadinha: todo número em JSON é ponto flutuante de 64 bits. Um identificador longo, como
+um código de pedido de dezenove dígitos, perde precisão ao passar por <code>JSON.parse</code>. A prática é
+mandar identificador como texto e converter com cuidado, ou usar <code>BigInt</code> na conversão — nunca
+confiar que o número chegou intacto.</p>
+<p>Também não existe chave duplicada garantida nem ordem de propriedades. O tipo que você escreve descreve o
+que você <em>espera</em>; o servidor pode mandar outra coisa a qualquer momento, e é por isso que a validação
+precisa rodar em toda resposta, não só no primeiro dia.</p>
+
+<div class="table-wrap">
+<table class="ref">
+<thead><tr><th>No código</th><th>Depois do <code>JSON.parse</code></th><th>O que fazer</th></tr></thead>
+<tbody>
+<tr><td><code>Date</code></td><td>texto ISO</td><td><code>new Date(texto)</code> na conversão</td></tr>
+<tr><td><code>undefined</code></td><td>a chave não vem</td><td>tratar com <code>?? valorPadrao</code></td></tr>
+<tr><td><code>NaN</code>, <code>Infinity</code></td><td><code>null</code></td><td>validar antes de usar em conta</td></tr>
+<tr><td>número com 19 dígitos</td><td><code>number</code> arredondado</td><td>transportar como texto</td></tr>
+<tr><td>função, <code>Map</code>, classe</td><td>não existe</td><td>reconstruir no código depois de validar</td></tr>
+<tr><td>objeto com ciclo</td><td>erro na serialização</td><td>não mandar estrutura cíclica</td></tr>
+</tbody>
+</table>
+</div>
+
+<div class="tryts" data-goal="ok:;;rodou:4.5">
+  <p class="try-task">O JSON traz o preço como texto, e o tipo do arquivo diz que é texto — então a conta
+  precisa converter. Use <code>Number</code> no valor de <code>total</code> para o painel compilar e imprimir
+  <code>4.5</code>.</p>
+<pre class="ts">type Produto = { nome: string; preco: string };
+
+const texto = '{"nome":"Café","preco":"4.50"}';
+const p = JSON.parse(texto) as Produto;
+
+const total: number = p.preco;
+
+console.log(total);
+</pre>
+<pre class="out">
+diagnósticos
+  TS2322 · linha 6, coluna 7 · Type 'string' is not assignable to type 'number'.
+js emitido
+  "use strict";
+  const texto = '{"nome":"Café","preco":"4.50"}';
+  const p = JSON.parse(texto);
+  const total = p.preco;
+  console.log(total);
+rodou
+  4.50
+</pre>
+<pre class="solucao">type Produto = { nome: string; preco: string };
+
+const texto = '{"nome":"Café","preco":"4.50"}';
+const p = JSON.parse(texto) as Produto;
+
+const total: number = Number(p.preco);
+
+console.log(total);
+</pre>
+</div>
+
+<h2>8. Onde fica a fronteira</h2>
+<p>Fronteira é todo lugar onde dado entra no seu programa sem ter passado pelo compilador: resposta de
+<code>fetch</code>, <code>localStorage.getItem</code>, leitura de arquivo, variável de ambiente, mensagem de
+<em>websocket</em>, parâmetro de URL. Em todos esses pontos, o valor chega como <code>string</code>,
+<code>unknown</code> ou <code>any</code>, e a validação precisa acontecer antes de qualquer uso.</p>
+<p>A disciplina que a Ana adotou: toda função que chama <code>fetch</code> termina com um guard, e o tipo de
+retorno é o tipo de domínio, nunca <code>any</code>. Se a validação falha, a função lança um erro com mensagem
+clara — “resposta da API de produtos não tem o campo preco” — em vez de seguir com objeto pela metade. O erro
+aparece no log com contexto, e não como <code>NaN</code> três telas depois.</p>
+<p>Em <code>localStorage</code>, o cuidado é duplo: o valor pode estar em formato antigo, porque o usuário não
+limpou o cache. Validar com o mesmo guard resolve; versionar a chave (<code>config:v2</code>) também ajuda. O
+princípio é o mesmo: dado persistido é dado de fora, mesmo que você mesmo tenha gravado.</p>
+
+<h2>9. Ferramentas prontas</h2>
+<p>Escrever guards na mão funciona para dois ou três tipos e vira trabalho repetitivo para vinte. Bibliotecas
+de esquema resolvem isso: você declara o formato uma vez, e a biblioteca devolve tanto o tipo quanto a função
+que valida em execução. As mais usadas em TypeScript são Zod e valibot; a ideia é idêntica nas duas.</p>
+<p>Com uma biblioteca dessas, o código de fronteira fica assim: chame <code>parse</code> com o esquema, receba o
+objeto já validado e tipado, e trate o erro separado. O tipo sai do esquema, então não há duas declarações para
+manter em sincronia. O custo é uma dependência a mais no pacote e um pouco de tamanho de bundle — em
+contrapartida, você ganha conversão, mensagem de erro por campo e validação aninhada de graça.</p>
+<p>Dá para ir mais longe: <code>JSON.parse</code> aceita uma <em>reviver</em>, uma função chamada para cada
+chave, e ali dá para converter datas enquanto o objeto é montado. É útil e é poderoso demais para o começo; a
+recomendação é validar primeiro, converter depois, com cada passo visível. O terminal abaixo mostra a instalação
+e um teste rápido.</p>
+
+<pre class="term">$ npm install zod
+$ node -e "const { z } = require('zod'); const P = z.object({ nome: z.string(), preco: z.number() }); console.log(P.safeParse({ nome: 'Café', preco: '4.50' }).success);"
+false
+</pre>
+<p>O <code>false</code> é a resposta certa: o preço veio como texto e o esquema exige número. Repare que a
+mensagem sairia com o caminho do campo, o que economiza depuração. Em projeto grande, esse retorno detalhado
+vale mais que a economia de escrever o guard à mão.</p>
+
+<pre class="term">$ npx tsc --noEmit
+
+main.ts:3:13 - error TS18046: 'dados' is of type 'unknown'.
+
+3 console.log(dados.nome.toUpperCase());
+              ~~~~~
+
+Found 1 error in the same file.
+</pre>
+<p>É a mensagem que você vai ver muito ao migrar <code>any</code> para <code>unknown</code>. Ela aponta o
+acesso, não a declaração, e a correção é estreitar antes: um <code>if</code> com <code>typeof</code>, um
+<code>Array.isArray</code> ou um type guard. Não é erro de sintaxe nem de configuração — é o compilador pedindo
+prova antes de deixar você usar o dado.</p>
+
+<h2>10. Erros comuns</h2>
+<p>O primeiro é usar <code>as</code> e chamar de validação. O segundo é checar o tipo do objeto mas não o tipo
+dos campos: <code>typeof x === 'object'</code> não garante que <code>preco</code> existe, nem que é número. O
+terceiro é esquecer o <code>x !== null</code>, já que <code>typeof null</code> é <code>'object'</code>.</p>
+<p>O quarto é validar uma vez e confiar para sempre. A API muda, o campo vira opcional, o formato de data troca
+— e a validação precisa rodar em cada resposta, não só na primeira. O quinto é engolir o erro de validação com
+<code>try/catch</code> vazio e seguir com um objeto vazio, que é a pior das opções: o programa continua e o
+problema aparece longe.</p>
+<p>O sexto é validar depois de converter. Se você faz <code>Number(p.preco)</code> antes de saber se
+<code>preco</code> existe, converte <code>undefined</code> em <code>NaN</code> e perde a pista do que faltou.
+Valide primeiro, converta depois, e mantenha a mensagem de erro com o campo — é o que transforma um bug de
+produção em um aviso no log.</p>
+
+<div class="cenario">
+<p class="cen-titulo">A data que veio como texto</p>
+<p>O painel mostrava “Invalid Date” em pedidos antigos. O JSON trazia <code>criadoEm</code> como texto ISO e o
+tipo dizia <code>Date</code>, porque a anotação foi escrita pensando no objeto de domínio. Nenhum erro de
+compilação, e <code>pedido.criadoEm.getTime()</code> estourava. A correção foi declarar o tipo da resposta com
+<code>criadoEm: string</code> e converter na hora de montar o objeto de domínio.</p>
+</div>
+
+<div class="cenario">
+<p class="cen-titulo">O campo opcional e a média <code>NaN</code></p>
+<p>Um relatório de vendas passou a mostrar <code>NaN</code> quando o servidor omitia <code>desconto</code>. O
+tipo dizia <code>desconto: number</code> e o código somava direto. Como JSON não tem <code>undefined</code>, a
+chave simplesmente não vinha, e a soma com <code>undefined</code> virava <code>NaN</code>. O conserto foi
+declarar <code>desconto?: number</code> na resposta e usar <code>?? 0</code> na conversão para o objeto de
+domínio.</p>
+</div>
+
+<div class="cenario">
+<p class="cen-titulo">O guard que prometia mais do que conferia</p>
+<p>A função <code>ehProduto</code> checava só <code>nome</code> e mesmo assim prometia <code>x is Produto</code>,
+com <code>preco: number</code> no tipo. O compilador acreditou, o código chamou <code>preco.toFixed(2)</code> e a
+página quebrou quando o servidor mandou o preço como texto. Type guard não é carimbo: cada campo que o tipo
+promete precisa aparecer no corpo da função, senão você trocou um <code>as</code> por dois.</p>
+</div>
+
+<div class="exercise">
+<p class="ex-titulo">Complete a validação</p>
+<div class="ex-code">type Produto = { nome: string; preco: number };
+
+const dados: <input data-answer="unknown"> = JSON.parse(texto);
+
+function ehProduto(x: unknown): x is <input data-answer="Produto"> {
+  if (typeof x !== 'object' || x === <input data-answer="null">) return false;
+  const p = x as { nome?: unknown; preco?: unknown };
+  return typeof p.nome === 'string' &amp;&amp; typeof p.preco === <input data-answer="'number'">;
+}
+
+if (ehProduto(dados)) {
+  console.log(dados.nome);
+}</div>
+<p class="ex-dica">Dica: o tipo inicial de dado que ainda não foi validado é aquele que o compilador não deixa
+usar. O guard promete um tipo, e esse tipo precisa ser o mesmo da declaração. No teste de objeto, compare com o
+valor que o <code>typeof</code> classifica como <code>'object'</code> e não deve passar. No último, o resultado
+que <code>typeof</code> devolve para número, entre aspas.</p>
+</div>
+
+<div class="mc" data-answer="2"><p class="mc-q">1. Por que <code>JSON.parse</code> devolve <code>any</code>?</p>
+<label><input type="radio" name="q1"> porque a função é antiga e não foi atualizada</label>
+<label><input type="radio" name="q1"> porque o compilador não conhece o formato do texto recebido</label>
+<label><input type="radio" name="q1"> porque todo JSON é dinâmico por definição</label>
+</div>
+<div class="mc" data-answer="3"><p class="mc-q">2. O que <code>valor as Produto</code> garante?</p>
+<label><input type="radio" name="q2"> que os campos existem e têm o tipo certo em execução</label>
+<label><input type="radio" name="q2"> que o campo faltante vira <code>undefined</code> tratado</label>
+<label><input type="radio" name="q2"> nada em execução: só muda o tipo que o compilador enxerga</label>
+</div>
+<div class="mc" data-answer="1"><p class="mc-q">3. O que muda quando o retorno do guard é <code>x is Produto</code>
+em vez de <code>boolean</code>?</p>
+<label><input type="radio" name="q3"> o compilador estreita o tipo dentro do <code>if</code></label>
+<label><input type="radio" name="q3"> a função passa a converter os campos automaticamente</label>
+<label><input type="radio" name="q3"> o erro <code>TS18046</code> deixa de existir no arquivo</label>
+</div>
+
+<h2>Resumo</h2>
+<p><code>JSON.parse</code> devolve <code>any</code> porque o compilador não conhece o texto que chega, e
+<code>any</code> desliga toda a conferência. <code>as Produto</code> é uma afirmação de tipo, sem efeito em
+execução: não valida, não converte, não preenche campo ausente. O caminho honesto começa em
+<code>const dados: unknown</code>, que obriga a estreitar antes de usar (<code>TS18046</code>), e continua com um
+type guard — <code>function ehProduto(x: unknown): x is Produto</code> — cujo corpo confere cada campo com
+<code>typeof</code>, <code>'chave' in x</code> e <code>Array.isArray</code>, sem esquecer o <code>x !== null</code>.
+JSON é pobre: não tem data, nem <code>undefined</code>, nem função, e número tem 64 bits de precisão; por isso
+converter e tratar ausência é parte do trabalho. Valide sempre na fronteira — <code>fetch</code>,
+<code>localStorage</code>, arquivo —, antes de converter, e troque guards manuais por um esquema (Zod, valibot)
+quando os tipos começarem a se multiplicar.</p>
+
+<div class="pager"></div>
+</div>
+</main>
+</div>
+
+<script src="assets/site.js"></script>
+</body>
+</html>

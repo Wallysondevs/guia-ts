@@ -1,0 +1,484 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Parâmetros padrão | Guia TypeScript</title>
+<meta name="description" content="Parâmetros de tipo com valor padrão no TypeScript: &lt;T = string&gt;, a ordem obrigatória, o uso em interfaces e classes e os erros TS2706 e TS2744.">
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="assets/style.css">
+<script>(function(){try{var t=localStorage.getItem("tema");if(t)document.documentElement.setAttribute("data-theme",t);}catch(e){}})();</script>
+</head>
+<body>
+<div class="layout">
+<nav class="sidebar" id="sidebar" aria-label="Tópicos"></nav>
+<main class="main">
+<div class="content">
+<div class="pager"></div>
+
+<h1>Parâmetros <span class="hl">padrão</span></h1>
+<p class="intro">Na loja da Ana, nove de cada dez respostas da API trazem texto, e ela escrevia
+<code>Resposta&lt;string&gt;</code> em todo lugar — até nas funções em que o tipo não importava. Um dia
+descobriu que dá para declarar o tipo de saída no próprio molde: <code>interface Resposta&lt;T = string&gt;</code>.
+É o valor padrão do parâmetro de tipo, e ele existe para o mesmo motivo que o valor padrão de um parâmetro
+comum: evitar repetição quando a escolha é quase sempre a mesma. Nesta aula você vê a sintaxe, a ordem
+obrigatória, o que acontece quando a inferência também opina e os dois erros que a linguagem reserva para
+quem troca as colunas de lugar.</p>
+
+<div class="note">
+<strong>Você vai aprender</strong>
+<ul>
+  <li>O que é <code>&lt;T = string&gt;</code> e em que momento o padrão é usado.</li>
+  <li>A ordem de decisão: argumento explícito, inferência e, por último, o padrão.</li>
+  <li>Por que o parâmetro obrigatório tem de vir antes do que tem padrão.</li>
+  <li>Padrão em interfaces, classes e funções, com os casos reais de cada um.</li>
+  <li>Padrão que referencia o parâmetro anterior, como <code>&lt;A, B = A&gt;</code>.</li>
+  <li>Como combinar restrição e padrão na ordem certa.</li>
+  <li>O que fazer com <code>TS2706</code>, <code>TS2744</code> e <code>TS2344</code>.</li>
+</ul>
+</div>
+
+<h2>1. O argumento de tipo que todo mundo repete</h2>
+<p>Toda vez que a Ana escrevia <code>Resposta&lt;string&gt;</code> em uma anotação, ela repetia uma informação
+que já era quase óbvia: aquele endpoint devolve texto. Em doze lugares, doze repetições. Pior: quando um
+deles precisava de outro tipo, ela copiava o primeiro e esquecia de trocar o argumento, e o compilador só
+reclamava três linhas depois, no uso do campo.</p>
+<p>O valor padrão resolve isso declarando a escolha uma vez: <code>interface Resposta&lt;T = string&gt;</code>.
+Quem quer texto escreve <code>Resposta</code>; quem quer número escreve <code>Resposta&lt;number&gt;</code>.
+O padrão é o caminho curto para o caso comum, e o argumento explícito continua disponível para o caso
+raro.</p>
+<p>Há um bônus de projeto: o padrão documenta a intenção. Quem abre a interface vê que o uso esperado é
+texto. Isso vale mais do que parece em código de time, porque o padrão é a resposta à pergunta “de que tipo é
+isso quando ninguém diz nada?” — e essa pergunta aparece sempre que alguém novo entra no projeto. Se o padrão
+não é óbvio, talvez ele não devesse existir; a seção 10 volta nisso.</p>
+<p>Vale separar de outro assunto: parâmetro padrão de função, aquele <code>function frete(valor: number =
+0)</code>, é valor de execução e tem aula própria no nível 1. O que você estuda aqui é <em>tipo</em> padrão, que
+só existe em tempo de compilação e desaparece no JavaScript como qualquer genérico.</p>
+
+<h2>2. A sintaxe do tipo padrão</h2>
+<p>A escrita é curta e usa o mesmo sinal de igual das atribuições: depois do parâmetro de tipo,
+<code>=</code> e o tipo que vale quando ninguém passa nada. <code>interface Caixa&lt;T = string&gt; { valor: T
+}</code>. Se a declaração também tiver restrição, o sinal de igual vem depois dela —
+<code>&lt;T extends object = {}&gt;</code> —, nunca antes. Inverter a ordem é erro de sintaxe, e é o primeiro
+tropeço de quem copia o padrão de outro lugar.</p>
+<p>O `T` continua sendo um parâmetro de tipo normal: aparece no corpo, pode ser usado como qualquer tipo, e
+quem usa pode escolher outro valor. A diferença é só o valor inicial. Em uma interface, o padrão entra em
+ação quando a anotação não traz argumento nenhum: <code>const c: Caixa = { valor: 'café' }</code> é o mesmo
+que <code>Caixa&lt;string&gt;</code>.</p>
+<p>Em classes, o efeito é ainda mais visível: <code>new Estoque()</code> sem argumento deixa de ser
+<code>Estoque&lt;unknown&gt;</code> e passa a ser <code>Estoque&lt;Produto&gt;</code>, se o padrão declarado
+for <code>Produto</code>. É a diferença entre uma instância inútil e uma instância que funciona — e a razão
+pela qual bibliotecas gostam tanto desse recurso.</p>
+
+<dl class="anatomy">
+<dt>&lt;T = string&gt;</dt>
+<dd>O tipo padrão, depois do sinal de igual. Vale quando ninguém passa argumento de tipo no uso.</dd>
+<dt>&lt;T extends object = {}&gt;</dt>
+<dd>Restrição e padrão juntos, nesta ordem: primeiro <code>extends</code>, depois <code>=</code>. O padrão tem
+de satisfazer a restrição.</dd>
+<dt>interface Caixa&lt;T = string&gt;</dt>
+<dd>Uso mais comum. <code>Caixa</code> sozinho vira <code>Caixa&lt;string&gt;</code>; <code>Caixa&lt;number&gt;</code>
+continua funcionando.</dd>
+<dt>class Estoque&lt;T = Produto&gt;</dt>
+<dd>Faz <code>new Estoque()</code> valer <code>Estoque&lt;Produto&gt;</code> em vez de
+<code>Estoque&lt;unknown&gt;</code>.</dd>
+<dt>&lt;A, B = A&gt;</dt>
+<dd>Padrão que usa o parâmetro anterior. Os parâmetros seguintes podem referenciar os já declarados.</dd>
+<dt>Resposta</dt>
+<dd>O uso sem argumento. Só é legal porque existe padrão; sem ele, o erro é <code>TS2314</code>.</dd>
+</dl>
+
+<h2>3. Padrão não é inferência</h2>
+<p>É fácil confundir os dois, porque os dois “preenchem” o tipo sem você escrever. A diferença é de
+momento. A inferência olha valores em execução de compilação — os argumentos de uma chamada — e deduz o tipo
+a partir deles. O padrão não olha nada: é um valor fixo, escrito por você na declaração, usado quando nenhuma
+outra informação aparece.</p>
+<p>A ordem de decisão tem três degraus. Primeiro, argumento explícito: se você escreveu
+<code>Caixa&lt;number&gt;</code>, é esse e pronto. Segundo, inferência, que só existe onde há argumento de
+valor para olhar, ou seja, em chamadas de função. Terceiro, o padrão. Em interfaces e em anotações não há
+inferência, então a disputa é só entre explícito e padrão — e isso explica por que a interface genérica é o
+lugar onde o padrão mais aparece.</p>
+<p>Em funções, os dois podem conviver. <code>function vazio&lt;T = string&gt;(): T[]</code> chamada como
+<code>vazio()</code> devolve <code>string[]</code>, porque não há argumento para inferir. Já uma função
+<code>function primeiro&lt;T = string&gt;(lista: T[]): T</code> chamada com <code>[4.5, 9]</code> devolve
+<code>number</code>: a inferência venceu o padrão. O padrão só aparece quando a inferência não tem nada a
+dizer — e essa é uma fonte de confusão real, porque o padrão parece “não funcionar” em funções com
+parâmetro.</p>
+
+<div class="table-wrap">
+<table class="ref">
+<thead><tr><th>Situação</th><th>Quem decide o tipo</th><th>Resultado</th></tr></thead>
+<tbody>
+<tr><td><code>Caixa&lt;number&gt;</code></td><td>você, explicitamente</td><td><code>number</code></td></tr>
+<tr><td><code>Caixa</code> (com padrão)</td><td>o padrão</td><td><code>string</code></td></tr>
+<tr><td><code>primeiro([4.5, 9])</code></td><td>a inferência</td><td><code>number</code></td></tr>
+<tr><td><code>vazio()</code></td><td>o padrão</td><td><code>string[]</code></td></tr>
+<tr><td><code>new Estoque()</code> sem padrão</td><td>ninguém</td><td><code>unknown</code></td></tr>
+</tbody>
+</table>
+</div>
+
+<h2>4. O obrigatório vem primeiro</h2>
+<p>A regra é a mesma de parâmetros comuns em qualquer linguagem: o que tem valor padrão vai para o fim da
+lista. <code>&lt;T, U = string&gt;</code> é legal; <code>&lt;T = string, U&gt;</code> não é. O compilador
+responde com <code>TS2706: Required type parameters may not follow optional type parameters</code> e aponta a
+posição do parâmetro obrigatório.</p>
+<p>O motivo é prático: os argumentos de tipo são posicionais. Se você escreve
+<code>par&lt;number&gt;(…)</code> numa declaração <code>&lt;T = string, U&gt;</code>, o <code>number</code>
+iria para <code>T</code> e o <code>U</code> ficaria sem valor — mas ele não tem padrão. Não existe forma de
+“pular” um argumento no meio e preencher o seguinte, então a linguagem proíbe a declaração que levaria a essa
+ambiguidade.</p>
+<p>O conserto é quase sempre reordenar: os parâmetros que precisam ser sempre informados vêm primeiro, os que
+têm padrão vêm depois. Se isso inverter a semântica da sua função, é sinal de que o padrão está no parâmetro
+errado — mais vale mudar o desenho do que forçar a ordem.</p>
+
+<pre class="term">$ npx tsc --noEmit
+main.ts:1:26 - error TS2706: Required type parameters may not follow optional type parameters.
+
+1 function par&lt;T = string, U&gt;(a: U, b: T): [U, T] {
+                           ~
+</pre>
+<p>Repare que o compilador aponta o <code>U</code>, o parâmetro obrigatório que veio depois do que tem
+padrão. A leitura é: mova o <code>U</code> para antes do <code>T</code>, ou dê um padrão a ele também. As
+duas soluções compilam; a primeira é a que mantém o significado original.</p>
+
+<h2>5. Padrão em interfaces</h2>
+<p>Este é o uso mais comum e o mais útil. <code>interface Resposta&lt;T = unknown&gt; { dados: T; status:
+number }</code> deixa o código escrever <code>Resposta</code> quando o tipo do dado não é conhecido no ponto
+de declaração, sem cair em <code>any</code>. Quem sabe o tipo escreve <code>Resposta&lt;Produto&gt;</code> e
+ganha o campo tipado.</p>
+<p>A escolha do padrão é uma decisão de projeto, e ela diz muito sobre o código. <code>= unknown</code> é o
+padrão honesto: quem não informa o tipo recebe um valor que precisa ser estreitado antes de usar.
+<code>= any</code> é o padrão permissivo: compila em qualquer lugar e não protege ninguém.
+<code>= string</code> ou <code>= Produto</code> é o padrão “caso comum”, ótimo quando o uso realmente é
+majoritariamente aquele. Este guia recomenda: <code>unknown</code> se o tipo é desconhecido de verdade,
+concreto se o caso comum é claro.</p>
+<p>Em interfaces com dois parâmetros, o padrão pode usar o primeiro: <code>interface Pagina&lt;T, M =
+Record&lt;string, number&gt;&gt;</code> dá metadados numéricos por padrão e aceita outro formato quando
+precisar. É a combinação que aparece em bibliotecas de paginação — e um bom exemplo de padrão que documenta
+uma convenção sem bloquear quem tem outra.</p>
+
+<div class="tryts" data-goal="ok:;;rodou:OK">
+  <p class="try-task">A interface <code>Resposta</code> exige o argumento de tipo em todo lugar. Dê a ela o
+  padrão <code>string</code> para que <code>const r: Resposta</code> funcione e imprima <code>OK</code>.</p>
+<pre class="ts">interface Resposta&lt;T&gt; {
+  dados: T;
+  status: number;
+}
+
+const r: Resposta = { dados: 'ok', status: 200 };
+
+console.log(r.dados.toUpperCase());
+</pre>
+<pre class="out">
+diagnósticos
+  TS2314 · linha 6, coluna 10 · Generic type 'Resposta&lt;T&gt;' requires 1 type argument(s).
+js emitido
+  "use strict";
+  const r = { dados: 'ok', status: 200 };
+  console.log(r.dados.toUpperCase());
+rodou
+  OK
+</pre>
+<pre class="solucao">interface Resposta&lt;T = string&gt; {
+  dados: T;
+  status: number;
+}
+
+const r: Resposta = { dados: 'ok', status: 200 };
+
+console.log(r.dados.toUpperCase());
+</pre>
+</div>
+
+<h2>6. Padrão em classes</h2>
+<p>Na aula de classes genéricas, o <code>new Estoque()</code> sem argumento virou
+<code>Estoque&lt;unknown&gt;</code>, e o uso do item dava <code>TS2571: Object is of type 'unknown'</code>.
+O padrão resolve esse caso de forma limpa: <code>class Estoque&lt;T = Produto&gt;</code> faz
+<code>new Estoque()</code> valer <code>Estoque&lt;Produto&gt;</code>, e o método <code>primeiro()</code>
+passa a devolver um produto de verdade.</p>
+<p>É comum que o padrão declare o tipo mais frequente do domínio. Na loja, o estoque padrão é de produtos,
+porque é o que existe em maior quantidade; quando a Ana precisa de clientes, escreve
+<code>Estoque&lt;Cliente&gt;</code>. O padrão não impede nenhum uso, só encurta o mais comum.</p>
+<p>Em classes, o padrão também melhora o tipo de retorno de fábricas estáticas:
+<code>static criar&lt;T = Produto&gt;(valor: T): Estoque&lt;T&gt;</code> permite
+<code>Estoque.criar({ nome: 'Café' })</code> com inferência ou <code>Estoque.criar&lt;Cliente&gt;(…)</code>
+com tipo explícito. Como sempre, o padrão só entra quando a inferência não tem argumento para olhar.</p>
+
+<div class="tryts" data-goal="ok:;;js:const estoque = new Estoque()">
+  <p class="try-task">A classe está genérica, mas a construção sem argumento deixa <code>T</code> como
+  <code>unknown</code>. Declare <code>Produto</code> como padrão e confira que o JavaScript emitido continua
+  sem qualquer sinal de tipo.</p>
+<pre class="ts">interface Produto {
+  nome: string;
+}
+
+class Estoque&lt;T&gt; {
+  private itens: T[] = [];
+
+  adicionar(item: T): void {
+    this.itens.push(item);
+  }
+
+  primeiro(): T {
+    return this.itens[0];
+  }
+}
+
+const estoque = new Estoque();
+estoque.adicionar({ nome: 'Café' });
+
+console.log(estoque.primeiro().nome.toUpperCase());
+</pre>
+<pre class="out">
+diagnósticos
+  TS2571 · linha 20, coluna 13 · Object is of type 'unknown'.
+js emitido
+  "use strict";
+  class Estoque {
+      itens = [];
+      adicionar(item) {
+          this.itens.push(item);
+      }
+      primeiro() {
+          return this.itens[0];
+      }
+  }
+  const estoque = new Estoque();
+  estoque.adicionar({ nome: 'Café' });
+  console.log(estoque.primeiro().nome.toUpperCase());
+rodou
+  CAFÉ
+</pre>
+<pre class="solucao">interface Produto {
+  nome: string;
+}
+
+class Estoque&lt;T = Produto&gt; {
+  private itens: T[] = [];
+
+  adicionar(item: T): void {
+    this.itens.push(item);
+  }
+
+  primeiro(): T {
+    return this.itens[0];
+  }
+}
+
+const estoque = new Estoque();
+estoque.adicionar({ nome: 'Café' });
+
+console.log(estoque.primeiro().nome.toUpperCase());
+</pre>
+</div>
+
+<h2>7. O padrão pode usar o parâmetro anterior</h2>
+<p>Um detalhe que muita gente não sabe: o tipo padrão pode referenciar os parâmetros já declarados à
+esquerda. <code>interface Par&lt;A, B = A&gt; { a: A; b: B }</code> significa “se eu não disser o segundo tipo,
+ele é igual ao primeiro”. <code>Par&lt;number&gt;</code> vira <code>{ a: number; b: number }</code>, e
+<code>Par&lt;number, string&gt;</code> continua disponível para o caso misto.</p>
+<p>Esse recurso serve para expressar a relação entre as partes. Em um resultado que pode ter os dois lados do
+mesmo tipo, <code>interface Resultado&lt;T, E = T&gt;</code> diz que o erro, por padrão, tem o mesmo tipo do
+sucesso. Em um mapa que usa o mesmo tipo na chave e no valor, <code>Par&lt;A, B = A&gt;</code> economiza uma
+decisão. É uma forma de dizer “isto acompanha aquilo” sem criar dois parâmetros independentes.</p>
+<p>A referência só funciona para trás. Escrever <code>&lt;A = B, B = string&gt;</code> dá
+<code>TS2744: Type parameter defaults can only reference previously declared type parameters</code>. A regra
+é a mesma das linguagens com parâmetros posicionais: você só pode usar o que já foi declarado. Inverter a
+ordem resolve.</p>
+
+<pre class="term">$ npx tsc --noEmit
+main.ts:1:16 - error TS2744: Type parameter defaults can only reference previously declared type parameters.
+
+1 function f&lt;T = U, U = string&gt;(a: T) { return a; }
+               ~
+</pre>
+<p>Note que a mensagem cita o parâmetro que ainda não existe. A correção é declarar <code>U</code> antes de
+<code>T</code> — ou, mais simples, dar ao <code>T</code> um padrão que não dependa de ninguém.</p>
+
+<h2>8. Padrão com restrição, na ordem certa</h2>
+<p>Quando o parâmetro tem restrição e padrão, a ordem é sempre <code>extends</code> primeiro,
+<code>=</code> depois: <code>&lt;T extends string | number = string&gt;</code>. E o padrão precisa satisfazer a
+restrição. Se ele não satisfaz, o erro é <code>TS2344</code>, o mesmo de quando você passa um argumento
+inválido — só que apontando o valor padrão.</p>
+<p>Um exemplo de restrição e padrão que combinam: <code>interface Chave&lt;T extends object, K extends keyof T
+= keyof T&gt;</code>. O padrão <code>keyof T</code> depende do parâmetro anterior e é o conjunto de todas as
+chaves; quem quer uma chave só escreve <code>Chave&lt;Produto, 'nome'&gt;</code>. Essa combinação é a base de
+muitas funções utilitárias de biblioteca.</p>
+<p>Um uso de verdade na loja: a função que lê uma propriedade pode declarar
+<code>function pegar&lt;T extends object, K extends keyof T = keyof T&gt;(obj: T, chave: K): T[K]</code>. Sem o
+segundo argumento, o padrão vale todas as chaves e o retorno é a união dos valores; com a chave explícita, o
+retorno é o tipo daquela propriedade. Um padrão que amplia e um argumento que estreita, na mesma
+assinatura.</p>
+<p>Um exemplo de combinação errada: <code>&lt;T extends string = number&gt;</code> não compila, porque
+<code>number</code> não é um <code>string</code>. O compilador reclama antes de qualquer uso, na declaração —
+o que é bom, porque o erro está no lugar onde a decisão foi tomada.</p>
+
+<h2>9. Padrão na biblioteca: <code>CustomEvent&lt;T = any&gt;</code></h2>
+<p>O recurso não é exótico: a biblioteca do DOM declara <code>interface CustomEvent&lt;T = any&gt; extends
+Event</code> e <code>interface MessageEvent&lt;T = any&gt;</code> e <code>interface ReadableStream&lt;R =
+any&gt;</code>. É por isso que <code>new CustomEvent('pedido', { detail: {...} })</code> compila sem você
+escrever tipo nenhum: o padrão preenche o buraco.</p>
+<p>A escolha do <code>any</code> nessas declarações é histórica e tem preço: quando você não informa o tipo do
+detalhe, todo acesso a <code>evento.detail</code> passa sem checagem. Quem quer proteção escreve
+<code>new CustomEvent&lt;{ total: number }&gt;('pedido', { detail: { total: 10 } })</code> e ganha o campo
+tipado. O padrão facilita o uso casual e empurra a proteção para quem quiser — um equilíbrio que faz sentido
+em API de plataforma e que, no seu código, deve pesar para o lado mais seguro.</p>
+<p>Por isso este guia recomenda <code>unknown</code> em vez de <code>any</code> como padrão. Você mantém a
+comodidade de omitir o argumento e ganha a obrigação de estreitar antes de usar. Se o time preferir
+<code>any</code> por causa de código legado, documente a decisão na própria interface — o padrão é uma
+interface pública, e quem lê depois merece saber por que ele é o que é.</p>
+
+<p>O padrão aparece em praticamente todo pacote de tipos que você instalar. É comum ver
+<code>interface Opcoes&lt;T = unknown&gt;</code> em bibliotecas novas e <code>&lt;T = any&gt;</code> nas mais
+antigas, porque a linguagem passou anos recomendando o segundo. Saber ler essa diferença ajuda a escolher com
+quem você quer parecer: um pacote que usa <code>unknown</code> no padrão está dizendo que prefere erro de
+compilação a erro em produção.</p>
+
+<h2>10. Erros comuns e quando o padrão atrapalha</h2>
+<p>Três códigos cobrem o assunto. <code>TS2706</code> é a ordem errada: obrigatório depois de opcional.
+<code>TS2744</code> é a referência para frente: o padrão cita um parâmetro que ainda não foi declarado.
+<code>TS2344</code> é o padrão que não satisfaz a restrição. Os três são de declaração, aparecem antes de
+qualquer uso e têm conserto mecânico.</p>
+<p>O erro que nenhum código acusa é de projeto: usar padrão para esconder uma decisão. Se a interface tem
+<code>&lt;T = any&gt;</code> só para não dar erro nos usos antigos, você está criando uma fábrica de
+<code>any</code> com aparência de tipagem. Outro caso: padrão que ninguém espera — <code>Resposta</code>
+devolvendo <code>Date</code> por padrão quando o resto do sistema assume texto gera bug silencioso. O padrão
+é uma promessa pública; trate como documentação.</p>
+<p>Também não vale a pena quando nunca é usado. Uma interface com <code>&lt;T = Produto&gt;</code> em que
+todos os cem usos escrevem <code>&lt;Produto&gt;</code> é ruído: ou o padrão representa o caso comum, ou não
+deveria existir. E lembre que acrescentar um padrão muda o significado de <code>Caixa</code> — de erro de
+compilação para tipo silencioso. Isso é bom quando o padrão é o certo e péssimo quando é paliativo.</p>
+
+<div class="tryts" data-goal="rodou:1 CAFÉ;;nao:TS2706">
+  <p class="try-task">A declaração põe padrão antes de um parâmetro obrigatório, e o compilador recusa. Troque
+  a ordem — o obrigatório antes, o padrão depois — e a meta passa a imprimir <code>1 CAFÉ</code> sem
+  <code>TS2706</code>.</p>
+<pre class="ts">function par&lt;T = string, U&gt;(a: U, b: T): [U, T] {
+  return [a, b];
+}
+
+const item = par(1, 'café');
+
+console.log(item[0], item[1].toUpperCase());
+</pre>
+<pre class="out">
+diagnósticos
+  TS2706 · linha 1, coluna 26 · Required type parameters may not follow optional type parameters.
+js emitido
+  "use strict";
+  function par(a, b) {
+      return [a, b];
+  }
+  const item = par(1, 'café');
+  console.log(item[0], item[1].toUpperCase());
+rodou
+  1 CAFÉ
+</pre>
+<pre class="solucao">function par&lt;T, U = string&gt;(a: T, b: U): [T, U] {
+  return [a, b];
+}
+
+const item = par(1, 'café');
+
+console.log(item[0], item[1].toUpperCase());
+</pre>
+</div>
+
+<div class="table-wrap">
+<table class="ref">
+<thead><tr><th>Código</th><th>O que significa</th><th>Conserto</th></tr></thead>
+<tbody>
+<tr><td><code>TS2706</code></td><td>obrigatório depois de opcional</td><td>mova o obrigatório para a esquerda</td></tr>
+<tr><td><code>TS2744</code></td><td>padrão cita parâmetro não declarado</td><td>declare o referenciado antes</td></tr>
+<tr><td><code>TS2344</code></td><td>padrão não satisfaz a restrição</td><td>troque o padrão por um tipo válido</td></tr>
+<tr><td><code>TS2314</code></td><td>uso sem argumento e sem padrão</td><td>declares o padrão ou passe o argumento</td></tr>
+</tbody>
+</table>
+</div>
+
+<div class="cenario">
+<p class="cen-titulo">A resposta que ninguém sabia tipar</p>
+<p>A API da loja tinha um endpoint de configuração que devolvia formato livre. A interface
+<code>Resposta&lt;T&gt;</code> obrigava a escrever um tipo em cada uso, e o time começou a espalhar
+<code>Resposta&lt;any&gt;</code>. Com <code>&lt;T = unknown&gt;</code>, os usos sem informação ficaram
+honestos: quem lê o campo precisa estreitar. Os três lugares que sabiam o formato continuaram com
+<code>Resposta&lt;Config&gt;</code>.</p>
+</div>
+
+<div class="cenario">
+<p class="cen-titulo">O estoque que voltou a funcionar</p>
+<p><code>new Estoque()</code> devolvia <code>Estoque&lt;unknown&gt;</code> e o primeiro acesso ao item era
+<code>TS2571</code>. Em vez de caçar cada construção para escrever <code>&lt;Produto&gt;</code>, ela declarou
+<code>class Estoque&lt;T = Produto&gt;</code>. O código antigo continuou compilando e passou a ter o tipo
+certo. Quem precisa de cliente escreve <code>new Estoque&lt;Cliente&gt;()</code>.</p>
+</div>
+
+<div class="cenario">
+<p class="cen-titulo">O padrão que escondeu o bug</p>
+<p>Uma interface de evento foi declarada <code>CustomEvent&lt;T = any&gt;</code> internamente, para “facilitar”.
+Seis meses depois, um campo renomeado no detalhe passou sem aviso, porque todo acesso era
+<code>any</code>. A troca para <code>unknown</code> gerou vinte erros de uma vez — e todos eram reais. Padrão
+permissivo não é atalho: é dívida com juros.</p>
+</div>
+
+<div class="exercise">
+<p class="ex-titulo">Complete as declarações com padrão</p>
+<div class="ex-code">interface Resposta&lt;T = <input data-answer="unknown">> {
+  dados: T;
+  status: number;
+}
+
+interface Par&lt;A, B = <input data-answer="A">> {
+  a: A;
+  b: B;
+}
+
+class Estoque&lt;T <input data-answer="= Produto|=Produto">> {
+  private itens: T[] = [];
+}</div>
+<p class="ex-dica">Dica: o padrão seguro para dado de origem desconhecida é <code>unknown</code>; o segundo
+padrão acompanha o primeiro parâmetro; e na classe o sinal de igual vem depois do nome do parâmetro, sem
+<code>extends</code> nenhum.</p>
+</div>
+
+<div class="mc" data-answer="3"><p class="mc-q">1. Quando o valor padrão do parâmetro de tipo é usado?</p>
+<label><input type="radio" name="q1"> sempre que a inferência falhar, mesmo em interfaces</label>
+<label><input type="radio" name="q1"> em tempo de execução, quando o valor chega</label>
+<label><input type="radio" name="q1"> quando ninguém informa o argumento de tipo no uso</label>
+</div>
+<div class="mc" data-answer="1"><p class="mc-q">2. Por que <code>&lt;T = string, U&gt;</code> não compila?</p>
+<label><input type="radio" name="q2"> porque um parâmetro obrigatório não pode vir depois de um que tem
+padrão</label>
+<label><input type="radio" name="q2"> porque <code>string</code> não pode ser padrão de um genérico</label>
+<label><input type="radio" name="q2"> porque a vírgula separa restrições, não parâmetros</label>
+</div>
+<div class="mc" data-answer="2"><p class="mc-q">3. Qual é o efeito de <code>class Estoque&lt;T = Produto&gt;</code>?</p>
+<label><input type="radio" name="q3"> a classe deixa de ser genérica</label>
+<label><input type="radio" name="q3"> <code>new Estoque()</code> passa a valer
+<code>Estoque&lt;Produto&gt;</code></label>
+<label><input type="radio" name="q3"> toda instância vira <code>Estoque&lt;Produto&gt;</code> e não aceita
+outro tipo</label>
+</div>
+
+<h2>Resumo</h2>
+<p>Valor padrão de parâmetro de tipo, escrito como <code>&lt;T = string&gt;</code>, é o tipo usado quando
+ninguém informa o argumento. Ele não é inferência: a ordem de decisão é argumento explícito, depois
+inferência (só em chamadas de função) e, por último, o padrão. Parâmetros obrigatórios vêm sempre antes dos
+que têm padrão, senão o compilador responde <code>TS2706</code>. O padrão pode referenciar parâmetros já
+declarados à esquerda — <code>&lt;A, B = A&gt;</code> —, mas não os seguintes, o que dá
+<code>TS2744</code>. Com restrição, a ordem é <code>extends</code> antes de <code>=</code>, e o padrão precisa
+satisfazer a restrição (<code>TS2344</code>). Interfaces e classes são os lugares onde o recurso rende mais:
+<code>Resposta</code> sem argumento vira <code>Resposta&lt;unknown&gt;</code>, e <code>new Estoque()</code>
+deixa de ser <code>unknown</code>. Prefira <code>unknown</code> a <code>any</code> como padrão, documente a
+escolha e não use padrão para esconder decisão que deveria ser explícita. Na próxima aula, <code>keyof</code>
+entra em cena para amarrar chave e objeto — o companheiro natural desse recurso.</p>
+
+<div class="pager"></div>
+</div>
+</main>
+</div>
+
+<script src="assets/site.js"></script>
+</body>
+</html>

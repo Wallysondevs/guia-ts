@@ -1,0 +1,393 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Cheatsheet de tipos | Guia TypeScript</title>
+<meta name="description" content="Folha de consulta dos tipos do TypeScript: primitivos, arrays, tuplas, objetos, funções, unions, genéricos e os tipos que confundem, com o que cada um aceita.">
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="assets/style.css">
+<script>(function(){try{var t=localStorage.getItem("tema");if(t)document.documentElement.setAttribute("data-theme",t);}catch(e){}})();</script>
+</head>
+<body>
+<div class="layout">
+<nav class="sidebar" id="sidebar" aria-label="Tópicos"></nav>
+<main class="main">
+<div class="content">
+<div class="pager"></div>
+
+<h1>Cheatsheet de <span class="hl">tipos</span></h1>
+<p class="intro">A Ana já escreveu o primeiro mês de código da loja: um catálogo de café, pão e bolo, um carrinho e
+uma conta de desconto. Agora ela quer uma folha única para consultar quando esquecer a forma exata de um tipo — o
+sufixo de array, o sinal da união, a palavra que faz o parâmetro ser opcional. Esta página é isso: uma referência
+de consulta rápida, com quatro tabelas, as duas caixas que compilam de verdade e a explicação de cada linha, para
+que a consulta não vire decoreba. Leia uma vez inteira e depois volte direto na seção do tipo que você esqueceu.</p>
+
+<h2>1. Como ler esta folha de consulta</h2>
+<p>Antes das tabelas, a regra de leitura que resolve a maior parte da confusão. Tudo que aparece em
+<strong>minúscula</strong> — <code>string</code>, <code>number</code>, <code>boolean</code>,
+<code>null</code>, <code>undefined</code>, <code>bigint</code>, <code>symbol</code> — é um tipo primitivo, e é
+quase sempre ele que você quer anotar. Tudo que aparece em <strong>maiúscula</strong> — <code>String</code>,
+<code>Number</code>, <code>Date</code>, <code>Array</code>, <code>Map</code>, <code>Promise</code> — é um tipo
+de objeto que vem da biblioteca padrão do JavaScript. A diferença não é de estilo: <code>string</code> é o texto
+que sai de um <code>input</code>; <code>String</code> é o objeto que embrulha esse texto, e um não se confunde
+com o outro.</p>
+<p>A segunda regra é ler em voz alta. <code>preco: number</code> diz “preço é número”.
+<code>preco: number | null</code> diz “preço é número ou nada”. <code>Array&lt;number&gt;</code> diz “array de
+número”. <code>Record&lt;Tamanho, number&gt;</code> diz “registro com chaves de tamanho e valores de número”.
+Quando a frase em português sai natural, o tipo está certo; quando sai embolada, você provavelmente exagerou na
+anotação e pode simplificar.</p>
+<p>A terceira regra é de escopo: um tipo não é uma gaveta onde o valor é guardado, é um contrato sobre o que pode
+entrar e sair. Se a Ana escreve <code>const nome: string = "Café"</code>, o contrato vale daquela linha até o fim
+do bloco. Se ela escreve <code>interface Produto { nome: string }</code>, o contrato vale para toda variável
+daquele arquivo que disser que é um <code>Produto</code>. E se ela escreve <code>function total(itens:
+Produto[]): number</code>, o contrato vale nas duas pontas: para quem chama e para quem implementa. Guarde esta
+última ideia, porque ela explica por que as pessoas dizem que o TypeScript “protege a fronteira” do código.</p>
+<p>Por fim, uma palavra sobre o tamanho desta página. Cheatsheet não substitui aula: o que está aqui são as formas
+e as consequências, sem o passo a passo. As aulas de tipos primitivos, arrays, objetos e funções entram em detalhe
+em cada linha destas tabelas; esta folha serve para o dia em que você sabe o que quer fazer e só esqueceu onde vai
+o colchete.</p>
+
+<h2>2. Os primitivos</h2>
+<p>O vocabulário primitivo é pequeno e cabe numa tabela, e é isso que faz o TypeScript ser aprendido rápido por
+quem já sabe JavaScript. <code>string</code> é texto, incluindo aspas simples, duplas e template literal. O
+<code>number</code> é um só tipo para inteiro e decimal: <code>4.5</code> e <code>7</code> são ambos
+<code>number</code>, e não existe um tipo separado para centavos. <code>boolean</code> é
+<code>true</code> ou <code>false</code>, nada de <code>0</code> e <code>1</code> como no banco de dados. O
+<code>null</code> é o “vazio de propósito” que a Ana usa quando um produto não tem preço promocional; o
+<code>undefined</code> é o “não veio” que aparece quando ela esquece de passar um argumento.</p>
+<p>Os dois últimos são de nicho e aparecem em código de dinheiro e de identificador.
+<code>bigint</code> é inteiro gigante, escrito com <code>n</code> no fim (<code>9007199254740993n</code>) e
+disponível só a partir do alvo ES2020. <code>symbol</code> é uma chave única, usada em bibliotecas para criar
+propriedades que ninguém sobrescreve por acidente. Quando o assunto é dinheiro em centavos, o mais comum nem é
+<code>bigint</code>: é <code>number</code> com a conta feita em inteiros, e a formatação fica para a hora de
+mostrar na tela.</p>
+
+<div class="table-wrap">
+<table class="ref">
+<thead><tr><th>Anotação</th><th>Aceita</th><th>Recusa</th><th>Detalhe que morde</th></tr></thead>
+<tbody>
+<tr><td><code>string</code></td><td><code>"Café"</code>, <code>`pão`</code></td><td><code>42</code></td><td>maiúscula <code>String</code> é outra coisa</td></tr>
+<tr><td><code>number</code></td><td><code>4.5</code>, <code>-3</code>, <code>NaN</code></td><td><code>"4.5"</code></td><td><code>NaN</code> é <code>number</code> e passa</td></tr>
+<tr><td><code>boolean</code></td><td><code>true</code>, <code>false</code></td><td><code>"sim"</code>, <code>1</code></td><td><code>1</code> não vale como verdadeiro</td></tr>
+<tr><td><code>null</code></td><td>só <code>null</code></td><td><code>undefined</code></td><td>precisa de <code>undefined</code> junto no union</td></tr>
+<tr><td><code>undefined</code></td><td>só <code>undefined</code></td><td><code>null</code></td><td>também é o tipo de variável não inicializada</td></tr>
+<tr><td><code>bigint</code></td><td><code>10n</code></td><td><code>10</code></td><td>exige alvo ES2020 no <code>tsconfig</code></td></tr>
+</tbody>
+</table>
+</div>
+<p>Repare na linha do <code>number</code>: <code>NaN</code> é um valor do tipo <code>number</code> e o compilador
+aceita. Isso não é descuido da linguagem; é a mesma regra do JavaScript, onde <code>NaN</code> é um número que
+não é número. Quem protege a conta de <code>NaN</code> é código, com <code>Number.isFinite</code> antes de somar.
+E lembre-se da conversão: anotar <code>number</code> não transforma <code>"4.5"</code> em <code>4.5</code> — quem
+faz isso é <code>Number("4.5")</code>, e a anotação só confere o que já chegou convertido.</p>
+
+<h2>3. Arrays, tuplas e o colchete</h2>
+<p>Array é a lista ordenada de coisas do mesmo tipo, e há duas grafias equivalentes:
+<code>number[]</code> e <code>Array&lt;number&gt;</code>. A primeira é mais curta e a preferida do time da Ana.
+A segunda aparece quando o tipo de dentro é longo demais para o colchete ficar legível, como em
+<code>Array&lt;{ nome: string; preco: number }&gt;</code>. As duas aceitam os mesmos valores e o compilador trata
+uma como sinônimo da outra; escolher uma e manter é questão de estilo, não de regra.</p>
+<p>O <code>readonly</code> antes do tipo de array impede alteração: <code>readonly string[]</code> aceita
+<code>push</code>? Não. É a anotação certa para o catálogo de tamanhos e categorias que nunca muda durante a
+execução, porque ela transforma um erro de digitação em erro de compilação.</p>
+<p>Tupla é o array de tamanho fixo, com um tipo por posição: <code>[string, number]</code> aceita exatamente dois
+itens, o primeiro texto e o segundo número. Serve para o par “nome do produto e preço”, que sempre anda junto e
+cuja posição tem significado. Desde o TypeScript 4 você pode nomear as posições —
+<code>[nome: string, preco: number]</code> — e aí o editor mostra os nomes ao passar o mouse. O erro clássico de
+tupla é acessar um índice que não existe: o compilador responde com <code>TS2493</code>.</p>
+
+<div class="table-wrap">
+<table class="ref">
+<thead><tr><th>Forma</th><th>Lê-se</th><th>Aceita</th><th>Quando usar</th></tr></thead>
+<tbody>
+<tr><td><code>number[]</code></td><td>lista de números</td><td><code>[4.5, 6]</code></td><td>a lista padrão do dia a dia</td></tr>
+<tr><td><code>Array&lt;number&gt;</code></td><td>igual à de cima</td><td><code>[4.5, 6]</code></td><td>quando o item é um objeto grande</td></tr>
+<tr><td><code>readonly string[]</code></td><td>lista que não muda</td><td><code>['P', 'M', 'G']</code></td><td>tabela fixa de referência</td></tr>
+<tr><td><code>[string, number]</code></td><td>par texto e número</td><td><code>['Café', 4.5]</code></td><td>posição com significado</td></tr>
+<tr><td><code>[nome: string]</code></td><td>tupla nomeada</td><td><code>['Café']</code></td><td>quando a posição precisa de nome</td></tr>
+<tr><td><code>string[][]</code></td><td>lista de listas</td><td><code>[['P'], ['M']]</code></td><td>tabela de variações</td></tr>
+</tbody>
+</table>
+</div>
+<p>Um caso que pega todo mundo: <code>const lista = []</code>. Sem nenhuma pista, o compilador infere
+<code>never[]</code> — uma lista que não aceita nada — e a primeira tentativa de <code>push</code> falha. A saída é
+anotar o item: <code>const lista: Produto[] = []</code>. A caixa abaixo é essa história com números, e o detalhe
+interessante é que o JavaScript emitido é idêntico nos dois casos: o que muda é a conferência.</p>
+
+<div class="tryts" data-goal="ok:;;js:const precos = [4.5, 6, 12];">
+  <p class="try-task">Os preços do dia estão guardados num array anotado como lista de texto, e a conta final
+  mistura texto com número. Corrija a anotação para <code>number[]</code> e faça a caixa compilar sem nenhum
+  diagnóstico.</p>
+<pre class="ts">const precos: string[] = [4.5, 6, 12];
+let total = 0;
+for (const p of precos) {
+  total += p;
+}
+console.log(total.toFixed(2));
+</pre>
+<pre class="out">
+diagnósticos
+  TS2322 · linha 1, coluna 27 · Type 'number' is not assignable to type 'string'.
+  TS2322 · linha 1, coluna 32 · Type 'number' is not assignable to type 'string'.
+  TS2322 · linha 1, coluna 35 · Type 'number' is not assignable to type 'string'.
+  TS2322 · linha 4, coluna 3 · Type 'string' is not assignable to type 'number'.
+js emitido
+  "use strict";
+  const precos = [4.5, 6, 12];
+  let total = 0;
+  for (const p of precos) {
+      total += p;
+  }
+  console.log(total.toFixed(2));
+rodou
+  22.50
+</pre>
+<pre class="solucao">const precos: number[] = [4.5, 6, 12];
+let total = 0;
+for (const p of precos) {
+  total += p;
+}
+console.log(total.toFixed(2));
+</pre>
+</div>
+
+<h2>4. Objetos: a forma entre chaves</h2>
+<p>Objeto é a peça central de qualquer código de loja: um produto tem nome, preço e estoque, e isso é uma forma.
+Você descreve essa forma com uma <code>interface</code> ou com um <code>type</code>, e o efeito prático é o mesmo
+para o caso comum: um nome para um conjunto de campos tipados. A interface é preferida quando o objeto representa
+uma entidade do domínio e pode ganhar campos depois, porque ela aceita declaração repetida; o
+<code>type</code> é preferido quando você quer compor com união. As duas formas aparecem no dia a dia da Ana e
+nenhuma é “errada”.</p>
+<p>Dentro da forma cabem quatro símbolos que você vai usar toda semana. O <code>?</code> depois do nome torna o
+campo opcional: <code>descricao?: string</code> aceita objeto sem a chave, e o tipo lido passa a ser
+<code>string | undefined</code>. O <code>readonly</code> antes do nome impede atribuição depois da criação, e é o
+que protege o <code>id</code> do pedido. Os colchetes com nome dentro —
+<code>[codigo: string]: number</code> — são a assinatura de índice, que libera qualquer chave daquele tipo, útil
+para o mapa de código para quantidade. E o objeto aninhado é só outro nível de chaves, sem sintaxe nova.</p>
+<p>O detalhe que confunde é o “excesso de propriedade”. Quando você anota uma variável com um tipo, o compilador
+confere a forma e reclama de campos que o tipo não previu — <code>TS2353</code>, “Object literal may only specify
+known properties”. Isso é proteção contra erro de digitação, e não rigidez: se o campo é legítimo, ele entra na
+interface; se não é, o objeto estava mentindo.</p>
+
+<dl class="anatomy">
+<dt>TipoBase</dt>
+<dd>O nome do tipo, sozinho: <code>string</code>, <code>number</code>, <code>Produto</code>. É a peça que você
+escreve primeiro, e ela pode vir de uma interface do seu projeto ou da biblioteca padrão.</dd>
+<dt>TipoBase[]</dt>
+<dd>O colchete transforma em lista. Lê-se “lista de TipoBase”. Pode repetir: <code>number[][]</code> é lista de
+listas de números.</dd>
+<dt>TipoA | TipoB</dt>
+<dd>O pipe é a união: o valor pode ser de um tipo <strong>ou</strong> do outro. É a forma de dizer “pode vir
+número ou pode vir nada”.</dd>
+<dt>TipoA &amp; TipoB</dt>
+<dd>O <code>&amp;</code> é a interseção: o valor tem de ser as duas coisas ao mesmo tempo. Serve para juntar duas
+interfaces num objeto que tem os campos das duas.</dd>
+<dt>Nome&lt;Tipo&gt;</dt>
+<dd>Genérico: o tipo recebe outro tipo como parâmetro. <code>Promise&lt;number&gt;</code> é promessa de número;
+<code>Record&lt;Tamanho, number&gt;</code> é registro com chave de tamanho.</dd>
+<dt>( ) =&gt; Tipo</dt>
+<dd>Assinatura de função: parênteses com os parâmetros, seta, e o tipo do retorno. Sem os parênteses, a seta se
+confunde com a união — por isso eles são obrigatórios.</dd>
+<dt>campo?: Tipo</dt>
+<dd>A interrogação marca o campo como opcional. O tipo dele passa a incluir <code>undefined</code>, e você é
+obrigado a tratar antes de usar.</dd>
+</dl>
+
+<pre class="term">$ cat main.ts
+const tamanhos: readonly string[] = ['P', 'M', 'G'];
+const par: [string, number] = ['Café', 4.5];
+const preco: number = '4.50';
+
+$ npx tsc --noEmit
+main.ts:3:7 - error TS2322: Type 'string' is not assignable to type 'number'.
+main.ts:4:35 - error TS2493: Tuple type '[string, number]' of length '2' has no element at index '2'.
+
+Found 2 errors in the same file.
+</pre>
+<p>O terminal acima é o que a Ana vê ao rodar a conferência sem gerar arquivo. Duas informações úteis: o
+<code>TS2322</code> sempre aponta o tipo esperado e o tipo que chegou, e a tupla reclama de índice inexistente
+quando ela tenta ler a terceira posição. Nenhum dos dois é sobre o valor em si — são sobre a forma que a anotação
+prometeu.</p>
+
+<h2>5. Funções: a assinatura também é um tipo</h2>
+<p>Função é tipo como qualquer outro, e você vai anotar assinatura em três lugares: no parâmetro, no retorno e na
+variável que guarda a função. O parâmetro é obrigatório anotar, porque o compilador não vê quem chama; o retorno
+é opcional, mas vale a pena em toda função pública, porque ele fixa a promessa e trava mudanças descuidadas no
+corpo. A forma <code>(a: number, b: number) =&gt; number</code> é o tipo de uma função que recebe dois números e
+devolve um; o nome dos parâmetros ali é decorativo, para quem lê.</p>
+<p>Três palavras resolvem o retorno. <code>void</code> é “não devolve nada”, e é o tipo de
+<code>console.log</code> e de um manipulador de evento. <code>never</code> é “não devolve nada e nem termina”: é
+o tipo de uma função que lança erro em toda execução, como <code>function falhar(): never { throw new
+Error("catálogo vazio") }</code>. E o retorno comum é o tipo do valor que sai, sem palavra nenhuma quando você
+deixa a inferência trabalhar.</p>
+<p>Parâmetro opcional usa <code>?</code> — <code>function formatar(preco: number, moeda?: string)</code> — e
+precisa vir depois dos obrigatórios. Valor padrão usa <code>=</code> e transforma o parâmetro em opcional na
+hora da chamada. Parâmetro que aceita muitos iguais usa o resto: <code>...itens: Item[]</code>. E quando a
+mesma função aceita assinaturas diferentes, você escreve sobrecargas — duas ou três linhas de assinatura antes
+da implementação —, mas a verdade é que uma união bem-feita quase sempre resolve e é mais fácil de manter.</p>
+
+<p>Há um ganho concreto em anotar o retorno que vale citar: ele faz o compilador conferir se
+<em>todos</em> os caminhos devolvem algo. Se você escreveu <code>function total(itens: Item[]): number</code> e
+deixou um <code>if</code> sem <code>return</code>, o erro é <code>TS2366</code>, “Function lacks ending return
+statement and return type does not include ‘undefined’”. Sem a anotação, a função simplesmente devolveria
+<code>undefined</code> naquele caminho, e o <code>total</code> do pedido viraria <code>undefined</code> na nota
+fiscal do cliente.</p>
+
+<h2>6. Unions, interseções e literais</h2>
+<p>A união é o tipo que mais aparece em código de loja, porque dado de fora quase sempre é “uma coisa ou outra”.
+<code>string | null</code> é campo que pode vir vazio na planilha; <code>number | string</code> é o preço que
+pode vir do banco como número ou da API como texto; <code>'P' | 'M' | 'G'</code> é o tamanho do copo, que aceita
+exatamente três textos. O compilador não deixa usar um valor de união sem antes descobrir qual dos casos é, e esse
+processo tem nome: <em>narrowing</em>. Você faz com <code>typeof</code>, com comparação de igualdade, com
+<code>in</code> ou com um campo discriminante.</p>
+<p>Tipo literal é a união de valores específicos. <code>type Tamanho = 'P' | 'M' | 'G'</code> cria um vocabulário
+fechado, e o ganho é imediato: <code>"XG"</code> não compila, e o editor sugere os três corretos. Quando você
+escreve <code>const tamanho = 'P'</code>, o tipo inferido é o literal <code>"P"</code>; quando escreve
+<code>let</code>, virá <code>string</code>, porque a variável pode mudar. Se precisa congelar um objeto inteiro
+como literal, o <code>as const</code> no fim da expressão é o atalho.</p>
+<p>A interseção, escrita com <code>&amp;</code>, junta duas formas num objeto que tem todos os campos das duas.
+Confunde com união porque o símbolo é parecido, mas a lógica é oposta: união é “ou”, interseção é “e”. O uso mais
+comum é compor interfaces: <code>type ProdutoEmPromocao = Produto &amp; { desconto: number }</code>. O erro que
+aparece quando você erra o símbolo é <code>TS2322</code> reclamando de propriedade faltando, e o conserto é
+sempre o mesmo: ler o tipo esperado e ver qual campo ficou de fora.</p>
+
+<div class="table-wrap">
+<table class="ref">
+<thead><tr><th>Escrita</th><th>Significado</th><th>Exemplo da loja</th><th>Cuidado</th></tr></thead>
+<tbody>
+<tr><td><code>A | B</code></td><td>um ou outro</td><td><code>number | string</code></td><td>não use antes de narrowar</td></tr>
+<tr><td><code>A &amp; B</code></td><td>os dois juntos</td><td><code>Produto &amp; { desconto: number }</code></td><td>campo conflitante vira <code>never</code></td></tr>
+<tr><td><code>'P' | 'M'</code></td><td>literais permitidos</td><td><code>type Tamanho</code></td><td><code>let</code> alarga para <code>string</code></td></tr>
+<tr><td><code>as const</code></td><td>congela como literal</td><td><code>['P', 'M'] as const</code></td><td>vira <code>readonly</code> também</td></tr>
+<tr><td><code>string | undefined</code></td><td>texto ou ausente</td><td><code>descricao?</code></td><td>o <code>?</code> já implica isso</td></tr>
+<tr><td><code>never</code></td><td>impossível</td><td>função que só lança</td><td>união com <code>never</code> desaparece</td></tr>
+</tbody>
+</table>
+</div>
+<p>A caixa a seguir junta união de literais com um tipo de registro: cada tamanho de copo tem de ter preço. O
+código inicial esquece o <code>G</code>, e o compilador avisa antes de o cliente perguntar o preço do copo
+grande.</p>
+
+<div class="tryts" data-goal="ok:;;rodou:G custa 9">
+  <p class="try-task">O mapa de preços por tamanho está sem o copo grande, e o painel imprime
+  <code>undefined</code> no lugar do preço. Complete o registro com <code>G: 9</code> para a caixa compilar e
+  imprimir <code>G custa 9</code>.</p>
+<pre class="ts">type Tamanho = 'P' | 'M' | 'G';
+
+const preco: Record&lt;Tamanho, number&gt; = { P: 4.5, M: 6 };
+
+console.log(`G custa ${preco.G}`);
+</pre>
+<pre class="out">
+diagnósticos
+  TS2741 · linha 3, coluna 7 · Property 'G' is missing in type '{ P: number; M: number; }' but required in type 'Record&lt;Tamanho, number&gt;'.
+js emitido
+  "use strict";
+  const preco = { P: 4.5, M: 6 };
+  console.log(`G custa ${preco.G}`);
+rodou
+  G custa undefined
+</pre>
+<pre class="solucao">type Tamanho = 'P' | 'M' | 'G';
+
+const preco: Record&lt;Tamanho, number&gt; = { P: 4.5, M: 6, G: 9 };
+
+console.log(`G custa ${preco.G}`);
+</pre>
+</div>
+
+<h2>7. Genéricos e os operadores de tipo</h2>
+<p>Genérico é o tipo que recebe tipo. Em vez de escrever <code>NumberBox</code>, <code>StringBox</code> e
+<code>ProdutoBox</code>, você escreve <code>Box&lt;T&gt;</code> uma vez. No uso diário, você não declara genéricos
+— consome os que a biblioteca já traz: <code>Array&lt;Produto&gt;</code>, <code>Promise&lt;number&gt;</code>,
+<code>Map&lt;string, number&gt;</code>. Declarar o seu só vale a pena quando a mesma forma se repete com tipos
+diferentes, e a restrição (<code>extends</code>) serve para exigir que o tipo recebido tenha certos campos:
+<code>function nomear&lt;T extends { nome: string }&gt;(item: T)</code>.</p>
+<p>Três operadores leem tipos que já existem, sem você reescrever nada. <code>keyof Produto</code> devolve a união
+dos nomes de campo — <code>'nome' | 'preco' | 'estoque'</code> — e é o que permite uma função
+<code>ordenarPor(campo: keyof Produto)</code> recusar um campo que não existe. <code>typeof</code>, quando
+aplicado a um valor, devolve o tipo dele: <code>type Pedido = typeof pedido</code> copia a forma sem repetir a
+interface. E o acesso indexado <code>Produto['preco']</code> extrai o tipo de um campo, o que é útil para
+acompanhar mudanças sem duplicar.</p>
+<p>Existe ainda o condicional, escrito como <code>T extends U ? X : Y</code>, que é o “if” dos tipos e a base dos
+utility types — <code>Partial</code>, <code>Omit</code>, <code>ReturnType</code>. Você raramente escreve um
+condicional na mão no começo; reconhece a forma quando abre a definição de um utility type no editor. A palavra
+<code>infer</code> aparece junto: ela captura um tipo de dentro de outro, como em
+<code>T extends Array&lt;infer U&gt; ? U : never</code>, que devolve o tipo do item de uma lista.</p>
+
+<p>Uma combinação que aparece em código de loja com tabela de tamanhos: <code>keyof typeof</code>. Se
+<code>const precos = { P: 4.5, M: 6, G: 9 }</code>, então <code>typeof precos</code> é a forma do objeto e
+<code>keyof typeof precos</code> é <code>'P' | 'M' | 'G'</code> — a união dos nomes das chaves, sem você escrever
+a lista de novo. É a forma de derivar o vocabulário do tamanho a partir do objeto que já existe, e a garantia é que
+os dois nunca saem de sincronia: acrescentar <code>GG</code> ao objeto acrescenta ao tipo.</p>
+
+<h2>8. any, unknown, never e void: os quatro que confundem</h2>
+<p><code>any</code> desliga a conferência. Qualquer valor entra, qualquer operação é aceita, e o erro só aparece
+em execução — é o buraco por onde tudo passa, e é o que o modo estrito tenta evitar. <code>unknown</code> é o
+primo seguro: aceita qualquer valor na entrada, mas não deixa você usar nada antes de estreitar com
+<code>typeof</code> ou uma checagem. A regra prática: <code>unknown</code> para o que chega de fora (resposta de
+API, <code>JSON.parse</code>, parâmetro genérico), <code>any</code> só quando você está migrando código antigo e
+já tem uma tarefa para voltar.</p>
+<p><code>never</code> é o tipo sem nenhum valor possível. Aparece como retorno de função que sempre lança, como
+tipo de variável que nunca é preenchida e como resultado de um narrowing exaustivo. Na prática, ele serve de
+sentinela: se você tratou todos os casos de uma união discriminada e o compilador ainda reclama da atribuição a
+<code>never</code>, é sinal de que sobrou um caso — e é por isso que esse padrão se chama checagem de
+exaustividade. Já <code>void</code> é o “não devolve nada” de função, e não se confunde com
+<code>undefined</code>: uma função <code>void</code> pode devolver <code>undefined</code>, mas quem a chama não
+pode usar o retorno.</p>
+
+<div class="table-wrap">
+<table class="ref">
+<thead><tr><th>Tipo</th><th>Aceita na entrada</th><th>Deixa usar</th><th>Onde aparece</th></tr></thead>
+<tbody>
+<tr><td><code>any</code></td><td>tudo</td><td>tudo, sem checagem</td><td>código legado, <code>JSON.parse</code></td></tr>
+<tr><td><code>unknown</code></td><td>tudo</td><td>só depois de estreitar</td><td>dado de fora, <code>catch</code></td></tr>
+<tr><td><code>never</code></td><td>nada</td><td>nada — o código é inalcançável</td><td>função que lança, exaustão</td></tr>
+<tr><td><code>void</code></td><td>—</td><td>retorno não utilizável</td><td>manipulador de evento</td></tr>
+<tr><td><code>object</code></td><td>objeto e array</td><td>só o que todo objeto tem</td><td>função utilitária</td></tr>
+<tr><td><code>{}</code></td><td>quase tudo</td><td>quase nada</td><td>evite: é confuso e permissivo</td></tr>
+</tbody>
+</table>
+</div>
+<p>Uma última armadilha, que aparece em revisão de código: <code>any</code> se espalha. Se uma variável é
+<code>any</code> e você a soma a um número, o resultado também é <code>any</code>, e a conferência morre três
+linhas adiante sem que você perceba. O mesmo vale para <code>Record&lt;string, any&gt;</code> e para função que
+devolve <code>any</code>. Quando o modo estrito está ligado, o compilador reclama de <code>any</code> implícito
+com <code>TS7006</code>, mas não do explícito: esse é escolha sua, e a escolha tem preço.</p>
+
+<pre class="term">$ npx tsc main.ts &amp;&amp; node main.js
+22.50
+
+$ grep -c ":" main.js
+0
+</pre>
+<p>O terminal acima mostra o outro lado da folha: depois de compilar, o arquivo <code>main.js</code> não tem
+nenhuma anotação — os dois pontos que aparecem na página inteira não existem mais no JavaScript. É por isso que
+tipo não protege dado de fora em execução: quando o navegador roda o arquivo, ele só vê o código, e o contrato já
+foi conferido (ou não) na etapa anterior.</p>
+
+<h2>Resumo</h2>
+<p>Esta folha é de consulta, então o resumo é o índice dela. Minúscula é primitivo — <code>string</code>,
+<code>number</code>, <code>boolean</code>, <code>null</code>, <code>undefined</code> — e maiúscula é objeto da
+biblioteca, com <code>String</code> e <code>Number</code> quase nunca sendo o que você quer. Array se escreve
+com colchete (<code>number[]</code>) ou com genérico (<code>Array&lt;number&gt;</code>); lista vazia precisa de
+anotação, senão vira <code>never[]</code>; tupla é tamanho fixo e posição com significado. Objeto se descreve com
+<code>interface</code> ou <code>type</code>, com <code>?</code> para opcional, <code>readonly</code> para
+imutável e assinatura de índice para chave livre. Função é tipo também: <code>(a: number) =&gt; string</code>,
+com <code>void</code> para quem não devolve e <code>never</code> para quem não termina. União é <code>|</code>,
+interseção é <code>&amp;</code>, literal é <code>'P' | 'M' | 'G'</code> e <code>as const</code> congela o
+literal. Genérico recebe tipo, <code>keyof</code> lê nomes de campo, <code>typeof</code> lê o tipo de um valor e
+o acesso indexado lê um campo. E os quatro que confundem: <code>any</code> desliga a conferência e se espalha,
+<code>unknown</code> obriga a checar, <code>never</code> é o impossível, <code>void</code> é o retorno vazio. Com
+essa folha ao lado e as aulas de cada seção abertas, você resolve a dúvida de sintaxe em segundos e volta para o
+código — que é o ponto.</p>
+
+<div class="pager"></div>
+</div>
+</main>
+</div>
+
+<script src="assets/site.js"></script>
+</body>
+</html>

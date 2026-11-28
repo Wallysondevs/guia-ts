@@ -1,0 +1,622 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Decorators | Guia TypeScript</title>
+<meta name="description" content="Decorators no TypeScript 5: a sintaxe @, o contexto com kind e name, fábrica com opções, addInitializer, o JavaScript emitido e o erro TS1241 do estilo antigo.">
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="assets/style.css">
+<script>(function(){try{var t=localStorage.getItem("tema");if(t)document.documentElement.setAttribute("data-theme",t);}catch(e){}})();</script>
+</head>
+<body>
+<div class="layout">
+<nav class="sidebar" id="sidebar" aria-label="Tópicos"></nav>
+<main class="main">
+<div class="content">
+<div class="pager"></div>
+
+<h1><span class="hl">Decorators</span></h1>
+<p class="intro">Toda função da loja da Ana começou a ganhar as mesmas duas linhas: uma imprimindo o nome do
+método na entrada, outra imprimindo o resultado na saída. Em cinco métodos, dez linhas copiadas. Em vinte,
+quarenta. O conserto veio de uma sintaxe que parece mágica e não é: o decorator, aquele <code>@</code> em cima
+do método. Nesta aula você vê o que o <code>@</code> realmente faz — chama uma função sua com o membro e um contexto —,
+como escrever uma fábrica com opções, o que o compilador emite por baixo e por que o jeito antigo, dos
+tutoriais de 2019, não compila mais neste guia.</p>
+
+<div class="note">
+<strong>Você vai aprender</strong>
+<ul>
+  <li>O que é um decorator e por que ele resolve o carimbo repetido da Ana.</li>
+  <li>A assinatura nova: <code>(valor, contexto)</code>, com <code>kind</code> e <code>name</code>.</li>
+  <li>Como fazer fábrica de decorator com opções, como <code>@comDesconto(0.1)</code>.</li>
+  <li>Que por baixo de tudo existe uma função que devolve outra função.</li>
+  <li>O que o <code>tsc</code> emite: <code>__esDecorate</code> e <code>__runInitializers</code>.</li>
+  <li>Como ler <code>TS1241</code> e <code>TS1206</code> quando o decorator não encaixa.</li>
+</ul>
+</div>
+
+<h2>1. O carimbo repetido em cinco métodos</h2>
+<p>O problema da Ana não é técnico, é de repetição. Ela queria saber o que acontece no carrinho: quando um
+método é chamado, com que argumentos e o que ele devolve. Escreveu <code>console.log</code> no começo e no fim
+de <code>total()</code>, depois em <code>desconto()</code>, depois em <code>finalizar()</code>. Funcionou. Três
+semanas depois, o log estava em dez lugares, cada um com um formato ligeiramente diferente, e ninguém sabia
+qual remover quando o problema passou.</p>
+<p>O que ela queria era um carimbo: “aplique este comportamento a este método”, escrito uma vez e colado em
+cada método com uma linha. É exatamente o que o decorator faz. Ele não altera o corpo do método; ele dá ao
+compilador uma instrução para rodar uma função sua no momento em que a classe é definida, com o método
+original na mão. Sua função decide o que fazer: registrar, envolver, trocar, ignorar.</p>
+<p>Duas coisas antes da sintaxe. Primeiro: decorator não é JavaScript de navegador — é uma proposta que o
+TypeScript implementa e compila para um monte de código de apoio. Segundo: existem dois sabores, o novo
+(padrão desde a versão 5) e o antigo, que exigia <code>experimentalDecorators</code>. O guia usa o novo, e
+reconhecer a diferença poupa horas de depuração.</p>
+
+<h2>2. O <code>@</code> e as duas coisas que a sua função recebe</h2>
+<p>A sintaxe cabe em uma linha: <code>@nomeDoDecorator</code> em cima do membro, sem ponto e vírgula no fim.
+O compilador chama a sua função com dois argumentos. O primeiro é o valor do membro: para um método, a própria
+função; para um campo, <code>undefined</code>; para uma classe, o construtor. O segundo é o contexto, um
+objeto com <code>kind</code> (<code>"method"</code>, <code>"getter"</code>, <code>"field"</code>,
+<code>"class"</code>…), <code>name</code> (o nome do membro), <code>static</code> (se é estático) e
+<code>addInitializer</code> (uma função para registrar código que roda depois).</p>
+<p>O que a sua função devolve decide o resultado. Devolver <code>undefined</code> significa “não mexo em
+nada”. Devolver uma função nova substitui o método. Num campo, devolver uma função vira o inicializador do
+campo: ela recebe o valor inicial e devolve o valor que fica. Essa regra de retorno é a parte que confunde,
+porque o mesmo <code>return</code> tem significados diferentes conforme o <code>kind</code>.</p>
+<p>O decorator roda uma vez, na definição da classe, e não a cada chamada do método. Se você põe um
+<code>console.log</code> dentro da função decoradora, ele aparece uma vez no começo do programa; se põe dentro
+da função devolvida, aparece a cada chamada. Confundir os dois é a origem de logs que “não funcionam” e de
+contadores que somam uma vez só.</p>
+
+<dl class="anatomy">
+<dt>@logar</dt>
+<dd>Aplicação simples: a função <code>logar</code> é chamada com o membro e o contexto. Sem parênteses, sem
+ponto e vírgula.</dd>
+<dt>@comDesconto(0.1)</dt>
+<dd>Fábrica: você chama a função com os argumentos e ela devolve o decorator de verdade. Por isso os
+parênteses.</dd>
+<dt>(valor, contexto)</dt>
+<dd>A assinatura que o TypeScript 5 espera. <code>valor</code> é o membro; <code>contexto</code> descreve o
+que ele é.</dd>
+<dt>contexto.kind</dt>
+<dd>O tipo do membro decorado: <code>"class"</code>, <code>"method"</code>, <code>"getter"</code>,
+<code>"setter"</code>, <code>"field"</code> ou <code>"accessor"</code>.</dd>
+<dt>contexto.name</dt>
+<dd>O nome do membro, como texto ou <code>symbol</code>. Para exibir, envolva em
+<code>String(…)</code>.</dd>
+<dt>contexto.addInitializer(fn)</dt>
+<dd>Registra código para rodar na criação de cada instância. É como o decorator ganha acesso ao
+<code>this</code> do objeto.</dd>
+</dl>
+
+<h2>3. Os seis tipos de contexto</h2>
+<p>Cada tipo de membro tem o seu <code>kind</code> e o seu tipo de contexto. Um decorator escrito para método
+não serve para campo: o compilador confere a assinatura e reclama se você devolver uma função onde o campo
+espera um inicializador. Na prática, você escreve um decorator por tipo, e o nome do parâmetro costuma
+denunciar: <code>ClassMethodDecoratorContext</code>, <code>ClassFieldDecoratorContext</code>,
+<code>ClassGetterDecoratorContext</code>, <code>ClassDecoratorContext</code>.</p>
+<p>Para quem está começando, a distinção útil é entre três grupos. Métodos e acessores recebem a função e
+podem devolver outra função; é o grupo do logging e do cache. Campos recebem <code>undefined</code> e podem
+devolver um inicializador; é o grupo da validação de valor padrão e da conversão. Classes recebem o
+construtor e podem devolver outro construtor; é o grupo do registro automático, usado por frameworks de
+injeção de dependência e por ORMs.</p>
+<p>Há ainda o <code>"accessor"</code>, o campo com get e set gerados do JavaScript moderno: pouco usado no
+dia a dia, aparece em código de biblioteca. Se o decorator precisa servir a mais de um tipo, teste
+<code>contexto.kind</code> e trate cada caso; a assinatura única que aceita tudo não compila.</p>
+
+<div class="table-wrap">
+<table class="ref">
+<thead><tr><th>Em cima de</th><th><code>kind</code></th><th>Primeiro argumento</th><th>Devolver</th></tr></thead>
+<tbody>
+<tr><td>método</td><td><code>method</code></td><td>a função do método</td><td>outra função ou nada</td></tr>
+<tr><td>campo</td><td><code>field</code></td><td><code>undefined</code></td><td>inicializador ou nada</td></tr>
+<tr><td><code>get</code> / <code>set</code></td><td><code>getter</code> / <code>setter</code></td><td>a função de acesso</td><td>outra função ou nada</td></tr>
+<tr><td>classe</td><td><code>class</code></td><td>o construtor</td><td>outro construtor ou nada</td></tr>
+<tr><td><code>accessor</code></td><td><code>accessor</code></td><td><code>{ get, set }</code></td><td>objeto com <code>get</code>/<code>set</code></td></tr>
+<tr><td>parâmetro de construtor</td><td>—</td><td>—</td><td><code>TS1206</code>: não é válido aqui</td></tr>
+</tbody>
+</table>
+</div>
+
+<p>Escolher o tipo do contexto é o que faz o decorator compilar sem <code>any</code>. Se você anota
+<code>ClassMethodDecoratorContext</code> e aplica o decorator num campo, o compilador reclama na hora; se anota
+<code>any</code>, descobre o problema em execução. Para quem está começando, a dica prática é começar com o
+tipo específico do membro que você vai decorar e só generalizar quando o mesmo decorator precisar servir a
+mais de um tipo.</p>
+
+<h2>4. O estilo antigo e o <code>TS1241</code></h2>
+<p>Durante anos o TypeScript usou
+<code>experimentalDecorators</code>, uma proposta anterior, em que o decorator de método recebia três
+argumentos: o protótipo, o nome do membro e o descritor. A proposta nova, que virou padrão na versão 5, chama
+a função com dois argumentos. Se você escrever a assinatura antiga, o compilador avisa com
+<code>TS1241</code>: “não foi possível resolver a assinatura do decorator de método… o tempo de execução vai
+chamar o decorator com 2 argumentos, mas o decorator espera 3”.</p>
+<p>A mensagem diz o que vai acontecer em execução: o segundo parâmetro recebe o objeto de contexto e o
+terceiro recebe <code>undefined</code>. Imprimir a “chave” mostra <code>kind</code> e <code>name</code>, não
+o nome do método. Nada quebra na hora, mas o log sai errado.</p>
+<p>O conserto é sempre o mesmo: trocar a assinatura por <code>(alvo, ctx)</code>, ler
+<code>ctx.name</code> e devolver <code>alvo</code> quando quiser manter o método. Se você precisa usar uma
+biblioteca que só funciona no modo antigo, a saída é ligar <code>experimentalDecorators</code> no
+<code>tsconfig.json</code> — e aí a assinatura de três argumentos volta a valer. Este guia não liga a flag:
+o compilador da caixa roda com o padrão novo.</p>
+
+<div class="tryts" data-goal="ok:;;rodou:decorou total">
+  <p class="try-task">O decorator foi escrito no estilo antigo, com três parâmetros, e o compilador acusa
+  <code>TS1241</code>. Troque a assinatura por <code>(alvo, ctx)</code>, imprima
+  <code>String(ctx.name)</code> e devolva <code>alvo</code>: o painel tem de compilar e mostrar
+  <code>decorou total</code>.</p>
+<pre class="ts">function logar(alvo: any, chave: string, descricao: any) {
+  console.log('decorou', chave);
+  return descricao;
+}
+
+class Carrinho {
+  itens: number[] = [4.5, 0.5];
+
+  @logar
+  total(): number {
+    return this.itens.reduce((s, i) =&gt; s + i, 0);
+  }
+}
+
+console.log('total', new Carrinho().total());
+</pre>
+<pre class="out">
+diagnósticos
+  TS1241 · linha 9, coluna 3 · Unable to resolve signature of method decorator when called as an expression. The runtime will invoke the decorator with 2 arguments, but the decorator expects 3.
+js emitido
+  "use strict";
+  var __runInitializers = (this &amp;&amp; this.__runInitializers) || function (thisArg, initializers, value) {
+      var useValue = arguments.length &gt; 2;
+      for (var i = 0; i &lt; initializers.length; i++) {
+          value = useValue ? initializers[i].call(thisArg, value) : initializers[i].call(thisArg);
+      }
+      return useValue ? value : void 0;
+  };
+  var __esDecorate = (this &amp;&amp; this.__esDecorate) || function (ctor, descriptorIn, decorators, contextIn, initializers, extraInitializers) {
+      function accept(f) { if (f !== void 0 &amp;&amp; typeof f !== "function") throw new TypeError("Function expected"); return f; }
+      var kind = contextIn.kind, key = kind === "getter" ? "get" : kind === "setter" ? "set" : "value";
+      var target = !descriptorIn &amp;&amp; ctor ? contextIn["static"] ? ctor : ctor.prototype : null;
+      var descriptor = descriptorIn || (target ? Object.getOwnPropertyDescriptor(target, contextIn.name) : {});
+      var _, done = false;
+      for (var i = decorators.length - 1; i &gt;= 0; i--) {
+          var context = {};
+          for (var p in contextIn) context[p] = p === "access" ? {} : contextIn[p];
+          for (var p in contextIn.access) context.access[p] = contextIn.access[p];
+          context.addInitializer = function (f) { if (done) throw new TypeError("Cannot add initializers after decoration has completed"); extraInitializers.push(accept(f || null)); };
+          var result = (0, decorators[i])(kind === "accessor" ? { get: descriptor.get, set: descriptor.set } : descriptor[key], context);
+          if (kind === "accessor") {
+              if (result === void 0) continue;
+              if (result === null || typeof result !== "object") throw new TypeError("Object expected");
+              if (_ = accept(result.get)) descriptor.get = _;
+              if (_ = accept(result.set)) descriptor.set = _;
+              if (_ = accept(result.init)) initializers.unshift(_);
+          }
+          else if (_ = accept(result)) {
+              if (kind === "field") initializers.unshift(_);
+              else descriptor[key] = _;
+          }
+      }
+      if (target) Object.defineProperty(target, contextIn.name, descriptor);
+      done = true;
+  };
+  function logar(alvo, chave, descricao) {
+      console.log('decorou', chave);
+      return descricao;
+  }
+  let Carrinho = (() =&gt; {
+      let _instanceExtraInitializers = [];
+      let _total_decorators;
+      return class Carrinho {
+          static {
+              const _metadata = typeof Symbol === "function" &amp;&amp; Symbol.metadata ? Object.create(null) : void 0;
+              _total_decorators = [logar];
+              __esDecorate(this, null, _total_decorators, { kind: "method", name: "total", static: false, private: false, access: { has: obj =&gt; "total" in obj, get: obj =&gt; obj.total }, metadata: _metadata }, null, _instanceExtraInitializers);
+              if (_metadata) Object.defineProperty(this, Symbol.metadata, { enumerable: true, configurable: true, writable: true, value: _metadata });
+          }
+          itens = (__runInitializers(this, _instanceExtraInitializers), [4.5, 0.5]);
+          total() {
+              return this.itens.reduce((s, i) =&gt; s + i, 0);
+          }
+      };
+  })();
+  console.log('total', new Carrinho().total());
+rodou
+  decorou {"kind":"method","name":"total","static":false,"private":false,"access":{}}
+  total 5
+</pre>
+<pre class="solucao">function logar(alvo: any, ctx: ClassMethodDecoratorContext) {
+  console.log('decorou', String(ctx.name));
+  return alvo;
+}
+
+class Carrinho {
+  itens: number[] = [4.5, 0.5];
+
+  @logar
+  total(): number {
+    return this.itens.reduce((s, i) =&gt; s + i, 0);
+  }
+}
+
+console.log('total', new Carrinho().total());
+</pre>
+</div>
+
+<div class="cenario">
+<p class="cen-titulo">O tutorial de 2019 no projeto de 2025</p>
+<p>A Ana copiou um decorator de cache de um artigo antigo. Compilou com <code>TS1241</code>, ela achou que
+era “frescura de versão” e passou <code>// @ts-ignore</code>. Em produção, o cache nunca foi aplicado: o
+decorator recebia um objeto de contexto no lugar que esperava o nome, não encontrava a chave e devolvia
+<code>undefined</code>. O método funcionava, só que sem cache — e o servidor dobrou de carga sem ninguém
+entender. O aviso do compilador era o bug inteiro.</p>
+</div>
+
+<h2>5. Fábrica: um decorator com opções</h2>
+<p>O decorator simples é uma função. Quando você precisa de parâmetro — desconto, prefixo, tempo de cache —,
+escreve uma função que devolve o decorator: <code>function comDesconto(desconto: number) { return function
+(alvo, ctx) { … } }</code>. A chamada fica <code>@comDesconto(0.1)</code>, com parênteses. Sem os parênteses,
+você está passando o método como se fosse o número, e o compilador reclama da assinatura.</p>
+<p>É nessa hora que o decorator vira um envoltório de verdade. Você guarda o <code>alvo</code> numa variável e
+devolve uma função nova que faz algo antes ou depois de chamar o original. O detalhe que salva o dia é o
+<code>this</code>: a função devolvida precisa chamar o original com <code>alvo.call(this)</code>, senão dentro
+do método original <code>this</code> é <code>undefined</code> e o primeiro acesso a um campo quebra o
+programa. A caixa abaixo mostra esse erro acontecendo.</p>
+<p>Fábrica também é o lugar de validar a configuração uma vez. Se o desconto precisa estar entre 0 e 1, a
+checagem vai na fábrica, não dentro do envoltório, porque a fábrica roda uma vez, na definição da classe.
+Erro de configuração aparece na hora em que o módulo carrega, e não na primeira venda.</p>
+
+<div class="tryts" data-goal="rodou:promoção 4.05">
+  <p class="try-task">O decorator de desconto chama o método original sem <code>this</code>, e a leitura de
+  <code>this.base</code> estoura. Passe o <code>this</code> na chamada com <code>alvo.call(this)</code> e faça
+  o painel imprimir <code>promoção 4.05</code>.</p>
+<pre class="ts">function comDesconto(desconto: number) {
+  return function (alvo: any, ctx: ClassMethodDecoratorContext) {
+    return function (this: Produto): number {
+      return alvo() * (1 - desconto);
+    };
+  };
+}
+
+class Produto {
+  private base = 4.5;
+
+  @comDesconto(0.1)
+  preco(): number {
+    return this.base;
+  }
+}
+
+console.log('promoção', new Produto().preco());
+</pre>
+<pre class="out">
+diagnósticos
+  nenhum — compila sem erro
+js emitido
+  "use strict";
+  var __runInitializers = (this &amp;&amp; this.__runInitializers) || function (thisArg, initializers, value) {
+      var useValue = arguments.length &gt; 2;
+      for (var i = 0; i &lt; initializers.length; i++) {
+          value = useValue ? initializers[i].call(thisArg, value) : initializers[i].call(thisArg);
+      }
+      return useValue ? value : void 0;
+  };
+  var __esDecorate = (this &amp;&amp; this.__esDecorate) || function (ctor, descriptorIn, decorators, contextIn, initializers, extraInitializers) {
+      function accept(f) { if (f !== void 0 &amp;&amp; typeof f !== "function") throw new TypeError("Function expected"); return f; }
+      var kind = contextIn.kind, key = kind === "getter" ? "get" : kind === "setter" ? "set" : "value";
+      var target = !descriptorIn &amp;&amp; ctor ? contextIn["static"] ? ctor : ctor.prototype : null;
+      var descriptor = descriptorIn || (target ? Object.getOwnPropertyDescriptor(target, contextIn.name) : {});
+      var _, done = false;
+      for (var i = decorators.length - 1; i &gt;= 0; i--) {
+          var context = {};
+          for (var p in contextIn) context[p] = p === "access" ? {} : contextIn[p];
+          for (var p in contextIn.access) context.access[p] = contextIn.access[p];
+          context.addInitializer = function (f) { if (done) throw new TypeError("Cannot add initializers after decoration has completed"); extraInitializers.push(accept(f || null)); };
+          var result = (0, decorators[i])(kind === "accessor" ? { get: descriptor.get, set: descriptor.set } : descriptor[key], context);
+          if (kind === "accessor") {
+              if (result === void 0) continue;
+              if (result === null || typeof result !== "object") throw new TypeError("Object expected");
+              if (_ = accept(result.get)) descriptor.get = _;
+              if (_ = accept(result.set)) descriptor.set = _;
+              if (_ = accept(result.init)) initializers.unshift(_);
+          }
+          else if (_ = accept(result)) {
+              if (kind === "field") initializers.unshift(_);
+              else descriptor[key] = _;
+          }
+      }
+      if (target) Object.defineProperty(target, contextIn.name, descriptor);
+      done = true;
+  };
+  function comDesconto(desconto) {
+      return function (alvo, ctx) {
+          return function () {
+              return alvo() * (1 - desconto);
+          };
+      };
+  }
+  let Produto = (() =&gt; {
+      let _instanceExtraInitializers = [];
+      let _preco_decorators;
+      return class Produto {
+          static {
+              const _metadata = typeof Symbol === "function" &amp;&amp; Symbol.metadata ? Object.create(null) : void 0;
+              _preco_decorators = [comDesconto(0.1)];
+              __esDecorate(this, null, _preco_decorators, { kind: "method", name: "preco", static: false, private: false, access: { has: obj =&gt; "preco" in obj, get: obj =&gt; obj.preco }, metadata: _metadata }, null, _instanceExtraInitializers);
+              if (_metadata) Object.defineProperty(this, Symbol.metadata, { enumerable: true, configurable: true, writable: true, value: _metadata });
+          }
+          base = (__runInitializers(this, _instanceExtraInitializers), 4.5);
+          preco() {
+              return this.base;
+          }
+      };
+  })();
+  console.log('promoção', new Produto().preco());
+rodou
+  ⨯ Cannot read properties of undefined (reading 'base')
+</pre>
+<pre class="solucao">function comDesconto(desconto: number) {
+  return function (alvo: any, ctx: ClassMethodDecoratorContext) {
+    return function (this: Produto): number {
+      return alvo.call(this) * (1 - desconto);
+    };
+  };
+}
+
+class Produto {
+  private base = 4.5;
+
+  @comDesconto(0.1)
+  preco(): number {
+    return this.base;
+  }
+}
+
+console.log('promoção', new Produto().preco());
+</pre>
+</div>
+
+<h2>6. Por baixo de tudo, uma função que devolve outra</h2>
+<p>Se você entendeu closure e função de ordem superior, entendeu decorator. O que o <code>@</code> faz é
+açúcar para uma chamada que você poderia escrever à mão: pegar o método, embrulhar em outra função e colocar
+o resultado no lugar. O valor de ensino disso é enorme, porque todo erro de decorator é um erro de
+envoltório: <code>this</code> perdido, argumento esquecido, retorno não propagado.</p>
+<p>O erro mais silencioso é o argumento esquecido. O envoltório recebe os argumentos, mas chama o original sem
+passar nada — <code>fn()</code> em vez de <code>fn(n)</code>. O método original recebe <code>undefined</code>,
+calcula <code>NaN</code> e devolve <code>NaN</code> sem reclamar de tipo nenhum, porque
+<code>NaN</code> é um <code>number</code> perfeitamente válido para o compilador. A tela mostra
+<code>NaN</code> e o leitor jura que o TypeScript não funciona.</p>
+<p>Um envoltório bem escrito tem três obrigações: repassar <code>this</code>, repassar os argumentos e
+repassar o retorno. Quando você escreve um decorator novo, vale fazer o caminho à mão primeiro, como nesta
+caixa, e só depois trocar pela sintaxe <code>@</code>. É o mesmo código com menos cerimônia.</p>
+
+<p>Isso também explica por que decorator não substitui um envoltório explícito. Se a função é chamada em um
+lugar só, escrever <code>const total = comTaxa(preco)</code> é mais claro do que decorar a classe inteira. O
+decorator ganha quando o mesmo carimbo precisa valer para muitos membros e você quer que a marcação fique
+visível na declaração, não escondida no meio do corpo.</p>
+
+<div class="tryts" data-goal="rodou:total 13.20">
+  <p class="try-task">O envoltório esqueceu de repassar o argumento para a função original, então o total vira
+  <code>NaN</code>. Passe <code>n</code> na chamada de <code>fn</code> e faça o painel imprimir
+  <code>total 13.20</code>.</p>
+<pre class="ts">function comTaxa(fn: (n: number) =&gt; number) {
+  return function (n: number): number {
+    return fn() * 1.1;
+  };
+}
+
+class Preco {
+  static comEntrega(base: number): number {
+    return base + 2;
+  }
+}
+
+const total = comTaxa(Preco.comEntrega);
+
+console.log('total', total(10).toFixed(2));
+</pre>
+<pre class="out">
+diagnósticos
+  TS2554 · linha 3, coluna 12 · Expected 1 arguments, but got 0.
+js emitido
+  "use strict";
+  function comTaxa(fn) {
+      return function (n) {
+          return fn() * 1.1;
+      };
+  }
+  class Preco {
+      static comEntrega(base) {
+          return base + 2;
+      }
+  }
+  const total = comTaxa(Preco.comEntrega);
+  console.log('total', total(10).toFixed(2));
+rodou
+  total NaN
+</pre>
+<pre class="solucao">function comTaxa(fn: (n: number) =&gt; number) {
+  return function (n: number): number {
+    return fn(n) * 1.1;
+  };
+}
+
+class Preco {
+  static comEntrega(base: number): number {
+    return base + 2;
+  }
+}
+
+const total = comTaxa(Preco.comEntrega);
+
+console.log('total', total(10).toFixed(2));
+</pre>
+</div>
+
+<h2>7. <code>addInitializer</code>: chegar ao <code>this</code> do objeto</h2>
+<p>Decorator de campo recebe <code>undefined</code> no primeiro argumento, então não tem como acessar o
+objeto — ele ainda não existe quando a classe é definida. Para isso serve
+<code>contexto.addInitializer(função)</code>. A função registrada roda na criação de cada instância, com
+<code>this</code> apontando para o objeto que está nascendo. É o gancho usado por bibliotecas de validação
+para conferir o valor depois que os campos foram preenchidos.</p>
+<p>A ordem importa: inicializadores de campo rodam logo depois dos inicializadores de campo, e antes do corpo
+do construtor. Se você precisa ler um campo que o construtor só preenche depois, o inicializador vai ler
+<code>undefined</code>. A regra é a mesma das aulas anteriores — o que roda na criação tem ordem, e a ordem é
+super, campos, corpo.</p>
+<p>Em método, <code>addInitializer</code> também funciona e é usado para registrar o método em um mapa
+interno, um listener ou um contador de instâncias. O padrão é sempre o mesmo: o decorator guarda informação
+do membro, e o inicializador usa essa informação com o objeto na mão. É a única forma de juntar as duas
+pontas.</p>
+
+<div class="cenario">
+<p class="cen-titulo">A validação rodou antes do campo existir</p>
+<p>A primeira versão do decorator de validação da Ana lia <code>this.preco</code> direto na função decoradora.
+Como isso roda na definição da classe, não havia <code>this</code> nenhum, e o erro era
+<code>this.preco</code> em <code>undefined</code>. A correção foi mover a leitura para dentro de
+<code>addInitializer</code>, onde o objeto existe. A mensagem “Cannot read properties of undefined” deixou
+de aparecer e a validação passou a recusar preço negativo na criação.</p>
+</div>
+
+<h2>8. O que o compilador emite</h2>
+<p>Decorator não é JavaScript nativo no alvo que o guia usa, então o <code>tsc</code> gera código de apoio. No
+topo do arquivo aparecem <code>__esDecorate</code> e <code>__runInitializers</code>, duas funções grandes que
+o compilador cola uma vez só, por arquivo. Depois delas vem a classe, transformada em uma expressão que
+registra os decorators, executa os inicializadores e devolve o construtor. É verboso, e é honesto: nada
+acontece por mágica.</p>
+<p>Três coisas valem a leitura nesse arquivo. A primeira é que os decorators aparecem num array
+(<code>_total_decorators = [logar]</code>), aplicados em ordem. A segunda é que
+<code>__runInitializers</code> aparece no construtor, chamando o que os decorators registraram. A terceira é
+que a classe é atribuída de volta a uma variável com o mesmo nome, para o caso de o decorator de classe
+devolver outro construtor. Se um dia você precisar depurar um decorator em produção, é nesse arquivo que vai
+olhar.</p>
+<p>O tamanho assusta na primeira vez e não deve assustar na segunda: é código gerado, que ninguém mantém à
+mão. A parte sua continua sendo a função de dez linhas. Com <code>importHelpers</code> ligado, as duas
+funções viram um <code>import</code> de <code>tslib</code> e o arquivo final encolhe.</p>
+
+<pre class="term">$ npx tsc main.ts &amp;&amp; grep -n "__esDecorate(" main.js | head -3
+
+4:var __esDecorate = (this &amp;&amp; this.__esDecorate) || function (ctor, descriptorIn,
+6:var __runInitializers = (this &amp;&amp; this.__runInitializers) || function (thisArg,
+21:    __esDecorate(this, null, _total_decorators, { kind: "method", name: "total",
+22:        static: false, private: false, access: { has: obj =&gt; "total" in obj,
+</pre>
+<p>Repare que o <code>{ kind: "method", name: "total" }</code> que você leu no contexto está ali, escrito à
+mão pelo compilador. O objeto que a sua função recebe é construído nessa chamada, e é por isso que ele tem
+exatamente os campos que a documentação promete — nem mais, nem menos.</p>
+
+<pre class="term">$ npx tsc --noEmit main.ts
+
+main.ts:7:5 - error TS1241: Unable to resolve signature of method decorator
+when called as an expression.
+  The runtime will invoke the decorator with 2 arguments, but the decorator
+  expects 3.
+
+7     @logar
+      ~~~~~~
+
+Found 1 error in main.ts
+</pre>
+
+<h2>9. Ordem, repetição e as armadilhas do dia a dia</h2>
+<p>Vários decorators no mesmo membro são aplicados de baixo para cima, como <code>f(g(x))</code>: com
+<code>@a</code> e <code>@b</code>, <code>b</code> é chamado primeiro. O log mais próximo do método é o último
+a rodar, como em <code>middleware</code> de servidor.</p>
+<p>Outra armadilha é decorar o que não dá: parâmetro de construtor com <code>@</code> dá
+<code>TS1206</code>, “decorators não são válidos aqui”. O modo antigo permitia, e é a base de bibliotecas de
+injeção de dependência; no modo novo, esse gancho não existe.</p>
+<p>Por último, o custo. Cada decorator é uma chamada a mais na definição da classe e, se envolve métodos,
+uma camada a mais em cada chamada. Em código de loja, irrelevante; em laço apertado, vale medir.</p>
+
+<div class="table-wrap">
+<table class="ref">
+<thead><tr><th>O compilador diz</th><th>Em português</th><th>Conserto</th></tr></thead>
+<tbody>
+<tr><td><code>TS1241</code></td><td>a assinatura do decorator não encaixa</td><td>use <code>(alvo, ctx)</code> ou ligue <code>experimentalDecorators</code></td></tr>
+<tr><td><code>TS1206</code></td><td>decorator em lugar inválido</td><td>decore o membro, não o parâmetro</td></tr>
+<tr><td><code>TS1238</code></td><td>decorator de classe com tipo errado</td><td>receba o construtor e devolva construtor</td></tr>
+<tr><td><code>TS1240</code></td><td>decorator de membro com tipo errado</td><td>acerta o <code>kind</code> do contexto</td></tr>
+<tr><td><code>TS18046</code></td><td><code>ctx</code> é <code>unknown</code></td><td>anote o tipo do contexto</td></tr>
+</tbody>
+</table>
+</div>
+
+<div class="cenario">
+<p class="cen-titulo">Dois decorators e o log fora de ordem</p>
+<p>O time empilhou <code>@medirTempo</code> em cima de <code>@logar</code> e esperava ver o log primeiro. Como
+os decorators são aplicados de baixo para cima, a ordem de execução é o inverso da ordem escrita. A
+documentação do projeto passou a dizer isso com todas as letras, e a dúvida não voltou.</p>
+</div>
+
+<h2>10. Quando usar decorator na loja</h2>
+<p>Três usos pagam o custo. O primeiro é observabilidade: log de entrada e saída, medição de tempo,
+contagem de chamadas. O segundo é registro automático: a classe se inscreve em um mapa quando é definida, e
+quem consome encontra pelo nome — é assim que muitos frameworks montam rotas e entidades. O terceiro é
+validação declarativa em campos, quando o time já padronizou o formato e o decorator é a forma mais legível
+de dizer “este campo é obrigatório”.</p>
+<p>O que não paga: esconder regra de negócio. Se o desconto depende do cliente, do dia e do total, ele mora
+em código normal, onde qualquer pessoa lê a condição. Um decorator que faz três coisas e chama duas funções
+de banco é o tipo de mágica que ninguém consegue depurar às três da manhã. O critério da Ana: se você não
+consegue explicar em uma frase o que o decorator faz, ele é grande demais.</p>
+<p>E vale lembrar do que ele não é: não é sistema de plugins, não é configurável em tempo de execução e não
+substitui injeção de dependência explícita. É uma chamada de função em um momento específico — o da definição
+da classe. Entender esse “quando” resolve metade das dúvidas.</p>
+
+<div class="exercise">
+<p class="ex-titulo">Complete o decorator de log</p>
+<div class="ex-code">function logar(alvo: any, ctx: <input data-answer="ClassMethodDecoratorContext">) {
+  console.log('decorou', String(ctx.<input data-answer="name">));
+  return <input data-answer="alvo">;
+}
+
+class Carrinho {
+  itens: number[] = [4.5];
+
+  <input data-answer="@logar">
+  total(): number {
+    return this.itens.reduce((s, i) =&gt; s + i, 0);
+  }
+}</div>
+<p class="ex-dica">Dica: o tipo do contexto de método está na tabela da seção 3. O campo do contexto que
+guarda o nome do membro é curto. O retorno precisa ser o membro original, para o método continuar
+funcionando. E o carimbo é uma linha começando com arroba.</p>
+</div>
+
+<div class="mc" data-answer="2"><p class="mc-q">1. O que o compilador entrega para a função decoradora de um
+método, na proposta nova?</p>
+<label><input type="radio" name="q1"> o protótipo, o nome e o descritor</label>
+<label><input type="radio" name="q1"> o método e um objeto de contexto com <code>kind</code> e <code>name</code></label>
+<label><input type="radio" name="q1"> apenas o nome do método, como texto</label>
+</div>
+<div class="mc" data-answer="3"><p class="mc-q">2. O que significa devolver uma função de um decorator de
+campo?</p>
+<label><input type="radio" name="q2"> que o campo vira somente leitura</label>
+<label><input type="radio" name="q2"> que a função é chamada a cada leitura do campo</label>
+<label><input type="radio" name="q2"> que a função vira o inicializador do campo, recebendo o valor</label>
+</div>
+<div class="mc" data-answer="1"><p class="mc-q">3. O decorator rodou uma vez só e o log não aparece a cada
+chamada. Qual é a explicação?</p>
+<label><input type="radio" name="q3"> o decorator roda na definição da classe, não a cada chamada</label>
+<label><input type="radio" name="q3"> o TypeScript apagou o decorator ao compilar</label>
+<label><input type="radio" name="q3"> falta marcar o método como <code>static</code></label>
+</div>
+
+<h2>Resumo</h2>
+<p>Decorator é uma função que o compilador chama com o membro e um contexto (<code>kind</code>,
+<code>name</code>, <code>static</code>, <code>addInitializer</code>) quando a classe é definida; o que ela
+devolve substitui ou complementa o membro. A sintaxe vai acima do membro (<code>@logar</code>) e,
+quando precisa de opções, usa fábrica com parênteses (<code>@comDesconto(0.1)</code>). São seis tipos de
+contexto — classe, método, campo, getter, setter e accessor —, e cada um espera um tipo de retorno diferente;
+decorator de parâmetro não existe no modo novo (<code>TS1206</code>). O estilo antigo, com três argumentos,
+não compila sem <code>experimentalDecorators</code> e produz <code>TS1241</code>, mensagem que já diz que o
+tempo de execução passa dois argumentos. Por baixo, tudo é função que devolve função: os erros reais são
+<code>this</code> perdido, argumento não repassado e retorno não propagado. O <code>tsc</code> emite
+<code>__esDecorate</code> e <code>__runInitializers</code> uma vez por arquivo. Use para observabilidade,
+registro e validação declarativa; não use para esconder regra de negócio.</p>
+
+<div class="pager"></div>
+</div>
+</main>
+</div>
+
+<script src="assets/site.js"></script>
+</body>
+</html>

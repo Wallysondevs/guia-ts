@@ -1,0 +1,326 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Perguntas frequentes | Guia TypeScript</title>
+<meta name="description" content="As dúvidas que todo mundo tem ao começar com TypeScript: para que serve se o tipo some, any ou unknown, interface ou type, e como tratar dado que vem de fora.">
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="assets/style.css">
+<script>(function(){try{var t=localStorage.getItem("tema");if(t)document.documentElement.setAttribute("data-theme",t);}catch(e){}})();</script>
+</head>
+<body>
+<div class="layout">
+<nav class="sidebar" id="sidebar" aria-label="Tópicos"></nav>
+<main class="main">
+<div class="content">
+<div class="pager"></div>
+
+<h1>Perguntas <span class="hl">frequentes</span></h1>
+<p class="intro">A Ana anota num caderno as perguntas que os clientes fazem todo dia: o pão é de hoje, o
+café tem açúcar, aceita cartão. Quem começa com TypeScript tem o seu próprio caderno, e as perguntas se
+repetem de pessoa para pessoa, quase com as mesmas palavras. Esta página é o caderno dela sobre o
+TypeScript: oito perguntas que aparecem em toda conversa, cada uma respondida em uma seção, com o exemplo
+que costuma encerrar a dúvida. As respostas não são opinião — foram conferidas no compilador, do mesmo jeito
+que o resto do guia, e você pode rodar cada exemplo na caixa e ver o painel responder.</p>
+
+<h2>1. TypeScript é uma linguagem nova?</h2>
+<p>Não no sentido que importa. TypeScript é JavaScript com anotações de tipo: todo programa JavaScript
+válido é um programa TypeScript válido, e todo recurso que você conhece — array, objeto, closure, promise,
+classe, módulo — continua lá com o mesmo comportamento. O que a linguagem acrescenta é uma camada de
+descrição que existe só durante a compilação. Quem mantém é a Microsoft, o projeto é aberto, e a versão
+usada neste guia é a 5.9.3, a mesma que roda dentro das caixas.</p>
+<p>Isso significa que aprender TypeScript não é recomeçar: é aprender um vocabulário novo sobre um corpo que
+você já conhece. A parte que exige estudo de verdade é pequena — tipos primitivos, união, estreitamento de
+tipo, objeto, função, genérico — e o resto é a mesma sintaxe de sempre com dois pontos no meio. Quem tenta
+aprender “a linguagem nova” do zero sofre porque estuda coisas que já sabia; quem entende que é uma camada
+chega em generics na primeira semana.</p>
+<p>E não, você não precisa de um ambiente especial. O TypeScript é um pacote npm que compila <code>.ts</code>
+em <code>.js</code>; funciona com Node, com React, com Vue, com Svelte, com navegador puro, com bundler e
+sem bundler. A única exigência real é ter Node instalado para rodar o <code>npx tsc</code> e as ferramentas
+do projeto.</p>
+
+<pre class="term">$ npm i -D typescript@5
+added 1 package, and audited 2 packages in 1s
+
+$ npx tsc -v
+Version 5.9.3
+</pre>
+
+<div class="table-wrap">
+<table class="ref">
+<thead><tr><th>Pergunta curta</th><th>Resposta curta</th></tr></thead>
+<tbody>
+<tr><td>Preciso instalar algo no navegador?</td><td>não; o compilador roda no seu terminal ou no build</td></tr>
+<tr><td>Funciona com React?</td><td>sim; os tipos vêm do pacote <code>@types/react</code></td></tr>
+<tr><td>Funciona com Node?</td><td>sim; instale <code>@types/node</code> para <code>fs</code>, <code>path</code> e <code>process</code></td></tr>
+<tr><td>Dá para usar em um arquivo só?</td><td>dá; <code>npx tsc main.ts</code> compila sem projeto nenhum</td></tr>
+<tr><td>Preciso de bundler?</td><td>não; é o mesmo JavaScript no fim, com as anotações apagadas</td></tr>
+</tbody>
+</table>
+</div>
+
+<h2>2. Se o tipo some na execução, para que serve?</h2>
+<p>O tipo some, o erro não. A conta que a Ana faz é simples: um erro de tipo descoberto no editor custa um
+minuto; o mesmo erro descoberto no caixa custa um cliente. O compilador não deixa o programa ficar mais
+rápido, mais seguro contra invasão ou imune a dado errado — ele antecipa a descoberta de uma classe
+específica de erro, a que nasce de valor com forma inesperada. Isso é menos do que os fãs prometem e muito
+mais do que parece, porque essa classe é a mais comum em código de aplicação.</p>
+<p>Pense no que você faz hoje em JavaScript para não errar: abre o arquivo que chama a função para lembrar a
+ordem dos argumentos, procura onde o objeto foi montado, testa no console para ver o que veio. Cada uma
+dessas idas e vindas é memória de trabalho gasta em algo que o computador podia conferir. Com tipos, essa
+conferência é automática, e o resultado prático é que você pensa no problema da loja em vez de pensar na
+forma do objeto.</p>
+<p>Há um efeito colateral que ninguém comenta: o código passa a explicar a si mesmo. Uma função
+<code>function total(itens: Item[], desconto?: number): number</code> diz o que recebe e o que devolve sem
+abrir o corpo, e isso vale para você daqui a seis meses e para quem entrar no time amanhã. A documentação
+que não desatualiza é a que o compilador confere.</p>
+
+<p>Vale dizer também o que a camada não resolve, para a expectativa ficar do tamanho certo: ela não
+impede dado errado, não substitui teste, não verifica o que vem da rede e não protege contra mudança de
+regra de negócio. Um projeto com tipos e sem teste continua quebrado, só que por outro motivo. O que ela faz
+é tirar do seu caminho uma pergunta repetitiva — “qual era a forma disto mesmo?” — e devolver a resposta
+antes de rodar qualquer coisa.</p>
+
+<h2>3. Preciso aprender tudo antes de escrever a primeira linha?</h2>
+<p>Não, e tentar fazer isso é o motivo mais comum de desistência. Uma ordem que funciona: comece anotando
+variável e parâmetro de função com <code>string</code>, <code>number</code> e <code>boolean</code>; depois
+aprenda união (<code>string | null</code>) e por que ela obriga a tratar o caso vazio; depois objeto com
+<code>interface</code> e propriedade opcional; depois array e o caso da lista vazia; só então generics e
+utility types. Nessa ordem, cada conceito resolve um problema que você acabou de sentir.</p>
+<p>Com esse repertório — que é honestamente pequeno — você escreve 80% do código de uma aplicação de loja.
+Generics aparecem quando você escreve a terceira função que faz a mesma coisa para tipos diferentes, e não
+antes. Utility types como <code>Partial</code> e <code>Pick</code> aparecem quando você já tem um tipo e
+quer uma variação dele. Estudar os dois na primeira semana é decorar solução para problema que você ainda
+não tem, e a memória não fixa o que não foi usado.</p>
+<p>O caminho sugerido pelo guia é o nível 1 na ordem, sem pular: são 44 páginas que constroem um vocabulário
+do zero. Se você só tem uma tarde, leia anotações de tipo, inferência, união e narrowing — é o mínimo para
+trabalhar sem brigar com o compilador. O resto se aprende no erro, e é assim que todo mundo aprende de
+verdade.</p>
+
+<h2>4. <code>any</code>, <code>unknown</code> ou nenhum tipo: qual escolher?</h2>
+<p><code>any</code> é a porta pela qual tudo passa: o valor entra, e a conferência desliga dali para baixo,
+inclusive nas propriedades e nos argumentos que saem dele. É útil por cinco minutos, quando você está
+migrando um arquivo e quer compilar para seguir adiante, e é nocivo como solução permanente, porque contamina
+sem avisar. <code>unknown</code> aceita qualquer valor na entrada, mas não deixa você usar nada sem
+estreitar antes — é o tipo certo para dado de fora, porque obriga a checar.</p>
+<p>“Nenhum tipo” quase nunca é opção: sem anotação e sem valor de onde inferir, o parâmetro vira
+<code>any</code> implícito, e o modo estrito recusa com <code>TS7006</code>. Quando existe valor, a
+inferência resolve sozinha e você não escreve nada — é o caso de <code>const preco = 4.5</code>. A escolha
+real, então, é entre <code>any</code>, <code>unknown</code> e um tipo específico; e a resposta é quase
+sempre o tipo específico, com <code>unknown</code> reservado para a fronteira.</p>
+<p>Um teste que a Ana usa para decidir: “eu sei a forma exata deste valor agora?”. Se sabe, anote a forma —
+<code>Produto</code>, <code>Item[]</code>, <code>{ pix: number }</code>. Se não sabe porque o valor vem de
+fora, receba como <code>unknown</code> e estreite com uma verificação. Se sabe mas o código ainda não está
+pronto, use <code>any</code> com um comentário dizendo quando vai sair — e cumpra o prazo, porque
+<code>any</code> esquecido é a dívida mais cara do projeto.</p>
+
+<div class="tryts" data-goal="ok:;;rodou:4.50">
+  <p class="try-task">O campo chega como <code>unknown</code> e o código chama <code>toFixed</code> direto
+  nele — o compilador recusa com <code>TS18046</code>, e em execução nem existe esse método em texto.
+  Converta com <code>Number</code> para a caixa compilar e o console imprimir <code>4.50</code>.</p>
+<pre class="ts">const campo: unknown = "4.50";
+const preco = campo.toFixed(2);
+
+console.log(preco);
+</pre>
+<pre class="out">
+diagnósticos
+  TS18046 · linha 2, coluna 15 · 'campo' is of type 'unknown'.
+js emitido
+  "use strict";
+  const campo = "4.50";
+  const preco = campo.toFixed(2);
+  console.log(preco);
+rodou
+  ⨯ campo.toFixed is not a function
+</pre>
+<pre class="solucao">const campo: unknown = "4.50";
+const preco = Number(campo).toFixed(2);
+
+console.log(preco);
+</pre>
+</div>
+
+<h2>5. <code>interface</code> ou <code>type</code>?</h2>
+<p>Para descrever a forma de um objeto, os dois funcionam e o resultado é idêntico: o compilador trata a
+mesma forma do mesmo jeito, e você pode usar <code>interface Produto</code> onde o outro time usa
+<code>type Produto</code> sem nenhum erro. A diferença aparece quando a forma não é só um objeto. União, tipo
+condicional, tipo mapeado, tupla e template literal só existem com <code>type</code>; e
+<code>interface</code> tem duas coisas que <code>type</code> não tem: pode ser reaberta em outro ponto do
+código (declaration merging) e pode ser estendida por uma classe com <code>implements</code>.</p>
+<p>Na prática, o critério da loja: <code>interface</code> para a forma de dados de domínio —
+<code>Produto</code>, <code>Cliente</code>, <code>Pedido</code> —, porque o nome aparece nas mensagens de
+erro e porque outra parte do projeto pode acrescentar um campo. <code>type</code> para tudo que não é
+objeto: <code>type Forma = "pix" | "cartao"</code>, <code>type Preco = number</code>,
+<code>type Resultado = Sucesso | Falha</code>. Quando o time já escolheu um dos dois, siga o time: coerência
+vale mais que preferência, e trocar 200 declarações não melhora nenhum erro.</p>
+<p>Um cuidado com <code>type</code>: como ele aceita qualquer coisa, é fácil escrever um tipo tão esperto que
+ninguém lê. Se o tipo precisa de três linhas de <code>extends</code> condicional para resolver um problema
+que um objeto simples resolveria, ele está trabalhando contra você.</p>
+
+<h2>6. Por que o compilador reclama de código que funciona?</h2>
+<p>Porque “funciona para este valor” e “está correto para todos os valores” são coisas diferentes, e o
+compilador só aceita a segunda. O exemplo clássico é <code>Math.max(...precos)</code> com uma lista de
+textos: o JavaScript converte cada string em número e devolve <code>12.9</code>, o resultado parece certo e
+o programa segue. Só que a assinatura de <code>Math.max</code> pede <code>number</code>, e o TypeScript não
+vai fingir que strings são números porque naquele caso a conversão deu certo.</p>
+<p>A reclamação é <code>TS2345</code>, “Argument of type 'string' is not assignable to parameter of type
+'number'”, e há duas formas honestas de resolver: converter (<code>precos.map(Number)</code>) ou mudar o
+tipo se texto é mesmo o que circula ali. O que não resolve é <code>as any</code>: o aviso some, a conversão
+implícita continua escondida, e no dia em que a string for <code>"4,50"</code> com vírgula, o resultado é
+<code>NaN</code> sem ninguém reclamar.</p>
+<p>Vale lembrar que nem toda mensagem é sobre o seu raciocínio: algumas são sobre a biblioteca de tipos
+desatualizada, sobre o <code>tsconfig</code> do colega ou sobre a versão do editor. Quando o erro parecer
+impossível, confira a versão do TypeScript e rode <code>npx tsc --noEmit</code> no terminal — se o build
+passa e o editor reclama, o problema é de ambiente, não de código.</p>
+
+<dl class="anatomy">
+<dt>TS2345</dt>
+<dd>O código do diagnóstico. É por ele que você pesquisa, e é ele que o painel e o
+<code>tsc</code> mostram igual. O <code>TS</code> na frente é só o prefixo do TypeScript.</dd>
+<dt>Argument of type</dt>
+<dd>De que lado o compilador olhou primeiro: aqui, o valor que você passou na chamada. Quando a mensagem
+começa com <code>Type</code>, o problema está na atribuição, não no argumento.</dd>
+<dt>'string'</dt>
+<dd>O tipo que chegou, entre aspas simples. É o tipo que o compilador inferiu do valor, não
+necessariamente a anotação que você escreveu.</dd>
+<dt>is not assignable to</dt>
+<dd>A relação que falhou: “isto não cabe naquele”. Quando aparece <code>parameter of type</code>, o
+destino é o parâmetro da função chamada.</dd>
+<dt>'number'</dt>
+<dd>O tipo esperado, que vem da assinatura da função. Comparar os dois lados da mensagem resolve a
+maioria dos casos: quase sempre um é texto e o outro é número.</dd>
+<dt>main.ts(2,24)</dt>
+<dd>Arquivo, linha e coluna do ponto exato. No painel da caixa aparecem como “linha” e “coluna”; no
+terminal, entre parênteses depois do nome do arquivo.</dd>
+</dl>
+
+<div class="tryts" data-goal="ok:;;texto:12.9">
+  <p class="try-task">A lista de preços foi montada com texto. <code>Math.max</code> aceita só números, então
+  a caixa recusa com <code>TS2345</code> — e o painel mostra que, mesmo assim, o JavaScript imprimiria
+  <code>12.9</code>. Converta a lista antes de espalhar e faça a caixa compilar: o <code>12.9</code> tem de
+  continuar aparecendo.</p>
+<pre class="ts">const precos = ["4.50", "3.20", "12.90"];
+const maior = Math.max(...precos);
+
+console.log(maior);
+</pre>
+<pre class="out">
+diagnósticos
+  TS2345 · linha 2, coluna 24 · Argument of type 'string' is not assignable to parameter of type 'number'.
+js emitido
+  "use strict";
+  const precos = ["4.50", "3.20", "12.90"];
+  const maior = Math.max(...precos);
+  console.log(maior);
+rodou
+  12.9
+</pre>
+<pre class="solucao">const precos = ["4.50", "3.20", "12.90"];
+const maior = Math.max(...precos.map(Number));
+
+console.log(maior);
+</pre>
+</div>
+
+<h2>7. Como tratar dado que vem de fora?</h2>
+<p>Dado de fora é qualquer coisa que o compilador não viu nascer: resposta de API, valor de
+<code>input</code>, <code>localStorage</code>, arquivo JSON, variável de ambiente, mensagem de outra aba. A
+regra é uma só: na fronteira, o valor entra como <code>unknown</code>; depois de uma verificação, sai com o
+tipo do domínio. Sem essa etapa, a anotação é uma promessa que ninguém cobrou, e o erro aparece em
+execução, exatamente como apareceria em JavaScript puro.</p>
+<p>Para um campo só, a verificação é curta: <code>const n = Number(campo.value); if (Number.isNaN(n)) return
+null;</code>. Para um objeto inteiro, escreva uma função que confere campo por campo e devolve o tipo
+correto ou um erro — é mais código, mas é o único lugar onde a confiança é construída. A partir do nível 3,
+o guia mostra validação com Zod, em que a forma declarada e a verificação são a mesma linha, e aí a
+fronteira fica com três linhas em vez de trinta.</p>
+<p>A armadilha é o <code>as</code>. <code>const dados = await resposta.json() as Produto</code> compila
+sempre e não confere nada: se o servidor trocar <code>preco</code> por <code>preco_centavos</code>, o campo
+vem <code>undefined</code> e a conta vira <code>NaN</code> sem um único aviso. Asserção é documentação, não
+verificação — use quando você acabou de validar, nunca no lugar da validação.</p>
+
+<div class="table-wrap">
+<table class="ref">
+<thead><tr><th>Situação</th><th>Tipo na entrada</th><th>O que fazer antes de usar</th></tr></thead>
+<tbody>
+<tr><td>resposta de API</td><td><code>unknown</code></td><td>validar a forma e converter os campos</td></tr>
+<tr><td><code>input.value</code></td><td><code>string</code></td><td><code>Number()</code> e tratar <code>NaN</code></td></tr>
+<tr><td><code>JSON.parse</code></td><td><code>any</code></td><td>tratar como <code>unknown</code> e validar</td></tr>
+<tr><td><code>localStorage</code></td><td><code>string | null</code></td><td>checar <code>null</code> e o formato</td></tr>
+<tr><td>variável de ambiente</td><td><code>string | undefined</code></td><td>checar ausência e converter</td></tr>
+</tbody>
+</table>
+</div>
+
+<div class="table-wrap">
+<table class="ref">
+<thead><tr><th>Termo</th><th>O que não é</th><th>O que é</th></tr></thead>
+<tbody>
+<tr><td>compilador</td><td>não é transpilador, no sentido de só apagar sintaxe</td><td>analisa o programa inteiro e reporta tipos</td></tr>
+<tr><td><code>any</code></td><td>não é “qualquer tipo com segurança”</td><td>é a ausência de conferência</td></tr>
+<tr><td><code>unknown</code></td><td>não é <code>any</code> com outro nome</td><td>é “não sei ainda; me obrigue a checar”</td></tr>
+<tr><td>asserção (<code>as</code>)</td><td>não é conversão de valor</td><td>é reetiquetar o tipo, sem tocar no dado</td></tr>
+<tr><td>interface</td><td>não é obrigatória para objeto</td><td>é um nome para uma forma; <code>type</code> faz o mesmo</td></tr>
+<tr><td>erro de tipo</td><td>não é erro de sintaxe</td><td>é o programa ser válido, mas incoerente</td></tr>
+</tbody>
+</table>
+</div>
+
+<h2>8. Vale migrar? E se o erro parecer errado?</h2>
+<p>Vale quando o projeto vai viver mais do que alguns meses e tem mais de uma pessoa mexendo. O custo é
+real, mas é menor do que parece: dá para migrar arquivo por arquivo, com <code>allowJs</code> ligado, e
+converter o resto aos poucos. O que não vale é parar uma entrega para “tipar tudo”: o ganho vem na
+manutenção, e a manutenção não tem prazo de sprint. Comece pelos arquivos de domínio — os que definem
+<code>Produto</code>, <code>Pedido</code>, <code>Preço</code> —, porque eles são importados por todos os
+outros e o efeito aparece rápido.</p>
+<p>Sobre o erro que parece errado, três verificações resolvem quase todos os casos. Primeira: o valor pode
+mesmo ser <code>null</code>? Em JavaScript, sim, sempre pode; o compilador está te lembrando de algo que o
+runtime já sabia. Segunda: a versão do TypeScript do editor é a mesma do projeto? Terceira: existe
+<code>strict</code> ligado em algum lugar que ninguém sabe? Rode o build e compare com o editor.</p>
+<p>Quando o erro é do mundo e não do código — uma biblioteca sem tipos, uma API que devolve formato errado
+—, existe <code>@ts-expect-error</code>: ele cala a próxima linha e falha se o erro desaparecer, o que
+funciona como lembrete. <code>@ts-ignore</code> cala para sempre e é dívida. A diferença entre os dois é a
+diferença entre um bilhete na geladeira e um bilhete no lixo.</p>
+
+<pre class="term">$ npx tsc --noEmit
+main.ts(3,7): error TS2322: Type 'string' is not assignable to type 'number'.
+main.ts(9,24): error TS2345: Argument of type 'string' is not assignable to parameter of type 'number'.
+
+Found 2 errors in the same file.
+</pre>
+
+<div class="table-wrap">
+<table class="ref">
+<thead><tr><th>Diagnóstico</th><th>O que ele está dizendo</th><th>Primeiro conserto a tentar</th></tr></thead>
+<tbody>
+<tr><td><code>TS2322</code></td><td>o valor não é do tipo do contrato</td><td>converter o valor ou corrigir a anotação</td></tr>
+<tr><td><code>TS2345</code></td><td>argumento com tipo errado na chamada</td><td><code>Number()</code>, <code>map()</code>, ou trocar a assinatura</td></tr>
+<tr><td><code>TS2339</code></td><td>propriedade não existe no tipo</td><td>checar o nome e acrescentar o campo na interface</td></tr>
+<tr><td><code>TS7006</code></td><td>parâmetro sem tipo</td><td>anotar o parâmetro</td></tr>
+<tr><td><code>TS18048</code></td><td>o valor pode ser <code>undefined</code></td><td><code>?.</code>, <code>??</code> ou um <code>if</code></td></tr>
+<tr><td><code>TS2769</code></td><td>nenhuma sobrecarga aceita esses argumentos</td><td>ler a assinatura com o mouse</td></tr>
+</tbody>
+</table>
+</div>
+
+<h2>Resumo</h2>
+<p>TypeScript não é uma linguagem nova: é JavaScript com uma camada de tipos que existe na compilação e some
+na execução. Ela serve para antecipar a classe de erro mais comum do dia a dia, a de valor com forma
+inesperada, e para deixar o código explicar a si mesmo. Não é preciso aprender tudo antes: anotação,
+união, objeto, array e depois generics, nessa ordem, cobrem a maior parte do trabalho. Na dúvida entre
+tipos, prefira o tipo específico; use <code>unknown</code> na fronteira e <code>any</code> só como dívida
+com prazo. <code>interface</code> e <code>type</code> empatam em objeto, e o critério é o que o tipo precisa
+fazer. Quando o compilador reclamar de código que funciona, ele está apontando o caso geral, não o seu
+teste: converta, não silencie. Dado de fora entra como <code>unknown</code> e sai tipado depois de
+validação; <code>as</code> não valida nada. E migrar vale a pena em etapas, com <code>allowJs</code> e um
+arquivo por vez, deixando <code>@ts-expect-error</code> para o que o mundo não documentou.</p>
+
+<div class="pager"></div>
+</div>
+</main>
+</div>
+
+<script src="assets/site.js"></script>
+</body>
+</html>

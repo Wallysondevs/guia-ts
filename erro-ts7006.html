@@ -1,0 +1,425 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>TS7006: parâmetro implícito | Guia TypeScript</title>
+<meta name="description" content="TS7006 no TypeScript: por que o parâmetro tem any implícito, onde o erro aparece, como anotar função e callback e o que muda com o modo strict desligado.">
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="assets/style.css">
+<script>(function(){try{var t=localStorage.getItem("tema");if(t)document.documentElement.setAttribute("data-theme",t);}catch(e){}})();</script>
+</head>
+<body>
+<div class="layout">
+<nav class="sidebar" id="sidebar" aria-label="Tópicos"></nav>
+<main class="main">
+<div class="content">
+<div class="pager"></div>
+
+<h1>TS7006: parâmetro <span class="hl">implícito</span></h1>
+<p class="intro">A Ana copiou para o projeto da loja uma função que ela usava em JavaScript havia anos:
+<code>function dobro(n) { return n * 2; }</code>. Sempre funcionou. No TypeScript, o compilador respondeu
+<code>TS7006 · Parameter 'n' implicitly has an 'any' type</code>. Nada mudou no programa; o que mudou é que
+agora existe alguém conferindo os tipos, e esse alguém não tem como saber o que é <code>n</code> — quem
+decide isso é quem chama a função, e quem chama mora em outro lugar do arquivo. Esta aula é sobre o
+diagnóstico que obriga você a dizer o tipo de um parâmetro, e sobre o irmão silencioso dele, que aparece
+quando o modo estrito está desligado.</p>
+
+<div class="note">
+<strong>Você vai aprender</strong>
+<ul>
+  <li>O que é um <code>any</code> implícito e por que ele é diferente de escrever <code>any</code>.</li>
+  <li>Por que o compilador não consegue adivinhar o tipo de um parâmetro.</li>
+  <li>Os quatro lugares onde o TS7006 aparece, incluindo método de objeto e callback solto.</li>
+  <li>Como anotar parâmetro e retorno — e por que o retorno também importa.</li>
+  <li>Quando a tipagem contextual resolve sozinha, sem anotação nenhuma.</li>
+  <li>O que muda com <code>strict</code> e <code>noImplicitAny</code> ligados e desligados.</li>
+</ul>
+</div>
+
+<h2>1. O que o TS7006 está dizendo</h2>
+<p>“Parameter 'n' implicitly has an 'any' type” quer dizer: o parâmetro <code>n</code> não tem tipo
+declarado, e o compilador não achou nenhuma informação para deduzir um. Então ele seria tratado como
+<code>any</code> — o tipo que aceita tudo e não confere nada —, e no modo estrito ele se recusa a seguir
+calado. Implicitamente é a palavra-chave: <code>any</code> por falta de informação, e não por escolha. Quem
+escreve <code>any</code> de propósito assume o risco; quem esquece a anotação nem sabia que estava correndo
+risco.</p>
+<p>Por isso o TS7006 não é um erro de sintaxe nem de lógica: o programa funciona. É um erro de
+<em>informação faltando</em>. O compilador está dizendo que não consegue proteger o corpo daquela função,
+porque dentro dela <code>n</code> pode ser qualquer coisa: número, texto, objeto, <code>undefined</code>. Se
+o corpo faz <code>n * 2</code>, isso só dá certo para número; se faz <code>n.toUpperCase()</code>, só para
+texto. Sem saber qual, ele não tem como avisar quando alguém chama errado.</p>
+<p>Existe uma diferença de comportamento importante em relação aos outros erros desta série. O TS7006 não
+aponta um desencontro entre dois tipos; aponta ausência. A mensagem não diz “isto não cabe ali”, diz
+“faltou dizer o que é isto”. O conserto, portanto, nunca é converter valor nem mexer em chamada: é escrever
+o tipo que você já sabia de cabeça.</p>
+
+<h2>2. Por que o compilador não adivinha</h2>
+<p>Tem gente que acha o TS7006 preguiça do compilador, porque o corpo da função “deixa óbvio” que
+<code>n</code> é número. E deixa mesmo, mas só aos olhos humanos. O compilador trabalha com regras
+determinísticas: ele infere tipo a partir de valor atribuído, de contexto de chamada ou de anotação — e nos
+parâmetros de uma função comum não há nenhum dos três. O valor só aparece quando alguém chama, e a chamada
+pode estar em outro arquivo, compilado depois, ou nem existir ainda.</p>
+<p>Pior: uma função pode ser chamada com tipos diferentes em lugares diferentes. Se <code>dobro</code> aceita
+número e alguém chama com texto, o TypeScript precisa saber qual dos dois é o contrato antes de olhar as
+chamadas. Essa é a razão de o parâmetro ser exatamente o lugar onde anotar mais compensa: é a única
+informação que o compilador não tem como descobrir sozinho.</p>
+
+<pre class="term">$ npx tsc --noEmit
+
+main.ts:1:16 - error TS7006: Parameter 'n' implicitly has an 'any' type.
+
+1 function dobro(n) {
+                 ~
+
+Found 1 error in main.ts:1
+</pre>
+<p>A sublinha cobre só o nome do parâmetro — nem o tipo do retorno, nem o corpo. Esse é o recado: o
+problema está na declaração, e é ali que você resolve. Note também que o arquivo ainda gerou JavaScript: a
+função emitida é <code>function dobro(n)</code>, idêntica à que você escreveu, porque anotação não existe em
+tempo de execução. O que muda é que a versão anotada passa pela conferência e protege quem chama.</p>
+
+<dl class="anatomy">
+<dt>Parameter 'n'</dt>
+<dd>O nome do parâmetro sem tipo. Se a função tem três parâmetros desanotados, saem três diagnósticos
+separados, um por nome — e você resolve um por um.</dd>
+<dt>implicitly</dt>
+<dd>“Implicitamente”: o <code>any</code> veio da falta de informação, não de uma escolha sua. É a palavra que
+separa este erro de um <code>any</code> escrito de propósito.</dd>
+<dt>has an 'any' type</dt>
+<dd>O tipo que ele teria se ninguém reclamasse. <code>any</code> aceita qualquer valor e não confere nada: é
+exatamente o que o <code>noImplicitAny</code> não quer deixar passar em silêncio.</dd>
+<dt>main.ts:1:16</dt>
+<dd>Arquivo, linha e coluna do nome do parâmetro. É sempre a declaração, nunca a chamada: o erro é de
+contrato ausente, não de uso errado.</dd>
+<dt>~ (til)</dt>
+<dd>Marca só o nome. Corpo da função e retorno não entram na conta deste diagnóstico — o retorno tem o
+próprio aviso, quando a opção <code>noImplicitReturns</code> está ligada.</dd>
+<dt>Found 1 error</dt>
+<dd>A contagem. Numa função de utilidades com cinco parâmetros, é comum ver cinco TS7006 seguidos: mesma
+causa, cinco consertos de uma palavra cada.</dd>
+</dl>
+
+<div class="tryts" data-goal="erro:TS7006;;js:const metade = (x) =&gt; x / 2">
+  <p class="try-task">Aqui a função já está anotada e compila limpo. Provoque o erro: apague a anotação do
+  parâmetro da arrow function, deixando <code>const metade = (x) =&gt; x / 2;</code>, e confirme o TS7006 no
+  painel. Repare que o JavaScript emitido continua igual nos dois casos.</p>
+<pre class="ts">const metade = (x: number): number =&gt; x / 2;
+
+console.log(metade(10));
+</pre>
+<pre class="out">
+diagnósticos
+  nenhum — compila sem erro
+js emitido
+  "use strict";
+  const metade = (x) =&gt; x / 2;
+  console.log(metade(10));
+rodou
+  5
+</pre>
+<pre class="solucao">const metade = (x) =&gt; x / 2;
+
+console.log(metade(10));
+</pre>
+</div>
+
+<h2>3. Onde o TS7006 aparece</h2>
+<p>São quatro lugares, e todos têm a mesma causa. O primeiro é a <strong>função declarada</strong>:
+<code>function dobro(n)</code>. O segundo é a <strong>arrow function</strong> guardada numa variável:
+<code>const metade = (x) =&gt; x / 2</code>, porque a variável não tem anotação de tipo que dê contexto ao
+parâmetro. O terceiro é o <strong>método de objeto literal</strong>, aquela forma curta
+<code>{ total(preco) { … } }</code>, que também não recebe contexto. O quarto é o <strong>callback sem
+contexto</strong>: uma função que recebe outra função e a chama, mas não declara o tipo dela.</p>
+<p>O quarto caso é o que mais confunde, porque a mesma arrow function dá ou não dá erro dependendo de quem a
+recebe. Em <code>precos.map((p) =&gt; p * 2)</code> não há erro: o <code>map</code> sabe que a lista é de
+números e informa isso ao callback — é a tipagem contextual da seção 5. Já em
+<code>function aplicar(f) { return f(2); }</code> o erro aparece duas vezes: em <code>f</code>, que não tem
+tipo, e na arrow que você passa, porque sem saber o tipo de <code>f</code> o compilador não tem como
+contextualizar.</p>
+
+<div class="table-wrap">
+<table class="ref">
+<thead><tr><th>Onde</th><th>Exemplo</th><th>Como resolver</th></tr></thead>
+<tbody>
+<tr><td>função declarada</td><td><code>function dobro(n)</code></td><td><code>n: number</code></td></tr>
+<tr><td>arrow em variável</td><td><code>const f = (x) =&gt; x / 2</code></td><td><code>(x: number)</code></td></tr>
+<tr><td>método de objeto</td><td><code>{ total(preco) { … } }</code></td><td><code>total(preco: number)</code></td></tr>
+<tr><td>callback sem contexto</td><td><code>aplicar((n) =&gt; n * 10)</code></td><td>tipar o parâmetro de <code>aplicar</code></td></tr>
+<tr><td>callback com contexto</td><td><code>precos.map((p) =&gt; p * 2)</code></td><td>nada: o contexto informa</td></tr>
+<tr><td>parâmetro com valor padrão</td><td><code>function f(n = 0)</code></td><td>nada: o padrão informa</td></tr>
+</tbody>
+</table>
+</div>
+
+<div class="cenario">
+<p class="cen-titulo">O método do objeto de configuração</p>
+<p>A Ana criou <code>const caixa = { total(itens) { return itens.length; } }</code> e recebeu TS7006 em
+<code>itens</code>. A causa é o formato curto de método: o objeto não tem tipo declarado, então o parâmetro
+não tem de onde receber contexto. O conserto foi tipar o objeto — <code>const caixa: Caixa</code> com uma
+interface — e aí o parâmetro passou a ser inferido sem uma anotação sequer.</p>
+</div>
+
+<h2>4. O conserto: anotar o parâmetro</h2>
+<p>A resposta direta é anotar. <code>function dobro(n: number): number</code> resolve o diagnóstico e
+documenta o contrato. Anote também o retorno quando a função é usada por outras partes do código: o retorno
+anotado faz o compilador conferir cada <code>return</code> contra a promessa, e impede que uma alteração
+futura mude o tipo de saída sem ninguém notar. Em função local de três linhas, o retorno é opcional; em
+função que atravessa arquivos, é contrato.</p>
+<p>Quando a função não devolve nada, o retorno é <code>void</code>. Quando ela pode devolver dois tipos,
+escreva a união — <code>number | null</code> — em vez de deixar o compilador adivinhar. E quando o parâmetro
+é opcional, o ponto de interrogação entra junto com a anotação: <code>desconto?: number</code>. O TS7006 não
+pede nada disso; é o bom senso de quem escreve código que outra pessoa vai ler.</p>
+<p>Uma dica de estilo que a Ana adotou: anotar primeiro, refinar depois. Ela escreve o tipo que imagina,
+roda o compilador e deixa o editor reclamar se estiver errado. Errar a anotação é barato — dá TS2322 na
+hora, na linha — enquanto deixar sem tipo é caro, porque o erro desaparece da vista e volta no caixa.</p>
+
+<div class="tryts" data-goal="ok:;;js:function dobro(n)">
+  <p class="try-task">A função está certa e o parâmetro não tem tipo: o modo estrito recusa. Anote o
+  parâmetro e o retorno para o painel ficar sem diagnóstico — e confira que o JavaScript emitido é o mesmo,
+  só sem as anotações.</p>
+<pre class="ts">function dobro(n) {
+  return n * 2;
+}
+
+console.log(dobro(21));
+</pre>
+<pre class="out">
+diagnósticos
+  TS7006 · linha 1, coluna 16 · Parameter 'n' implicitly has an 'any' type.
+js emitido
+  "use strict";
+  function dobro(n) {
+      return n * 2;
+  }
+  console.log(dobro(21));
+rodou
+  42
+</pre>
+<pre class="solucao">function dobro(n: number): number {
+  return n * 2;
+}
+
+console.log(dobro(21));
+</pre>
+</div>
+
+<h2>5. Tipagem contextual: quando não dá TS7006</h2>
+<p>Nem todo parâmetro sem anotação dá erro. Quando o compilador sabe, por contexto, qual tipo vai chegar,
+ele infere e segue em frente. Isso acontece em callback de método tipado: <code>precos.map((p) =&gt; p *
+2)</code> — <code>p</code> é <code>number</code> porque <code>precos</code> é <code>number[]</code>.
+Acontece também em atribuição a variável já tipada: <code>const formatar: (valor: number) =&gt; string =
+(valor) =&gt; valor.toFixed(2)</code>, em que o parâmetro herda o tipo do contrato à esquerda.</p>
+<p>Essa é a razão de a maioria dos códigos TypeScript modernos ter pouca anotação em callback. O tipo vem de
+fora, o parâmetro se ajusta, e o TS7006 nunca aparece. O erro só surge quando não há fonte de contexto: a
+função está solta, o objeto não tem tipo, ou a função de ordem superior não declara o que recebe.</p>
+<p>Há um detalhe que vale a experiência. Se você anotar um parâmetro de callback com um tipo <em>diferente</em>
+do contextual, o compilador briga — e o erro deixa de ser TS7006 para virar TS2345 na chamada. Isso mostra
+que os dois erros são o mesmo assunto visto de lados opostos: um diz “não sei o tipo”, o outro diz “o tipo
+que você escreveu não é o que eu entrego”.</p>
+
+<h2>6. <code>strict</code>, <code>noImplicitAny</code> e a versão calada</h2>
+<p>O TS7006 só existe porque uma opção está ligada: <code>noImplicitAny</code>. Ela faz parte do pacote
+<code>strict</code>, que o guia recomenda desde o primeiro dia. Com <code>strict: false</code> — ou com
+<code>noImplicitAny: false</code> —, o parâmetro sem tipo vira <code>any</code> em silêncio e o erro some.
+O programa compila, roda e parece ótimo. Até alguém passar texto onde o corpo esperava número.</p>
+<p>É importante ver as duas versões lado a lado para entender o valor do incômodo. A caixa abaixo roda com
+<code>strict</code> desligado de propósito. Repare que o painel não tem diagnóstico nenhum, e mesmo assim o
+programa quebra: <code>valor.toFixed</code> não existe em texto. O erro que o compilador teria pego na
+digitação só aparece agora, em tempo de execução, na frente do cliente.</p>
+<p>Se você herdou um projeto com <code>strict: false</code>, a migração não precisa ser tudo de uma vez: dá
+para ligar só <code>noImplicitAny</code> e ir anotando os parâmetros aos poucos, arquivo por arquivo. Cada
+parâmetro anotado é uma função que passou a ser protegida.</p>
+
+<div class="tryts" data-strict="false" data-goal="nao:TS7006;;rodou:R$ 4.50">
+  <p class="try-task">Esta caixa compila com <code>strict</code> desligado: o parâmetro sem tipo vira
+  <code>any</code> sem aviso e o erro só aparece na hora de rodar. Anote o parâmetro, ajuste a chamada e faça
+  o painel imprimir <code>R$ 4.50</code> — sem nenhum TS7006, como o modo não estrito exige.</p>
+<pre class="ts">function formatar(valor) {
+  return valor.toFixed(2);
+}
+
+console.log('R$ ' + formatar('4.5'));
+</pre>
+<pre class="out">
+diagnósticos
+  nenhum — compila sem erro
+js emitido
+  function formatar(valor) {
+      return valor.toFixed(2);
+  }
+  console.log('R$ ' + formatar('4.5'));
+rodou
+  ⨯ valor.toFixed is not a function
+</pre>
+<pre class="solucao">function formatar(valor: number): string {
+  return valor.toFixed(2);
+}
+
+console.log('R$ ' + formatar(Number('4.5')));
+</pre>
+</div>
+
+<h2>7. O atalho que não resolve: <code>any</code> explícito</h2>
+<p>Quem tem pressa escreve <code>function dobro(n: any)</code> e vê o TS7006 sumir. O diagnóstico realmente
+vai embora, mas o efeito é o mesmo de deixar sem tipo: dentro da função, <code>n</code> continua sem
+proteção, e quem chama pode passar qualquer coisa. A diferença é que agora está escrito, e o próximo leitor
+vai supor que era intencional. <code>any</code> explícito é pior que implícito por esse motivo: ele mente
+sobre a intenção.</p>
+<p>Se você não sabe o tipo, o tipo honesto é <code>unknown</code>. Ele aceita qualquer argumento, como
+<code>any</code>, mas obriga você a provar o que é antes de usar: sem <code>typeof</code>, sem checagem,
+sem acesso a propriedade. O TS7006 não aparece com <code>unknown</code> e o compilador continua te ajudando
+dentro do corpo. É o meio-termo que serve para função de biblioteca, entrada de API e qualquer fronteira em
+que o dado chega sem contrato.</p>
+<p>Um caso legítimo de <code>any</code> existe: função muito genérica, que repassa o valor sem tocar nele, ou
+interoperabilidade com biblioteca antiga sem tipos. Nesses casos, escreva o <code>any</code> e um comentário
+curto dizendo por quê. A regra é simples — <code>any</code> com justificativa é decisão; <code>any</code>
+por preguiça é dívida.</p>
+
+<div class="cenario">
+<p class="cen-titulo">O <code>any</code> que atravessou o carrinho</p>
+<p>Para calar três TS7006, a Ana anotou <code>item: any</code> na função que adiciona produto ao carrinho.
+Passou um mês tranquilo. Depois, um item sem <code>preco</code> entrou pela promoção e o total virou
+<code>NaN</code> — sem nenhum aviso do compilador, porque o <code>any</code> desligou a conferência. O
+conserto foi trocar por <code>Item</code>, e aí o compilador mostrou os dois lugares que montavam item sem
+preço.</p>
+</div>
+
+<h2>8. Opcionais, valores padrão e o parâmetro que já sabe o tipo</h2>
+<p>Três situações dispensam a anotação, e é útil saber quais são para não poluir o código. A primeira é o
+valor padrão: em <code>function etiqueta(nome: string, desconto = 0)</code>, o <code>0</code> informa que
+<code>desconto</code> é número, e o TS7006 não aparece nele. A segunda é a desestruturação de um objeto já
+tipado: <code>function etiqueta({ nome, preco }: Produto)</code> dá tipo aos dois campos de uma vez. A
+terceira é o parâmetro de callback com contexto, que a seção 5 já cobriu.</p>
+<p>Desestruturação sem anotação é um caso à parte, porque o erro muda de código. Em
+<code>function etiqueta({ nome, preco })</code> o compilador responde <strong>TS7031</strong>, “binding
+element 'nome' implicitly has an 'any' type”. É o mesmo problema com outro nome, e o conserto é o mesmo:
+tipar o parâmetro inteiro, não cada campo.</p>
+<p>Já o parâmetro de repouso — <code>function somar(...valores)</code> — dá <strong>TS7019</strong>, “rest
+parameter implicitly has an 'any[]' type”. A leitura é direta: sem anotação, o array de rest também é
+<code>any[]</code>. O conserto é <code>...valores: number[]</code>, e o corpo passa a ser conferido item por
+item.</p>
+
+<div class="cenario">
+<p class="cen-titulo">O parâmetro com valor padrão que ninguém anotou</p>
+<p>Na função <code>function etiqueta(nome, desconto = 0)</code>, o TS7006 apareceu só em <code>nome</code>. A
+Ana estranhou: os dois parâmetros estavam sem tipo. A diferença é que o <code>0</code> informa ao compilador
+que <code>desconto</code> é número, e <code>nome</code> não tem informação nenhuma. Valor padrão não é
+enfeite: é uma das poucas formas de dar tipo a um parâmetro sem escrever a anotação.</p>
+</div>
+
+<h2>9. Os primos do TS7006</h2>
+<p>A família dos “implícitos” é maior do que parece e todos têm o mesmo remédio: dizer o tipo. O
+<strong>TS7031</strong> é o parâmetro desestruturado. O <strong>TS7019</strong> é o parâmetro de repouso. O
+<strong>TS7034</strong> aparece em array que nasce vazio e é usado de um jeito que impede a inferência — dentro
+de outra função, por exemplo —, e vem acompanhado do <strong>TS7005</strong>, “variable 'itens' implicitly has
+an 'any[]' type”, no ponto em que o array é lido. Há ainda o <strong>TS18046</strong>, que não é implícito, mas
+mora na mesma vizinhança: é o “é do tipo <code>unknown</code>”, que aparece em <code>catch (e)</code> desde
+que o TypeScript passou a tratar o erro capturado como desconhecido.</p>
+<p>Reconhecer o número ajuda a saber o que anotar. 7006 é parâmetro comum; 7031 é campo desestruturado;
+7019 é array de rest; 7034 é array vazio. Todos desaparecem quando a declaração ganha tipo, e nenhum deles se
+resolve com conversão de valor — são erros de declaração, não de dado.</p>
+<p>Há ainda uma diferença de comportamento que confunde: o TS7006 aparece na declaração, mas o efeito dele é
+no consumidor. Enquanto o parâmetro for <code>any</code> implícito, o retorno da função também é
+<code>any</code> implícito, e todo mundo que usa o resultado perde a conferência em cadeia. Por isso uma
+função sem anotação costuma produzir um arquivo inteiro de erros “sem relação”: o <code>any</code> viaja pelo
+retorno e desliga a proteção em cada acesso adiante. Anotar o parâmetro e o retorno é, na prática, fechar a
+porta por onde a falta de tipo entrava.</p>
+
+<div class="table-wrap">
+<table class="ref">
+<thead><tr><th>Código</th><th>Mensagem curta</th><th>O que anotar</th></tr></thead>
+<tbody>
+<tr><td><code>TS7006</code></td><td>parâmetro com <code>any</code> implícito</td><td><code>n: number</code></td></tr>
+<tr><td><code>TS7031</code></td><td>elemento desestruturado com <code>any</code> implícito</td><td>o objeto inteiro: <code>{ nome }: Produto</code></td></tr>
+<tr><td><code>TS7019</code></td><td>parâmetro de repouso com <code>any[]</code> implícito</td><td><code>...valores: number[]</code></td></tr>
+<tr><td><code>TS7034</code></td><td>array vazio cujo tipo não pode ser determinado</td><td><code>const itens: Item[] = []</code></td></tr>
+<tr><td><code>TS7005</code></td><td>variável com <code>any[]</code> implícito</td><td>anotar o array na declaração</td></tr>
+<tr><td><code>TS18046</code></td><td>valor de tipo <code>unknown</code></td><td>estreitar com <code>typeof</code> antes de usar</td></tr>
+<tr><td><code>TS2345</code></td><td>argumento incompatível na chamada</td><td>converter o valor ou alargar o parâmetro</td></tr>
+</tbody>
+</table>
+</div>
+
+<h2>10. Um roteiro de trinta segundos</h2>
+<p>Quando o TS7006 aparecer, a resposta é curta: qual é o tipo que chega nesse parâmetro na vida real? Pense
+no dado, não no código. Preço é <code>number</code>; nome de produto é <code>string</code>; lista de itens é
+<code>Item[]</code>; desconto que pode não existir é <code>number | undefined</code>, escrito como
+<code>desconto?: number</code>. Anote, rode o compilador e veja se ele concorda com o resto do arquivo — as
+chamadas vão aparecer imediatamente se você anotou errado.</p>
+<p>Se a função recebe <em>outra função</em>, tipar esse parâmetro é o que destrava o callback. Escreva a
+assinatura da função recebida — <code>fn: (n: number) =&gt; number</code> — e as arrows passadas deixam de dar
+TS7006 sem precisar de anotação própria. Esse é o padrão de toda função de ordem superior, de
+<code>map</code> a <code>filter</code>, e é o que faz o TypeScript parecer mágica nas bibliotecas.</p>
+
+<pre class="term">$ npx tsc --noEmit && node main.js
+42
+5
+
+$ echo $?
+0
+</pre>
+<p>Dois números e silêncio: é o estado depois de anotar. O <code>tsc</code> não imprime nada quando está
+tudo certo, e essa ausência é o recibo. O que você ganhou não foi o fim do erro — foi a garantia de que
+<code>dobro('vinte e um')</code> agora falha na chamada, antes de rodar, em vez de devolver
+<code>NaN</code> no meio do fechamento de caixa.</p>
+
+<div class="exercise">
+<p class="ex-titulo">Anote os parâmetros</p>
+<div class="ex-code">function dobro(n: <input data-answer="number">): <input data-answer="number"> {
+  return n * 2;
+}
+
+function etiqueta({ nome, preco }: <input data-answer="{ nome: string; preco: number }">): string {
+  return nome + ': R$ ' + preco.toFixed(2);
+}
+
+function somar(...valores: <input data-answer="number[]">): number {
+  return valores.reduce((total, v) => total + v, 0);
+}
+
+const metade = (x: <input data-answer="number">) => x / 2;</div>
+<p class="ex-dica">Dica: <code>dobro</code> recebe e devolve número. Na desestruturação, o tipo vai no objeto
+inteiro, não em cada campo — e não precisa de parênteses extras. O repouso é sempre um array. Na arrow
+guardada em variável não há contexto, então o parâmetro precisa da anotação.</p>
+</div>
+
+<div class="mc" data-answer="2"><p class="mc-q">1. O que significa “implicitly has an 'any' type”?</p>
+<label><input type="radio" name="q1"> que você escreveu <code>any</code> no parâmetro</label>
+<label><input type="radio" name="q1"> que o parâmetro ficou <code>any</code> por falta de anotação</label>
+<label><input type="radio" name="q1"> que o parâmetro é obrigatório e não foi passado</label>
+</div>
+<div class="mc" data-answer="3"><p class="mc-q">2. Por que <code>precos.map((p) =&gt; p * 2)</code> não dá
+TS7006?</p>
+<label><input type="radio" name="q2"> porque métodos de array nunca dão erro de tipo</label>
+<label><input type="radio" name="q2"> porque o parâmetro <code>p</code> é curto</label>
+<label><input type="radio" name="q2"> porque o método dá contexto: a lista é de números</label>
+</div>
+<div class="mc" data-answer="1"><p class="mc-q">3. Com <code>strict: false</code>, o que acontece com o
+TS7006?</p>
+<label><input type="radio" name="q3"> ele não aparece: o parâmetro vira <code>any</code> em silêncio</label>
+<label><input type="radio" name="q3"> ele vira erro de sintaxe e o arquivo não compila</label>
+<label><input type="radio" name="q3"> ele continua igual, porque não depende de configuração</label>
+</div>
+
+<h2>Resumo</h2>
+<p>TS7006 é “parâmetro com <code>any</code> implícito”: você não anotou o tipo e o compilador não tem como
+deduzi-lo, porque quem define o tipo de um parâmetro é quem chama — e a chamada pode estar em qualquer
+lugar. É um erro de informação faltando, não de valor errado: o conserto é escrever o tipo que você já sabia.
+Aparece em função declarada, arrow em variável, método de objeto literal e callback sem contexto; não aparece
+quando há tipagem contextual, como em <code>precos.map((p) =&gt; p * 2)</code>, nem quando o valor padrão
+informa o tipo. O diagnóstico existe porque <code>noImplicitAny</code> está ligado, e ele faz parte do
+<code>strict</code>; desligado, o parâmetro vira <code>any</code> em silêncio e o erro só aparece em tempo de
+execução. Anote também o retorno quando a função for usada por outros arquivos, prefira <code>unknown</code>
+a <code>any</code> quando não souber o tipo, e lembre dos irmãos TS7031 (desestruturação), TS7019 (repouso) e
+TS7034 (array vazio). Na próxima aula o assunto vira nulidade: o TS18048, que aparece quando a propriedade
+existe mas pode estar ausente.</p>
+
+<div class="pager"></div>
+</div>
+</main>
+</div>
+
+<script src="assets/site.js"></script>
+</body>
+</html>

@@ -1,0 +1,426 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>TS2769: sem sobrecarga | Guia TypeScript</title>
+<meta name="description" content="TS2769 no TypeScript: o que significa No overload matches this call, como ler a mensagem comprida, os casos de replace, reduce e Map e como criar suas sobrecargas.">
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="assets/style.css">
+<script>(function(){try{var t=localStorage.getItem("tema");if(t)document.documentElement.setAttribute("data-theme",t);}catch(e){}})();</script>
+</head>
+<body>
+<div class="layout">
+<nav class="sidebar" id="sidebar" aria-label="Tópicos"></nav>
+<main class="main">
+<div class="content">
+<div class="pager"></div>
+
+<h1>TS2769: <span class="hl">sem sobrecarga</span></h1>
+<p class="intro">A Ana escreveu uma única linha para trocar a palavra “café” por um número — parte de um teste
+de substituição dinâmica — e o terminal devolveu cinco linhas de inglês começando com
+<code>TS2769 · No overload matches this call</code>. Era o maior erro que ela tinha visto até então, e o mais
+fácil de ler, depois de entender uma ideia só: <code>replace</code> não é uma função, são três, e nenhuma
+delas aceita as duas coisas que ela mandou. Esta aula é sobre esse diagnóstico de sobrecarga: por que a
+mensagem é comprida, como achar dentro dela a frase que importa, e o que fazer quando é a sua própria função
+que tem várias assinaturas.</p>
+
+<div class="note">
+<strong>Você vai aprender</strong>
+<ul>
+  <li>O que é uma sobrecarga e por que funções de biblioteca têm várias assinaturas.</li>
+  <li>Como ler “Overload 1 of 3 … gave the following error” sem se perder.</li>
+  <li>Os três casos clássicos: <code>replace</code>, <code>reduce</code> e <code>Map</code>.</li>
+  <li>Como criar suas próprias sobrecargas e o que é TS2394.</li>
+  <li>A diferença entre TS2769, TS2345 e TS2554.</li>
+  <li>Quando o conserto é converter o argumento e quando é mudar a API.</li>
+</ul>
+</div>
+
+<h2>1. O que “no overload matches this call” quer dizer</h2>
+<p>Uma <em>sobrecarga</em> (overload) é uma função com mais de uma assinatura sob o mesmo nome. O
+<code>replace</code> de texto tem três: uma recebe busca em texto e troca por texto, outra recebe expressão
+regular e troca por texto, outra recebe expressão regular e uma função que calcula a troca. Quando você chama
+a função, o compilador tenta encaixar seus argumentos em cada assinatura, na ordem em que foram declaradas. Se
+nenhuma servir, ele responde TS2769: nenhuma sobrecarga casa com esta chamada.</p>
+<p>A diferença em relação ao TS2345 está no verbo. O 2345 diz “este argumento não cabe neste parâmetro” — há
+um alvo claro. O 2769 diz “tentei todas e nenhuma serviu” — ele passou por uma lista de alternativas e falhou
+em cada uma. É por isso que a mensagem é comprida: o compilador conta o que tentou. Não é falta de educação
+dele; é o relatório de uma busca mal-sucedida.</p>
+<p>Isso muda o conserto. No TS2345 você pergunta “de onde veio esse valor?”. No TS2769 você pergunta “qual
+assinatura eu queria usar?” — e depois por que o argumento não fecha com ela. Quase sempre a resposta é um
+tipo que parece compatível e não é: número onde se espera texto, texto onde se espera função, tupla fora de
+ordem.</p>
+
+<h2>2. O que é sobrecarga, na loja da Ana</h2>
+<p>A Ana tem uma função de formatação que aceita número (e imprime em reais), texto (e devolve como está) ou
+booleano (e imprime “sim” ou “não”). Em vez de escrever um parâmetro <code>number | string | boolean</code> e
+espalhar <code>typeof</code> pelo corpo, ela declara três assinaturas e uma implementação. Para quem chama, a
+função tem três entradas possíveis, documentadas no editor. Para o compilador, é uma lista que ele percorre.</p>
+<p>Sobrecarga serve exatamente para isso: dar ao chamador a informação precisa e deixar a implementação única.
+A biblioteca padrão usa e abusa — <code>replace</code>, <code>reduce</code>, <code>Map</code>,
+<code>Date</code>, <code>Array</code>, <code>Promise</code>. Você raramente escreve sobrecargas; você as
+<em>encontra</em>, todo dia, na forma de uma mensagem que lista três ou quatro tentativas.</p>
+<p>Há um detalhe importante de ordem: o compilador tenta as assinaturas na sequência em que aparecem, e a
+primeira que servir ganha. Isso significa que a ordem das declarações importa na sua própria API — a
+assinatura mais específica vem antes da mais genérica. Se você inverter, a genérica captura tudo e a
+específica nunca é usada.</p>
+
+<h2>3. Como ler a mensagem comprida</h2>
+<p>A mensagem tem uma estrutura repetitiva que, lida em pedaços, é bem mais simples do que parece. Primeiro
+vem <code>No overload matches this call</code>. Depois, para cada assinatura tentada,
+<code>Overload N of M, '(assinatura)', gave the following error</code> e o motivo daquela falha. Algumas
+bibliotecas resumem o fim com <code>The last overload gave the following error</code>. O que interessa é
+sempre o motivo: ele nomeia o tipo do argumento e o tipo esperado naquela posição.</p>
+<p>A leitura eficiente é de trás para frente. Vá para a última frase — em geral o motivo mais direto — e
+identifique o par “tipo que chegou / tipo esperado”. Depois volte e pergunte qual das assinaturas você queria
+usar. Se nenhuma das listadas era a sua intenção, o problema não é o argumento: é a função ou o número de
+argumentos, e aí o diagnóstico pode ser outro (TS2554).</p>
+
+<pre class="term">$ npx tsc --noEmit
+
+main.ts:3:35 - error TS2769: No overload matches this call.
+  The last overload gave the following error.
+    Argument of type 'number' is not assignable to parameter of type
+    '(substring: string, ...args: any[]) =&gt; string'.
+
+3 console.log(frase.replace(/café/, 12));
+                                    ~~
+
+Found 1 error in main.ts:3
+</pre>
+<p>Traduzindo: “nenhuma sobrecarga casa com esta chamada. A última tentativa deu o erro: o argumento de tipo
+número não pode ser atribuído ao parâmetro de tipo função”. A função citada,
+<code>(substring: string, ...args: any[]) =&gt; string</code>, é o terceiro parâmetro da sobrecarga com
+expressão regular: o lugar onde se passa uma função que calcula a substituição. A Ana passou
+<code>12</code> ali. O compilador contou a história inteira, e a última linha dela era suficiente.</p>
+
+<dl class="anatomy">
+<dt>No overload matches this call</dt>
+<dd>A frase de abertura. Significa que a função tem mais de uma assinatura e nenhuma delas aceitou a
+combinação de argumentos que você passou.</dd>
+<dt>Overload 1 of 3</dt>
+<dd>A tentativa e o total. Funções da biblioteca padrão chegam a ter quatro ou cinco; o número não é erro
+seu, é a quantidade de assinaturas declaradas.</dd>
+<dt>'(texto: string, troca: string) =&gt; string'</dt>
+<dd>A assinatura que foi tentada, escrita como o editor mostra ao passar o mouse. É o contrato daquela
+alternativa, não da função inteira.</dd>
+<dt>gave the following error</dt>
+<dd>“deu o seguinte erro”. O motivo da falha daquela sobrecarga — é aqui que está a informação útil, quase
+sempre um tipo que não bate.</dd>
+<dt>The last overload gave…</dt>
+<dd>Um resumo que economiza leitura: o compilador mostra só a falha da última tentativa. Comece por ela.</dd>
+<dt>~~~ (tils)</dt>
+<dd>Cobrem o argumento que derrubou a última sobrecarga. Em chamadas com função, é o argumento que deveria
+ser uma função e não é.</dd>
+</dl>
+
+<div class="cenario">
+<p class="cen-titulo">A etiqueta de três formatos</p>
+<p>A função <code>formatar</code> da Ana aceitava número e texto. Quando o relatório passou a mandar
+<code>true</code> e <code>false</code> para “disponível”, a chamada virou TS2769 — nenhuma das duas
+assinaturas previa booleano. O conserto foi acrescentar a terceira assinatura e tratar o caso no corpo da
+implementação. O erro não estava no argumento: estava no contrato, que ficou para trás.</p>
+</div>
+
+<h2>4. <code>replace</code> e o número no lugar da troca</h2>
+<p>O caso mais comum de TS2769 em código de loja é o <code>replace</code> com um valor que não é texto nem
+função. <code>frase.replace(/café/, 12)</code> parece razoável — “troque café por 12” —, mas a segunda
+posição não aceita número: ou é <code>string</code>, ou é uma função que recebe o trecho encontrado e devolve
+o texto da troca. O compilador recusa, e o programa, se rodasse, faria uma conversão silenciosa que quase
+nunca é a que você quer.</p>
+<p>O conserto é converter antes: <code>frase.replace(/café/, String(12))</code>, ou montar o texto com
+template — <code>frase.replace(/café/, \`R$ ${preco}\`)</code>. Se a intenção é realmente calcular a troca,
+passe uma função: <code>frase.replace(/café/, (trecho) =&gt; trecho.toUpperCase())</code>. As duas formas
+existem na biblioteca e a diferença está no tipo do segundo argumento.</p>
+<p>Repare que o mesmo erro com <code>padStart</code> sai como TS2345, e não 2769, porque <code>padStart</code>
+tem uma assinatura só. Isso ajuda a entender a lógica: 2769 é sobre lista de alternativas; 2345 é sobre alvo
+único. Se você apostar no código errado ao pesquisar, ainda acha a resposta — mas perde tempo.</p>
+
+<div class="cenario">
+<p class="cen-titulo">A troca silenciosa com <code>as any</code></p>
+<p>Para não ler cinco linhas de diagnóstico, a Ana escreveu <code>frase.replace(/café/, 12 as any)</code>. O
+programa rodou e trocou por <code>"12"</code>, que foi parar na etiqueta do produto como se fosse preço. O
+TS2769 era o aviso de que aquela posição queria texto ou função; o <code>as any</code> transformou o aviso em
+preço errado na vitrine.</p>
+</div>
+
+<div class="tryts" data-goal="ok:;;rodou:chá com pão">
+  <p class="try-task">A troca recebe um número onde a sobrecarga espera texto ou função, e o painel mostra o
+  TS2769 completo. Corrija o segundo argumento para um texto e faça o painel imprimir
+  <code>chá com pão</code>.</p>
+<pre class="ts">const frase = 'café com pão';
+
+console.log(frase.replace(/café/, 12));
+</pre>
+<pre class="out">
+diagnósticos
+  TS2769 · linha 3, coluna 35 · No overload matches this call. The last overload gave the following error. Argument of type 'number' is not assignable to parameter of type '(substring: string, ...args: any[]) =&gt; string'.
+js emitido
+  "use strict";
+  const frase = 'café com pão';
+  console.log(frase.replace(/café/, 12));
+rodou
+  12 com pão
+</pre>
+<pre class="solucao">const frase = 'café com pão';
+
+console.log(frase.replace(/café/, 'chá'));
+</pre>
+</div>
+
+<h2>5. <code>reduce</code> e o tipo do acumulador</h2>
+<p>O <code>reduce</code> tem três sobrecargas, e todas dependem do valor inicial. Se o array é de números e o
+inicial é <code>0</code>, o acumulador é <code>number</code> e o retorno é <code>number</code>. Se o inicial é
+<code>''</code>, o acumulador vira <code>string</code> e o retorno também. O TS2769 aparece quando a função
+que você passa declara um acumulador que não combina com o inicial: <code>reduce((soma: number, p) =&gt;
+soma + p, '')</code> pede duas coisas incompatíveis — um acumulador número com um valor inicial texto.</p>
+<p>O conserto é decidir qual dos dois você quer. Somando preços, o inicial é <code>0</code> e o acumulador é
+número. Montando etiqueta, o inicial é <code>''</code> e o acumulador é texto — e aí a conta interna precisa
+converter cada preço. Não existe “os dois”: o reduce não sabe adivinhar, e a mensagem diz exatamente isso,
+listando as sobrecargas que tentou.</p>
+<p>É também o lugar onde a anotação explícita do acumulador ajuda a leitura do erro. Se você escreve
+<code>reduce((soma: number, p) =&gt; soma + p, 0)</code>, o compilador sabe o que você quer e a mensagem fica
+precisa. Sem anotação, o tipo vem do inicial — e às vezes o inicial é justamente o problema.</p>
+
+<div class="table-wrap">
+<table class="ref">
+<thead><tr><th>Valor inicial do <code>reduce</code></th><th>Tipo do acumulador</th><th>Resultado</th></tr></thead>
+<tbody>
+<tr><td><code>0</code></td><td><code>number</code></td><td>a soma dos itens, sem conversão</td></tr>
+<tr><td><code>''</code></td><td><code>string</code></td><td>texto concatenado; a conta vira concatenação</td></tr>
+<tr><td><code>[]</code></td><td><code>never[]</code></td><td>TS2769 ou TS7034: anote o array</td></tr>
+<tr><td><code>{ total: 0 }</code></td><td>o tipo do objeto</td><td>precisa de anotação para o retorno</td></tr>
+<tr><td>omitido</td><td>o tipo do item</td><td>funciona, mas pode dar TS2554 com lista vazia</td></tr>
+</tbody>
+</table>
+</div>
+
+<div class="tryts" data-goal="erro:TS2769;;js:precos.reduce(">
+  <p class="try-task">Aqui a soma compila e imprime o total. Provoque o erro: troque o valor inicial
+  <code>0</code> por uma string vazia <code>''</code> e confirme o TS2769 no painel. O acumulador declara
+  número, o inicial é texto: nenhuma sobrecarga de <code>reduce</code> aceita os dois.</p>
+<pre class="ts">const precos = [4.5, 0.5, 12];
+
+const total = precos.reduce((soma: number, p) =&gt; soma + p, 0);
+
+console.log(total);
+</pre>
+<pre class="out">
+diagnósticos
+  nenhum — compila sem erro
+js emitido
+  "use strict";
+  const precos = [4.5, 0.5, 12];
+  const total = precos.reduce((soma, p) =&gt; soma + p, 0);
+  console.log(total);
+rodou
+  17
+</pre>
+<pre class="solucao">const precos = [4.5, 0.5, 12];
+
+const total = precos.reduce((soma: number, p) =&gt; soma + p, '');
+
+console.log(total);
+</pre>
+</div>
+
+<h2>6. <code>Map</code> e a tupla fora de ordem</h2>
+<p>O construtor de <code>Map</code> tem quatro sobrecargas e é campeão de TS2769 no começo. Quando o compilador
+consegue inferir o tipo das chaves e valores, tudo funciona: <code>new Map([['cafe', 32.9]])</code> vira
+<code>Map&lt;string, number&gt;</code>. O problema aparece quando as entradas misturam tipos — uma linha com
+valor número e outra com valor texto. Aí ele tenta cada sobrecarga, e a mensagem fica enorme, porque cita a
+estrutura de iterador de cada tentativa.</p>
+<p>O conserto é dizer o tipo na mão: <code>new Map&lt;string, number&gt;(…)</code>. Com o parâmetro genérico
+declarado, a conferência deixa de ser “descubra o que dá” e passa a ser “cabe neste molde” — e o erro, se
+houver, vira um TS2322 simples no valor errado, muito mais fácil de ler. Isso vale para qualquer construtor
+genérico: quando a inferência não chega a um consenso, anote.</p>
+<p>Também vale desconfiar do dado antes de culpar o compilador. Uma tabela de preços com valor texto costuma
+ser sintoma de JSON mal convertido, não de tipo mal declarado. Nesse caso, o TS2769 está apontando para um bug
+real que a planilha de origem introduziu.</p>
+
+<h2>7. Suas próprias sobrecargas</h2>
+<p>Quando é você que declara as sobrecargas, o TS2769 tem dois sabores. O primeiro é na chamada: nenhuma das
+assinaturas que você publicou aceita o argumento, como no caso da etiqueta com <code>boolean</code>. O conserto
+é acrescentar a assinatura que falta — e tratar o caso na implementação, que precisa aceitar a união de todos
+os tipos. O segundo é na declaração: se uma assinatura não for compatível com a implementação, o compilador
+responde <strong>TS2394</strong>, “this overload signature is not compatible with its implementation
+signature”.</p>
+<p>O TS2394 nasce de um desencontro silencioso: você declarou <code>fmt(v: number): string</code> e a
+implementação recebe <code>boolean</code>. Para quem chama, a assinatura promete número; para o corpo, chega
+booleano. O compilador exige que a implementação aceite tudo o que as assinaturas prometem — é a única forma
+de a lista ser verdadeira.</p>
+<p>Na prática, sobrecarga é uma ferramenta de documentação, não de mágica. Antes de criar três assinaturas,
+pergunte se uma união com <code>typeof</code> não resolve mais simples. Sobrecarga ganha quando as
+<em>saídas</em> também mudam conforme a entrada — e aí ela vale o custo de manutenção.</p>
+
+<div class="tryts" data-goal="ok:;;rodou:sim">
+  <p class="try-task">A função formata número e texto, mas o relatório passou a mandar booleano — nenhuma
+  sobrecarga serve e o painel mostra TS2769. Acrescente a assinatura que falta e o caso correspondente na
+  implementação, para o painel imprimir <code>sim</code> sem diagnóstico.</p>
+<pre class="ts">function formatar(valor: number): string;
+function formatar(valor: string): string;
+function formatar(valor: number | string): string {
+  return typeof valor === 'number' ? 'R$ ' + valor.toFixed(2) : valor;
+}
+
+console.log(formatar(true));
+</pre>
+<pre class="out">
+diagnósticos
+  TS2769 · linha 7, coluna 22 · No overload matches this call. Overload 1 of 2, '(valor: number): string', gave the following error. Argument of type 'boolean' is not assignable to parameter of type 'number'. Overload 2 of 2, '(valor: string): string', gave the following error. Argument of type 'boolean' is not assignable to parameter of type 'string'.
+js emitido
+  "use strict";
+  function formatar(valor) {
+      return typeof valor === 'number' ? 'R$ ' + valor.toFixed(2) : valor;
+  }
+  console.log(formatar(true));
+rodou
+  true
+</pre>
+<pre class="solucao">function formatar(valor: number): string;
+function formatar(valor: string): string;
+function formatar(valor: boolean): string;
+function formatar(valor: number | string | boolean): string {
+  if (typeof valor === 'number') return 'R$ ' + valor.toFixed(2);
+  if (typeof valor === 'boolean') return valor ? 'sim' : 'não';
+  return valor;
+}
+
+console.log(formatar(true));
+</pre>
+</div>
+
+<h2>8. TS2769, TS2345 e TS2554</h2>
+<p>Os três aparecem em chamada de função e é fácil confundi-los. O <strong>TS2345</strong> é alvo único: a
+função tem uma assinatura e o argumento não cabe nela. O <strong>TS2554</strong> é quantidade: faltou ou sobrou
+argumento, e a mensagem fala em “expected 2 arguments, but got 1”. O <strong>TS2769</strong> é lista: várias
+assinaturas foram tentadas, todas falharam, e a mensagem relata cada tentativa.</p>
+<p>Existe sobreposição na prática, e a biblioteca padrão não ajuda: <code>Math.max([1, 2, 3])</code> sai como
+2345, <code>Date</code> com argumento estranho sai como 2345 e <code>padStart</code> com texto sai como 2345,
+enquanto <code>replace</code> com número sai como 2769. A regra é a quantidade de assinaturas, não a
+gravidade do erro. Quando estiver em dúvida, o próprio painel mostra o código: leia o número antes de decidir
+o conserto.</p>
+<p>Uma pista prática: se a mensagem tem mais de uma linha começando com “Overload”, é 2769. Se cita um
+parâmetro só e depois a contagem, é 2345 ou 2554. E se a mensagem fala em “expected N arguments”, o problema é
+de quantidade, não de tipo — converter valor não vai resolver.</p>
+
+<div class="table-wrap">
+<table class="ref">
+<thead><tr><th>Código</th><th>Mensagem curta</th><th>O que olhar primeiro</th></tr></thead>
+<tbody>
+<tr><td><code>TS2769</code></td><td>no overload matches this call</td><td>qual assinatura eu queria usar</td></tr>
+<tr><td><code>TS2345</code></td><td>argument of type X is not assignable to parameter of type Y</td><td>de onde veio o valor</td></tr>
+<tr><td><code>TS2554</code></td><td>expected N arguments, but got M</td><td>quantos argumentos a assinatura pede</td></tr>
+<tr><td><code>TS2394</code></td><td>overload signature is not compatible with implementation</td><td>a implementação aceita tudo o que as assinaturas prometem</td></tr>
+<tr><td><code>TS2322</code></td><td>type X is not assignable to type Y</td><td>o tipo da variável, sem chamada envolvida</td></tr>
+</tbody>
+</table>
+</div>
+
+<div class="cenario">
+<p class="cen-titulo">O mapa de preços com um valor texto</p>
+<p>A tabela de preços da Ana veio de uma planilha e uma célula tinha “sob consulta”. O
+<code>new Map</code> recebeu vinte pares numéricos e um texto. O TS2769 saiu com uma mensagem de sete linhas
+citando iteradores, e a Ana quase desistiu. No fim, o conserto foi no dado: o produto sem preço virou uma
+entrada separada, e o mapa voltou a ser só de números. O compilador estava apontando para a planilha.</p>
+</div>
+
+<h2>9. O caminho honesto</h2>
+<p>Existem três consertos legítimos para TS2769, e a escolha depende da intenção. O primeiro é
+<strong>converter</strong> o argumento para o tipo que a assinatura pede: <code>String(12)</code> no
+<code>replace</code>, <code>Number(campo)</code> no <code>padStart</code> que espera número. O segundo é
+<strong>escolher outra assinatura</strong>: passar a função em vez do texto, usar
+<code>new Map&lt;string, number&gt;</code> em vez de deixar a inferência, declarar o acumulador certo no
+<code>reduce</code>. O terceiro é <strong>mudar a API</strong>: acrescentar a sobrecarga que falta, ou trocar a
+sobrecarga por uma união com narrowing quando a lista está crescendo demais.</p>
+<p>O que não funciona é o <code>as any</code> no argumento. Ele faz a chamada passar por uma sobrecarga
+qualquer — ou por nenhuma, porque <code>any</code> casa com tudo — e o erro desaparece sem que a
+biblioteca tenha sido convencida de nada. Em <code>replace</code>, isso significa trocar por um número em
+tempo de execução, que é o comportamento antigo do JavaScript e a origem de bugs de formatação.</p>
+<p>Uma dica de leitura que economiza tempo: passe o mouse no nome da função e veja a lista de assinaturas que
+o editor mostra. Ela é a mesma lista que o compilador tentou, na mesma ordem. Frequentemente você descobre ali
+que a sobrecarga que você imaginava não existe.</p>
+
+<h2>10. Um roteiro de trinta segundos</h2>
+<p>Pergunta um: qual é a função e quantas sobrecargas ela tem? Passe o mouse e leia. Pergunta dois: qual delas
+eu queria usar, e o que ela pede em cada posição? Compare com o que você passou, posição por posição — em
+geral o erro está na segunda ou na terceira. Pergunta três: a diferença é de tipo (converter resolve), de
+quantidade (outro diagnóstico) ou de contrato (falta assinatura)?</p>
+<p>Se a função é sua, comece pela implementação: ela aceita todos os tipos das assinaturas? Se a resposta for
+não, o TS2394 aparece na declaração e o TS2769 na chamada, e nenhum dos dois se resolve mexendo no chamador.
+Corrija o contrato primeiro.</p>
+
+<pre class="term">$ npx tsc --noEmit && node main.js
+chá com pão
+17
+sim
+
+$ echo $?
+0
+</pre>
+<p>Três chamadas, três sobrecargas diferentes, nenhum diagnóstico. A mensagem comprida do começo não voltou —
+porque cada argumento passou a caber na assinatura que correspondia à intenção. É o que sobra depois de ler a
+mensagem até o fim em vez de fechar o terminal.</p>
+
+<div class="exercise">
+<p class="ex-titulo">Ache a sobrecarga certa</p>
+<div class="ex-code">const frase = 'café com pão';
+
+console.log(frase.replace(/café/, <input data-answer="'chá'">));
+
+const precos = [4.5, 0.5];
+const total = precos.reduce((soma, p) =&gt; soma + p, <input data-answer="0">);
+
+const tabela = new Map<<input data-answer="string, number">>([
+  ['cafe', 32.9],
+  ['pao', 0.5]
+]);
+
+function formatar(valor: number): string;
+function formatar(valor: <input data-answer="boolean">): string;
+function formatar(valor: number | boolean): string {
+  return typeof valor === 'number' ? 'R$ ' + valor.toFixed(2) : (valor ? 'sim' : 'não');
+}</div>
+<p class="ex-dica">Dica: a segunda posição do <code>replace</code> aceita texto ou função, nunca número. No
+<code>reduce</code>, o inicial define o tipo do acumulador — zero para somar. O genérico do <code>Map</code>
+vai na ordem chave, valor. E a assinatura que falta é a do tipo que o relatório passou a mandar.</p>
+</div>
+
+<div class="mc" data-answer="2"><p class="mc-q">1. O que o TS2769 está dizendo?</p>
+<label><input type="radio" name="q1"> que a função não existe na biblioteca</label>
+<label><input type="radio" name="q1"> que nenhuma das assinaturas da função aceita esta chamada</label>
+<label><input type="radio" name="q1"> que faltou um argumento obrigatório</label>
+</div>
+<div class="mc" data-answer="3"><p class="mc-q">2. Em <code>frase.replace(/café/, 12)</code>, qual é o
+problema?</p>
+<label><input type="radio" name="q2"> a expressão regular não pode ser usada no <code>replace</code></label>
+<label><input type="radio" name="q2"> o texto <code>frase</code> é constante</label>
+<label><input type="radio" name="q2"> o segundo argumento deve ser texto ou função, e veio número</label>
+</div>
+<div class="mc" data-answer="1"><p class="mc-q">3. O que o TS2394 indica numa função com sobrecargas?</p>
+<label><input type="radio" name="q3"> que uma assinatura declarada não é compatível com a implementação</label>
+<label><input type="radio" name="q3"> que a função foi chamada com argumentos a mais</label>
+<label><input type="radio" name="q3"> que a implementação precisa ser <code>any</code></label>
+</div>
+
+<h2>Resumo</h2>
+<p>TS2769 é “nenhuma sobrecarga casa com esta chamada”: a função tem uma lista de assinaturas, o compilador
+tentou todas e cada uma falhou por um motivo. A mensagem comprida é o relatório dessa busca — o que importa
+está na última frase, no par “tipo que chegou / tipo esperado” da assinatura mais próxima da sua intenção. Os
+três casos clássicos são <code>replace</code> com número no lugar da troca, <code>reduce</code> com acumulador
+que não combina com o valor inicial e <code>Map</code> com entradas de tipos misturados — este último resolve
+com o genérico declarado na mão. Quando a função é sua, o TS2769 na chamada costuma vir com TS2394 na
+declaração: falta assinatura, ou a implementação não aceita todos os tipos prometidos. Os consertos honestos
+são converter o argumento, escolher a assinatura certa ou mudar a API; <code>as any</code> apenas faz a chamada
+passar sem convencer ninguém. Guarde a separação: 2345 é alvo único, 2554 é quantidade, 2769 é lista. Na
+próxima aula, o TS2554 — o erro de contagem de argumentos.</p>
+
+<div class="pager"></div>
+</div>
+</main>
+</div>
+
+<script src="assets/site.js"></script>
+</body>
+</html>

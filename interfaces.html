@@ -1,0 +1,455 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Interfaces | Guia TypeScript</title>
+<meta name="description" content="Interfaces no TypeScript: a sintaxe campo a campo, como usar em variável, parâmetro e retorno, por que o objeto literal recusa campo extra e como ler TS2741, TS2353 e TS2561.">
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="assets/style.css">
+<script>(function(){try{var t=localStorage.getItem("tema");if(t)document.documentElement.setAttribute("data-theme",t);}catch(e){}})();</script>
+</head>
+<body>
+<div class="layout">
+<nav class="sidebar" id="sidebar" aria-label="Tópicos"></nav>
+<main class="main">
+<div class="content">
+<div class="pager"></div>
+
+<h1><span class="hl">Interfaces</span></h1>
+<p class="intro">A Ana começou com três produtos: café, pão e bolo. Cada um tinha nome, preço e uma unidade,
+e o código repetia a mesma anotação em todo lugar — na função do total, na do cupom, na do estoque. Quando o
+quarto campo apareceu, ela mudou a mesma linha quatro vezes e esqueceu uma. A interface resolve exatamente
+isso: dá um nome para a forma de um objeto, e daí em diante todo mundo se refere ao nome. Nesta aula você
+aprende a escrever uma interface, a usá-la nos quatro lugares onde ela aparece e a interpretar as três
+mensagens que ela produz com mais frequência. Tudo compila de verdade na caixa, com o compilador do
+<code>tsc</code> que você tem no terminal.</p>
+
+<div class="note">
+<strong>Você vai aprender</strong>
+<ul>
+  <li>A sintaxe <code>interface Nome { campo: Tipo }</code> e o que cada parte significa.</li>
+  <li>Os quatro lugares onde a interface se usa: variável, parâmetro, retorno e array.</li>
+  <li>Por que o objeto literal recusa campo a mais, mas uma variável com campo a mais passa.</li>
+  <li>Como ler <code>TS2741</code>, <code>TS2353</code>, <code>TS2561</code> e <code>TS2693</code>.</li>
+  <li>Métodos na interface e herança com <code>extends</code>.</li>
+  <li>Por que a interface desaparece do JavaScript gerado e o que isso implica.</li>
+</ul>
+</div>
+
+<h2>1. O que é uma interface, sem mistério</h2>
+<p>Uma interface é um nome para a forma de um objeto. Nada mais. Ela não cria valor, não cria classe, não
+entra no JavaScript gerado e não instancia nada. É uma frase que você escreve uma vez — “um produto tem
+<code>nome</code> do tipo texto e <code>preco</code> do tipo número” — e reutiliza em quantos lugares
+quiser. O compilador compara cada objeto com essa frase e reclama quando algo não bate.</p>
+<p>O ganho aparece em três frentes. A primeira é não repetir: em vez de escrever
+<code>{ nome: string; preco: number }</code> em seis lugares, você escreve uma vez e usa o nome. A segunda é
+a mensagem de erro: em vez de “Type '{ nome: string; preco: number; unidade: string }' is not assignable…”,
+o compilador diz “Type 'Produto'…”, e você entende na primeira leitura. A terceira é a evolução: quando o
+quarto campo chegar, você muda a interface e o compilador aponta cada objeto que ficou para trás — em vez de
+você caçar com busca e substituição.</p>
+<p>Vale desfazer a confusão com classe, porque ela é comum em quem vem de linguagem orientada a objeto com
+interface “de verdade”. Aqui, a interface não tem implementação, não tem construtor e não existe em tempo de
+execução. Ela é checagem pura, e o objeto continua sendo um objeto literal comum. Se você escrever
+<code>new Produto()</code> esperando criar algo, vai receber um erro que a última seção explica.</p>
+
+<h2>2. A sintaxe, linha por linha</h2>
+<p>A declaração começa com a palavra <code>interface</code>, o nome — em PascalCase, como
+<code>Produto</code> — e um bloco de chaves. Dentro, cada campo é escrito como <code>nome: Tipo</code>, com
+dois pontos, igual à anotação de variável. Não existe sinal de igual: <code>interface Produto = { … }</code>
+está errado. Os campos podem ser separados por ponto e vírgula, por vírgula ou até por quebra de linha; o
+time da Ana usa ponto e vírgula porque o formatador do projeto impõe isso e porque misturar os dois vira
+inconsistência em revisão.</p>
+<p>A ordem dos campos não importa para o compilador, e a forma também não: o objeto pode ser escrito em uma
+linha ou em cinco. O que importa é o conjunto de nomes e os tipos. Um objeto com os mesmos campos em ordem
+diferente é compatível, e é isso que permite montar o objeto com <em>spread</em> sem se preocupar com a
+sequência. Repare que a interface descreve o formato, não a identidade: dois objetos com a mesma forma são
+intercambiáveis, mesmo que venham de lugares diferentes.</p>
+<p>Uma nota de estilo que economiza tempo: não anote o tipo de cada campo com o nome da interface
+(<code>Produto: Produto</code>) nem coloque <code>?</code> em tudo “para não dar erro”. Interface com todos
+os campos opcionais aceita qualquer objeto, inclusive <code>{}</code>, e deixa de proteger. Campo opcional é
+decisão de negócio — o cupom realmente pode não ter valor mínimo —, e não um jeito de calar o compilador.</p>
+
+<dl class="anatomy">
+<dt>interface Produto {</dt>
+<dd>A declaração. <code>interface</code> em minúscula, o nome em PascalCase e a chave de abertura. Não vai
+ponto e vírgula depois do nome, e não existe a forma <code>interface Produto = {}</code>.</dd>
+<dt>nome: string;</dt>
+<dd>Campo obrigatório. Todo objeto anotado com <code>Produto</code> precisa ter <code>nome</code>, e o
+valor precisa ser texto. Faltando o campo, o erro é <code>TS2741</code>.</dd>
+<dt>preco: number;</dt>
+<dd>O tipo de cada campo é conferido no valor. Passar <code>'32,90'</code> onde se espera
+<code>number</code> dá <code>TS2322</code>, e o compilador cita o nome do campo na mensagem.</dd>
+<dt>unidade?: string;</dt>
+<dd>Campo opcional. O <code>?</code> depois do nome diz que o campo pode não existir — não que ele pode ser
+<code>null</code>. O tipo lido passa a ser <code>string | undefined</code>, e você precisa tratar.</dd>
+<dt>formatar(): string;</dt>
+<dd>Método. Descreve uma função que todo objeto daquele tipo precisa ter. O objeto que você escreve precisa
+implementar a função, com a mesma assinatura.</dd>
+<dt>interface Bebida extends Produto {</dt>
+<dd>Herança entre interfaces. <code>Bebida</code> tem todos os campos de <code>Produto</code> mais os que
+declarar. A palavra é <code>extends</code>, e ela aceita mais de uma interface separada por vírgula.</dd>
+</dl>
+
+<h2>3. Os quatro lugares onde a interface aparece</h2>
+<p>Saber onde colocar o nome é metade do trabalho. O primeiro lugar é a variável:
+<code>const cafe: Produto = { … }</code>. O segundo é o parâmetro de função:
+<code>function formatar(p: Produto)</code>. O terceiro é o retorno:
+<code>function cadastrar(): Produto</code>. O quarto é o array, com colchetes no fim:
+<code>const catalogo: Produto[] = []</code>. Há ainda o mapa, <code>Map&lt;string, Produto&gt;</code>, que é
+a mesma ideia dentro de um genérico.</p>
+<p>Cada lugar cobra uma coisa diferente. Na variável, a interface confere o objeto na hora da atribuição. No
+parâmetro, confere quem chama, e é aí que ela mais rende: a função de total não precisa saber de onde o
+produto veio, só que ele tem preço. No retorno, funciona como promessa — se a função devolve um objeto sem
+<code>preco</code>, o erro aparece no <code>return</code>. No array, a conferência é item por item, o que
+pega o objeto incompleto no meio de uma lista de cinquenta.</p>
+<p>Uma consequência prática: quando a interface está no parâmetro, o corpo da função fica protegido de
+mudança externa. Se amanhã alguém trocar <code>preco</code> por <code>precoCentavos</code> no cadastro, a
+função que recebe <code>Produto</code> quebra na compilação, não no caixa. É esse tipo de aviso antecipado
+que faz o custo de escrever a interface se pagar na primeira semana.</p>
+
+<div class="table-wrap">
+<table class="ref">
+<thead><tr><th>Código</th><th>Mensagem em inglês</th><th>O que está dizendo</th><th>Conserto</th></tr></thead>
+<tbody>
+<tr><td><code>TS2741</code></td><td>Property 'preco' is missing in type … but required in type 'Produto'</td><td>falta um campo obrigatório no objeto</td><td>acrescente o campo ou torne-o opcional de verdade</td></tr>
+<tr><td><code>TS2353</code></td><td>Object literal may only specify known properties, and 'estoque' does not exist in type 'Produto'</td><td>o literal tem campo que a interface não conhece</td><td>tire o campo, ou declare-o na interface</td></tr>
+<tr><td><code>TS2561</code></td><td>… 'preço' does not exist … Did you mean to write 'preco'?</td><td>o nome está com acento ou letra trocada</td><td>use exatamente o nome da interface</td></tr>
+<tr><td><code>TS2322</code></td><td>Type 'string' is not assignable to type 'number'</td><td>o campo existe, mas com o tipo errado</td><td>converta o valor antes de guardar</td></tr>
+<tr><td><code>TS2339</code></td><td>Property 'estoque' does not exist on type 'Produto'</td><td>você leu um campo que a interface não declara</td><td>declare o campo ou corrija a leitura</td></tr>
+<tr><td><code>TS2693</code></td><td>'Produto' only refers to a type, but is being used as a value here</td><td>a interface foi usada como se fosse um objeto</td><td>use um objeto literal ou uma classe</td></tr>
+</tbody>
+</table>
+</div>
+
+<h2>4. O objeto literal é conferido campo a campo</h2>
+<p>Quando você escreve <code>const cafe: Produto = { … }</code>, o compilador trata o literal como uma
+declaração de intenção: “este objeto é um <code>Produto</code>”. A partir daí ele confere três coisas, nesta
+ordem. Primeiro, se todos os campos obrigatórios estão lá — faltando um, <code>TS2741</code>. Segundo, se
+cada valor tem o tipo declarado — errado, <code>TS2322</code>. Terceiro, se não sobrou campo que a interface
+não conhece — sobrando, <code>TS2353</code>.</p>
+<p>As três mensagens aparecem no mesmo estilo, com o nome da interface no fim, e é justamente por isso que
+nomear vale a pena. Sem a interface, a mensagem imprimiria a forma inteira do objeto e a forma esperada, e
+você teria que comparar duas listas de campos de olho. Com o nome, você abre a interface, confere o campo
+citado e pronto.</p>
+<p>O terceiro item é o mais polêmico para quem chega de JavaScript: por que o compilador recusa um campo
+<em>a mais</em>? Tecnicamente, o objeto com <code>estoque</code> continua sendo compatível com
+<code>Produto</code>, porque tem tudo o que a interface pede. A recusa existe para pegar erro de digitação:
+<code>preço</code> em vez de <code>preco</code> cria um campo a mais e um campo a menos ao mesmo tempo, e sem
+essa checagem o bug passaria com o valor <code>undefined</code> na tela. O nome disso é checagem de
+propriedade excedente, e ela só vale para objeto literal escrito na hora.</p>
+
+<div class="tryts" data-goal="ok:">
+  <p class="try-task">O café foi cadastrado com o preço em texto, e a interface pede número. Corrija o valor
+  para que a caixa compile sem diagnósticos e o console imprima <code>32.9</code>.</p>
+<pre class="ts">interface Produto {
+  nome: string;
+  preco: number;
+}
+
+const cafe: Produto = { nome: 'Café', preco: '32,90' };
+
+console.log(cafe.preco);
+</pre>
+<pre class="out">
+diagnósticos
+  TS2322 · linha 6, coluna 39 · Type 'string' is not assignable to type 'number'.
+js emitido
+  "use strict";
+  const cafe = { nome: 'Café', preco: '32,90' };
+  console.log(cafe.preco);
+rodou
+  32,90
+</pre>
+<pre class="solucao">interface Produto {
+  nome: string;
+  preco: number;
+}
+
+const cafe: Produto = { nome: 'Café', preco: 32.9 };
+
+console.log(cafe.preco);
+</pre>
+</div>
+
+<h2>5. Campo a mais: quando o <code>TS2353</code> aparece</h2>
+<p>A regra tem uma sutileza que confunde muita gente e vale um experimento. Se o objeto for escrito direto
+na atribuição, o campo a mais é recusado. Se o objeto vier de uma variável, o campo a mais passa sem uma
+palavra — porque a checagem de propriedade excedente só acontece em objeto literal. Isso não é bug: é o que
+permite passar um objeto que tem mais informação do que a função precisa.</p>
+<p>Na prática, a loja usa isso o tempo todo. O produto vindo do banco tem doze colunas; a função que
+imprime a etiqueta só precisa de <code>nome</code> e <code>preco</code>. Ela recebe <code>Produto</code>, e o
+objeto completo passa, porque tem os dois campos. O que não passa é o literal incompleto ou o literal com
+nome errado. Entender essa diferença evita a reação errada de “vou colocar <code>any</code> para o compilador
+parar de reclamar”.</p>
+
+<pre class="term">$ npx tsc --noEmit
+
+main.ts:6:7 - error TS2741: Property 'preco' is missing in type '{ nome: string; }' but required in type 'Produto'.
+
+main.ts:6:38 - error TS2353: Object literal may only specify known properties, and 'estoque' does not exist in type 'Produto'.
+
+Found 2 errors in the same file.
+</pre>
+<p>O terminal acima é o resumo de um objeto que errou nos dois sentidos: faltou <code>preco</code> e sobrou
+<code>estoque</code>. Repare que o compilador reporta os dois problemas e aponta as colunas — a do campo que
+falta e a do campo que sobra. Quando a interface é grande, essas colunas economizam bastante tempo de
+leitura.</p>
+
+<div class="tryts" data-goal="erro:TS2353;;texto:does not exist in type 'Produto'">
+  <p class="try-task">A caixa tem um objeto com <code>estoque</code> que hoje compila porque não está
+  anotado. Anote-o com a interface <code>Produto</code> e mantenha o campo <code>estoque</code>: a meta pede
+  o <code>TS2353</code>, que é o compilador avisando que esse campo não faz parte do contrato.</p>
+<pre class="ts">interface Produto {
+  nome: string;
+  preco: number;
+}
+
+const cafe = { nome: 'Café', preco: 32.9, estoque: 10 };
+
+console.log(cafe.nome);
+</pre>
+<pre class="out">
+diagnósticos
+  nenhum — compila sem erro
+js emitido
+  "use strict";
+  const cafe = { nome: 'Café', preco: 32.9, estoque: 10 };
+  console.log(cafe.nome);
+rodou
+  Café
+</pre>
+<pre class="solucao">interface Produto {
+  nome: string;
+  preco: number;
+}
+
+const cafe: Produto = { nome: 'Café', preco: 32.9, estoque: 10 };
+
+console.log(cafe.nome);
+</pre>
+</div>
+
+<h2>6. Métodos dentro da interface</h2>
+<p>Uma interface pode descrever funções, não só dados. A forma mais comum é o método:
+<code>formatar(): string;</code> dentro do bloco. O objeto que você escrever precisa ter essa função, com os
+mesmos parâmetros e o mesmo retorno; se faltar, o erro é <code>TS2741</code> apontando o nome do método, e a
+mensagem fala de “property” do mesmo jeito. Para o compilador, método e campo são a mesma coisa: uma
+propriedade cujo valor é uma função.</p>
+<p>Existe a alternativa de escrever a função como campo: <code>formatar: () =&gt; string;</code>. A diferença
+prática aparece no <code>this</code> e na forma de implementar; para a loja, o método é mais curto e o
+resultado é o mesmo. O importante é não misturar os dois estilos na mesma interface sem motivo, porque a
+leitura fica ambígua.</p>
+<p>Método com parâmetro também é comum: <code>reajustar(percentual: number): void;</code>. Repare que a
+interface descreve a assinatura e não o corpo — o corpo é de quem implementa o objeto. E repare também que
+método opcional existe (<code>formatar?(): string</code>), mas ele obriga quem chama a usar
+<code>?.</code>. Em código de loja, método opcional costuma ser sinal de que a abstração está confusa: ou
+todo produto formata, ou a formatação não pertence ao produto.</p>
+
+<div class="tryts" data-goal="rodou:Café: R$ 32,90">
+  <p class="try-task">O objeto não implementou o método que a interface exige, e o <code>formatar</code>
+  precisa devolver o preço com duas casas e vírgula. Implemente o método e faça o console imprimir
+  exatamente <code>Café: R$ 32,90</code>.</p>
+<pre class="ts">interface Produto {
+  nome: string;
+  preco: number;
+  formatar(): string;
+}
+
+const cafe: Produto = { nome: 'Café', preco: 32.9 };
+
+console.log(cafe.nome);
+</pre>
+<pre class="out">
+diagnósticos
+  TS2741 · linha 7, coluna 7 · Property 'formatar' is missing in type '{ nome: string; preco: number; }' but required in type 'Produto'.
+js emitido
+  "use strict";
+  const cafe = { nome: 'Café', preco: 32.9 };
+  console.log(cafe.nome);
+rodou
+  Café
+</pre>
+<pre class="solucao">interface Produto {
+  nome: string;
+  preco: number;
+  formatar(): string;
+}
+
+const cafe: Produto = {
+  nome: 'Café',
+  preco: 32.9,
+  formatar() { return this.nome + ': R$ ' + this.preco.toFixed(2).replace('.', ','); }
+};
+
+console.log(cafe.formatar());
+</pre>
+</div>
+
+<h2>7. <code>extends</code>: reaproveitar a forma</h2>
+<p>Quando duas formas compartilham campos, a interface herda da outra com <code>extends</code>. O exemplo da
+loja é natural: toda bebida é um produto — tem nome e preço — e ainda tem volume. Escrever
+<code>interface Bebida extends Produto { volume: number }</code> faz <code>Bebida</code> ter os três campos,
+e qualquer objeto anotado com <code>Bebida</code> precisa preencher os três. Se <code>Produto</code> ganhar
+um campo novo, <code>Bebida</code> ganha junto, sem edição.</p>
+<p><code>extends</code> aceita mais de uma interface: <code>interface Combo extends Bebida, Comestivel</code>.
+Se as duas declararem o mesmo campo com tipos diferentes, o compilador recusa — a herança não resolve
+conflito por conta própria. E há uma pegadinha de leitura: herdar não significa que o objeto é
+“instância” de nada. Continua sendo objeto literal, e a checagem é estrutural: qualquer objeto com os campos
+certos serve, mesmo que nunca tenha ouvido falar de <code>Produto</code>.</p>
+<p>Uma dica de organização: mantenha a interface base pequena e estável. As que mudam toda semana devem ser
+as derivadas. Assim, o campo novo não obriga a atualizar cinquenta objetos que só usam a parte comum, e o
+compilador continua apontando o que precisa ser corrigido onde realmente importa.</p>
+
+<div class="table-wrap">
+<table class="ref">
+<thead><tr><th>O que descrever</th><th>Forma</th><th>Exemplo</th></tr></thead>
+<tbody>
+<tr><td>campo obrigatório</td><td><code>nome: string;</code></td><td>o produto sempre tem nome</td></tr>
+<tr><td>campo opcional</td><td><code>unidade?: string;</code></td><td>o café tem unidade; o pão, às vezes</td></tr>
+<tr><td>método</td><td><code>formatar(): string;</code></td><td>o cupom usa o mesmo formato em todo lugar</td></tr>
+<tr><td>função como campo</td><td><code>aoSalvar: () =&gt; void;</code></td><td>o formulário recebe um callback</td></tr>
+<tr><td>herança</td><td><code>interface Bebida extends Produto { volume: number }</code></td><td>bebida é produto com volume</td></tr>
+<tr><td>array de objetos</td><td><code>const catalogo: Produto[] = [];</code></td><td>a lista de produtos da loja</td></tr>
+</tbody>
+</table>
+</div>
+
+<h2>8. A interface não existe em tempo de execução</h2>
+<p>Este é o ponto que separa entender de decorar. A interface é apagada inteira na geração do JavaScript:
+nada de <code>interface Produto</code> no arquivo final, nada de verificação em tempo de execução. O objeto
+que sobra é o literal que você escreveu, com os mesmos valores. Se alguém chamar a API e mandar um objeto
+sem <code>preco</code>, o programa vai adiante e imprime <code>undefined</code>, porque não existe nada
+rodando que confira a forma.</p>
+<p>Daí vêm duas consequências. A primeira é que você não pode usar a interface como valor:
+<code>const p = Produto</code>, <code>new Produto()</code> ou <code>typeof Produto</code> no sentido de
+inspecionar campos dão erro — o primeiro com <code>TS2693</code>, os outros com mensagens parecidas. A
+segunda é que a interface não valida dado externo. Ela descreve o que o seu código espera; garantir que o
+mundo entrega isso é trabalho de validação, exatamente como você viu na aula de anotações de tipo.</p>
+
+<pre class="term">$ npx tsc main.ts
+$ cat main.js
+"use strict";
+const cafe = { nome: 'Café', preco: 32.9 };
+console.log(cafe.nome);
+</pre>
+<p>Compare com o fonte, que tinha <code>interface Produto</code> com dois campos e a anotação
+<code>: Produto</code> na variável. No arquivo gerado não sobrou nem a palavra <code>interface</code> nem o
+nome do tipo: só o objeto e o <code>console.log</code>. É por isso que o tamanho do JavaScript não cresce
+quando você descreve bem os tipos — o que cresce é a quantidade de erro que o compilador pega antes de você
+abrir o navegador.</p>
+
+<h2>9. Interfaces com o mesmo nome se juntam</h2>
+<p>Um detalhe que surpreende: declarar <code>interface Produto</code> duas vezes no mesmo escopo não é erro.
+As duas declarações são fundidas, e o resultado tem todos os campos das duas. O recurso se chama fusão de
+declarações e existe para bibliotecas que precisam acrescentar campos a uma interface sem editar o arquivo
+original. É uma faca de dois gumes: resolve o problema de quem escreve biblioteca e cria confusão em quem
+não sabe que ela existe.</p>
+<p>O sinal de que a fusão está acontecendo aparece quando um campo “desaparece” ou um erro cita um tipo que
+você não escreveu naquele arquivo. Antes de sair procurando, lembre-se de que a interface pode estar sendo
+complementada em outro lugar do projeto. O mesmo mecanismo, com tipos incompatíveis, gera
+<code>TS2717</code> — “Subsequent property declarations must have the same type”.</p>
+<p>Para o dia a dia, a recomendação é simples: use a fusão só quando precisar, e prefira uma declaração por
+interface. Se o seu projeto tem duas declarações do mesmo nome por acidente, o compilador pode até aceitar,
+mas o leitor do código não vai entender de onde veio o campo extra. Esse assunto volta com detalhe na aula
+que compara interface com <code>type</code>, porque é ali que a diferença fica visível.</p>
+
+<div class="cenario">
+<p class="cen-titulo">O acento no nome do campo</p>
+<p>O objeto tinha <code>preço</code> e a interface declarava <code>preco</code>. O compilador respondeu com
+<code>TS2561</code> e uma sugestão: “Did you mean to write 'preco'?”. A mensagem é uma das mais úteis do
+TypeScript, porque resolve o problema na hora. Nomes de campo em código ficam sem acento por convenção —
+deixe o acento para o texto que o cliente lê.</p>
+</div>
+
+<div class="cenario">
+<p class="cen-titulo">A tela que só precisa de dois campos</p>
+<p>A função da etiqueta recebe <code>Produto</code>, e o objeto vindo do banco tem doze colunas. Passar o
+objeto inteiro funciona, porque a conferência é estrutural: o que importa é ter <code>nome</code> e
+<code>preco</code>. Foi só quando alguém escreveu o objeto direto na chamada, com um campo a mais, que o
+<code>TS2353</code> apareceu — e o campo a mais era justamente o <code>preço</code> com acento, o bug que a
+checagem pegou.</p>
+</div>
+
+<div class="cenario">
+<p class="cen-titulo">A interface usada como valor</p>
+<p>Alguém tentou <code>const vazio = Produto</code> para “criar um produto em branco”. O compilador respondeu
+com <code>TS2693</code>, e o programador ficou surpreso. Interface é tipo, não valor: ela não existe no
+JavaScript. Para um objeto em branco, o caminho é escrever o literal com os campos vazios ou criar uma
+função que devolva o objeto padrão.</p>
+</div>
+
+<h2>10. Os erros que mais aparecem</h2>
+<p>O primeiro é declarar campo opcional para todo lado. Uma interface com seis campos e seis interrogações
+aceita <code>{}</code> e não protege nada; pior, obriga quem lê a tratar seis <code>undefined</code>. A
+pergunta certa é de negócio: esse dado pode faltar legitimamente? Se não pode, o campo é obrigatório e a
+ausência vira erro na fronteira.</p>
+<p>O segundo é repetir a forma em vez de nomear. Você vê o mesmo <code>{ nome: string; preco: number }</code>
+em cinco funções e, quando o preço vira <code>centavos: number</code>, mudam quatro e uma fica para trás.
+Nomear a forma não é preciosismo: é o que permite a mudança acontecer em um lugar só.</p>
+<p>O terceiro é tentar resolver <code>TS2353</code> com <code>any</code>. Se o campo a mais é legítimo,
+declare-o na interface — e ele passa a existir para todo mundo, o que é bom. Se é erro de digitação, corrija
+o nome. Em nenhum dos casos o <code>any</code> é a resposta, porque ele apaga a conferência dos outros
+campos também.</p>
+<p>O quarto é confundir interface com validação. A interface descreve o que o código espera e some na
+execução; o dado que chega da API precisa ser conferido por código de verdade. Guarde a ordem: validar,
+tipar, usar. E lembre que o objeto literal escrito por você é a única situação em que a checagem de campo a
+mais acontece; fora dela, o compilador é generoso e você é quem precisa ser rigoroso.</p>
+
+<div class="exercise">
+<p class="ex-titulo">Complete a interface do cupom</p>
+<div class="ex-code">interface Cupom {
+  <input data-answer="codigo">: string;
+  desconto: <input data-answer="number">;
+  minimo?: <input data-answer="number">;
+  aplicar(valor: number): <input data-answer="number">;
+}
+
+const c: Cupom = { codigo: 'CAFE10', desconto: 10, aplicar(v) { return v - v / 10; } };</div>
+<p class="ex-dica">Dica: todo campo segue a forma <code>nome: Tipo</code>, com os primitivos em minúscula. O
+método <code>aplicar</code> recebe um número e devolve um número, então o retorno é o mesmo tipo do
+parâmetro.</p>
+</div>
+
+<div class="mc" data-answer="2"><p class="mc-q">1. O compilador acusou <code>TS2741</code> em
+<code>const p: Produto = { nome: 'Café' }</code>. O que aconteceu?</p>
+<label><input type="radio" name="q1"> o objeto tem um campo que a interface não conhece</label>
+<label><input type="radio" name="q1"> falta um campo obrigatório declarado na interface</label>
+<label><input type="radio" name="q1"> a interface foi usada como valor em tempo de execução</label>
+</div>
+<div class="mc" data-answer="3"><p class="mc-q">2. Por que <code>const c: Produto = bruto</code> aceita um
+objeto com campos a mais <code>bruto</code>?</p>
+<label><input type="radio" name="q2"> porque o compilador ignora objetos que vêm de variáveis</label>
+<label><input type="radio" name="q2"> porque <code>Produto</code> é uma interface e interfaces são abertas</label>
+<label><input type="radio" name="q2"> porque a checagem de campo a mais só vale para objeto literal escrito na hora</label>
+</div>
+<div class="mc" data-answer="1"><p class="mc-q">3. O que sobrou da interface no JavaScript gerado?</p>
+<label><input type="radio" name="q3"> nada: a interface é apagada na compilação</label>
+<label><input type="radio" name="q3"> um objeto vazio com o nome da interface</label>
+<label><input type="radio" name="q3"> uma função de verificação chamada em cada atribuição</label>
+</div>
+
+<h2>Resumo</h2>
+<p>Interface é um nome para a forma de um objeto: <code>interface Produto { nome: string; preco: number
+}</code>. Ela se usa em variável, parâmetro, retorno e array, e o maior ganho é na assinatura de funções,
+onde o corpo fica protegido de mudanças. O compilador confere os campos obrigatórios (<code>TS2741</code>),
+os tipos (<code>TS2322</code>), os nomes com erro de digitação (<code>TS2561</code>) e, no objeto literal, os
+campos a mais (<code>TS2353</code>). Objeto vindo de variável com campo a mais passa, porque a checagem de
+excesso é só do literal.</p>
+<p>Métodos, campos opcionais e <code>extends</code> entram na mesma interface, e a checagem continua
+estrutural: qualquer objeto com a forma certa serve. Nada disso existe em tempo de execução — a interface é
+apagada, o que explica o <code>TS2693</code> quando você tenta usá-la como valor e explica por que ela não
+valida dado externo. Interfaces de mesmo nome se fundem, e é bom saber disso antes de se assustar com um
+campo que veio de outro arquivo.</p>
+<p>Na próxima aula você vê o outro jeito de dar nome a um tipo, o <code>type</code>, que faz quase a mesma
+coisa para objetos e muito mais para uniões, tuplas e funções — e é aí que as duas ferramentas começam a
+divergir.</p>
+
+<div class="pager"></div>
+</div>
+</main>
+</div>
+
+<script src="assets/site.js"></script>
+</body>
+</html>

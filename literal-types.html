@@ -1,0 +1,474 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Tipos literais: o valor como tipo | Guia TypeScript</title>
+<meta name="description" content="Tipos literais no TypeScript: usar o valor como tipo, a diferença entre let e const, uniões de literais fechadas, as const e o erro TS2367.">
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="assets/style.css">
+<script>(function(){try{var t=localStorage.getItem("tema");if(t)document.documentElement.setAttribute("data-theme",t);}catch(e){}})();</script>
+</head>
+<body>
+<div class="layout">
+<nav class="sidebar" id="sidebar" aria-label="Tópicos"></nav>
+<main class="main">
+<div class="content">
+<div class="pager"></div>
+
+<h1>Tipos <span class="hl">literais</span></h1>
+<p class="intro">No código da Ana existe uma variável que só aceita três valores: o tamanho do pão —
+<code>'P'</code>, <code>'M'</code> ou <code>'G'</code>. Ela podia anotar <code>string</code> e torcer para
+ninguém digitar <code>'XG'</code>, mas aí o erro só apareceria no dia da venda. O tipo literal resolve
+isso de um jeito desconcertante à primeira vista: o próprio valor vira tipo. <code>'P' | 'M' | 'G'</code>
+não diz “texto”, diz “um destes três textos”. Nesta aula você vai ver por que
+<code>const tamanho = 'M'</code> e <code>let tamanho = 'M'</code> produzem tipos diferentes, o que é o
+alargamento, e como ler o <code>TS2367</code>, o erro que anuncia uma comparação que nunca vai dar
+verdadeira.</p>
+
+<div class="note">
+<strong>Você vai aprender</strong>
+<ul>
+  <li>O que é um tipo literal de texto, número e booleano.</li>
+  <li>Por que <code>const</code> guarda o literal e <code>let</code> alarga para <code>string</code>.</li>
+  <li>Como montar uma lista fechada de opções com união de literais.</li>
+  <li>O que <code>as const</code> faz e quando ele é necessário.</li>
+  <li>Por que o compilador reclama de uma comparação impossível com <code>TS2367</code>.</li>
+  <li>Como impedir que o literal se perca ao passar por uma função.</li>
+</ul>
+</div>
+
+<h2>1. Um tipo que é um valor só</h2>
+<p>Até aqui, tipo era uma categoria: <code>string</code> é qualquer texto, <code>number</code> é qualquer
+número. Um tipo literal é o contrário disso: ele é <em>um</em> valor específico, usado como tipo. O tipo
+<code>'M'</code> aceita exatamente o texto <code>"M"</code> e nada mais. O tipo <code>42</code> aceita
+exatamente o número 42. O tipo <code>true</code> aceita exatamente <code>true</code>. Parece inútil
+sozinho, e é: o valor de um tipo literal é sempre o mesmo, então não há o que variar.</p>
+<p>A utilidade aparece quando você junta vários com a barra que já conhece:
+<code>'P' | 'M' | 'G'</code> é uma união de três tipos literais. Ela aceita três textos — nem mais, nem
+menos. Isso resolve um problema que <code>string</code> não resolve: dizer quais valores são válidos. A
+documentação pode esquecer, o teste pode não cobrir, mas o compilador confere cada atribuição e cada
+comparação contra a lista. É o tipo mais próximo de uma enumeração que o TypeScript tem sem criar um
+<code>enum</code>.</p>
+<p>Uma forma de enxergar: o tipo <code>string</code> é uma caixa com infinitas gavetas e o tipo
+<code>'M'</code> é uma gaveta só. Quando o valor só pode ser um dos três tamanhos, a caixa infinita é uma
+promessa que você não pode cumprir — e o compilador, que acredita em você, deixa passar qualquer coisa.
+Trocar a caixa pela lista é o que transforma “espero que ninguém digite errado” em “ninguém consegue
+digitar errado”.</p>
+<p>Na loja da Ana, literais aparecem em todo lugar que tem lista fechada: tamanho do pão, forma de entrega
+(<code>'entrega' | 'retirada'</code>), estado do pedido (<code>'novo' | 'pago' | 'enviado'</code>), canal
+de venda (<code>'balcao' | 'telefone' | 'site'</code>). Sempre que você se pegar escrevendo um comentário
+do tipo “os valores possíveis são…”, é sinal de que ali cabe uma união de literais. O comentário não é
+conferido; o tipo é.</p>
+
+<h2>2. <code>let</code>, <code>const</code> e o alargamento</h2>
+<p>Aqui está o detalhe que mais confunde quem começa, e ele explica metade dos erros desta aula. Quando
+você escreve <code>const tamanho = 'M'</code>, o compilador infere o tipo <code>"M"</code>: a variável
+nunca vai mudar, então o valor faz parte do tipo. Quando você escreve <code>let tamanho = 'M'</code>, o
+tipo inferido é <code>string</code>, porque a variável pode receber outro texto amanhã. O compilador
+“alargou” o literal para o tipo geral. Esse movimento se chama alargamento, e é o comportamento padrão.</p>
+<p>Alargamento não é bug: é o que torna o TypeScript usável. Se <code>let nome = 'Café'</code> ficasse com
+o tipo <code>"Café"</code>, a linha seguinte <code>nome = 'Pão'</code> seria um erro absurdo. O
+compilador só mantém o literal quando o valor é de fato constante — e quando você pede, com a anotação
+explícita ou com <code>as const</code>. O contrário, estreitar de propósito, é o que você faz ao escrever
+<code>let tamanho: 'P' | 'M' | 'G' = 'M'</code>: mesmo sendo <code>let</code>, a anotação manda, e a
+variável passa a aceitar só aqueles três.</p>
+<p>Existe uma terceira situação, que pega todo mundo: objeto literal. Em
+<code>const pedido = { status: 'aberto' }</code>, o <code>status</code> é uma propriedade de um objeto
+constante, mas o valor da propriedade pode mudar — então o tipo inferido é <code>string</code>, e não
+<code>"aberto"</code>. A anotação <code>{ status: 'aberto' | 'pago' }</code> conserta, e é o que a seção 5
+mostra com o erro na tela.</p>
+
+<div class="table-wrap">
+<table class="ref">
+<thead><tr><th>Você escreve</th><th>Tipo inferido</th><th>Por quê</th></tr></thead>
+<tbody>
+<tr><td><code>const t = 'M'</code></td><td><code>"M"</code></td><td>constante: o valor faz parte do tipo</td></tr>
+<tr><td><code>let t = 'M'</code></td><td><code>string</code></td><td>pode mudar, então alarga</td></tr>
+<tr><td><code>let t: 'P' | 'M' = 'M'</code></td><td><code>"P" | "M"</code></td><td>a anotação manda mais que o alargamento</td></tr>
+<tr><td><code>const p = { status: 'aberto' }</code></td><td><code>{ status: string }</code></td><td>a propriedade do objeto não é constante</td></tr>
+<tr><td><code>const p = { status: 'aberto' } as const</code></td><td><code>{ readonly status: "aberto" }</code></td><td>as const mantém os literais e marca tudo como somente leitura</td></tr>
+</tbody>
+</table>
+</div>
+
+<pre class="term">$ npx tsc main.ts &amp;&amp; cat main.js
+
+"use strict";
+let tamanho = 'G';
+console.log(tamanho);
+
+$ node main.js
+G
+</pre>
+<p>Duas linhas de JavaScript para uma anotação de três valores. O tipo literal não vira verificação em
+tempo de execução: ele existe só durante a conferência. Quem garante que ninguém vai gravar
+<code>'XG'</code> no banco é o formulário do site, e é por isso que a validação de dado de fora continua
+sendo necessária mesmo com a lista fechada escrita no código.</p>
+
+<h2>3. União de literais: a lista fechada</h2>
+<p>A forma mais usada é a união de literais de texto. <code>type Tamanho = 'P' | 'M' | 'G'</code> cria um
+nome para a lista, e a partir dali você usa <code>Tamanho</code> em parâmetros, propriedades e retornos.
+Escreveu <code>'XG'</code> em qualquer lugar? O compilador recusa com <code>TS2322</code> e uma mensagem
+que mostra a lista inteira: “Type '\"XG\"' is not assignable to type '\"P\" | \"M\" | \"G\"'”. A lista
+aparecendo na mensagem é uma das melhores coisas dos literais: você não precisa procurar a definição.</p>
+<p>Além de restringir atribuições, a lista fechada melhora o autocompletar. Ao digitar
+<code>tamanho === '</code> dentro de um <code>if</code>, o editor oferece as três opções e nenhuma outra.
+Em um projeto com trinta status de pedido, isso economiza uma consulta à documentação por linha. E, quando
+alguém acrescenta um status novo na união, o compilador passa a apontar todos os <code>switch</code> que
+não o tratam — desde que você tenha o cuidado de tratar o caso restante de forma explícita, como a seção 9
+mostra.</p>
+<p>Uniões de literais também são a base das uniões discriminadas. Um objeto com
+<code>tipo: 'produto' | 'servico'</code> permite comparar <code>item.tipo === 'produto'</code> e, dentro
+do <code>if</code>, o compilador já sabe que o objeto tem as propriedades de produto. Ou seja: os literais
+não servem só para restringir, servem também para <em>provar</em> qual é a forma do objeto em cada trecho
+de código. É a engrenagem que faz narrowing funcionar bem.</p>
+
+<dl class="anatomy">
+<dt>'P' | 'M' | 'G'</dt>
+<dd>A união de literais de texto. Cada membro é um valor exato; o conjunto inteiro é a lista fechada. A
+ordem não importa e a mensagem de erro sempre mostra a lista completa.</dd>
+<dt>type Tamanho = …</dt>
+<dd>O nome da lista. Serve para repetir a união em várias assinaturas e para a mensagem de erro ficar
+curta: o compilador passa a dizer <code>Tamanho</code> em vez dos três literais.</dd>
+<dt>const t = 'M'</dt>
+<dd>Inferência de literal: o tipo é <code>"M"</code>. Só acontece com <code>const</code> e com valor
+primitivo; a partir daí a variável não aceita nenhum outro texto.</dd>
+<dt>as const</dt>
+<dd>Pede que os literais de um objeto ou array sejam preservados e marca tudo como <code>readonly</code>.
+Sem ele, <code>{ status: 'aberto' }</code> vira <code>{ status: string }</code>.</dd>
+<dt>t === 'pago'</dt>
+<dd>Comparação com literal. Se o tipo de <code>t</code> é uma lista que não inclui <code>"pago"</code>, o
+compilador prova que a comparação nunca é verdadeira e avisa com <code>TS2367</code>.</dd>
+</dl>
+
+<div class="cenario">
+<p class="cen-titulo">O status que virou texto livre</p>
+<p>O sistema da Ana tinha <code>status: string</code> e um <code>switch</code> que tratava
+<code>'pago'</code>, <code>'enviado'</code> e <code>'entregue'</code>. Um dia alguém gravou
+<code>'Pago'</code>, com maiúscula. Nada reclamou: para o compilador, era texto como outro qualquer. O
+pedido ficou parado na tela, sem entrar em nenhum ramo do <code>switch</code>. Com
+<code>status: 'novo' | 'pago' | 'enviado' | 'entregue'</code>, a gravação com maiúscula teria sido
+recusada na hora do build.</p>
+</div>
+
+<h2>4. Literais de número e de booleano</h2>
+<p>Não é só texto. Números literais funcionam igual: <code>0 | 5 | 10</code> é o tipo dos descontos que a
+loja aceita, e passar <code>20</code> para uma função que espera essa união dá <code>TS2345</code> com a
+mensagem “Argument of type '20' is not assignable to parameter of type '0 | 5 | 10'”. O caso clássico é a
+função que só aceita alguns valores fixos — desconto, quantidade de parcelas, código de status HTTP — e
+você não quer que o número mágico se espalhe pelo código.</p>
+<p>Booleanos literais são menos conhecidos e muito úteis em uniões discriminadas. O tipo
+<code>{ ok: true; valor: number } | { ok: false; erro: string }</code> descreve o retorno de uma operação
+que pode dar certo ou errado. Dentro de <code>if (resposta.ok === true)</code>, o compilador sabe que
+existe <code>valor</code>; no <code>else</code>, que existe <code>erro</code>. É a mesma ideia da união
+discriminada, com o discriminante sendo um booleano em vez de um texto. O guia volta nisso na aula de
+uniões discriminadas, mas vale saber que esse formato existe desde o primeiro dia.</p>
+<p>Cuidado com um detalhe de sintaxe: a união <code>boolean</code> normal aceita <code>true</code> e
+<code>false</code>, mas não serve como discriminante, porque comparar <code>ok === true</code> com o tipo
+<code>boolean</code> não estreita nada. O que estreita é o literal <code>true</code>. É a diferença entre
+um campo que pode ser qualquer booleano e um campo que é exatamente <code>true</code> naquele formato.</p>
+
+<h2>5. O objeto que alarga as propriedades</h2>
+<p>Este é o erro que mais aparece em código novo. A Ana escreve
+<code>const pedido = { status: 'aberto' }</code> e depois passa <code>pedido</code> para uma função que
+espera <code>{ status: 'aberto' | 'pago' }</code>. O compilador recusa com <code>TS2345</code>:
+“Argument of type '{ status: string; }' is not assignable to parameter of type '{ status: \"aberto\" |
+\"pago\"; }'. Types of property 'status' are incompatible.” O valor é <code>"aberto"</code>, mas o tipo
+inferido é <code>string</code> — e <code>string</code> não cabe numa lista fechada.</p>
+<p>Existem três consertos. O primeiro é anotar a variável na declaração:
+<code>const pedido: { status: 'aberto' | 'pago' } = { status: 'aberto' }</code>. O segundo é usar
+<code>as const</code> no objeto, que congela todos os literais de uma vez e marca as propriedades como
+somente leitura. O terceiro é passar o objeto literal direto na chamada, sem variável intermediária — nesse
+caso o compilador confere contra o tipo esperado e aceita, porque não há tipo alargado no meio.</p>
+<p>Vale entender por que o terceiro conserto funciona, porque ele ensina a diferença entre tipo declarado
+e tipo inferido. Sem a variável intermediária, o objeto literal é conferido diretamente contra o tipo que
+a função espera; não há um tipo alargado no meio do caminho para atrapalhar. É a mesma razão pela qual
+passar <code>'M'</code> direto para uma função que espera <code>'P' | 'M' | 'G'</code> compila, enquanto
+uma variável <code>let tamanho = 'M'</code> não compila.</p>
+<p>O <code>as const</code> merece um aviso: ele é uma asserção, mas do tipo seguro — não mente sobre o
+formato, só pede que os literais sejam preservados. O efeito colateral é que tudo fica
+<code>readonly</code>, então <code>pedido.status = 'pago'</code> passa a dar <code>TS2540</code>. Para
+tabelas de configuração, é exatamente o que se quer; para um objeto que vai mudar de estado, a anotação
+explícita é melhor. A aula de <code>as const</code>, no nível 2, explora os dois lados.</p>
+
+<div class="cenario">
+<p class="cen-titulo">O <code>as const</code> que congelou o carrinho</p>
+<p>A Ana colocou <code>as const</code> na configuração da loja para preservar os literais e gostou do
+resultado. Na semana seguinte aplicou o mesmo truque no carrinho e estranhou o <code>TS2540</code> ao
+mudar a quantidade: “Cannot assign to 'quantidade' because it is a read-only property”. O
+<code>as const</code> não distingue configuração de estado — congela tudo. Para o carrinho, o certo era a
+anotação explícita com a união de literais.</p>
+</div>
+
+<h2>6. Comparação que nunca acontece: TS2367</h2>
+<p>Se o tipo é o valor, o compilador consegue provar coisas sobre comparações. <code>const situacaoPedido =
+'pago'</code> tem tipo <code>"pago"</code>; comparar com <code>'pendente'</code> é comparar duas listas que
+não se cruzam, e o compilador avisa com <code>TS2367</code>: “This comparison appears to be unintentional
+because the types '\"pago\"' and '\"pendente\"' have no overlap”. Traduzindo: “essa comparação parece
+engano, porque os dois valores não têm nada em comum”.</p>
+<p>O valor desse aviso é enorme. Ele pega o <code>if</code> que nunca executa, a constante que ficou com o
+valor errado, a checagem que virou código morto depois de uma refatoração. Em código de verdade, a
+mensagem aparece quando você compara um literal com outro literal diferente, ou quando compara uma união
+com um valor que não está nela. E aparece também quando você compara o resultado de <code>typeof</code>
+com um texto que não é um dos oito possíveis — a aula de narrowing com <code>typeof</code> mostra isso com
+o painel na frente.</p>
+<p>Nem toda comparação entre tipos diferentes dá erro: <code>'pago' === 'pendente'</code> dá, mas
+<code>string === 'pendente'</code> não, porque um texto qualquer pode ser igual a qualquer coisa. O aviso
+só vem quando o compilador tem certeza de que não há interseção. É por isso que ele é confiável: não é
+palpite, é prova. Quando você vir <code>TS2367</code>, quase sempre o problema é o tipo de uma das
+variáveis, não a comparação em si.</p>
+
+<div class="tryts" data-goal="ok:;;js:let tamanho = 'G'">
+  <p class="try-task">A variável só aceita <code>'P'</code>, <code>'M'</code> ou <code>'G'</code>, e o
+  código guarda <code>'XG'</code>: o compilador recusa com <code>TS2322</code>. Troque pelo tamanho
+  válido <code>'G'</code> e confira no painel que o JavaScript emitido ficou sem a anotação — só
+  <code>let tamanho = 'G'</code>.</p>
+<pre class="ts">let tamanho: 'P' | 'M' | 'G' = 'XG';
+
+console.log(tamanho);
+</pre>
+<pre class="out">
+diagnósticos
+  TS2322 · linha 1, coluna 5 · Type '"XG"' is not assignable to type '"P" | "M" | "G"'.
+js emitido
+  "use strict";
+  let tamanho = 'XG';
+  console.log(tamanho);
+rodou
+  XG
+</pre>
+<pre class="solucao">let tamanho: 'P' | 'M' | 'G' = 'G';
+
+console.log(tamanho);
+</pre>
+</div>
+
+<h2>7. O literal que se perde no caminho</h2>
+<p>Quando um valor literal entra numa função cujo parâmetro está anotado como <code>string</code>, o
+literal vira texto comum. É o alargamento acontecendo na fronteira. Isso é correto — a função aceita
+qualquer texto —, mas custa caro quando a função usa o parâmetro para indexar um objeto de chaves
+conhecidas. O compilador avisa com <code>TS7053</code>: “Element implicitly has an 'any' type because
+expression of type 'string' can't be used to index type '{ P: number; M: number; G: number; }'”.</p>
+<p>O conserto é anotar o parâmetro com a união de literais: <code>function prazo(tamanho: 'P' | 'M' | 'G'):
+number</code>. Aí a função aceita só as três chaves, a indexação é segura, e a chamada com
+<code>'MEDIO'</code> passa a ser recusada na hora — o que é muito melhor do que descobrir no cálculo do
+frete que a tabela não tinha aquela chave. A caixa abaixo mostra os dois lados: com <code>string</code>,
+compila com erro e imprime <code>prazo</code> vazio; com a união, compila limpo e imprime
+<code>prazo 5</code>.</p>
+<p>Esse padrão tem nome: o parâmetro de uma função deve ser tão estreito quanto o uso que ela faz dele. Se
+a função só funciona com três valores, o contrato tem de dizer “três valores”. Anotar <code>string</code>
+por preguiça transfere para quem chama a responsabilidade de saber quais textos servem — e quem chama
+nunca sabe.</p>
+
+<div class="tryts" data-goal="rodou:prazo 5">
+  <p class="try-task">A função recebe <code>string</code> e usa o parâmetro como chave da tabela de prazos:
+  isso dá <code>TS7053</code> e o console imprime o prazo vazio. Anote o parâmetro com a união
+  <code>'P' | 'M' | 'G'</code> e chame com <code>'M'</code>, até aparecer <code>prazo 5</code>.</p>
+<pre class="ts">function prazo(tamanho: string): number {
+  const prazos = { P: 7, M: 5, G: 3 };
+  return prazos[tamanho];
+}
+
+console.log('prazo', prazo('MEDIO'));
+</pre>
+<pre class="out">
+diagnósticos
+  TS7053 · linha 3, coluna 10 · Element implicitly has an 'any' type because expression of type 'string' can't be used to index type '{ P: number; M: number; G: number; }'. No index signature with a parameter of type 'string' was found on type '{ P: number; M: number; G: number; }'.
+js emitido
+  "use strict";
+  function prazo(tamanho) {
+      const prazos = { P: 7, M: 5, G: 3 };
+      return prazos[tamanho];
+  }
+  console.log('prazo', prazo('MEDIO'));
+rodou
+  prazo
+</pre>
+<pre class="solucao">function prazo(tamanho: 'P' | 'M' | 'G'): number {
+  const prazos = { P: 7, M: 5, G: 3 };
+  return prazos[tamanho];
+}
+
+console.log('prazo', prazo('M'));
+</pre>
+</div>
+
+<h2>8. Os erros desta aula, um por um</h2>
+<p>Quatro códigos contam a história. <code>TS2322</code> é o valor fora da lista numa atribuição — o caso
+do <code>'XG'</code> no tamanho. <code>TS2345</code> é o mesmo problema com um argumento: você chamou a
+função com um literal que ela não aceita. <code>TS2367</code> é a comparação sem interseção, prenúncio de
+código morto. <code>TS7053</code> é a indexação com <code>string</code> onde a tabela tem chaves
+conhecidas, consequência típica de um literal que se perdeu no caminho.</p>
+<p>Há também dois avisos que não são erro, mas confundem. O primeiro é o alargamento silencioso: você
+escreveu <code>'M'</code>, o tipo virou <code>string</code>, e nada reclamou — até a hora em que a lista
+fechada foi necessária. O segundo é o <code>as const</code> aplicado sem pensar, que transforma o objeto
+em somente leitura e faz a próxima atribuição dar <code>TS2540</code>. Nos dois casos a mensagem aparece
+longe da causa, e a causa está na declaração.</p>
+<p>Para conferir o tipo que o compilador inferiu, passe o mouse sobre a variável no editor, ou use o
+comando de dicas inline. Ver <code>"M"</code> em vez de <code>string</code> ao lado da variável é a
+diferença entre entender o que está acontecendo e adivinhar. No terminal, <code>tsc --noEmit</code> não
+mostra tipos inferidos; para isso existe o editor e, em último caso, um erro provocado de propósito.</p>
+
+<pre class="term">$ npx tsc --noEmit
+
+main.ts:1:5 - error TS2322: Type '"XG"' is not assignable to type '"P" | "M" | "G"'.
+
+1 let tamanho: 'P' | 'M' | 'G' = 'XG';
+      ~~~~~~~
+
+Found 1 error in the same file.
+</pre>
+<p>A mensagem mostra o valor que você escreveu entre aspas duplas e a lista permitida logo depois. Note que
+o <code>tsc</code> aponta a coluna do <em>nome</em> da variável, não do valor — a declaração inteira é que
+está sendo conferida. Ler “Type '\"XG\"'” com as aspas duplas ajuda a não confundir com o valor real:
+apesar daqui parecer um texto qualquer, aquilo é um <em>tipo</em> literal.</p>
+
+<h2>9. Literais ou enum?</h2>
+<p>O TypeScript tem <code>enum</code>, e muita gente migrando de C# ou Java vai direto nele. Para listas
+fechadas de texto, os literais costumam ser a melhor escolha: não geram código nenhum no JavaScript, não
+criam um objeto em tempo de execução, não têm o problema histórico de enum numérico aceitar qualquer
+número, e a mensagem de erro mostra a lista inteira. A aula de <code>enum</code> compara os dois com
+calma, mas o resumo é: comece com literais, migre para <code>enum</code> se precisar de valores
+calculados ou de um objeto em tempo de execução.</p>
+<p>Há um lugar em que os literais brilham de verdade: o <code>switch</code> exaustivo. Se o tipo é
+<code>'novo' | 'pago' | 'enviado'</code> e você trata os três casos com <code>return</code>, a função
+compila. Se acrescentar <code>'cancelado'</code> na união, o compilador passa a reclamar que a função pode
+devolver <code>undefined</code> — porque o novo caso escapa do <code>switch</code>. Esse é o aviso mais
+útil que existe em código de regra de negócio: ele diz “você mudou a lista e esqueceu de tratar o caso
+novo”.</p>
+<p>O truque para transformar isso em erro explícito é a checagem de <code>never</code>, que pertence ao
+nível 2 e não é obrigatória agora. O que vale guardar nesta aula é a ideia: quando o tipo é uma lista
+fechada, o compilador consegue provar que você cobriu todos os casos — e cobra quando não cobriu. Isso não
+acontece com <code>string</code>, nunca.</p>
+
+<div class="tryts" data-goal="erro:TS2367">
+  <p class="try-task">A variável está anotada como <code>string</code>, então comparar com
+  <code>'pendente'</code> é permitido e nada reclama. Troque por <code>const</code> sem anotação — agora o
+  tipo é o literal <code>"pago"</code> e a comparação impossível vira <code>TS2367</code>.</p>
+<pre class="ts">let situacaoPedido: string = 'pago';
+
+if (situacaoPedido === 'pendente') {
+  console.log('cobrar');
+}
+</pre>
+<pre class="out">
+diagnósticos
+  nenhum — compila sem erro
+js emitido
+  "use strict";
+  let situacaoPedido = 'pago';
+  if (situacaoPedido === 'pendente') {
+      console.log('cobrar');
+  }
+rodou
+  (sem saída no console)
+</pre>
+<pre class="solucao">const situacaoPedido = 'pago';
+
+if (situacaoPedido === 'pendente') {
+  console.log('cobrar');
+}
+</pre>
+</div>
+
+<div class="cenario">
+<p class="cen-titulo">A tabela de frete que indexava com texto solto</p>
+<p>A função de frete recebia <code>tamanho: string</code> e consultava uma tabela de três chaves. Tudo
+compilou por meses — o <code>TS7053</code> só aparece com <code>noImplicitAny</code>, que faz parte do
+<code>strict</code> —, até alguém chamar com <code>'medio'</code>, sem acento e sem maiúscula. O frete
+saiu como <code>undefined</code> e a etiqueta foi impressa sem valor. Com a união
+<code>'P' | 'M' | 'G'</code> no parâmetro, a chamada errada nem chegaria ao build.</p>
+</div>
+
+<h2>10. Regras práticas para a loja da Ana</h2>
+<p>Três hábitos resolvem o assunto. Primeiro: <strong>dê nome às listas fechadas</strong> com
+<code>type</code>, e use o nome em todo lugar — parâmetro, propriedade, retorno. Segundo:
+<strong>anote na declaração</strong> quando o valor mora num objeto e vai passar por funções; deixar o
+compilador alargar e consertar depois custa mais caro. Terceiro: <strong>comece com literais</strong> e só
+troque por <code>enum</code> quando houver um motivo concreto, porque o literal não deixa rastro no
+JavaScript emitido.</p>
+<p>Um cuidado com a ordem de leitura: <code>let x: 'P' | 'M' = 'M'</code> tem três pedaços e cada um
+significa algo. <code>let</code> diz que pode mudar; <code>'P' | 'M'</code> diz o que pode entrar; o
+<code>'M'</code> do fim é o valor inicial. Trocar um deles muda o tipo do resultado. Quem escreve
+<code>const x: 'P' | 'M' = 'M'</code> ganha a garantia de que a variável nunca muda, e a mensagem de erro
+passa a ser ainda mais precisa.</p>
+<p>Por último, lembre que literal é tipo, não valor. <code>'P'</code> com aspas na posição de tipo é o
+tipo literal; <code>'P'</code> na posição de valor é o texto. O compilador decide pela posição, e a mesma
+aspa aparece nos dois lados — é por isso que a mensagem de erro mostra <code>'"P"'</code>, com aspas
+duplas por fora e simples por dentro. Estranho na primeira vez, óbvio na terceira.</p>
+
+<div class="table-wrap">
+<table class="ref">
+<thead><tr><th>Código</th><th>O que aconteceu</th><th>Conserto típico</th></tr></thead>
+<tbody>
+<tr><td><code>TS2322</code></td><td>valor fora da lista de literais</td><td>usar um dos valores válidos ou ampliar a união</td></tr>
+<tr><td><code>TS2345</code></td><td>argumento fora da lista, ou objeto alargado</td><td>anotar a variável, <code>as const</code> ou passar o literal direto</td></tr>
+<tr><td><code>TS2367</code></td><td>comparação sem interseção possível</td><td>revisar o valor ou o tipo de uma das variáveis</td></tr>
+<tr><td><code>TS7053</code></td><td>indexação com <code>string</code> em objeto de chaves conhecidas</td><td>trocar o parâmetro pela união de literais</td></tr>
+<tr><td><code>TS2540</code></td><td>atribuição a propriedade de objeto <code>as const</code></td><td>tirar o <code>as const</code> ou não atribuir</td></tr>
+</tbody>
+</table>
+</div>
+
+<div class="exercise">
+<p class="ex-titulo">Complete as listas fechadas</p>
+<div class="ex-code">type Tamanho = "P" <input data-answer="|"> "M" | "G";
+type Desconto = 0 <input data-answer="|"> 5 | 10;
+
+const pedido: { status: "aberto" | "pago" } = { status: <input data-answer="&quot;aberto&quot;"> };
+
+const tabela = { P: 7, M: 5, G: 3 } as <input data-answer="const">;
+
+function prazo(t: Tamanho): number {
+  return tabela[t];
+}
+
+console.log(prazo(<input data-answer="&quot;M&quot;">));
+</div>
+<p class="ex-dica">Dica: a lista de literais é uma união, então usa a barra. O valor inicial do pedido tem
+de ser um dos literais declarados. O <code>as const</code> mantém os literais da tabela, e a chamada
+precisa de um tamanho válido entre aspas.</p>
+</div>
+
+<div class="mc" data-answer="3"><p class="mc-q">1. Qual é o tipo inferido de <code>const forma =
+'entrega'</code>?</p>
+<label><input type="radio" name="q1"> <code>string</code></label>
+<label><input type="radio" name="q1"> <code>any</code></label>
+<label><input type="radio" name="q1"> <code>"entrega"</code></label>
+</div>
+<div class="mc" data-answer="1"><p class="mc-q">2. Por que <code>const pedido = { status: 'aberto' }</code>
+dá problema ao passar para uma função que espera <code>{ status: 'aberto' | 'pago' }</code>?</p>
+<label><input type="radio" name="q2"> porque a propriedade foi alargada para <code>string</code></label>
+<label><input type="radio" name="q2"> porque objeto literal nunca é compatível com união</label>
+<label><input type="radio" name="q2"> porque <code>const</code> impede passar objetos para funções</label>
+</div>
+<div class="mc" data-answer="2"><p class="mc-q">3. O que o <code>TS2367</code> está dizendo?</p>
+<label><input type="radio" name="q3"> que a comparação foi feita com <code>==</code> em vez de
+<code>===</code></label>
+<label><input type="radio" name="q3"> que os dois lados da comparação não têm nenhum valor em comum</label>
+<label><input type="radio" name="q3"> que a variável não foi inicializada</label>
+</div>
+
+<h2>Resumo</h2>
+<p>Tipo literal é o valor usado como tipo: <code>'M'</code>, <code>42</code>, <code>true</code>. Sozinho
+ele é rígido demais; em união, vira a lista fechada que descreve um domínio —
+<code>'P' | 'M' | 'G'</code>, <code>0 | 5 | 10</code>, <code>'novo' | 'pago' | 'enviado'</code>. O
+compilador mantém o literal quando o valor é constante (<code>const</code>) ou quando a anotação pede, e
+alarga para o tipo geral em <code>let</code> e nas propriedades de objetos; <code>as const</code> congela
+tudo e marca como somente leitura. Com listas fechadas, o compilador consegue provar coisas: recusa valor
+fora da lista (<code>TS2322</code>, <code>TS2345</code>), avisa de comparação impossível
+(<code>TS2367</code>) e denuncia indexação insegura (<code>TS7053</code>). Anote os parâmetros com a lista
+de literais em vez de <code>string</code> sempre que a função só funcionar com alguns valores — é isso que
+leva o erro para a linha de quem chamou. Na próxima aula você começa a estreitar uniões de verdade,
+começando por <code>typeof</code>, que é a ferramenta mais usada para descobrir qual dos lados está na
+mão.</p>
+
+<div class="pager"></div>
+</div>
+</main>
+</div>
+
+<script src="assets/site.js"></script>
+</body>
+</html>

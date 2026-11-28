@@ -1,0 +1,425 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>TS2531: objeto possivelmente nulo | Guia TypeScript</title>
+<meta name="description" content="TS2531 no TypeScript: por que a mensagem fala Object em vez do nome, de onde vem o null, como resolver com if, optional chaining e por que o ! não conserta.">
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="assets/style.css">
+<script>(function(){try{var t=localStorage.getItem("tema");if(t)document.documentElement.setAttribute("data-theme",t);}catch(e){}})();</script>
+</head>
+<body>
+<div class="layout">
+<nav class="sidebar" id="sidebar" aria-label="Tópicos"></nav>
+<main class="main">
+<div class="content">
+<div class="pager"></div>
+
+<h1>TS2531: objeto possivelmente <span class="hl">nulo</span></h1>
+<p class="intro">A loja da Ana tem uma função de busca que devolve o produto ou <code>null</code> quando não
+acha. Numa tarde, ela chamou <code>buscar('bolo').preco</code> e o terminal respondeu
+<code>TS2531 · Object is possibly 'null'</code>. Repare no detalhe que confunde todo mundo: a mensagem não
+diz o nome do produto nem o da variável, diz <em>Object</em>. Isso não é descuido do compilador — é uma pista
+sobre onde o acesso acontece. Esta aula explica por que o TS2531 aparece naquele formato, de onde vem o
+<code>null</code>, como tratar o caso ausente com <code>if</code> e com <code>?.</code>, e por que o
+<code>!</code> parece resolver sem resolver.</p>
+
+<div class="note">
+<strong>Você vai aprender</strong>
+<ul>
+  <li>O que o TS2531 está dizendo e por que a mensagem fala <code>Object</code>.</li>
+  <li>As quatro fontes de <code>null</code> mais comuns num código de loja.</li>
+  <li>Como resolver com checagem explícita, retorno antecipado e optional chaining.</li>
+  <li>A diferença entre <code>null</code> e <code>undefined</code> no contrato de uma função.</li>
+  <li>A família 2531, 2532, 2533, 18047 e 18048 — e por que convivem.</li>
+  <li>Quando o conserto certo é mudar a função, não o ponto de uso.</li>
+</ul>
+</div>
+
+<h2>1. O que o TS2531 está dizendo</h2>
+<p>“Object is possibly 'null'” quer dizer que a expressão à esquerda do ponto pode valer <code>null</code>, e
+você tentou acessar uma propriedade como se ela fosse um objeto garantido. O compilador não está dizendo que
+o seu código vai quebrar; está dizendo que ele <em>pode</em> quebrar, porque o tipo inclui a ausência. Em
+termos práticos: em algum lugar do tipo está escrito <code>| null</code>, e ninguém tratou esse caso antes do
+acesso.</p>
+<p>É o mesmo tema do TS18048, com uma diferença de vocabulário e de diagnóstico. O 18048 fala de
+<code>undefined</code> e costuma citar o nome do valor; o 2531 fala de <code>null</code> e usa a palavra
+genérica <em>Object</em>. As duas situações são ausências, e as duas resolvem com <code>if</code>,
+<code>??</code> e <code>?.</code>, mas a leitura da mensagem é diferente e vale conhecer as duas.</p>
+<p>Uma consequência importante: o TS2531 só existe com o <code>strictNullChecks</code> ligado, que vem no
+pacote <code>strict</code>. Sem ele, <code>null</code> é atribuível a tudo, o aviso desaparece e o programa
+quebra em tempo de execução com a mensagem “cannot read properties of null” — a mesma frase, só que na frente
+do cliente e sem número de linha para ajudar.</p>
+
+<h2>2. Por que a mensagem diz <em>Object</em></h2>
+<p>Aqui está a parte que parece bug e não é. O compilador tem duas redações para o mesmo problema: uma em que
+ele cita o nome do valor, como <code>'cupom' is possibly 'null'</code> (código TS18047), e outra genérica,
+“object is possibly 'null'” (código TS2531). Ele usa a genérica quando a expressão não tem um nome simples
+para citar — uma chamada de função, um acesso por índice, um encadeamento.</p>
+<p>Por isso <code>buscar('bolo').preco</code> dá TS2531: o que pode ser <code>null</code> é o resultado da
+chamada, que não tem nome. Já <code>const achado = buscar('bolo')</code> seguido de <code>achado.preco</code>
+dá TS18047, porque agora existe um nome. O mesmo problema, dois códigos, dependendo de como você escreveu a
+linha. Quem conserta não precisa decorar isso, mas quem pesquisa no Google precisa — e é por isso que as duas
+mensagens aparecem juntas em qualquer dúvida sobre nulidade.</p>
+
+<pre class="term">$ npx tsc --noEmit
+
+main.ts:5:13 - error TS2531: Object is possibly 'null'.
+
+5 console.log(buscar('bolo').preco);
+              ~~~~~~~~~~~~~~~~
+
+Found 1 error in main.ts:5
+</pre>
+<p>A sublinha cobre a chamada inteira, não só o <code>preco</code>: o que pode ser nulo é o retorno de
+<code>buscar</code>. Esse é o recado visual do TS2531 — ele marca a expressão sem nome que produziu o valor,
+enquanto o 18047 marca o identificador. Nos dois casos a linha do erro é a mesma, e o conserto também:
+descobrir o que fazer quando o valor for <code>null</code>.</p>
+
+<dl class="anatomy">
+<dt>Object</dt>
+<dd>A palavra genérica que substitui o nome quando a expressão é uma chamada, um índice ou uma cadeia. Não é
+falta de informação: é o compilador avisando que o valor suspeito é o resultado daquela expressão.</dd>
+<dt>is possibly 'null'</dt>
+<dd>“é possivelmente nulo”. O tipo do valor inclui <code>| null</code>. Possibilidade, não certeza: em muitos
+dias o <code>find</code> acha e o acesso funciona.</dd>
+<dt>buscar('bolo')</dt>
+<dd>A expressão sublinhada. Se você separasse em duas linhas —
+<code>const achado = buscar('bolo')</code> —, o código mudaria para TS18047 e a mensagem passaria a citar
+<code>'achado'</code>.</dd>
+<dt>main.ts:5:13</dt>
+<dd>Linha e coluna do acesso. O valor nasceu antes, na chamada, e está correto: o problema é usar sem
+verificar.</dd>
+<dt>~~~~ (tils)</dt>
+<dd>Cobrem a expressão inteira. Em <code>a().b().c</code>, é o que mostra qual elo devolveu a possibilidade de
+nulo.</dd>
+<dt>TS2531</dt>
+<dd>O número para buscar. Também aparece em projetos antigos para casos que hoje sairiam como TS18047; a
+diferença é só a redação.</dd>
+</dl>
+
+<h2>3. De onde vem o <code>null</code></h2>
+<p>Quatro fontes cobrem quase tudo na loja da Ana. A primeira é a <strong>função que declara</strong>
+<code>| null</code> no retorno, como <code>buscarProduto()</code>: quem escreveu sabia que pode não achar e
+disse isso no tipo. A segunda é o <strong>índice de array</strong>, quando a lista é declarada com
+<code>| null</code> em cada posição — comum em lista de cupons em que a posição existe, mas o valor pode ser
+nulo.</p>
+<p>A terceira é o <strong>dado que chega de fora</strong>: JSON com <code>null</code> explícito, coluna
+anulável no banco, campo que a API devolve como <code>null</code> em vez de omitir. A quarta é o
+<strong>cache e os mapas</strong>: <code>Map.get</code> devolve <code>undefined</code>, mas muita gente
+declara <code>| null</code> no próprio tipo de propósito, para deixar claro que “não achou” é uma resposta
+válida.</p>
+<p>Repare que em nenhuma das quatro o compilador inventou o <code>null</code>. Ele só está repetindo uma
+decisão que existe no tipo — do colega, do banco ou sua, de três meses atrás. Discutir com a mensagem não
+muda o tipo; tratar o caso, sim.</p>
+
+<div class="table-wrap">
+<table class="ref">
+<thead><tr><th>Fonte de <code>null</code></th><th>Exemplo de tipo</th><th>Conserto típico</th></tr></thead>
+<tbody>
+<tr><td>função que pode não achar</td><td><code>(): Produto | null</code></td><td>checar o retorno antes de usar</td></tr>
+<tr><td>índice de lista com nulos</td><td><code>({ codigo: string } | null)[]</code></td><td><code>cupons[1]?.codigo</code></td></tr>
+<tr><td>campo anulável vindo de fora</td><td><code>cupom: Cupom | null</code></td><td>validar na fronteira</td></tr>
+<tr><td>cache que devolve ausência</td><td><code>Cupom | null</code></td><td><code>??</code> com valor padrão</td></tr>
+<tr><td>parâmetro opcional com <code>| null</code></td><td><code>desconto: number | null</code></td><td>checar antes da conta</td></tr>
+</tbody>
+</table>
+</div>
+
+<div class="cenario">
+<p class="cen-titulo">O cupom que expirou às 18h</p>
+<p>A busca de cupom devolvia <code>Cupom | null</code> — nulo quando o código não existia ou tinha vencido. Às
+dezoito horas, o cupom do café da tarde venceu e a tela quebrou com “cannot read properties of null”. O
+compilador tinha avisado meses antes, no TS2531, e alguém tinha calado com <code>!</code> porque “sempre
+achava”. O conserto foi um <code>if</code> de três linhas mostrando “cupom vencido” na tela.</p>
+</div>
+
+<div class="tryts" data-goal="erro:TS2531;;js:console.log(cupons[1].codigo)">
+  <p class="try-task">A lista de cupons tem uma posição nula e o acesso usa <code>?.</code>, então compila.
+  Provoque o erro: troque <code>cupons[1]?.codigo</code> por <code>cupons[1].codigo</code> e confirme o
+  TS2531 no painel. Note que a mensagem fala <em>Object</em>, porque o valor suspeito é o índice, não um
+  nome.</p>
+<pre class="ts">const cupons: ({ codigo: string } | null)[] = [{ codigo: 'CAFE10' }, null];
+
+console.log(cupons[1]?.codigo ?? 'sem cupom');
+</pre>
+<pre class="out">
+diagnósticos
+  nenhum — compila sem erro
+js emitido
+  "use strict";
+  const cupons = [{ codigo: 'CAFE10' }, null];
+  console.log(cupons[1]?.codigo ?? 'sem cupom');
+rodou
+  sem cupom
+</pre>
+<pre class="solucao">const cupons: ({ codigo: string } | null)[] = [{ codigo: 'CAFE10' }, null];
+
+console.log(cupons[1].codigo);
+</pre>
+</div>
+
+<h2>4. Checar antes de usar</h2>
+<p>O conserto mais direto é perguntar. <code>if (achado === null) { … } else { … }</code> resolve o
+diagnóstico porque, dentro do <code>else</code>, o compilador sabe que <code>achado</code> não é
+<code>null</code> — o tipo foi estreitado. O mesmo vale para <code>if (!achado)</code>, com uma ressalva que
+aparece na seção 6, e para a comparação com <code>== null</code>, que pega <code>null</code> e
+<code>undefined</code> de uma vez.</p>
+<p>O padrão que a Ana prefere é o retorno antecipado, porque ele deixa o caminho feliz alinhado à esquerda e
+sem aninhamento. Primeiro você trata o caso ruim e sai — <code>if (produto === null) { return 'não
+encontrado'; }</code> —, e o resto da função trabalha com o objeto garantido. Em relatório com quinze
+produtos, isso economiza dois níveis de indentação e uma leitura difícil.</p>
+<p>Um detalhe que ajuda a escolher: checagem explícita serve quando a ausência muda o que o programa faz —
+mostra outra tela, pula o item, registra um aviso. Se a ausência tem um valor padrão aceitável, o
+<code>??</code> resolve em uma linha e o <code>if</code> vira cerimônia. Decidir isso é trabalho seu, não do
+compilador.</p>
+
+<div class="tryts" data-goal="ok:;;rodou:sem preço">
+  <p class="try-task">A função devolve <code>null</code> quando não acha o produto, e o acesso é direto no
+  retorno. Guarde o resultado, trate o caso nulo e faça o painel imprimir <code>sem preço</code> — com zero
+  diagnósticos.</p>
+<pre class="ts">function buscar(nome: string): { preco: number } | null {
+  return nome === 'café' ? { preco: 32.9 } : null;
+}
+
+console.log(buscar('bolo').preco);
+</pre>
+<pre class="out">
+diagnósticos
+  TS2531 · linha 5, coluna 13 · Object is possibly 'null'.
+js emitido
+  "use strict";
+  function buscar(nome) {
+      return nome === 'café' ? { preco: 32.9 } : null;
+  }
+  console.log(buscar('bolo').preco);
+rodou
+  ⨯ Cannot read properties of null (reading 'preco')
+</pre>
+<pre class="solucao">function buscar(nome: string): { preco: number } | null {
+  return nome === 'café' ? { preco: 32.9 } : null;
+}
+
+const achado = buscar('bolo');
+
+console.log(achado === null ? 'sem preço' : achado.preco);
+</pre>
+</div>
+
+<h2>5. Optional chaining e valor padrão</h2>
+<p>Quando a ausência é esperada e o resultado pode ser “nada”, o <code>?.</code> é a ferramenta certa.
+<code>buscar('bolo')?.preco</code> devolve <code>number | undefined</code> sem erro: se o retorno for
+<code>null</code>, a expressão inteira vira <code>undefined</code> e nada é acessado. Combinado com
+<code>??</code>, você fecha o tipo: <code>buscar('bolo')?.preco ?? 'sem preço'</code> é sempre
+<code>number | string</code>, sem nulidade.</p>
+<p>Vale entender a diferença de fundo: <code>?.</code> não conserta a ausência, ele a propaga. O valor
+continua podendo ser <code>undefined</code> depois da expressão, e o próximo uso vai precisar de outra
+decisão. Isso é bom quando há uma cadeia longa de opcionais — <code>pedido?.cliente?.endereco?.rua</code> — e
+ruim quando você usa <code>?.</code> em três linhas seguidas só para calar o compilador.</p>
+<p>Há uma sutileza do encadeamento opcional que pega quem vem de JavaScript: em <code>a?.b.c</code> a
+verificação vale só para <code>a</code>. Se <code>a</code> existir mas <code>a.b</code> for nulo, o acesso a
+<code>c</code> quebra — e o compilador avisa com TS18047 em <code>'a.b'</code>. Para proteger os dois elos é
+preciso <code>a?.b?.c</code>: cada ponto de interrogação cobre o valor imediatamente à sua esquerda.</p>
+
+<h2>6. <code>null</code> ou <code>undefined</code>?</h2>
+<p>Os dois representam ausência e o JavaScript trata quase igual — quase. <code>null</code> é ausência
+<em>explícita</em>: alguém decidiu devolver nulo, e o tipo diz isso. <code>undefined</code> é ausência
+<em>implícita</em>: a propriedade não foi preenchida, o parâmetro não foi passado, o array não tinha aquele
+índice. Na prática, a convenção que este guia segue é: para retorno de função que “não achou”, use
+<code>| null</code>; para campo que pode não ter sido preenchido, use <code>?</code>, que produz
+<code>undefined</code>.</p>
+<p>Essa divisão tem uma consequência na hora de comparar. <code>if (!valor)</code> é falso para
+<code>null</code>, <code>undefined</code>, <code>0</code>, <code>''</code> e <code>false</code> — e para um
+desconto de zero, isso é bug. <code>if (valor === null)</code> só pega nulo.
+<code>if (valor == null)</code>, com dois sinais de igual, pega nulo e indefinido, e é a única comparação
+frouxa que o guia aceita, justamente por ser curta e correta para o caso.</p>
+<p>Quando você mistura os dois no mesmo tipo — <code>Cupom | null | undefined</code> —, o diagnóstico muda de
+novo: sai como <strong>TS2533</strong>, “object is possibly 'null' or 'undefined'”. A leitura é a mesma, e o
+conserto também; só o número é diferente. Por isso a tabela da seção 8 vale como mapa.</p>
+
+<div class="cenario">
+<p class="cen-titulo">O “null” que virou texto</p>
+<p>O banco da Ana mandava <code>null</code> quando o cupom não tinha validade. Alguém converteu tudo para
+texto com <code>String(cupom.validade)</code> e o campo passou a ser a palavra <code>"null"</code>, que é
+verdadeira em <code>if</code> e aparece na tela do cliente. Nenhum erro de compilação, porque o tipo virou
+<code>string</code>. Fronteira de dado é lugar de checar, não de converter no escuro.</p>
+</div>
+
+<h2>7. Por que o <code>!</code> não conserta</h2>
+<p>O ponto de exclamação depois do valor — <code>buscar('bolo')!.preco</code> — é uma asserção: “confie em mim,
+isto não é nulo”. O TS2531 desaparece imediatamente, e o programa continua igual. Se a busca não achar, a
+linha quebra em tempo de execução com “cannot read properties of null”, exatamente como quebraria sem o
+<code>!</code>. Você trocou um aviso em tempo de compilação por um travamento em produção.</p>
+<p>O pior é o efeito colateral no restante do código: o tipo da expressão perde o <code>| null</code>, e quem
+vem depois acredita que o valor é garantido. Um <code>!</code> no começo de uma função contamina cinco usos
+adiante, todos protegidos por uma promessa que ninguém cumpriu. Quando aparece um bug de nulo em produção num
+arquivo cheio de <code>!</code>, a busca começa por eles — porque foram eles que apagaram o mapa.</p>
+<p>Existe um caso em que o <code>!</code> é defensável: quando a checagem aconteceu de um jeito que o
+compilador não consegue analisar — dentro de um callback, depois de um filtro com type guard próprio. Aí ele
+registra uma certeza real. A diferença entre os dois usos é simples de testar: se você não sabe explicar em
+uma frase por que o valor existe, o <code>!</code> está mentindo.</p>
+
+<div class="tryts" data-goal="ok:;;rodou:sem cupom">
+  <p class="try-task">O <code>!</code> silencia o compilador e o programa quebra em tempo de execução: o
+  painel mostra o erro no caos. Troque a asserção por uma checagem de verdade e faça o painel imprimir
+  <code>sem cupom</code>, sem diagnóstico.</p>
+<pre class="ts">function lerCupom(txt: string): { desconto: number } | null {
+  return txt ? { desconto: 10 } : null;
+}
+
+console.log(lerCupom('')!.desconto);
+</pre>
+<pre class="out">
+diagnósticos
+  nenhum — compila sem erro
+js emitido
+  "use strict";
+  function lerCupom(txt) {
+      return txt ? { desconto: 10 } : null;
+  }
+  console.log(lerCupom('').desconto);
+rodou
+  ⨯ Cannot read properties of null (reading 'desconto')
+</pre>
+<pre class="solucao">function lerCupom(txt: string): { desconto: number } | null {
+  return txt ? { desconto: 10 } : null;
+}
+
+const cupom = lerCupom('');
+
+console.log(cupom === null ? 'sem cupom' : cupom.desconto);
+</pre>
+</div>
+
+<h2>8. A família dos erros de nulo</h2>
+<p>Cinco códigos aparecem quando o assunto é ausência, e a diferença entre eles é de redação e de origem. O
+<strong>TS2531</strong> é “object is possibly 'null'” para expressões sem nome — chamada, índice, cadeia. O
+<strong>TS18047</strong> é a mesma coisa com nome: <code>'cupom' is possibly 'null'</code>. O
+<strong>TS2532</strong> é a versão de <code>undefined</code> para expressões sem nome, e o
+<strong>TS18048</strong> é essa mesma versão com nome. O <strong>TS2533</strong> aparece quando o tipo tem os
+dois, <code>null</code> e <code>undefined</code>.</p>
+<p>Se você guardar uma ideia desta seção, guarde esta: o número muda conforme o compilador consegue ou não
+citar um nome, e conforme a ausência é <code>null</code> ou <code>undefined</code>. O problema e o conserto
+são sempre os mesmos. Buscar o número no Google ajuda a achar a documentação; entender o tipo ajuda a
+consertar.</p>
+
+<div class="table-wrap">
+<table class="ref">
+<thead><tr><th>Código</th><th>Mensagem</th><th>Quando sai</th></tr></thead>
+<tbody>
+<tr><td><code>TS2531</code></td><td>Object is possibly 'null'</td><td>expressão sem nome que devolve <code>| null</code></td></tr>
+<tr><td><code>TS2532</code></td><td>Object is possibly 'undefined'</td><td>expressão sem nome que devolve <code>| undefined</code></td></tr>
+<tr><td><code>TS2533</code></td><td>Object is possibly 'null' or 'undefined'</td><td>o tipo tem as duas ausências</td></tr>
+<tr><td><code>TS18047</code></td><td>'cupom' is possibly 'null'</td><td>variável com <code>| null</code> no tipo</td></tr>
+<tr><td><code>TS18048</code></td><td>'preco' is possibly 'undefined'</td><td>variável ou campo opcional</td></tr>
+<tr><td><code>TS18046</code></td><td>'x' is of type 'unknown'</td><td>tipo desconhecido, antes de estreitar</td></tr>
+</tbody>
+</table>
+</div>
+
+<h2>9. Quando o conserto é na função</h2>
+<p>Às vezes o problema não é o uso, é o contrato. Se a função nunca deveria devolver <code>null</code> — porque
+o produto tem de existir para a venda acontecer —, o tipo certo não é <code>Produto | null</code>: é
+<code>Produto</code>, e a função deve lançar um erro quando não achar. Aí o tratamento sai do ponto de uso e
+vai para um lugar só, onde você decide o que dizer ao cliente.</p>
+<p>O contrário também vale. Se a função devolve <code>null</code> em metade dos casos, então o tipo está
+certo e o código de quem chama é que está otimista demais. Nesse caso, considere dar um nome melhor à função
+— <code>talvezBuscar</code>, <code>buscarOuNull</code> — para que o retorno nulo não seja surpresa. Nome é
+documentação que não desatualiza.</p>
+<p>Há uma terceira via, útil em formulário: devolver <code>{ ok: true, valor }</code> ou
+<code>{ ok: false, motivo }</code> em vez de <code>null</code>. O chamador é obrigado a olhar o campo
+<code>ok</code>, e o motivo do “não achou” viaja junto. É mais verboso e mais explícito; vale quando a razão
+da ausência importa para a tela.</p>
+
+<div class="cenario">
+<p class="cen-titulo">A função que mudou de contrato</p>
+<p><code>buscarProduto</code> passou a devolver <code>null</code> quando o produto estava fora de linha, o que
+antes era um erro. O tipo continuou o mesmo e nenhum aviso apareceu. O sintoma veio da tela: preço em branco na
+listagem. O conserto começou por tipar o retorno com <code>| null</code> — e aí o compilador listou os onze
+lugares que precisavam tratar o caso novo.</p>
+</div>
+
+<h2>10. Um roteiro de trinta segundos</h2>
+<p>Pergunta um: qual é a expressão sublinhada? Se a mensagem diz <em>Object</em>, é chamada, índice ou cadeia;
+se diz um nome, é variável. Pergunta dois: de onde vem o <code>| null</code> — função, campo anulável, índice,
+cache? Pergunta três: a ausência é esperada ou é erro de negócio? Esperada pede <code>??</code> ou
+<code>?.</code>; erro de negócio pede <code>if</code>, retorno antecipado ou exceção.</p>
+<p>Depois de consertar, rode o compilador de novo: o conserto em um ponto costuma revelar outros, porque o
+tipo “garantido” que você criou com <code>??</code> pode não ser o que o resto do arquivo espera. E não
+substitua a checagem por <code>!</code> para “resolver depois”: o depois é sempre no caixa, com fila.</p>
+
+<pre class="term">$ npx tsc --noEmit && node main.js
+sem preço
+sem cupom
+sem cupom
+
+$ echo $?
+0
+</pre>
+<p>Três respostas de ausência tratada e nenhum diagnóstico. O programa não ficou mais esperto: ficou mais
+honesto. O <code>null</code> que antes derrubava a tela agora vira uma frase na etiqueta — que é o que o
+cliente precisa ver quando o bolo acabou.</p>
+
+<div class="exercise">
+<p class="ex-titulo">Complete o tratamento</p>
+<div class="ex-code">function buscar(nome: string): { preco: number } | null {
+  return nome === 'café' ? { preco: 32.9 } : null;
+}
+
+const achado = buscar('bolo');
+
+if (achado <input data-answer="=== null">) {
+  console.log('sem preço');
+} else {
+  console.log(achado.<input data-answer="preco">.toFixed(2));
+}
+
+console.log(buscar('café')<input data-answer="?">.preco ?? 0);
+
+const cupom: { desconto: number } | null = null;
+const etiqueta = cupom<input data-answer="?">.desconto ?? 0;</div>
+<p class="ex-dica">Dica: a comparação explícita com <code>null</code> estreita o tipo no <code>else</code>. A
+interrogação antes do ponto é o optional chaining, que evita o acesso quando o valor é nulo. E o
+<code>??</code> no fim dá o valor padrão quando a cadeia inteira devolve <code>undefined</code>.</p>
+</div>
+
+<div class="mc" data-answer="1"><p class="mc-q">1. Por que <code>buscar('bolo').preco</code> dá TS2531 e
+<code>achado.preco</code> dá TS18047?</p>
+<label><input type="radio" name="q1"> porque o 2531 é usado quando a expressão não tem nome para citar</label>
+<label><input type="radio" name="q1"> porque <code>null</code> e <code>undefined</code> são a mesma coisa</label>
+<label><input type="radio" name="q1"> porque uma chamada de função sempre devolve <code>null</code></label>
+</div>
+<div class="mc" data-answer="2"><p class="mc-q">2. O que <code>!</code> faz com o TS2531?</p>
+<label><input type="radio" name="q2"> verifica em tempo de execução se o valor é nulo</label>
+<label><input type="radio" name="q2"> remove o <code>| null</code> do tipo sem verificar nada</label>
+<label><input type="radio" name="q2"> troca o <code>null</code> por <code>undefined</code></label>
+</div>
+<div class="mc" data-answer="3"><p class="mc-q">3. Qual das três comparações pega <code>null</code> e
+<code>undefined</code> ao mesmo tempo?</p>
+<label><input type="radio" name="q3"> <code>valor === null</code></label>
+<label><input type="radio" name="q3"> <code>valor === undefined</code></label>
+<label><input type="radio" name="q3"> <code>valor == null</code></label>
+</div>
+
+<h2>Resumo</h2>
+<p>TS2531 é “o objeto pode ser nulo”: a expressão à esquerda do ponto tem <code>| null</code> no tipo e o
+acesso não tratou isso. A palavra <em>Object</em> aparece quando a expressão não tem nome — chamada, índice,
+cadeia —, e o irmão TS18047 aparece quando tem: é o mesmo problema com outra redação. As fontes são função que
+declara <code>| null</code>, índice de lista com nulos, campo anulável vindo de fora e cache. Os consertos são
+três: checagem com <code>if</code> e retorno antecipado quando a ausência muda o fluxo, <code>??</code> quando
+existe valor padrão aceitável, <code>?.</code> quando faz sentido propagar a ausência. O <code>!</code> apaga o
+aviso e mantém o risco, contaminando o tipo de todos os usos seguintes. Vale distinguir <code>null</code>
+(ausência explícita, típica de retorno de busca) de <code>undefined</code> (ausência implícita, típica de campo
+opcional), e usar <code>== null</code> quando quiser pegar os dois. Por fim, se a ausência é erro de negócio,
+o conserto é na função — lançar, devolver resultado explícito ou dar valor padrão —, não no ponto de uso. Na
+próxima aula, o TS2769: o erro que aparece quando nenhuma sobrecarga de uma função serve.</p>
+
+<div class="pager"></div>
+</div>
+</main>
+</div>
+
+<script src="assets/site.js"></script>
+</body>
+</html>

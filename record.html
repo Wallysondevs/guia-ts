@@ -1,0 +1,466 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Record | Guia TypeScript</title>
+<meta name="description" content="Record no TypeScript: dicionário com chaves e valores tipados, união de chaves obrigatórias, index signature com string e como ler TS2741, TS7053 e TS2344.">
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="assets/style.css">
+<script>(function(){try{var t=localStorage.getItem("tema");if(t)document.documentElement.setAttribute("data-theme",t);}catch(e){}})();</script>
+</head>
+<body>
+<div class="layout">
+<nav class="sidebar" id="sidebar" aria-label="Tópicos"></nav>
+<main class="main">
+<div class="content">
+<div class="pager"></div>
+
+<h1><span class="hl">Record</span>: dicionários com tipo</h1>
+<p class="intro">A Ana controla o estoque da loja em um objeto simples: a chave é o tipo de produto, o valor é a
+quantidade. Café tem 12, pão tem 30, bolo tem 8. Em JavaScript isso é só um objeto e ninguém reclama; em
+TypeScript, o compilador precisa saber quais chaves existem e qual é o tipo do valor — e é aí que ele começa a
+ajudar de verdade. Nesta aula você conhece o <code>Record</code>, o utility type que descreve “um objeto em que
+toda chave deste conjunto aponta para um valor deste tipo”, e aprende a diferença entre o dicionário fechado, que
+o compilador confere chave por chave, e o dicionário aberto, em que qualquer texto vale e o valor pode não
+existir.</p>
+
+<div class="note">
+<strong>Você vai aprender</strong>
+<ul>
+  <li>Como <code>Record&lt;K, V&gt;</code> descreve um objeto com chaves de um conjunto e valores de um tipo.</li>
+  <li>Por que <code>Record&lt;'cafe' | 'pao', number&gt;</code> exige as duas chaves e recusa as outras.</li>
+  <li>O que muda quando K é <code>string</code>: a assinatura de índice e o valor que pode faltar.</li>
+  <li>Por que a restrição de K é <code>string | number | symbol</code> e o que o <code>TS2344</code> diz.</li>
+  <li>Como indexar um Record sem cair no <code>TS7053</code>.</li>
+  <li>Quando usar Record, quando usar <code>Map</code> e quando usar uma lista de objetos.</li>
+</ul>
+</div>
+
+<h2>1. O estoque que o compilador não conhece</h2>
+<p>O estoque da loja cabe em uma linha: <code>const estoque = { cafe: 12, pao: 30, bolo: 8 }</code>. O TypeScript
+infere sozinho o tipo <code>{ cafe: number; pao: number; bolo: number }</code>, e a partir daí
+<code>estoque.cafe</code> é número e <code>estoque.suco</code> é erro. Perfeito — até a loja começar a vender
+suco. Aí o objeto precisa aceitar uma chave nova, e o tipo inferido não aceita. Você muda o objeto, o tipo muda
+junto, mas a função que recebe “o estoque” continua anotada com a forma antiga e passa a recusar o suco.</p>
+<p>O problema de fundo é que a forma do estoque é uma decisão de negócio, não uma consequência do literal. Em
+algum momento esse conjunto de chaves precisa virar um tipo com nome, e o valor de cada chave também. É o mesmo
+raciocínio de quando você cria uma interface em vez de anotar a forma do objeto em cada função — só que aqui as
+chaves são o eixo importante, e não os valores.</p>
+<p>Tem ainda o caso em que as chaves não são conhecidas em tempo de compilação: a contagem de vendas por forma de
+pagamento que a loja recebe de um serviço externo pode vir com <code>dinheiro</code>, <code>pix</code>,
+<code>cartao</code> — e amanhã com <code>vale</code>. Escrever uma interface com quatro campos funciona até o dia
+em que aparece o quinto. O que a Ana precisa é de uma ferramenta que diga “um objeto indexado por este conjunto
+de chaves, com valores deste tipo” e que sirva para os dois casos, o fechado e o aberto.</p>
+
+<h2>2. O que o Record faz</h2>
+<p><code>Record&lt;K, V&gt;</code> é um tipo com uma chave para cada membro de <code>K</code>, e todas apontando
+para um valor de tipo <code>V</code>. A definição da biblioteca padrão é
+<code>type Record&lt;K extends keyof any, T&gt; = { [P in K]: T }</code>: para cada P em K, uma propriedade P com
+o valor T. Quando K é uma união de literais, o resultado é um objeto com exatamente aquelas propriedades — nem uma
+a mais, nem uma a menos. Quando K é <code>string</code>, o resultado é um objeto com assinatura de índice: aceita
+qualquer texto como chave.</p>
+<p>Com <code>type Tipo = 'cafe' | 'pao' | 'bolo'</code>, <code>Record&lt;Tipo, number&gt;</code> é o mesmo que
+<code>{ cafe: number; pao: number; bolo: number }</code>. As três chaves são obrigatórias, cada valor é um número
+e nenhuma outra chave entra. Já <code>Record&lt;string, number&gt;</code> é o mesmo que
+<code>{ [chave: string]: number }</code> — a forma que o TypeScript chama de index signature, e que você talvez
+conheça de código antigo. As duas notações são equivalentes; o Record é só o jeito mais curto de escrever.</p>
+<p>Repare que o segundo parâmetro é um tipo só, igual para todas as chaves. Se cada chave precisa de um valor de
+tipo diferente, Record não serve: o certo é uma interface com cada campo escrito, ou uma união discriminada. E
+repare também que o Record não gera nada em tempo de execução: o objeto que roda é o literal que você escreveu. O
+tipo só descreve a forma.</p>
+
+<h2>3. A chave precisa ser string, number ou symbol</h2>
+<p>O primeiro parâmetro tem uma restrição: <code>K extends keyof any</code>, que é o mesmo que
+<code>string | number | symbol</code>. Esses três são os únicos tipos que o JavaScript aceita como chave de
+propriedade. Se você tentar <code>Record&lt;Produto, number&gt;</code>, esperando usar o objeto inteiro como
+chave, o compilador responde <code>TS2344</code>: “type 'Produto' does not satisfy the constraint 'string |
+number | symbol'”. A mensagem não está reclamando do seu objeto: está dizendo que uma chave não pode ser uma
+estrutura.</p>
+<p>Números são aceitos e viram texto na prática: <code>Record&lt;1 | 2, string&gt;</code> produz
+<code>{ 1: string; 2: string }</code>, e o acesso é <code>meses[2]</code>. O JavaScript converte o índice para
+texto por baixo, e o TypeScript acompanha essa regra sem inventar nada. Para o dia a dia da loja, o mais comum é
+a chave ser texto, com união de literais quando o conjunto é conhecido e <code>string</code> quando não é.</p>
+<p>Vale conhecer o atalho <code>keyof typeof</code>, que aparece muito junto do Record. Se você já tem o objeto
+com os preços, <code>type Tipo = keyof typeof precos</code> extrai a união das chaves direto do valor, sem
+repetir os nomes à mão. Mudou o objeto, mudou o tipo — e o Record que depende dele continua correto. É a mesma
+ideia do Pick e do Omit: derivar em vez de duplicar.</p>
+
+<dl class="anatomy">
+<dt>Record&lt;Tipo, number&gt;</dt>
+<dd>Uma propriedade por membro de <code>Tipo</code>, todas com valor <code>number</code>. Todas obrigatórias
+quando a união é de literais.</dd>
+<dt>Record&lt;string, number&gt;</dt>
+<dd>Assinatura de índice: qualquer texto é chave válida, e o tipo promete <code>number</code> para todas elas —
+promessa que o objeto real pode não cumprir.</dd>
+<dt>{ [chave: string]: number }</dt>
+<dd>A mesma coisa escrita na forma antiga. O Record é açúcar sintático para esta linha.</dd>
+<dt>K extends keyof any</dt>
+<dd>A restrição do primeiro parâmetro: <code>string | number | symbol</code>. Outra coisa ali dá
+<code>TS2344</code>.</dd>
+<dt>keyof typeof precos</dt>
+<dd>A união das chaves extraída de um valor que já existe. Evita repetir os nomes e mantém os dois em
+sincronia.</dd>
+<dt>{ [P in K]: T }</dt>
+<dd>A definição real do Record, como mapped type. Você vai escrever tipos assim na aula de mapped types.</dd>
+</dl>
+
+<h2>4. Record com união de chaves: todas são obrigatórias</h2>
+<p>Este é o comportamento que mais surpreende quem vem de JavaScript. Quando K é uma união de literais, o Record
+não deixa chave faltar. Se a loja trabalha com café, pão e bolo, um objeto com café e pão é recusado com
+<code>TS2741</code>: “property 'bolo' is missing in type '{ cafe: number; pao: number; }' but required in type
+'Record&lt;Tipo, number&gt;'”. A tradução é literal: falta a propriedade bolo, e ela é obrigatória.</p>
+<p>Isso é uma proteção, não um incômodo. Um estoque sem a chave do bolo é um estoque que vai devolver
+<code>undefined</code> na primeira vez que alguém perguntar quantos bolos há — e a conta do total vira
+<code>NaN</code> silenciosamente. Exigir as três chaves obriga você a decidir o valor inicial de cada uma, mesmo
+que seja zero. Zero é uma informação; ausência é um bug esperando a hora.</p>
+<p>A consequência prática é que o valor inicial precisa ser completo. Quando o conjunto de chaves é grande, o
+jeito de não repetir é montar o objeto a partir da própria união, com um <code>reduce</code> ou uma função que
+percorre a lista. O compilador aceita a construção desde que o resultado tenha o tipo declarado — e aí a
+obrigatoriedade de todas as chaves vira a garantia de que o inicializador não esqueceu nenhuma.</p>
+
+<div class="tryts" data-goal="texto:nenhum;;rodou:42">
+  <p class="try-task">O estoque está anotado com <code>Record&lt;Tipo, number&gt;</code> e falta a chave
+  <code>bolo</code>. Complete o objeto para a caixa compilar e imprimir <code>42</code>.</p>
+<pre class="ts">type Tipo = 'cafe' | 'pao' | 'bolo';
+
+const estoque: Record&lt;Tipo, number&gt; = {
+  cafe: 12,
+  pao: 30,
+};
+
+console.log(estoque.cafe + estoque.pao);
+</pre>
+<pre class="out">
+diagnósticos
+  TS2741 · linha 3, coluna 7 · Property 'bolo' is missing in type '{ cafe: number; pao: number; }' but required in type 'Record&lt;Tipo, number&gt;'.
+js emitido
+  "use strict";
+  const estoque = {
+      cafe: 12,
+      pao: 30,
+  };
+  console.log(estoque.cafe + estoque.pao);
+rodou
+  42
+</pre>
+<pre class="solucao">type Tipo = 'cafe' | 'pao' | 'bolo';
+
+const estoque: Record&lt;Tipo, number&gt; = {
+  cafe: 12,
+  pao: 30,
+  bolo: 8,
+};
+
+console.log(estoque.cafe + estoque.pao);
+</pre>
+</div>
+
+<p>Note que o programa roda mesmo com o erro: o painel mostra <code>42</code> nas duas versões, porque a conta só
+usa café e pão. O diagnóstico está apontando o que <em>ninguém</em> usou ainda — a chave do bolo, que amanhã
+alguém vai consultar e receber <code>undefined</code>. É o tipo de erro que não aparece no teste e aparece no
+caixa.</p>
+
+<pre class="term">$ npx tsc --noEmit
+
+main.ts:3:7 - error TS2741: Property 'bolo' is missing in type '{ cafe: number; pao: number; }' but required in type 'Record&lt;Tipo, number&gt;'.
+
+3 const estoque: Record&lt;Tipo, number&gt; = {
+        ~~~~~~~
+
+Found 1 error in the same file.
+</pre>
+<p>O sublinhado cobre o nome da variável porque o erro é da atribuição inteira, e não de um campo. Quando o
+diagnóstico fala de “propriedade faltando”, a solução é acrescentar o campo ou mudar o tipo para aceitar a falta —
+<code>Partial&lt;Record&lt;Tipo, number&gt;&gt;</code>, por exemplo. As duas respostas são legítimas; o que não
+dá é deixar o erro e seguir, porque aí a proteção toda vira decoração.</p>
+
+<h2>5. Record com string: o dicionário aberto</h2>
+<p>Quando K é <code>string</code>, o Record deixa de ser uma lista fechada e vira uma assinatura de índice.
+Qualquer texto é chave válida, e o compilador promete que toda chave devolve o tipo do valor. Só que essa
+promessa é grande demais: o objeto concreto tem duas ou três chaves, e a décima que você inventar não existe. Em
+JavaScript o acesso devolve <code>undefined</code>; em TypeScript, o tipo diz <code>number</code> e o compilador
+não reclama.</p>
+<p>Esse é o buraco mais famoso do TypeScript em código de dicionário. A opção <code>noUncheckedIndexedAccess</code>
+do <code>tsconfig</code> existe para fechá-lo: ligada, todo acesso por índice devolve <code>V | undefined</code>.
+Desligada — o padrão, e o que o guia usa nas caixas —, o compilador confia no que o tipo promete e o
+<code>undefined</code> aparece em execução.</p>
+<p>O conserto é tratar a ausência na hora do acesso, com <code>??</code> ou com um <code>if</code>. E é bom que
+seja assim: quando o estoque do suco não existe, o valor é zero (não vendeu) ou é um erro (o produto não devia
+estar no catálogo)? O compilador não sabe; você sabe. Ele só não deixa você esquecer que a pergunta existe.</p>
+
+<div class="tryts" data-goal="nao:undefined;;rodou:suco: 0">
+  <p class="try-task">O estoque é um <code>Record&lt;string, number&gt;</code> e a chave <code>suco</code> não
+  existe: o console imprime <code>undefined</code>. Trate o valor ausente com <code>??</code> para imprimir
+  <code>suco: 0</code>.</p>
+<pre class="ts">const estoque: Record&lt;string, number&gt; = { cafe: 12, pao: 30 };
+
+const suco = estoque['suco'];
+
+console.log('suco: ' + suco);
+</pre>
+<pre class="out">
+diagnósticos
+  nenhum — compila sem erro
+js emitido
+  "use strict";
+  const estoque = { cafe: 12, pao: 30 };
+  const suco = estoque['suco'];
+  console.log('suco: ' + suco);
+rodou
+  suco: undefined
+</pre>
+<pre class="solucao">const estoque: Record&lt;string, number&gt; = { cafe: 12, pao: 30 };
+
+const suco = estoque['suco'] ?? 0;
+
+console.log('suco: ' + suco);
+</pre>
+</div>
+
+<p>As duas versões compilam sem um único diagnóstico, e é exatamente por isso que a caixa pede a meta
+<code>nao:undefined</code> em vez de <code>ok:</code>. O compilador não vê problema nenhum no acesso; o problema
+está no valor que chega ao console. Aprender a olhar a seção “rodou” do painel, e não só a de diagnósticos, é
+parte do ofício: tipo certo não é a mesma coisa que dado presente.</p>
+
+<h2>6. Indexar com texto sem cair no TS7053</h2>
+<p>Um erro frequente aparece quando você percorre uma lista de textos e usa cada item como índice de um Record
+com chaves literais. O código parece inocente: <code>for (const p of ['dinheiro', 'pix']) vendas[p] += 1</code>.
+O compilador reclama com <code>TS7053</code>: “element implicitly has an 'any' type because expression of type
+'string' can't be used to index type 'Record&lt;Pagamento, number&gt;'”. Em português: “esse índice é texto
+solta, e no seu Record só entram três chaves específicas”.</p>
+<p>A origem é a inferência do array. <code>['dinheiro', 'pix']</code> vira <code>string[]</code>, porque o
+TypeScript alarga os literais para o tipo geral. O elemento do loop é <code>string</code>, e <code>string</code>
+não cabe em <code>keyof Record&lt;Pagamento, number&gt;</code>. Duas soluções funcionam: anotar o array como
+<code>Pagamento[]</code>, que é o que a maioria faz, ou escrever <code>as const</code> no fim do array, que
+preserva os literais. A primeira é mais explícita e a segunda é mais curta; nas duas, o compilador passa a saber
+que os itens são chaves válidas.</p>
+<p>O erro lembra que “parece uma chave” não basta: o Record com união literal é fechado por definição. Se o dado
+que chega pode ser qualquer texto, o tipo certo é <code>Record&lt;string, number&gt;</code> ou um
+<code>Map</code>, e não uma união que você espera que o mundo respeite.</p>
+
+<div class="tryts" data-goal="ok:;;rodou:1 1 0">
+  <p class="try-task">O contador de vendas por forma de pagamento é um <code>Record&lt;Pagamento,
+  number&gt;</code>, mas o array do loop foi inferido como <code>string[]</code>. Anote-o como
+  <code>Pagamento[]</code> para compilar e imprimir <code>1 1 0</code>.</p>
+<pre class="ts">type Pagamento = 'dinheiro' | 'pix' | 'cartao';
+
+const vendas: Record&lt;Pagamento, number&gt; = { dinheiro: 0, pix: 0, cartao: 0 };
+
+for (const p of ['dinheiro', 'pix']) {
+  vendas[p] += 1;
+}
+
+console.log(vendas.dinheiro, vendas.pix, vendas.cartao);
+</pre>
+<pre class="out">
+diagnósticos
+  TS7053 · linha 6, coluna 3 · Element implicitly has an 'any' type because expression of type 'string' can't be used to index type 'Record&lt;Pagamento, number&gt;'. No index signature with a parameter of type 'string' was found on type 'Record&lt;Pagamento, number&gt;'.
+js emitido
+  "use strict";
+  const vendas = { dinheiro: 0, pix: 0, cartao: 0 };
+  for (const p of ['dinheiro', 'pix']) {
+      vendas[p] += 1;
+  }
+  console.log(vendas.dinheiro, vendas.pix, vendas.cartao);
+rodou
+  1 1 0
+</pre>
+<pre class="solucao">type Pagamento = 'dinheiro' | 'pix' | 'cartao';
+
+const vendas: Record&lt;Pagamento, number&gt; = { dinheiro: 0, pix: 0, cartao: 0 };
+
+for (const p of ['dinheiro', 'pix'] as Pagamento[]) {
+  vendas[p] += 1;
+}
+
+console.log(vendas.dinheiro, vendas.pix, vendas.cartao);
+</pre>
+</div>
+
+<p>O programa roda igual nas duas versões e imprime <code>1 1 0</code>. A diferença é que a versão anotada garante
+que ninguém vai acrescentar <code>'boleto'</code> na lista sem que o tipo <code>Pagamento</code> saiba. Quando o
+tipo muda, o erro aparece no lugar certo — na lista, não na conta três módulos depois.</p>
+
+<h2>7. Record, Map ou lista de objetos</h2>
+<p>As três estruturas guardam “chave e valor”, e a escolha depende de como você vai usar. O Record é um objeto
+comum: ótimo para configuração, contadores e tabelas pequenas, e o tipo é literal — o autocomplete lista as
+chaves. A limitação é que chave de objeto é sempre texto (ou número convertido), então objeto como chave não
+funciona. O <code>Map</code> aceita qualquer chave, tem <code>size</code>, é iterável e mantém a ordem de
+inserção de forma garantida; em troca, não dá para escrever <code>map.cafe</code>, é sempre
+<code>map.get('cafe')</code>, e o valor devolvido é <code>number | undefined</code>, o que é uma vantagem.</p>
+<p>A lista de objetos é a terceira opção e a mais subestimada. Se cada item tem mais de dois campos — tipo,
+quantidade, preço, validade —, um array de <code>ItemEstoque</code> com <code>tipo</code> dentro é mais legível
+do que três Records paralelos, e o <code>reduce</code> resolve a contagem quando você precisa do formato de
+dicionário. A regra que a Ana adotou: Record para contadores e configuração; Map quando a chave não é texto ou a
+ordem importa; lista de objetos quando o valor é uma entidade.</p>
+
+<div class="table-wrap">
+<table class="ref">
+<thead><tr><th>Situação da loja</th><th>Estrutura</th><th>Por quê</th></tr></thead>
+<tbody>
+<tr><td>quantidade por tipo de produto, tipos conhecidos</td><td><code>Record&lt;Tipo, number&gt;</code></td><td>chaves conferidas uma por uma</td></tr>
+<tr><td>preço por código de barras que vem do leitor</td><td><code>Record&lt;string, number&gt;</code></td><td>as chaves não são conhecidas em tempo de compilação</td></tr>
+<tr><td>pedido por cliente, com objeto de cliente como chave</td><td><code>Map&lt;Cliente, Pedido&gt;</code></td><td>objeto não pode ser chave de Record</td></tr>
+<tr><td>itens com quantidade, preço e validade</td><td><code>ItemEstoque[]</code></td><td>mais de dois campos por item</td></tr>
+<tr><td>tabela de meses por número</td><td><code>Record&lt;1 | 2 | 3, string&gt;</code></td><td>número é chave aceita e o conjunto é fechado</td></tr>
+<tr><td>contador que começa vazio</td><td><code>Record&lt;Tipo, number&gt;</code> com zeros</td><td>união literal exige todas as chaves</td></tr>
+</tbody>
+</table>
+</div>
+<p>Record e Map têm API diferente, e trocar um pelo outro mexe em todo lugar que acessa. Vale decidir cedo,
+olhando o uso: muito <code>obj.chave</code> pede Record; muito <code>obj.get(chave)</code> pede Map.</p>
+
+<h2>8. Object.keys e a perda do tipo</h2>
+<p>Quando você chama <code>Object.keys(estoque)</code>, o resultado é <code>string[]</code> — e não
+<code>Tipo[]</code>, como seria de esperar. O motivo é honesto: o objeto que roda pode ter mais chaves do que o
+tipo declarou, porque o JavaScript é assim. O compilador não mente sobre o que não pode garantir. O mesmo vale
+para <code>Object.entries</code>, que devolve pares com chave <code>string</code>.</p>
+<p>Se você precisa iterar com as chaves tipadas, existem dois caminhos. O primeiro é uma asserção na chamada,
+<code>Object.keys(estoque) as Tipo[]</code>, que é aceitável quando o objeto é construído pelo próprio código e
+você sabe que não tem chave extra. O segundo, mais seguro, é manter a lista de chaves como uma constante
+compartilhada — <code>const TIPOS = ['cafe', 'pao', 'bolo'] as const</code> — e derivar a união com
+<code>typeof TIPOS[number]</code>. Aí a iteração usa a lista, e não o objeto, e não há asserção nenhuma.</p>
+<p>Um Record com união literal não garante que o objeto em execução tenha só aquelas chaves: garante que o
+código tipado só acessa aquelas. Se o objeto vier de <code>JSON.parse</code>, o tipo é promessa sua.</p>
+
+<pre class="term">$ node dist/main.js
+
+cafe=12
+pao=30
+total de itens: 42
+</pre>
+<p>A saída acima vem de um <code>Object.entries</code> com <code>for..of</code>: cada par vira
+<code>[nome, qtd]</code> e a soma usa o valor já desestruturado. Repare que não houve asserção nenhuma — o
+<code>entries</code> devolveu texto na chave, e o código só usou o texto como texto. Quando a chave precisa ser
+usada para indexar outro Record, aí sim entra a decisão da seção anterior.</p>
+
+<h2>9. Contadores e agrupamentos com Record</h2>
+<p>O uso mais comum do Record na loja é o contador. Você começa com um objeto de zeros e incrementa conforme os
+pedidos passam. O tipo <code>Record&lt;Tipo, number&gt;</code> garante que a chave existe antes de somar, e é
+isso que evita o clássico <code>undefined + 1 = NaN</code>. Quando o conjunto de chaves é dinâmico, o caminho é
+outro: <code>Record&lt;string, number&gt;</code> com <code>acc[chave] = (acc[chave] ?? 0) + 1</code>, em que o
+<code>??</code> faz o papel de zero para a chave nova.</p>
+<p>Para agrupar, o padrão é reduzir uma lista a um Record. O <code>reduce</code> recebe o acumulador tipado e
+devolve o mesmo tipo: <code>lista.reduce((acc, item) =&gt; { acc[item.tipo] += item.qtd; return acc; },
+{ cafe: 0, pao: 0, bolo: 0 })</code>. Se você esquecer uma chave no valor inicial, o compilador reclama na hora —
+de novo o <code>TS2741</code>. E se o tipo do acumulador não for anotado, a inferência usa o literal inicial e o
+resultado fica com as três chaves, o que é o que você quer na maioria dos casos.</p>
+
+<p>Quando as chaves não são conhecidas, o acumulador precisa ser anotado. Começar com
+<code>const acc: Record&lt;string, number&gt; = {}</code> deixa a conferência ligada; começar com
+<code>{} as Record&lt;string, number&gt;</code> compila igual e esconde o que o tipo diria. A diferença aparece no
+primeiro <code>acc[chave] += 1</code>: com o objeto vazio anotado, o compilador cobra o tratamento da chave
+ausente, e o <code>?? 0</code> entra no lugar certo em vez de virar um bug de produção.</p>
+<p>Para o agrupamento por chave conhecida, o caminho inverso funciona melhor: comece com o literal completo, como
+<code>{ cafe: 0, pao: 0, bolo: 0 }</code>, e deixe o compilador inferir. Se você anotar como
+<code>Record&lt;string, number&gt;</code>, perde o autocomplete das três chaves e ganha a possibilidade de
+digitar errado sem aviso. O tipo certo aqui é o mais fechado que resolve o problema.</p>
+
+<h2>10. Os erros e o que eles querem dizer</h2>
+<p>Três códigos apareceram nesta aula. <code>TS2741</code> é propriedade faltando: no Record com união literal,
+você esqueceu uma chave do conjunto. <code>TS7053</code> é índice inválido: o texto usado não é uma das chaves
+literais. <code>TS2344</code> é restrição não satisfeita: o primeiro parâmetro não é <code>string</code>,
+<code>number</code> nem <code>symbol</code>.</p>
+<p>Há um quarto caso que não gera erro e por isso é mais perigoso: o acesso a uma chave inexistente em
+<code>Record&lt;string, V&gt;</code>. O tipo promete V, o runtime entrega <code>undefined</code>. Se o seu
+projeto vive desse tipo de dicionário, vale ligar <code>noUncheckedIndexedAccess</code> no
+<code>tsconfig</code> e passar a tratar todo acesso como possivelmente ausente. É uma opção que gera bastante
+erro na primeira vez e bastante sono tranquilo depois.</p>
+<p>E fica a pergunta de projeto que fecha a aula: o conjunto de chaves é conhecido? Se sim, união literal e todas
+obrigatórias — é o Record que mais protege. Se não, <code>string</code> e o valor tratado como possivelmente
+ausente. Misturar os dois, usando união literal mas indexando com texto solto, é o caminho mais curto para o
+<code>TS7053</code>.</p>
+
+<div class="table-wrap">
+<table class="ref">
+<thead><tr><th>Diagnóstico</th><th>O que quer dizer</th><th>Conserto</th></tr></thead>
+<tbody>
+<tr><td><code>TS2741</code></td><td>falta uma chave exigida pela união</td><td>preencha o campo, mesmo com zero</td></tr>
+<tr><td><code>TS7053</code></td><td>o índice é texto solto, não uma chave literal</td><td>anote o array como <code>Tipo[]</code> ou use <code>as const</code></td></tr>
+<tr><td><code>TS2344</code></td><td>o K não é chave válida</td><td>use <code>string</code>, <code>number</code>, <code>symbol</code> ou uma união de literais</td></tr>
+<tr><td><code>TS2353</code></td><td>o objeto tem uma chave que o Record fechado não aceita</td><td>acrescente a chave na união ou tire-a do objeto</td></tr>
+<tr><td><code>TS2322</code></td><td>o valor é de outro tipo</td><td>Record não converte: corrija o valor</td></tr>
+<tr><td><code>TS18048</code></td><td>o valor pode ser <code>undefined</code></td><td>acesso a chave de dicionário aberto: trate com <code>??</code></td></tr>
+</tbody>
+</table>
+</div>
+<p>A leitura em conjunto é simples: os três primeiros falam do formato do dicionário, os três últimos do conteúdo.
+Quando o erro citar <code>Record&lt;...&gt;</code> na mensagem, olhe dentro dos sinais de menor e maior — é ali
+que está o K, e é quase sempre o K que está errado.</p>
+
+<div class="cenario">
+<p class="cen-titulo">O total virou NaN na véspera do feriado</p>
+<p>A contagem de vendas por pagamento foi inicializada com dinheiro e pix, e o cartão ficou de fora. Na primeira
+venda no cartão, <code>undefined + 1</code> deu <code>NaN</code> e o relatório do dia zerou. O
+<code>Record&lt;Pagamento, number&gt;</code> teria exigido as três chaves na criação — e teria apontado o
+problema na linha do objeto, não no relatório.</p>
+</div>
+
+<div class="cenario">
+<p class="cen-titulo">A chave que existia no código e não no objeto</p>
+<p>O estoque era <code>Record&lt;string, number&gt;</code> e a tela consultava <code>estoque['suco']</code> para
+mostrar a quantidade. O compilador garantia número; a tela mostrava <code>undefined</code> e o operador salvou o
+pedido de um suco que não havia. Com <code>?? 0</code> e uma regra clara sobre “produto sem estoque”, o caso
+passou a ser tratado como deveria.</p>
+</div>
+
+<div class="cenario">
+<p class="cen-titulo">O Record que virou Map sem precisar</p>
+<p>Alguém trocou um Record por Map porque “Map é mais moderno”. O código perdeu o autocomplete das chaves e
+ganhou <code>.get()</code> em quarenta lugares. Voltaram ao Record e mantiveram o Map só onde a chave era um
+objeto de cliente. Nenhuma das duas estruturas é melhor: cada uma resolve um problema diferente.</p>
+</div>
+
+<div class="exercise">
+<p class="ex-titulo">Complete os tipos</p>
+<div class="ex-code">// três chaves conhecidas, todas obrigatórias
+type Estoque = <input data-answer="Record&lt;Tipo, number&gt;|Record&lt;'cafe' | 'pao' | 'bolo', number&gt;">;
+
+// dicionário aberto: qualquer código de barras
+type Precos = <input data-answer="Record&lt;string, number&gt;">;
+
+// a união das chaves de um objeto que já existe
+type Chave = <input data-answer="keyof any|string | number | symbol|string|number|symbol">;</div>
+<p class="ex-dica">Dica: o Record recebe dois tipos entre os sinais de menor e maior — o conjunto de chaves e o
+tipo do valor. As chaves aceitas pelo JavaScript são texto, número e símbolo.</p>
+</div>
+
+<div class="mc" data-answer="2"><p class="mc-q">1. O que <code>Record&lt;'cafe' | 'pao', number&gt;</code>
+exige de um objeto?</p>
+<label><input type="radio" name="q1"> nenhuma chave: aceita qualquer texto</label>
+<label><input type="radio" name="q1"> as duas chaves, com valor numérico em cada uma</label>
+<label><input type="radio" name="q1"> só a chave <code>cafe</code>, porque é a primeira da união</label>
+</div>
+<div class="mc" data-answer="3"><p class="mc-q">2. Em <code>const m: Record&lt;string, number&gt; = { a: 1 }</code>,
+o que vale para <code>m['b']</code>?</p>
+<label><input type="radio" name="q2"> dá erro de compilação, porque a chave não existe</label>
+<label><input type="radio" name="q2"> devolve <code>0</code> por padrão</label>
+<label><input type="radio" name="q2"> compila como <code>number</code> e em execução é <code>undefined</code></label>
+</div>
+<div class="mc" data-answer="1"><p class="mc-q">3. Por que <code>Record&lt;Produto, number&gt;</code> não
+compila?</p>
+<label><input type="radio" name="q3"> porque a chave precisa ser <code>string</code>, <code>number</code> ou <code>symbol</code></label>
+<label><input type="radio" name="q3"> porque Record só aceita dois parâmetros de tipo primitivos</label>
+<label><input type="radio" name="q3"> porque <code>number</code> não pode ser valor</label>
+</div>
+
+<h2>Resumo</h2>
+<p><code>Record&lt;K, V&gt;</code> descreve um objeto em que cada chave de K aponta para um valor de tipo V. Com K
+como união de literais, o resultado é um objeto fechado, com todas as chaves obrigatórias — esquecer uma dá
+<code>TS2741</code>, e indexar com texto solto dá <code>TS7053</code>. Com K como <code>string</code>, o resultado
+é uma assinatura de índice: qualquer chave entra, o tipo promete V e o valor pode não existir em execução, o que
+pede <code>??</code> ou a opção <code>noUncheckedIndexedAccess</code>. O primeiro parâmetro só aceita
+<code>string</code>, <code>number</code> e <code>symbol</code>; qualquer outra coisa dá
+<code>TS2344</code>. Use Record para contadores, configuração e tabelas de chaves conhecidas; Map quando a chave é
+um objeto ou a ordem importa; lista de objetos quando cada item tem vários campos. Na próxima aula você trabalha
+com uniões de verdade: <code>Exclude</code> e <code>Extract</code> removem e selecionam membros pelo tipo.</p>
+
+<div class="pager"></div>
+</div>
+</main>
+</div>
+
+<script src="assets/site.js"></script>
+</body>
+</html>

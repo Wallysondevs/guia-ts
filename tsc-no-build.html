@@ -1,0 +1,496 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>tsc no build | Guia TypeScript</title>
+<meta name="description" content="tsc no build na loja da Ana: outDir e rootDir, module e declaration, noEmitOnError, os tipos do Node com @types/node e o que o compilador não faz sozinho.">
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="assets/style.css">
+<script>(function(){try{var t=localStorage.getItem("tema");if(t)document.documentElement.setAttribute("data-theme",t);}catch(e){}})();</script>
+</head>
+<body>
+<div class="layout">
+<nav class="sidebar" id="sidebar" aria-label="Tópicos"></nav>
+<main class="main">
+<div class="content">
+<div class="pager"></div>
+
+<h1>tsc no <span class="hl">build</span></h1>
+<p class="intro">Nem todo projeto precisa de empacotador. O serviço de pedidos da Ana roda no Node, é chamado
+por um único processo e não tem CSS, imagem nem página. Para ele, o <strong>tsc</strong> sozinho é o build
+inteiro: lê os <code>.ts</code>, confere os tipos e escreve um <code>.js</code> para cada arquivo em
+<code>dist/</code>. Simples, previsível e sem dependência extra. O problema é que essa simplicidade tem
+regras — o que o <code>tsc</code> escreve, onde escreve, o que ele faz quando encontra um erro e por que ele
+não conhece <code>process</code>. Nesta aula a Ana monta o build do serviço com <code>tsc</code> puro e
+aprende exatamente onde estão as bordas dessa escolha.</p>
+
+<div class="note">
+<strong>Você vai aprender</strong>
+<ul>
+  <li>Quando o <code>tsc</code> sozinho é build suficiente — e quando não é.</li>
+  <li>O que <code>outDir</code>, <code>rootDir</code> e <code>module</code> fazem com os arquivos gerados.</li>
+  <li>Por que o <code>tsc</code> escreve JavaScript mesmo quando o arquivo tem erro, e como mudar isso.</li>
+  <li>Por que o compilador não conhece <code>process</code>, <code>fs</code> ou <code>Buffer</code>.</li>
+  <li>O que o <code>tsc</code> não faz: empacotar, minificar, reescrever caminho, gerar índice.</li>
+  <li>Como rodar em modo de observação e como reaproveitar trabalho com build incremental.</li>
+  <li>O que publicar: <code>dist/</code>, declarações e os campos do <code>package.json</code>.</li>
+</ul>
+</div>
+
+<h2>1. Quando o compilador é o build inteiro</h2>
+<p>O serviço de pedidos da Ana é uma API pequena: doze arquivos, sem JSX, sem imagem, sem folha de estilo. Quem
+executa o resultado é o Node, que já entende módulos, já tem um sistema de arquivos e não se importa com o
+tamanho do pacote. Empacotar esse projeto não traria ganho nenhum — só mais uma ferramenta para configurar,
+mais um passo para quebrar e mais um arquivo de configuração para manter.</p>
+<p>Esse é o critério prático. Se o destino do código é o Node e o projeto não é publicado como biblioteca
+consumida por outras pessoas, o <code>tsc</code> resolve. Se o destino é o navegador, você precisa juntar
+arquivos, tratar CSS e imagem, e aí entra o empacotador das aulas anteriores. Se o projeto é uma biblioteca,
+você precisa de <code>.d.ts</code> — e o <code>tsc</code> é quem gera isso, com ou sem empacotador do
+lado.</p>
+<p>Há um terceiro caso, cada vez mais comum: scripts internos, tarefas de linha de comando, ferramentas de
+migração de banco que rodam uma vez por semana. Para esse tipo de código, um build de duas linhas é o
+tamanho certo. O exagero de montar uma esteira de build para um arquivo de duzentas linhas custa mais caro do
+que o problema que ele resolve.</p>
+<p>A contrapartida é que você herda as limitações do compilador. Ele escreve um arquivo de saída para cada
+arquivo de entrada, mantém os <code>import</code> exatamente como você escreveu e não sabe nada sobre
+<code>node_modules</code> além dos tipos. Nada disso é defeito: é o contrato de quem compila, e não de quem
+empacota. Conhecer o contrato evita a frustração de esperar do <code>tsc</code> algo que ele nunca prometeu.</p>
+
+<h2>2. As opções que definem o resultado</h2>
+<p>No build com <code>tsc</code>, três opções decidem quase tudo: para onde o resultado vai, qual é a raiz do
+código e em que formato de módulo ele sai. As demais são ajustes. Vale ler cada uma pensando no arquivo que
+vai aparecer em <code>dist/</code>, porque é ele que o Node vai carregar em produção.</p>
+
+<dl class="anatomy">
+<dt>outDir</dt>
+<dd>A pasta de saída. Sem ela, o <code>.js</code> é escrito ao lado do <code>.ts</code>, e o seu projeto
+passa a ter dois arquivos com o mesmo nome — fonte de confusão eterna e de commit acidental.</dd>
+<dt>rootDir</dt>
+<dd>A raiz do código-fonte. O <code>tsc</code> reproduz a estrutura de pastas a partir dela, então
+<code>src/pedidos/criar.ts</code> vira <code>dist/pedidos/criar.js</code>. Errar essa opção gera
+<code>dist/src/pedidos/criar.js</code> — o famoso <code>dist/src</code>.</dd>
+<dt>module</dt>
+<dd>O formato do módulo na saída: <code>commonjs</code> para Node antigo, <code>nodenext</code> para Node
+moderno, <code>esnext</code> para deixar os <code>import</code> como estão. É a opção que decide se o arquivo
+gerado usa <code>require</code> ou <code>import</code>.</dd>
+<dt>target</dt>
+<dd>A versão de JavaScript que a saída pode usar. Como o Node moderno é generoso, <code>es2022</code> é uma
+escolha segura; alvos antigos fazem o compilador injetar ajudantes como <code>__awaiter</code>.</dd>
+<dt>declaration</dt>
+<dd>Gera um <code>.d.ts</code> ao lado de cada <code>.js</code>. Obrigatório para biblioteca, inútil para
+aplicação — o Node não lê declaração.</dd>
+<dt>noEmitOnError</dt>
+<dd>Se <code>true</code>, o compilador não escreve nada quando há erro de tipo. O padrão é
+<code>false</code>: por padrão, o <code>tcs</code> reclama e grava do mesmo jeito.</dd>
+<dt>include / exclude</dt>
+<dd>Quais arquivos entram na compilação. Sem <code>include</code>, o compilador pega tudo abaixo do
+<code>tsconfig.json</code> — inclusive <code>dist</code>, se você não excluir.</dd>
+</dl>
+
+<p>Repare que a lista não tem nada parecido com <code>--bundle</code> ou <code>--minify</code>. Não é omissão
+desta aula: essas opções não existem no <code>tsc</code> e nunca existiram. Quem compila um arquivo não tem
+como saber que dois arquivos deveriam virar um só; isso é decisão de quem empacota.</p>
+
+<h2>3. O primeiro build, no terminal</h2>
+<p>A Ana separou a configuração de build da configuração de desenvolvimento. O <code>tsconfig.json</code> da
+raiz ficou para o editor, com as opções mais frouxas; o <code>tsconfig.build.json</code> estende o primeiro e
+acrescenta o que só interessa na hora de gerar o pacote. Essa separação é comum e evita que o editor reclame
+de coisas que só fazem sentido no build.</p>
+
+<pre class="term">ana@notebook:~/loja-servico$ cat tsconfig.build.json
+{
+  "extends": "./tsconfig.json",
+  "compilerOptions": {
+    "outDir": "dist",
+    "rootDir": "src",
+    "module": "nodenext",
+    "target": "es2022",
+    "declaration": true,
+    "noEmitOnError": true
+  },
+  "include": ["src"]
+}
+
+ana@notebook:~/loja-servico$ npx tsc -p tsconfig.build.json
+
+ana@notebook:~/loja-servico$ find dist -name "*.js" | head -4
+dist/main.js
+dist/pedidos/criar.js
+dist/pedidos/listar.js
+dist/tipos/pedido.js
+dist/tipos/pedido.d.ts</pre>
+
+<p>A opção <code>-p</code> aponta para o arquivo de configuração. Sem argumento nenhum, o <code>tsc</code>
+procura um <code>tsconfig.json</code> na pasta atual e sobe as pastas até achar. O comando termina sem
+imprimir nada quando dá tudo certo — silêncio, nesse caso, é sucesso. Se houver erro, ele lista os
+diagnósticos com arquivo, linha e coluna, e o código de saída é diferente de zero, o que faz o
+<code>npm run build</code> parar.</p>
+<p>Repare na estrutura do <code>dist</code>: o caminho relativo a <code>src</code> foi preservado. Isso não é
+capricho do compilador — é a razão de <code>rootDir</code> existir. Se você apontar <code>rootDir</code> para
+a pasta do projeto em vez de <code>src</code>, todos os arquivos ganham um nível extra e os
+<code>require</code> internos passam a apontar para caminhos que não existem. O sintoma é
+<code>Cannot find module './pedidos/criar'</code> em produção, com o código-fonte intacto.</p>
+<p>Duas escolhas da Ana merecem comentário. <code>module: nodenext</code> faz o compilador respeitar o campo
+<code>type</code> do <code>package.json</code> e exigir a extensão <code>.js</code> nos imports relativos —
+chato na primeira vez, correto para sempre. E <code>declaration: true</code> gera os <code>.d.ts</code> mesmo
+numa aplicação: ela não precisa deles hoje, mas o serviço é consumido por outro projeto da loja e a
+declaração documenta o contrato.</p>
+
+<h2>4. Ele escreve mesmo quando o arquivo tem erro</h2>
+<p>Aqui está o comportamento do <code>tsc</code> que mais surpreende. Por padrão, o compilador emite o
+JavaScript <em>mesmo</em> quando encontra um erro de tipo: ele reclama, mostra o diagnóstico, marca a saída
+com código de erro — e grava o arquivo. A justificativa é antiga e razoável: durante a migração de um projeto
+grande, o time quer continuar rodando enquanto conserta. A consequência é que um <code>dist/</code> com
+código quebrado pode existir no disco, e um script que não confere o código de saída pode publicá-lo.</p>
+<p>A caixa abaixo é o experimento. O código inicial está correto e compila limpo; a missão pede que você
+chame a função com texto. O painel vai mostrar o <code>TS2345</code>, que é o compilador reclamando do
+argumento, e <em>também</em> o JavaScript emitido, com a chamada do jeito que você escreveu. No painel de
+runtime aparece o estouro: <code>valor.toFixed is not a function</code>. É o retrato do que aconteceria no
+servidor depois de um build sem <code>noEmitOnError</code>.</p>
+
+<div class="tryts" data-goal="erro:TS2345;;js:formatar('44.10')">
+  <p class="try-task">O arquivo compila limpo e imprime um total formatado. Troque o argumento de
+  <code>formatar</code> por um texto e observe no painel: o diagnóstico <code>TS2345</code> aparece e o
+  JavaScript é emitido do mesmo jeito — é o que o <code>noEmitOnError</code> impede.</p>
+<pre class="ts">function formatar(valor: number): string {
+  return 'R$ ' + valor.toFixed(2);
+}
+
+console.log(formatar(44.1));
+</pre>
+<pre class="out">
+diagnósticos
+  nenhum — compila sem erro
+js emitido
+  "use strict";
+  function formatar(valor) {
+      return 'R$ ' + valor.toFixed(2);
+  }
+  console.log(formatar(44.1));
+rodou
+  R$ 44.10
+</pre>
+<pre class="solucao">function formatar(valor: number): string {
+  return 'R$ ' + valor.toFixed(2);
+}
+
+console.log(formatar('44.10'));
+</pre>
+</div>
+
+<p>A leitura correta do painel é: diagnóstico e emissão são coisas separadas. O compilador fez o trabalho de
+conferir (e reclamou) e o trabalho de emitir (e gravou). Para o build de produção, o que se quer é
+<code>noEmitOnError: true</code> — se houver erro, nada é escrito. Com essa opção, um erro de tipo no
+<code>tsc</code> se comporta como um erro de sintaxe em qualquer compilador: o build para e o deploy não
+acontece.</p>
+<p>Cuidado com a falsa sensação de segurança. O <code>noEmitOnError</code> só conhece erro de tipo; ele não
+sabe se o <code>dist/</code> tem arquivo velho de um build anterior. Por isso o script de build costuma
+apagar a pasta antes: <code>rm -rf dist &amp;&amp; tsc -p tsconfig.build.json</code>. Sem isso, o arquivo que
+deixou de existir no <code>src</code> continua no <code>dist</code> e continua sendo importado.</p>
+
+<div class="cenario">
+<p class="cen-titulo">O dist com erro foi publicado</p>
+<p>A Ana rodou <code>tsc -p tsconfig.build.json</code>, viu três diagnósticos, anotou para consertar depois e
+subiu o serviço, porque o pipeline só olhava o fim da execução do comando seguinte. O erro era
+<code>TS2345</code> numa chamada de função de cálculo de frete; o <code>dist/main.js</code> foi gerado com a
+chamada errada e o frete saiu como <code>NaN</code> por dois dias. O conserto foi de configuração, não de
+código: <code>noEmitOnError: true</code> e apagar o <code>dist</code> antes de compilar.</p>
+</div>
+
+<h2>5. O Node não vem com tipos</h2>
+<p>O compilador conhece JavaScript e conhece o navegador — as funções de <code>document</code>, de
+<code>fetch</code>, do DOM em geral — porque elas estão nas bibliotecas padrão que vêm com ele. O Node não
+vem. <code>process</code>, <code>fs</code>, <code>path</code>, <code>Buffer</code> e <code>__dirname</code>
+são coisas do ambiente de execução, e o <code>tsc</code> não tem como adivinhar a forma delas. Quando você
+escreve <code>process.env.PORTA</code> num projeto sem tipos de Node, a resposta é
+<code>TS2580</code>: “Cannot find name 'process'. Do you need to install type definitions for node? Try `npm
+i --save-dev @types/node`”. É uma das poucas mensagens do compilador que já vem com o conserto escrito.</p>
+<pre class="term">ana@notebook:~/loja-servico$ npx tsc --noEmit
+
+src/main.ts:4:15 - error TS2580: Cannot find name 'process'. Do you need to install
+  type definitions for node? Try `npm i --save-dev @types/node`.
+
+Found 1 error in src/main.ts:4</pre>
+
+<p>No projeto de verdade, a resposta é instalar <code>@types/node</code> e, se necessário, listar
+<code>"node"</code> na opção <code>types</code> do tsconfig. Esses tipos descrevem as funções do Node e são
+mantidos pela comunidade; o compilador passa a saber que <code>process.env</code> é um objeto com valores
+<code>string | undefined</code> e para de reclamar.</p>
+<p>A caixa abaixo mostra o mecanismo por dentro, sem o pacote: em vez de instalar, ela declara à mão o
+mínimo que o arquivo usa. É o mesmo recurso que os autores de <code>@types/node</code> usam, em escala
+industrial. Note a proteção <code>typeof process !== 'undefined'</code> antes do acesso: aqui no guia não
+existe Node, e sem essa pergunta o código estouraria com <code>process is not defined</code>. Em produção a
+pergunta é inofensiva e o valor sai da variável de ambiente.</p>
+
+<div class="tryts" data-goal="ok:;;rodou:3000">
+  <p class="try-task">O arquivo lê <code>process.env.PORTA</code>, mas o compilador não conhece
+  <code>process</code>. Declare o mínimo — um <code>declare const</code> com <code>env</code> — e proteja o
+  acesso com <code>typeof</code>, até a caixa compilar e imprimir <code>3000</code>.</p>
+<pre class="ts">const porta = Number(process.env.PORTA ?? 3000);
+
+console.log(porta);
+</pre>
+<pre class="out">
+diagnósticos
+  TS2580 · linha 1, coluna 22 · Cannot find name 'process'. Do you need to install type definitions for node? Try `npm i --save-dev @types/node`.
+js emitido
+  "use strict";
+  const porta = Number(process.env.PORTA ?? 3000);
+  console.log(porta);
+rodou
+  ⨯ process is not defined
+</pre>
+<pre class="solucao">declare const process: { env: Record&lt;string, string | undefined&gt; };
+
+const porta = typeof process !== 'undefined' ? Number(process.env.PORTA ?? 3000) : 3000;
+
+console.log(porta);
+</pre>
+</div>
+
+<p>Vale entender a diferença entre <code>lib</code> e <code>types</code>, porque ela confunde no começo.
+<code>lib</code> escolhe quais bibliotecas da linguagem entram — <code>es2022</code>, <code>dom</code>,
+<code>dom.iterable</code>. <code>types</code> escolhe quais pacotes de declaração entram — <code>node</code>,
+<code>jest</code>, <code>vite/client</code>. Um build de Node costuma ter <code>lib: ["es2022"]</code> sem
+<code>dom</code>, justamente para o compilador reclamar se alguém usar <code>document</code> num código que
+vai rodar no servidor.</p>
+
+<h2>6. O que o tsc não faz</h2>
+<p>O <code>tsc</code> não empacota. Ele escreve um arquivo de saída para cada entrada, com os
+<code>import</code> do jeito que estavam. Se o seu código tem trinta arquivos, o <code>dist</code> tem trinta
+arquivos e o Node vai resolvê-los um a um — o que é perfeitamente normal no servidor. Não há etapa de
+minificação, não há tratamento de CSS, não há cópia de imagem. E não há reescrita de caminho: o
+<code>paths</code> do tsconfig serve para o compilador <em>achar</em> o arquivo, não para mudar o texto do
+import na saída.</p>
+<p>Esse último ponto é o mais caro. Você configura <code>"@tipos/*": ["src/tipos/*"]</code>, o editor fica
+lindo, o <code>tsc</code> compila sem reclamar — e o Node, em produção, tenta carregar
+<code>@tipos/pedido</code> e não acha nada. O <code>dist/main.js</code> contém literalmente
+<code>require("@tipos/pedido")</code>. O conserto não é de configuração do compilador: é usar import relativo
+no código de servidor, ou colocar um resolvedor de caminho na execução, ou empacotar. Muita gente descobre
+isso na primeira noite em que o serviço cai.</p>
+<p>Também não há cópia de arquivos que não são TypeScript. Um <code>.json</code> de configuração lido em
+tempo de execução não vai para o <code>dist</code> a menos que você copie à mão — e é por isso que projetos
+com <code>tsc</code> puro costumam ter um script de cópia além do compilador.</p>
+<p>A lista final do que não existe: <code>--bundle</code>, <code>--minify</code>, <code>--watch</code> com
+recarga no navegador, tratamento de asset, divisão de pacote, hash de nome de arquivo. Se você precisa de
+algum desses, é sinal de que o build precisa de um empacotador — ou de que o projeto precisa de outra
+estrutura.</p>
+
+<div class="cenario">
+<p class="cen-titulo">O alias funcionava no editor e sumia no dist</p>
+<p>O serviço da Ana usava <code>@tipos/pedido</code> em vinte arquivos, e o <code>tsconfig</code> tinha
+<code>paths</code> para isso. O <code>tsc</code> compilava sem uma reclamação e o serviço subia. No primeiro
+<code>node dist/main.js</code>, veio <code>Cannot find module '@tipos/pedido'</code>. O alias nunca existiu
+em tempo de execução; só o editor e o compilador sabiam dele. O conserto foi trocar por caminho relativo nos
+arquivos do servidor — ou, em projetos que já têm build, empacotar com <code>esbuild</code>, que resolvedor
+de caminho resolve de verdade.</p>
+</div>
+
+<h2>7. O que o build não pega</h2>
+<p>Tipo não é regra de negócio, e o build do <code>tsc</code> não vai te salvar de uma conta errada. A caixa
+abaixo é o exemplo mais comum numa loja brasileira: preço em texto com vírgula decimal. A função declara
+<code>number</code> na entrada e na saída, o compilador confere e aprova, o JavaScript sai correto — e o
+total é <code>NaN</code>, porque <code>Number('4,50')</code> não é quatro e meio. O compilador está certo: os
+tipos batem. O programa está errado: a conversão não existe.</p>
+<p>A lição é a mesma da aula de anotações, agora com consequência de build: o <code>tsc</code> verifica o que
+você prometeu, não o que o mundo entrega. Formulário, arquivo, banco, resposta de API — tudo chega como texto
+ou como <code>any</code>, e a conversão é sua. Um serviço que lê preço do banco em centavos inteiros sofre
+menos; um que lê <code>'4,50'</code> precisa de uma função de conversão testada.</p>
+<p>Por isso o build bem montado tem três camadas, e o <code>tsc</code> é só a primeira: conferência de tipo
+no build, testes automatizados para as contas e validação na fronteira para os dados que vêm de fora. Quem
+confunde a primeira com as outras duas acha que está protegido e não está.</p>
+
+<div class="tryts" data-goal="rodou:17.40">
+  <p class="try-task">A função <code>paraNumero</code> promete devolver <code>number</code> e devolve, mas o
+  texto brasileiro usa vírgula e o total sai <code>NaN</code>. Conserte a conversão até o painel imprimir
+  <code>17.40</code> — o compilador não vai reclamar em nenhum dos dois casos.</p>
+<pre class="ts">function paraNumero(texto: string): number {
+  return Number(texto);
+}
+
+const precos = ['4,50', '12,90'];
+const total = precos.reduce((soma, texto) =&gt; soma + paraNumero(texto), 0);
+
+console.log(total.toFixed(2));
+</pre>
+<pre class="out">
+diagnósticos
+  nenhum — compila sem erro
+js emitido
+  "use strict";
+  function paraNumero(texto) {
+      return Number(texto);
+  }
+  const precos = ['4,50', '12,90'];
+  const total = precos.reduce((soma, texto) =&gt; soma + paraNumero(texto), 0);
+  console.log(total.toFixed(2));
+rodou
+  NaN
+</pre>
+<pre class="solucao">function paraNumero(texto: string): number {
+  return Number(texto.replace(',', '.'));
+}
+
+const precos = ['4,50', '12,90'];
+const total = precos.reduce((soma, texto) =&gt; soma + paraNumero(texto), 0);
+
+console.log(total.toFixed(2));
+</pre>
+</div>
+
+<p>Se você rodar a caixa como está, o console imprime <code>NaN</code> — e nenhum diagnóstico aparece. Vale
+reparar nisso: o mesmo código, com a conversão certa, imprime <code>17.40</code> e também não gera
+diagnóstico. Para o compilador, os dois programas são igualmente válidos. A diferença só aparece em tempo de
+execução, e é por isso que teste automatizado não é luxo.</p>
+
+<h2>8. Observar, incrementar e conferir sem gerar</h2>
+<p>Três opções mudam o ritmo do dia a dia. A primeira é <code>--watch</code>, que deixa o processo rodando e
+recompila quando um arquivo muda. Combinada com o recarregamento automático do Node, ela dá o ciclo de
+desenvolvimento. A segunda é <code>--incremental</code>, que guarda num arquivo <code>.tsbuildinfo</code> o
+que já foi compilado e reaproveita o trabalho no build seguinte; em projetos grandes, a diferença é de
+minutos. A terceira é <code>--noEmit</code>, que confere tudo e não escreve nada — o comando certo para o CI
+e para o editor.</p>
+<p>O arquivo <code>.tsbuildinfo</code> merece um alerta. Ele é um cache e depende de todos os arquivos de
+entrada; se você mudar uma opção do tsconfig ou trocar de branch, o cache pode ficar inconsistente e o
+compilador passa a “não ver” uma alteração. Se um erro inexplicável aparecer, apague o
+<code>.tsbuildinfo</code> e a pasta <code>dist</code> e rode de novo. É o equivalente ao “desliga e liga”,
+e resolve mais casos do que deveria.</p>
+<p>Já o <code>--build</code> (ou <code>-b</code>) é outra coisa: ele coordena vários projetos de uma vez,
+respeitando a ordem de dependência entre eles. É o modo usado pelos modelos de projeto do Vite e o assunto da
+aula de referências de projeto. Para um projeto único, <code>-p</code> basta.</p>
+
+<div class="table-wrap">
+<table class="ref">
+<thead><tr><th>Comando</th><th>O que faz</th><th>Uso típico</th></tr></thead>
+<tbody>
+<tr><td><code>tsc -p tsconfig.build.json</code></td><td>compila e escreve em <code>dist</code></td><td>build de produção</td></tr>
+<tr><td><code>tsc --noEmit</code></td><td>confere e não escreve nada</td><td>CI e editor</td></tr>
+<tr><td><code>tsc --watch</code></td><td>recompila a cada mudança</td><td>desenvolvimento</td></tr>
+<tr><td><code>tsc --incremental</code></td><td>reaproveita o trabalho anterior</td><td>projeto grande</td></tr>
+<tr><td><code>tsc -b</code></td><td>compila projetos referenciados em ordem</td><td>monorepo e projeto composto</td></tr>
+</tbody>
+</table>
+</div>
+
+<h2>9. Publicar o resultado</h2>
+<p>Se o serviço é consumido por outro projeto da loja, o <code>dist</code> vira artefato. Três campos do
+<code>package.json</code> importam: <code>main</code> aponta para o JavaScript de entrada,
+<code>types</code> aponta para o <code>.d.ts</code> correspondente, e <code>files</code> lista o que entra no
+pacote — normalmente <code>["dist"]</code>. Sem <code>files</code>, o npm publica o projeto inteiro, incluindo
+teste e arquivo de configuração.</p>
+<p>Para o pacote nunca ficar desatualizado, existe o script <code>prepare</code>, que roda automaticamente
+antes de publicar e depois de instalar a partir do Git. É o lugar natural para o build. Com ele, publicar
+deixa de depender de alguém lembrar de compilar antes: o npm compila por você, e é a versão do
+<code>src</code> que foi publicada que gera o <code>dist</code> publicado.</p>
+<p>Antes de publicar, aumente a versão com <code>npm version patch</code> (ou <code>minor</code>, se a API
+mudou). O npm recusa publicar duas vezes o mesmo número, e o erro aparece depois de o build já ter rodado —
+sem drama, mas sem motivo. Para builds demorados, <code>prepublishOnly</code> é o gancho certo para o teste;
+<code>prepare</code> é para gerar o artefato.</p>
+<p>Uma conferência que vale a pena: rode <code>npm pack --dry-run</code> antes de publicar. Ele lista os
+arquivos que iriam no pacote, com tamanho, e mostra na hora se o <code>dist</code> entrou, se o
+<code>src</code> entrou sem querer e se faltou o <code>.d.ts</code>. É mais barato que descobrir depois que
+quem instalou não tem tipos.</p>
+
+<div class="cenario">
+<p class="cen-titulo">O pacote saiu sem declarações</p>
+<p>O serviço virou biblioteca interna e foi publicado com <code>main: "dist/main.js"</code> e
+<code>types: "dist/main.d.ts"</code>. Só que <code>declaration</code> estava desligado no
+<code>tsconfig.build.json</code>: o <code>main</code> existia, o <code>types</code> não. Quem importou passou a
+ver <code>TS7016</code>, “Could not find a declaration file”, e o editor mostrou <code>any</code> em toda a
+API. O conserto foi ligar <code>declaration</code>, publicar de novo e conferir o conteúdo do pacote com
+<code>npm pack --dry-run</code>.</p>
+</div>
+
+<h2>10. Erros comuns e como ler as mensagens</h2>
+<p>Build com <code>tsc</code> falha de dois jeitos: por mensagem de compilador, que aponta o arquivo, e por
+sintoma de configuração, que não aparece em mensagem nenhuma e só se revela no <code>dist</code>. Vale
+aprender a distinguir os dois, porque o conserto é bem diferente.</p>
+<p>Quatro mensagens do <code>tsc</code> aparecem em quase todo build de Node. <code>TS2580</code> é falta de
+tipos do Node — instale <code>@types/node</code> ou declare o mínimo. <code>TS2307</code>, “Cannot find module
+'./pedido'”, é caminho errado ou nome de arquivo com maiúscula diferente. <code>TS1343</code> aparece quando
+você usa <code>import.meta</code> com um <code>module</code> que não permite — troque para
+<code>nodenext</code> ou <code>esnext</code>. E <code>TS6059</code>, “File is not under 'rootDir'”, avisa que
+um arquivo importado está fora da raiz configurada; quase sempre é um <code>import</code> apontando para a
+pasta de testes ou para um exemplo que não deveria entrar no build.</p>
+<p>Erros de configuração têm sintoma indireto. O <code>dist/src</code> aparece quando <code>rootDir</code>
+está apontando para a pasta errada. O <code>dist</code> sem os <code>.d.ts</code> é
+<code>declaration</code> desligado. O <code>dist</code> com arquivo que não existe mais é build sem limpeza.
+O serviço que não sobe em produção é <code>module</code> diferente do que o Node espera — na dúvida,
+<code>nodenext</code>. A tabela abaixo resume o casamento entre mensagem e conserto.</p>
+
+<div class="table-wrap">
+<table class="ref">
+<thead><tr><th>Mensagem</th><th>O que significa</th><th>Conserto</th></tr></thead>
+<tbody>
+<tr><td><code>TS2580</code></td><td>o nome é do Node, e o compilador não o conhece</td><td>instalar <code>@types/node</code></td></tr>
+<tr><td><code>TS2307</code></td><td>caminho do import não achou o arquivo</td><td>conferir caminho e maiúsculas</td></tr>
+<tr><td><code>TS6059</code></td><td>arquivo importado fora do <code>rootDir</code></td><td>mover o arquivo ou ajustar a raiz</td></tr>
+<tr><td><code>TS7016</code></td><td>pacote instalado sem <code>.d.ts</code></td><td>ligar <code>declaration</code> ou instalar tipos</td></tr>
+</tbody>
+</table>
+</div>
+<p>E o erro mais comum de todos não é uma mensagem: é esquecer de rodar o build antes de subir. Com
+<code>prepare</code> no <code>package.json</code> e <code>tsc -p</code> no CI, esse se resolve por
+construção.</p>
+
+<h2>Resumo</h2>
+<p>Quando o destino do código é o Node e o projeto não é publicado para consumo externo, o <code>tsc</code>
+sozinho é o build inteiro. As opções que decidem o resultado são poucas: <code>outDir</code> para onde
+escrever, <code>rootDir</code> para preservar a estrutura de pastas, <code>module</code> para o formato do
+módulo e <code>declaration</code> para gerar <code>.d.ts</code>. Por padrão o compilador grava
+JavaScript mesmo com erro de tipo; <code>noEmitOnError: true</code> muda isso, e limpar o <code>dist</code>
+antes do build evita arquivo fantasma. O <code>tsc</code> não conhece o Node: <code>process</code>,
+<code>fs</code> e <code>Buffer</code> dependem de <code>@types/node</code>, e <code>lib</code> é outra coisa
+que <code>types</code>. Ele não empacota, não minifica e não reescreve caminho — o <code>paths</code> vale no
+editor e no compilador, nunca no <code>node dist/main.js</code>. E nenhum ajuste de build substitui teste: o
+compilador confere promessas de tipo, não regras de negócio, como a conversão de <code>'4,50'</code> em
+<code>4.5</code>. Na próxima aula, a Ana investiga o arquivo que faz o navegador mostrar o <code>.ts</code>
+no lugar do <code>.js</code> gerado: o mapa de código.</p>
+
+<div class="exercise">
+<p class="ex-titulo">Complete o tsconfig de build</p>
+<div class="ex-code">{
+  "compilerOptions": {
+    "outDir": "<input data-answer="dist">",
+    "rootDir": "<input data-answer="src">",
+    "module": "<input data-answer="nodenext">",
+    "noEmitOnError": <input data-answer="true">
+  },
+  "include": ["src"]
+}</div>
+<p class="ex-dica">Dica: a saída é a pasta que se apaga e se regenera a cada build; a raiz é a pasta onde está
+o código. O formato de módulo que respeita o campo <code>type</code> do <code>package.json</code> é o mesmo
+nome do último Node. E a opção booleana que impede o JavaScript de sair quando há erro vale
+<code>true</code> em produção.</p>
+</div>
+
+<div class="mc" data-answer="3"><p class="mc-q">1. O <code>tsc</code> encontrou um erro de tipo e você não
+mexeu em nenhuma opção. O que ele faz com o JavaScript?</p>
+<label><input type="radio" name="q1"> não escreve nada até o erro ser corrigido</label>
+<label><input type="radio" name="q1"> escreve só os arquivos que não têm erro</label>
+<label><input type="radio" name="q1"> escreve o arquivo do mesmo jeito, porque o padrão é emitir</label>
+</div>
+
+<div class="mc" data-answer="2"><p class="mc-q">2. Por que <code>process.env.PORTA</code> dá <code>TS2580</code>
+num projeto novo?</p>
+<label><input type="radio" name="q2"> porque <code>env</code> só existe no navegador</label>
+<label><input type="radio" name="q2"> porque faltam os tipos do Node, que não vêm no compilador</label>
+<label><input type="radio" name="q2"> porque <code>process</code> precisa ser importado de <code>node:process</code></label>
+</div>
+
+<div class="mc" data-answer="1"><p class="mc-q">3. O serviço quebrou com <code>Cannot find module
+'@tipos/pedido'</code> depois de compilar. Qual é a explicação?</p>
+<label><input type="radio" name="q3"> o <code>tsc</code> não reescreve <code>paths</code>; o alias não existe em tempo de execução</label>
+<label><input type="radio" name="q3"> o <code>tsc</code> apagou o arquivo por causa do erro</label>
+<label><input type="radio" name="q3"> falta a opção <code>declaration</code> no tsconfig</label>
+</div>
+
+<div class="pager"></div>
+</div>
+</main>
+</div>
+
+<script src="assets/site.js"></script>
+</body>
+</html>

@@ -1,0 +1,452 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Template literal types | Guia TypeScript</title>
+<meta name="description" content="Template literal types no TypeScript: a forma `${Tipo}`, uniões que se multiplicam, Uppercase e Capitalize, remapeamento de chaves e como ler a expansão no erro.">
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="assets/style.css">
+<script>(function(){try{var t=localStorage.getItem("tema");if(t)document.documentElement.setAttribute("data-theme",t);}catch(e){}})();</script>
+</head>
+<body>
+<div class="layout">
+<nav class="sidebar" id="sidebar" aria-label="Tópicos"></nav>
+<main class="main">
+<div class="content">
+<div class="pager"></div>
+
+<h1>Template literal <span class="hl">types</span></h1>
+<p class="intro">Os identificadores da loja da Ana têm sempre a mesma cara: o nome do produto, um hífen e um
+número — <code>cafe-12</code>, <code>pao-7</code>. Só que o tipo deles é <code>string</code>, e
+<code>string</code> aceita <code>bolo-12</code>, <code>cafe-</code> e <code>qualquer coisa</code>. O template
+literal type resolve isso descrevendo o <em>formato do texto</em>, e não só o fato de ser texto: ele usa a
+mesma sintaxe de crase do JavaScript, agora no mundo dos tipos, para colar pedaços e uniões. Nesta aula você
+monta identificadores, nomes de evento e chaves de objeto com essa sintaxe, e vê as mensagens de erro que ela
+produz quando o texto não bate.</p>
+
+<div class="note">
+<strong>Você vai aprender</strong>
+<ul>
+  <li>A forma <code>`texto ${Tipo} texto`</code> e o que pode entrar nas chaves.</li>
+  <li>Como uma união dentro do <code>${}</code> vira várias combinações.</li>
+  <li>Os quatro utilitários de texto: <code>Uppercase</code>, <code>Lowercase</code>, <code>Capitalize</code> e <code>Uncapitalize</code>.</li>
+  <li>Montar nomes de evento, rotas e chaves de objeto com <code>as</code> no mapped type.</li>
+  <li>Que <code>${number}</code> aceita mais do que dígitos e que <code>`${string}`</code> vira <code>string</code>.</li>
+  <li>Por que uma string montada em tempo de execução não volta a ser template literal type.</li>
+</ul>
+</div>
+
+<h2>1. O texto que tem sempre a mesma cara</h2>
+<p>Quando a Ana guardou o identificador do produto como <code>string</code>, tudo passou a ser aceito. O código
+quebra o identificador no hífen para descobrir de que produto se trata, e é aí que o problema aparece: se
+alguém gravar <code>bolo-12</code> no banco — e o bolo existe na loja, mas não está na lista de produtos com
+identificador — a função devolve <code>undefined</code> e o operador do caixa vê uma tela vazia. O tipo não
+tinha como reclamar, porque <code>string</code> não diz nada sobre o formato.</p>
+<p>Um template literal type diz exatamente isso: o texto tem um formato. Ele copia a sintaxe da crase do
+JavaScript — a mesma que a Ana usa em <code>`total: ${valor}`</code> — mas o resultado não é uma string
+calculada, e sim um tipo. As chaves <code>${…}</code> recebem tipos, não valores, e o compilador monta todas as
+combinações possíveis. Se dentro das chaves vai <code>'cafe' | 'pao'</code>, o resultado são dois formatos: um
+que começa com <code>cafe-</code> e outro que começa com <code>pao-</code>.</p>
+<p>A palavra “literal” no nome não é decoração. O recurso só produz resultado útil quando o que entra é
+literal: uma string escrita no código, uma união de strings, um número literal. Se você colocar
+<code>string</code> ou <code>number</code> crus, o resultado desanda para o tipo genérico —
+<code>`${string}`</code> é o mesmo que <code>string</code>, e não há formato nenhum sendo conferido. É a
+primeira coisa que separa um template literal type que protege de um que só enfeita.</p>
+
+<h2>2. A forma: crase, <code>${}</code> e tipos</h2>
+<p>Escreve-se <code>type Id = `${Produto}-${number}`</code>. A crase abre e fecha o tipo, o texto fora das
+chaves é fixo e o que está dentro é substituído pelo tipo indicado. No exemplo, <code>Produto</code> é uma
+união de literais e <code>number</code> é a forma numérica do texto: o compilador aceita
+<code>'cafe-12'</code>, <code>'pao-7'</code>, <code>'cafe-0'</code> — e recusa <code>'bolo-12'</code> porque
+o prefixo não está na união, e <code>'cafe-'</code> porque falta o número.</p>
+<p>O que pode ir dentro das chaves é limitado de propósito: <code>string</code>, <code>number</code>,
+<code>bigint</code>, <code>boolean</code>, <code>null</code>, <code>undefined</code> e uniões de literais
+desses tipos. Não entra objeto, não entra array, não entra função, e não entra um tipo condicional que devolva
+uma dessas coisas estruturais. Quando você tenta, o compilador reclama com <code>TS2322</code> na atribuição
+ou com um erro na própria declaração do alias, e a mensagem costuma citar a parte problemática.</p>
+<p>Como tudo em tipos, o resultado não existe em tempo de execução. O JavaScript emitido tem só as strings
+que você escreveu; a crase do tipo desaparece junto com o resto da declaração. Isso significa que o formato é
+uma promessa conferida na compilação, e não um validador. Se o dado chega de fora — banco, API, formulário —
+quem garante que ele segue o formato é código de execução, não o tipo.</p>
+
+<dl class="anatomy">
+<dt>`${T}`</dt>
+<dd>O miolo. Crase, cifrão, chaves e um tipo dentro. O resultado é o conjunto de textos que aquele tipo pode
+formar.</dd>
+<dt>`cafe-${number}`</dt>
+<dd>Prefixo fixo e sufixo numérico. Aceita <code>'cafe-12'</code>, recusa <code>'cafe-'</code> e
+<code>'cafe-x'</code>.</dd>
+<dt>`${'cafe' | 'pao'}-${number}`</dt>
+<dd>União dentro da chave: o compilador distribui e produz um formato para cada membro.</dd>
+<dt>Uppercase&lt;T&gt;</dt>
+<dd>Transforma o texto do tipo em caixa alta na compilação. Só funciona com literal; com
+<code>string</code> devolve <code>string</code>.</dd>
+<dt>`on${Capitalize&lt;E&gt;}`</dt>
+<dd>Prefixo fixo mais um pedaço transformado. É a receita dos nomes de evento com maiúscula depois do
+<code>on</code>.</dd>
+<dt>[K in keyof T as `get${Capitalize&lt;K &amp; string&gt;}`]</dt>
+<dd>Mapped type com remapeamento de chave: o nome da propriedade nova é gerado por um template literal
+type.</dd>
+</dl>
+
+<h2>3. Uniões dentro da chave e a multiplicação</h2>
+<p>Colocar uma união dentro das chaves não é atalho, é distribuição: o compilador cria um membro para cada
+combinação. Com <code>type Lado = 'a' | 'b'</code> e <code>type Par = `${Lado}${Lado}``</code>, o resultado é
+<code>'aa' | 'ab' | 'ba' | 'bb'</code> — quatro membros, todos literais, todos conferidos. Com três posições
+livres, são oito; com quatro, dezesseis. O número cresce rápido, e essa é a primeira coisa a considerar antes
+de montar um formato com muitas chaves.</p>
+<p>A Ana usa isso para gerar as rotas da loja: <code>type Categoria = 'cafe' | 'pao' | 'bolo'</code> e
+<code>type Rota = `/categoria/${Categoria}`</code>. Cada categoria vira uma rota válida, e o link que ela
+escreve no template de HTML precisa ser uma delas. Quando ela acrescenta uma categoria nova, o compilador
+imediatamente aponta todos os lugares que precisam de um link — porque a união cresceu e o <code>switch</code>
+que escolhia o texto deixou de cobrir todos os casos.</p>
+<p>Há dois cuidados que economizam dor de cabeça. O primeiro: união com <code>string</code> no meio engole os
+literais, porque <code>string</code> já cobre tudo. O segundo: <code>never</code> na chave faz o membro
+desaparecer, então um erro anterior que produziu <code>never</code> chega aqui como “o tipo não existe mais”.
+Se o seu template literal virou <code>never</code> do nada, olhe o que você interpolou antes de olhar o
+template.</p>
+
+<h2>4. Os quatro utilitários de texto</h2>
+<p>O TypeScript traz quatro transformações prontas: <code>Uppercase</code>, <code>Lowercase</code>,
+<code>Capitalize</code> e <code>Uncapitalize</code>. Elas operam no texto do tipo durante a compilação —
+<code>Uppercase&lt;'cafe'&gt;</code> é o tipo literal <code>'CAFE'</code> — e são o complemento natural do
+template literal type, porque permitem casar convenções de nome. O JavaScript não tem nada parecido em tempo de
+execução; a transformação existe só no mundo dos tipos e some no JavaScript emitido.</p>
+<p>Como as outras transformações, elas só entregam algo útil com literais. <code>Uppercase&lt;string&gt;</code>
+é <code>string</code>: o compilador não tem como transformar todas as strings do universo, então desiste e
+devolve o tipo genérico. Isso quer dizer que a transformação precisa saber o texto exato, o que quase sempre
+vem de uma união declarada por você. É a mesma regra do template: literal entra, literal sai.</p>
+<p>Um detalhe prático: o nome é <code>Capitalize</code>, com C maiúsculo, e não <code>Capitalise</code> nem
+<code>UpperFirst</code>. A tabela abaixo tem os quatro com um exemplo de entrada e saída, para consulta
+rápida.</p>
+<p>Os utilitários também funcionam sobre template literal type. <code>Uppercase&lt;`cafe-${number}`&gt;</code>
+devolve <code>`CAFE-${number}`</code>: a transformação se aplica ao pedaço fixo do padrão, e a chave numérica
+fica como está. Isso permite gerar identificador em caixa alta a partir de um padrão já conferido, combinação
+comum em chave de cache e em nome de evento de barramento.</p>
+
+<div class="table-wrap">
+<table class="ref">
+<thead><tr><th>Utilitário</th><th>Entrada</th><th>Saída</th></tr></thead>
+<tbody>
+<tr><td><code>Uppercase&lt;T&gt;</code></td><td><code>'cafe'</code></td><td><code>'CAFE'</code></td></tr>
+<tr><td><code>Lowercase&lt;T&gt;</code></td><td><code>'CAFE'</code></td><td><code>'cafe'</code></td></tr>
+<tr><td><code>Capitalize&lt;T&gt;</code></td><td><code>'cafe'</code></td><td><code>'Cafe'</code></td></tr>
+<tr><td><code>Uncapitalize&lt;T&gt;</code></td><td><code>'Cafe'</code></td><td><code>'cafe'</code></td></tr>
+<tr><td><code>Uppercase&lt;string&gt;</code></td><td><code>string</code></td><td><code>string</code> (não transforma)</td></tr>
+</tbody>
+</table>
+</div>
+
+<h2>5. Nomes de evento e de rota</h2>
+<p>Uma das aplicações mais comuns é gerar o nome do tratador de evento a partir do nome do evento. Com
+<code>type Evento = 'clique' | 'foco'</code> e <code>type Handler = `on${Capitalize&lt;Evento&gt;}`</code>, o
+resultado é <code>'onClique' | 'onFoco'</code>. O compilador passa a recusar <code>'onClick'</code> — que é o
+nome em inglês, e é exatamente o tipo de erro que passa despercebido quando o tipo é <code>string</code>.</p>
+<p>Em rotas a receita é a mesma, com barras no texto fixo. <code>type Rota = `/produto/${number}`</code> aceita
+<code>'/produto/7'</code> e recusa <code>'/produto/abc'</code>. Quando a Ana escreve um
+<code>fetch(`/produto/${id}`)</code>, a string resultante é <code>string</code> e o tipo não protege nada —
+mas se ela declarar a rota como um tipo e passar por uma função que confere, o formato fica garantido no ponto
+onde o link é montado.</p>
+<p>O mesmo raciocínio vale para chaves de tradução ou de configuração. Em vez de <code>string</code>, declare
+<code>type Chave = `menu.${'cafe' | 'pao' | 'bolo'}`</code>. O arquivo de textos passa a ter um tipo que
+recusa a chave com erro de digitação, e o autocompletar do editor funciona sem nenhuma configuração extra. É
+uma das formas mais baratas de ganhar segurança num projeto que já existe.</p>
+
+<div class="tryts" data-goal="ok:;;rodou:cafe-12">
+  <p class="try-task">O tipo <code>Id</code> descreve “produto, hífen, número”. A constante <code>certo</code>
+  está de acordo e a <code>errado</code> usa um produto que não existe na união. Corrija o prefixo da segunda
+  e confira que o painel compila sem diagnóstico.</p>
+<pre class="ts">type Produto = 'cafe' | 'pao';
+type Id = `${Produto}-${number}`;
+
+const certo: Id = 'cafe-12';
+const errado: Id = 'bolo-12';
+
+console.log(certo);
+</pre>
+<pre class="out">
+diagnósticos
+  TS2322 · linha 5, coluna 7 · Type '"bolo-12"' is not assignable to type '`cafe-${number}` | `pao-${number}`'.
+js emitido
+  "use strict";
+  const certo = 'cafe-12';
+  const errado = 'bolo-12';
+  console.log(certo);
+rodou
+  cafe-12
+</pre>
+<pre class="solucao">type Produto = 'cafe' | 'pao';
+type Id = `${Produto}-${number}`;
+
+const certo: Id = 'cafe-12';
+const errado: Id = 'pao-12';
+
+console.log(certo);
+</pre>
+</div>
+
+<h2>6. Chaves geradas com <code>as</code></h2>
+<p>Template literal type brilha junto com mapped type. Um mapped type percorre as chaves de um tipo; o
+<code>as</code> depois do <code>in</code> permite renomear cada chave, e o novo nome pode ser um template
+literal type. É assim que se transforma <code>{ cafe: number; pao: number }</code> em
+<code>{ getCafe: () =&gt; number; getPao: () =&gt; number }</code> sem escrever as duas propriedades na
+mão.</p>
+<p>Repare no <code>K &amp; string</code> dentro do <code>Capitalize</code>. <code>keyof T</code> pode incluir
+símbolo e número, e o utilitário de texto só aceita texto; a interseção com <code>string</code> filtra o que
+serve antes de transformar. Sem ela, o compilador reclama que o argumento não satisfaz a restrição do
+utilitário. É um detalhe que aparece em toda receita de remapeamento e não é opcional.</p>
+<p>A virada de chave é que o compilador continua conferindo o objeto resultante. Se a Ana acrescentar
+<code>bolo</code> ao tipo de preços e esquecer de implementar <code>getBolo</code>, o erro aparece na
+atribuição do objeto: falta a propriedade. É o tipo brigando do lado certo — e é a diferença entre gerar nomes
+com uma macro de texto qualquer e gerar nomes que o compilador conhece.</p>
+
+<div class="tryts" data-goal="erro:TS2322;;texto:CAFE">
+  <p class="try-task">O alias <code>Chave</code> está como <code>string</code> e aceita qualquer texto. Troque
+  por <code>Uppercase&lt;'cafe'&gt;</code> e veja o <code>TS2322</code> aparecer no painel — ele mostra que o
+  tipo do alias virou <code>'CAFE'</code>, tudo em maiúscula.</p>
+<pre class="ts">type Chave = string; // troque por Uppercase&lt;'cafe'&gt;
+
+const chave: Chave = 'cafe';
+
+console.log(chave);
+</pre>
+<pre class="out">
+diagnósticos
+  nenhum — compila sem erro
+js emitido
+  "use strict";
+  const chave = 'cafe';
+  console.log(chave);
+rodou
+  cafe
+</pre>
+<pre class="solucao">type Chave = Uppercase&lt;'cafe'&gt;;
+
+const chave: Chave = 'cafe';
+
+console.log(chave);
+</pre>
+</div>
+
+<h2>7. Casando padrões: o outro lado do recurso</h2>
+<p>Até aqui o template literal type <em>montou</em> texto. Com <code>infer</code> ele também <em>desmonta</em>:
+<code>T extends `${infer P}-${string}` ? P : never</code> captura o que vem antes do primeiro hífen. É a mesma
+forma, lida ao contrário, e a lição anterior mostrou a mecânica. O que vale registrar aqui é o limite: não é
+uma linguagem de expressão regular. Não existe repetição, não existe “opcional”, não existe classe de
+caracteres.</p>
+<p>O que existe é concatenação com buracos. Você descreve pedaços fixos e marca os variáveis com
+<code>infer</code>, e o compilador encaixa. Formatos com número fixo de separadores funcionam lindamente:
+<code>`${'cafe'}-${number}`</code>, <code>`/produto/${number}`</code>, <code>`${string}@${string}`</code>.
+Formatos com quantidade variável de pedaços, como lista de tags separadas por vírgula, exigem recursão — e aí
+você já está na aula de tipos recursivos, com custo de compilação e mensagens de erro bem maiores.</p>
+<p>Um exemplo que a Ana usa: validar o formato do e-mail digitado no cadastro. O tipo
+<code>`${string}@${string}.${string}`</code> recusa <code>'ana'</code> e aceita <code>'ana@loja.test'</code>.
+Ele não garante que o domínio existe e nem que o formato é o correto de acordo com a RFC — mas pega o erro de
+digitação grosseiro antes de o dado sair da tela. Tipo não é validador; é a primeira barreira.</p>
+
+<div class="table-wrap">
+<table class="ref">
+<thead><tr><th>Tipo</th><th>Aceita</th><th>Recusa</th></tr></thead>
+<tbody>
+<tr><td><code>`${Produto}-${number}`</code></td><td><code>'cafe-12'</code></td><td><code>'bolo-12'</code></td></tr>
+<tr><td><code>`/produto/${number}`</code></td><td><code>'/produto/7'</code></td><td><code>'/produto/abc'</code></td></tr>
+<tr><td><code>`${string}@${string}.${string}`</code></td><td><code>'ana@loja.test'</code></td><td><code>'ana@loja'</code></td></tr>
+<tr><td><code>`on${Capitalize&lt;Evento&gt;}`</code></td><td><code>'onClique'</code></td><td><code>'onClick'</code></td></tr>
+<tr><td><code>`x${number}`</code></td><td><code>'x12'</code>, <code>'x1e3'</code>, <code>'x0x1f'</code></td><td><code>'xdoze'</code></td></tr>
+</tbody>
+</table>
+</div>
+
+<h2>8. Onde isso aparece de verdade</h2>
+<p>Bibliotecas que lidam com nomes usam template literal type em toda parte. A mais conhecida é o CSS-in-JS,
+que tipa propriedades como <code>`padding${'Top' | 'Right' | 'Bottom' | 'Left'}`</code> e recusa
+<code>paddingTopo</code>. Clientes de API em TypeScript usam para montar o tipo da rota a partir do caminho;
+bibliotecas de internacionalização usam para tipar a chave de tradução; ferramentas de migração usam para
+renomear campos de um esquema para outro.</p>
+<p>Na loja da Ana, o uso mais valioso é no <em>event bus</em> interno. Ela tem eventos
+<code>'pedido.criado'</code> e <code>'pedido.pago'</code>, e o barramento aceita
+<code>on(nome, handler)</code>. Declarando <code>type NomeDoEvento = `pedido.${'criado' | 'pago'}`</code>, o
+compilador passa a recusar o nome com erro e a sugerir os dois válidos no autocompletar. O ganho é imediato e
+não exige mudar a implementação — só declarar o tipo do parâmetro.</p>
+<p>O custo aparece em projetos grandes: cada template literal type com muitas uniões é trabalho para o
+compilador, e o editor pode ficar lento ao exibir o tipo. Se você notar travamento no autocompletar de um
+arquivo cheio de uniões enormes, o suspeito costuma ser um tipo desses. A receita é reduzir combinações
+desnecessárias e preferir <code>string</code> quando a conferência exata não traz ganho real.</p>
+
+<h2>9. Erros comuns</h2>
+<p>O primeiro é usar aspas em vez de crase. <code>type Id = '${Produto}-${number}'</code> não é template
+literal type: é uma string literal contendo cifrão e chaves, e nenhuma substituição acontece. O compilador
+aceita, você estranha que ele recuse todos os valores, e a causa está num caractere. Se o seu tipo parece não
+estar interpolando nada, olhe a aspa.</p>
+<p>O segundo é interpolar <code>string</code> esperando formato. <code>`${string}-${number}`</code> aceita
+qualquer coisa antes do hífen, inclusive vazio, e a conferência que você queria desapareceu. O terceiro é
+achar que <code>${number}</code> significa “só dígitos”: ele aceita notação científica e hexadecimal, porque o
+critério é “esse texto seria um número em JavaScript se escrito assim”. Se a regra do seu sistema é só dígito,
+o tipo não expressa isso.</p>
+<p>O quarto erro é o mais enganoso: construir a string em tempo de execução e esperar que o tipo volte.
+<code>const id = 'cafe-' + 12</code> tem tipo <code>string</code>, não <code>Id</code>. O TypeScript não
+analisa concatenação de valor para adivinhar formato; isso é trabalho de tempo de execução. O quinto é
+esquecer que o texto fixo é sensível a espaço e acento: <code>`café-${number}`</code> e
+<code>`cafe-${number}`</code> são tipos diferentes, e a loja usa <code>cafe</code> no identificador, sem
+acento, mesmo que o rótulo na tela seja “café”.</p>
+
+<div class="cenario">
+<p class="cen-titulo">O identificador veio do banco e o tipo recusou</p>
+<p>O banco devolveu <code>id: number</code>, e o tipo do campo esperava <code>`cafe-${number}`</code>. O
+conserto não é afrouxar o tipo para <code>string</code>: é converter na fronteira, montando o texto com
+<code>`cafe-${id}`</code> e anotando o resultado. Se o id pode vir de outro produto, a conversão precisa
+escolher o prefixo a partir do produto e devolver a união inteira, com um <code>switch</code> que o
+compilador confere.</p>
+</div>
+
+<h2>10. Lendo a expansão no erro</h2>
+<p>Quando o valor não casa, a mensagem mostra o tipo expandido, e não o nome do alias. Em vez de “não é
+atribuível a <code>Id</code>”, o compilador escreve <code>'`cafe-${number}` | `pao-${number}`'</code> — as
+duas alternativas, uma por linha quando são muitas. Entender isso é metade do trabalho de depurar: você lê
+exatamente quais formatos eram aceitos e compara com o texto que escreveu.</p>
+<p>Quando a união tem muitos membros, a mensagem vira uma parede e o terminal corta. A saída é reduzir o
+escopo: materialize um alias só com o membro suspeito, ou comente temporariamente os outros membros da união
+até que o erro fique legível. Não é elegante, é eficaz. O terminal abaixo mostra a mensagem do caso simples,
+com a expansão de dois formatos.</p>
+
+<pre class="term">$ npx tsc --noEmit
+
+main.ts:5:7 - error TS2322: Type '"bolo-12"' is not assignable to type
+'`cafe-${number}` | `pao-${number}`'.
+
+5 const errado: Id = 'bolo-12';
+        ~~~~~~
+
+Found 1 error in the same file.
+</pre>
+<p>Repare nas crases dentro da mensagem: o compilador imprime o formato do tipo com a mesma crase que você
+escreveu. Isso ajuda a distinguir tipos de formato de tipos literais comuns. E repare também que o nome
+<code>Id</code> não aparece — de novo, o alias foi substituído antes da conferência.</p>
+
+<pre class="term">$ npx tsc --noEmit
+
+main.ts:3:7 - error TS2741: Property 'getPao' is missing in type
+'{ getCafe: () =&gt; number; }' but required in type 'Getters'.
+
+3 const g: Getters = { getCafe: () =&gt; 4.5 };
+        ~
+
+Found 1 error in the same file.
+</pre>
+<p>O segundo terminal é o erro do mapped type com chave renomeada: o compilador gerou <code>getCafe</code> e
+<code>getPao</code>, e o objeto só tem um deles. A mensagem cita o nome gerado, o que é uma dádiva — você não
+precisa adivinhar como a chave ficou depois do template. Se o nome gerado não for o que você esperava, o
+problema está no padrão do <code>as</code>.</p>
+
+<div class="cenario">
+<p class="cen-titulo">A chave gerada tinha maiúscula onde não devia</p>
+<p>A Ana escreveu <code>`get${K}`</code> sem <code>Capitalize</code> e as chaves saíram <code>getcafe</code> e
+<code>getpao</code>. O objeto que ela montou à mão usava <code>getCafe</code>, e o compilador reclamou de
+propriedade faltando e sobrando ao mesmo tempo. A correção é <code>`get${Capitalize&lt;K &amp; string&gt;}`</code>.
+Parece detalhe de estilo, mas o nome da chave é o contrato: com maiúscula errada, nada casa.</p>
+</div>
+
+<div class="cenario">
+<p class="cen-titulo">A string montada na hora não virou o tipo</p>
+<p>Ela escreveu <code>const id = `cafe-${numero}`;</code> e passou para uma função que pedia <code>Id</code>. O
+tipo da variável é <code>string</code>, porque a crase em posição de valor produz texto de verdade. O
+compilador não sabe se o número é válido e não promove <code>string</code> para o formato. O conserto é anotar
+a variável como <code>Id</code> na criação — e aceitar que, se o número vier de fora, a garantia é sua
+responsabilidade, não do tipo.</p>
+</div>
+
+<div class="tryts" data-goal="nao:TS2322;;rodou:onClique">
+  <p class="try-task">O tipo <code>Handler</code> gera <code>on</code> mais o evento capitalizado, então o
+  nome correto é <code>onClique</code>, e não o inglês <code>onClick</code>. Conserte o valor: a meta exige que
+  o painel não mostre mais <code>TS2322</code> e que o console imprima o nome certo.</p>
+<pre class="ts">type Evento = 'clique' | 'foco';
+type Handler = `on${Capitalize&lt;Evento&gt;}`;
+
+const h: Handler = 'onClick';
+
+console.log(h);
+</pre>
+<pre class="out">
+diagnósticos
+  TS2322 · linha 4, coluna 7 · Type '"onClick"' is not assignable to type '"onClique" | "onFoco"'.
+js emitido
+  "use strict";
+  const h = 'onClick';
+  console.log(h);
+rodou
+  onClick
+</pre>
+<pre class="solucao">type Evento = 'clique' | 'foco';
+type Handler = `on${Capitalize&lt;Evento&gt;}`;
+
+const h: Handler = 'onClique';
+
+console.log(h);
+</pre>
+</div>
+
+<p>Se a sua equipe adotar identificadores com formato fixo, o template literal type paga o investimento em uma
+tarde. A receita é curta: declare a união dos prefixos, declare o tipo do identificador com o template, use
+esse tipo nas funções que recebem o identificador e converta na fronteira, quando o dado vier de fora. O resto
+do código passa a ter autocompletar e erro na hora em que o texto não bate.</p>
+<p>O que não vale a pena é tentar expressar toda regra de negócio em tipo. Formato de CPF com dígito
+verificador, data válida, e-mail com domínio existente — nada disso cabe num template literal type, e tentar
+forçar produz um tipo incompreensível que não protege de verdade. O critério é simples: se a regra cabe num
+padrão de texto fixo com buracos, o tipo resolve; se exige cálculo, quem resolve é o código de execução.</p>
+
+<div class="exercise">
+<p class="ex-titulo">Complete os template literal types</p>
+<div class="ex-code">type Produto = 'cafe' | 'pao';
+type Evento = 'clique' | 'foco';
+
+type Id = <input data-answer="`${Produto}-${number}`">;
+
+type Handler = <input data-answer="`on${Capitalize<Evento>}`">;
+
+type Chave = `menu.${<input data-answer="'cafe' | 'pao'">}`;
+
+type Grito = <input data-answer="Uppercase<'cafe'>">;</div>
+<p class="ex-dica">Dica: os três primeiros usam crase, cifrão e chaves — nunca aspas. No terceiro buraco vai a
+união dos produtos, com aspas simples dentro da chave. No último, o utilitário de texto recebe o literal entre
+sinais de menor e maior.</p>
+</div>
+
+<div class="mc" data-answer="1"><p class="mc-q">1. O que <code>`${'cafe' | 'pao'}-${number}`</code> produz?</p>
+<label><input type="radio" name="q1"> dois formatos: <code>`cafe-${number}`</code> e <code>`pao-${number}`</code></label>
+<label><input type="radio" name="q1"> um formato que aceita a palavra <code>cafe|pao</code> antes do hífen</label>
+<label><input type="radio" name="q1"> <code>string</code>, porque há uma união dentro das chaves</label>
+</div>
+<div class="mc" data-answer="3"><p class="mc-q">2. Por que <code>`${string}-${number}`</code> não protege
+nada?</p>
+<label><input type="radio" name="q2"> porque <code>number</code> não pode entrar em template literal type</label>
+<label><input type="radio" name="q2"> porque falta <code>Capitalize</code> na primeira chave</label>
+<label><input type="radio" name="q2"> porque <code>string</code> aceita qualquer texto, então não há formato no prefixo</label>
+</div>
+<div class="mc" data-answer="2"><p class="mc-q">3. O que a mensagem <code>Type '&quot;bolo-12&quot;' is not
+assignable to type '`cafe-${number}` | `pao-${number}`'</code> está dizendo?</p>
+<label><input type="radio" name="q3"> que o compilador não entendeu o formato e desistiu</label>
+<label><input type="radio" name="q3"> que o texto não casa com nenhum dos formatos expandidos da união</label>
+<label><input type="radio" name="q3"> que o valor precisa ser convertido com <code>Number</code></label>
+</div>
+
+<h2>Resumo</h2>
+<p>Template literal type descreve o formato do texto usando a crase que você já conhece, com tipos dentro das
+chaves <code>${…}</code>. Ele só produz formato de verdade quando recebe literais: uma união dentro da chave
+vira uma combinação por membro, e <code>string</code> ou <code>number</code> crus dissolvem o formato no tipo
+genérico. Os quatro utilitários — <code>Uppercase</code>, <code>Lowercase</code>, <code>Capitalize</code> e
+<code>Uncapitalize</code> — transformam o texto na compilação e são a dupla natural do recurso, sobretudo em
+nomes de evento, rotas e chaves de objeto geradas por mapped type com <code>as</code>. Com
+<code>infer</code>, a mesma sintaxe desmonta texto; sem recursão, porém, só formatos com número fixo de
+pedaços. O erro mostra a união expandida, com crases, e nunca o nome do alias. E lembre do limite: o tipo
+confere na compilação, não transforma nem valida nada em tempo de execução — string montada com
+<code>+</code> continua sendo <code>string</code>.</p>
+
+<div class="pager"></div>
+</div>
+</main>
+</div>
+
+<script src="assets/site.js"></script>
+</body>
+</html>

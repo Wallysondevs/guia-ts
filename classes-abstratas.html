@@ -1,0 +1,587 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Classes abstratas | Guia TypeScript</title>
+<meta name="description" content="Classe abstrata no TypeScript: como declarar, construtor protected, membro abstrato e como ler TS2511, TS2515 e TS1244 quando o compilador recusa o seu código.">
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="assets/style.css">
+<script>(function(){try{var t=localStorage.getItem("tema");if(t)document.documentElement.setAttribute("data-theme",t);}catch(e){}})();</script>
+</head>
+<body>
+<div class="layout">
+<nav class="sidebar" id="sidebar" aria-label="Tópicos"></nav>
+<main class="main">
+<div class="content">
+<div class="pager"></div>
+
+<h1>Classes <span class="hl">abstratas</span></h1>
+<p class="intro">A Ana vende café, pão e bolo. Cada produto tem nome, preço e uma linha de resumo que sai no
+cupom da loja. O código dela hoje tem três classes parecidas e três cópias da mesma função de resumo — e, a
+cada produto novo, ela copia mais uma vez. A pergunta que ela fez foi esta: como exigir que todo produto
+tenha preço, sem inventar um preço para o produto genérico? Em JavaScript a resposta era um comentário no
+código e boa sorte. Em TypeScript a resposta tem nome: <em>classe abstrata</em>. Nesta aula você vê o que a
+palavra <code>abstract</code> promete, o que ela apaga na hora de gerar JavaScript e por que o compilador
+recusa <code>new Item()</code> com um erro que você vai reconhecer para o resto da vida.</p>
+
+<div class="note">
+<strong>Você vai aprender</strong>
+<ul>
+  <li>O que é uma classe abstrata e por que ela existe, com o catálogo da loja como exemplo.</li>
+  <li>A forma <code>abstract class</code> e o membro <code>abstract</code> sem corpo.</li>
+  <li>Por que o construtor <code>protected</code> combina com a classe abstrata.</li>
+  <li>O que acontece com <code>abstract</code> no JavaScript emitido — e por que ele some.</li>
+  <li>Como decidir entre classe abstrata e interface sem ficar em dúvida.</li>
+  <li>Como ler <code>TS2511</code>, <code>TS2515</code> e <code>TS1244</code> sem decorar mensagem.</li>
+</ul>
+</div>
+
+<h2>1. O item genérico que não existe na prateleira</h2>
+<p>Na loja da Ana não existe “item” para vender. Existe café a R$ 4,50, pão a R$ 0,50 e bolo a R$ 5,00. Mas
+todo produto da loja tem as mesmas três coisas: um nome que aparece no cupom, um preço que entra na conta e
+um resumo curto. A primeira tentativa dela foi escrever uma classe <code>Item</code> com
+<code>preco()</code> devolvendo <code>0</code>, e deixar cada filha sobrescrever. Compila, roda e mente: no
+dia em que ela criou o bolo e esqueceu de sobrescrever o preço, o total do pedido saiu R$ 5,00 mais barato e
+o erro só apareceu no caixa, com o cliente na frente.</p>
+<p>A segunda tentativa foi uma interface <code>Item</code>. A interface resolve a mentira — não tem corpo
+para devolver zero —, mas cobra um preço: toda lógica compartilhada é copiada nas três classes. Se o cupom
+muda a formatação, são três arquivos para editar. O que ela quer é código compartilhado <em>e</em> obrigação
+de implementar, que é exatamente o que a classe abstrata entrega.</p>
+<p>Classe abstrata, então, é uma classe que existe para ser herdada e não para ser instanciada. Ela pode ter
+métodos prontos — o <code>resumo()</code> que formata o cupom — e pode ter membros vazios, só com a
+assinatura, que cada filha é obrigada a preencher. O compilador guarda as duas metades do contrato: ninguém
+cria um <code>Item</code> direto e nenhuma filha concreta fica sem o preço. Se você já viu a palavra
+<em>contrato</em> em outra aula do guia, é a mesma ideia: uma frase que o compilador confere antes de o
+programa rodar.</p>
+
+<h2>2. <code>abstract</code> em trinta segundos</h2>
+<p>A sintaxe é a parte fácil. Você escreve <code>abstract class Item { … }</code> e, dentro dela,
+qualquer membro que não tenha corpo ganha a mesma palavra na frente: <code>abstract preco(): number;</code>.
+Repare no ponto e vírgula no fim. Não há chaves, não há <code>return</code>, não há corpo nenhum — só a
+promessa de que alguém vai escrever esse corpo, e esse alguém é a classe filha. A documentação do TypeScript
+chama isso de <em>assinatura sem implementação</em>, e o nome é honesto: o que existe ali é a forma do
+método, não o método.</p>
+<p>Quando uma classe filha estende uma abstrata, ela assume o pacote inteiro: herda o código pronto e fica
+devendo os membros vazios. Se ela não pagar a dívida, o compilador não a deixa ser concreta. E a filha pode
+ser abstrata também — nesse caso ela continua devendo, e a dívida passa para a próxima geração. Isso é útil
+quando existe um nível intermediário: <code>abstract class Perecivel extends Item</code> com a data de
+validade, deixando o preço para o café e o bolo resolverem.</p>
+<p>Uma armadilha de leitura: <code>abstract</code> é uma palavra da <em>declaração</em>, não do valor. Ela
+não produz nada em tempo de execução, não vira propriedade, não vira função. Você não consegue perguntar a
+um objeto se ele é abstrato, porque a resposta não existe no JavaScript: a distinção só vive na cabeça do
+compilador. A seção 8 mostra isso no JavaScript emitido.</p>
+
+<dl class="anatomy">
+<dt>abstract class Item</dt>
+<dd>A declaração. Diz que a classe existe para ser herdada e que <code>new Item()</code> é proibido — o
+compilador responde <code>TS2511</code>.</dd>
+<dt>abstract preco(): number;</dt>
+<dd>Membro abstrato: assinatura e ponto e vírgula, sem chaves. Toda filha concreta é obrigada a escrever o
+corpo, com tipo compatível.</dd>
+<dt>extends Item</dt>
+<dd>A herança de sempre. Traz o código pronto da mãe e a dívida dos membros abstratos. Uma classe só pode
+estender uma outra — ao contrário de <code>implements</code>, que aceita várias.</dd>
+<dt>implements Item</dt>
+<dd>Alternativa quando você quer só a forma: confere os membros em tempo de compilação, mas não traz código
+nem impede instanciação. Não serve para o problema da Ana.</dd>
+<dt>protected constructor(…)</dt>
+<dd>Fecha a porta para quem está fora da família. Nem <code>new</code> de fora, nem subclasse criada em
+outro arquivo sem passar por <code>super</code>.</dd>
+<dt>super(…)</dt>
+<dd>A chamada do construtor da mãe, obrigatória na filha antes de qualquer <code>this</code>. Sem ela, o
+compilador avisa com <code>TS17009</code>.</dd>
+</dl>
+
+<h2>3. O membro abstrato é uma promessa sem corpo</h2>
+<p>O caso mais comum é o método abstrato, e a caixa abaixo mostra o tropeço clássico. A mãe escreve
+<code>resumo()</code> usando <code>this.preco()</code> — note que ela já pode chamar um método que ainda não
+existe, porque a assinatura está declarada. A filha <code>Cafe</code> existe, tem construtor, mas esqueceu o
+<code>preco()</code>. O compilador não deixa passar, e a mensagem é literalmente “a classe concreta
+<code>Cafe</code> não implementa o membro abstrato herdado <code>preco</code> da classe <code>Item</code>”.</p>
+<p>Duas coisas explicam por que esse erro é bom. A primeira é que ele chega cedo: no arquivo, na linha da
+classe, antes de o programa rodar. A segunda é que ele é completo: o compilador confere o nome, a lista de
+parâmetros e o tipo do retorno. Se você escrever <code>preco()</code> devolvendo texto, o erro não é mais
+“faltou o método” e sim “<code>string</code> não é atribuível a <code>number</code>” — <code>TS2416</code>,
+no mesmo lugar. É o mesmo tipo de conferência que a interface faz, com o extra de que a mãe pode entregar
+código pronto para as filhas usarem.</p>
+<p>Repare também no que a filha <em>não</em> precisa fazer: ela não repete o método <code>resumo()</code>,
+não repete a formatação do cupom, não repete o <code>toFixed</code>. Toda essa lógica mora em um lugar só, e
+é essa metade do acordo que faz a classe abstrata valer a pena no código de um time. Sem ela, você tem
+interface e três cópias; com ela, você tem uma cópia e três obrigações.</p>
+
+<div class="tryts" data-goal="ok:;;rodou:Café custa R$ 4.50">
+  <p class="try-task">A classe <code>Cafe</code> esqueceu de implementar o membro abstrato <code>preco</code>
+  e o compilador reclama com <code>TS2515</code>. Escreva o método na filha, devolvendo o preço do café
+  (4.5), até o painel compilar sem diagnóstico e imprimir <code>Café custa R$ 4.50</code>.</p>
+<pre class="ts">abstract class Item {
+  constructor(public readonly nome: string) {}
+
+  abstract preco(): number;
+
+  resumo(): string {
+    return this.nome + ' custa R$ ' + this.preco().toFixed(2);
+  }
+}
+
+class Cafe extends Item {
+  constructor() {
+    super('Café');
+  }
+}
+
+console.log(new Cafe().resumo());
+</pre>
+<pre class="out">
+diagnósticos
+  TS2515 · linha 11, coluna 7 · Non-abstract class 'Cafe' does not implement inherited abstract member preco from class 'Item'.
+js emitido
+  "use strict";
+  class Item {
+      nome;
+      constructor(nome) {
+          this.nome = nome;
+      }
+      resumo() {
+          return this.nome + ' custa R$ ' + this.preco().toFixed(2);
+      }
+  }
+  class Cafe extends Item {
+      constructor() {
+          super('Café');
+      }
+  }
+  console.log(new Cafe().resumo());
+rodou
+  ⨯ this.preco is not a function
+</pre>
+<pre class="solucao">abstract class Item {
+  constructor(public readonly nome: string) {}
+
+  abstract preco(): number;
+
+  resumo(): string {
+    return this.nome + ' custa R$ ' + this.preco().toFixed(2);
+  }
+}
+
+class Cafe extends Item {
+  constructor() {
+    super('Café');
+  }
+
+  preco(): number {
+    return 4.5;
+  }
+}
+
+console.log(new Cafe().resumo());
+</pre>
+</div>
+
+<h2>4. A porta fechada do construtor <code>protected</code></h2>
+<p>Quem herda precisa chamar <code>super(…)</code>, então o construtor da mãe não pode ser
+<code>private</code>. Mas também não precisa ser público. Marcar o construtor como
+<code>protected</code> é a segunda fechadura do padrão: o <code>abstract</code> já impede <code>new</code>
+em tempo de compilação, e o <code>protected</code> deixa claro para quem lê que aquele construtor é assunto
+de família.</p>
+<p>Tem um detalhe fino que vale conhecer: <code>abstract</code> é uma regra do compilador, e o JavaScript
+emitido não guarda nada sobre ela. Já <code>protected</code> também é só do compilador — na hora em que roda,
+o construtor é uma função comum e o <code>new</code> funciona. Ou seja, nenhuma das duas proteções sobrevive
+ao build; elas valem para quem escreve, não para quem chama em tempo de execução. Não são inúteis: quase
+todo erro de arquitetura em JavaScript nasce de alguém chamar o que não devia.</p>
+<p>Proteção de verdade em tempo de execução é outro assunto: campos privados com
+<code>#</code> ou validação dentro do construtor, que o guia vê na aula de encapsulamento.
+<code>abstract</code> e <code>protected</code> organizam a intenção na compilação.</p>
+
+<p>E por que não <code>private</code>? Porque aí ninguém herda: <code>class Cafe extends Item</code> com
+construtor privado na mãe dá <code>TS2675</code>, “não é possível estender a classe <code>Item</code>, o
+construtor dela está marcado como privado”. A escolha é literal: <code>private</code> fecha para todos,
+<code>protected</code> fecha para estranhos e abre para a família. Como classe abstrata existe para ser
+herdada, <code>protected</code> é o par natural — e é o que você encontra em código de biblioteca.</p>
+
+<h2>5. Quando o compilador reclama: <code>TS2511</code>, <code>TS2515</code>, <code>TS1244</code></h2>
+<p>Três códigos cobrem quase tudo nesta aula. <code>TS2511</code> é “não é possível criar uma instância de uma
+classe abstrata” e aparece na linha do <code>new</code>, apontando o nome da classe. <code>TS2515</code> é
+“a classe não abstrata <code>X</code> não implementa o membro abstrato herdado <code>y</code>”, e aparece na
+declaração da filha — a linha que você precisa corrigir é a da classe, não a do método que falta.
+<code>TS1244</code> é “métodos abstratos só podem aparecer dentro de uma classe abstrata”, e costuma
+acontecer quando alguém marca um método com <code>abstract</code> numa classe normal, achando que basta.</p>
+<p>Há um quarto, menos comum: <code>TS2416</code>, quando a filha implementa o membro com tipo incompatível.
+A mensagem é comprida, mas a leitura é simples — o nome está certo, a assinatura não. Trocar o tipo de retorno
+é exatamente o que a classe abstrata existia para impedir.</p>
+<p>Um hábito que ajuda: antes de ler a mensagem, olhe o código do erro. <code>2511</code> é sempre
+“instanciei o que não devia”. <code>2515</code> é sempre “faltou implementar”. <code>1244</code> é sempre
+“pus <code>abstract</code> onde não cabia”. Com essa tradução, a frase em inglês vira confirmação, não
+enigma.</p>
+
+<div class="tryts" data-goal="erro:TS2511">
+  <p class="try-task">Agora provoque o erro de propósito. O código compila limpo; acrescente no fim uma linha
+  que tenta criar um <code>Item</code> direto e confira no painel o <code>TS2511</code> aparecendo. A missão
+  desta caixa é justamente fazer o compilador reclamar.</p>
+<pre class="ts">abstract class Item {
+  constructor(public readonly nome: string) {}
+
+  abstract preco(): number;
+}
+
+class Cafe extends Item {
+  constructor() {
+    super('Café');
+  }
+
+  preco(): number {
+    return 4.5;
+  }
+}
+
+console.log(new Cafe().nome);
+</pre>
+<pre class="out">
+diagnósticos
+  nenhum — compila sem erro
+js emitido
+  "use strict";
+  class Item {
+      nome;
+      constructor(nome) {
+          this.nome = nome;
+      }
+  }
+  class Cafe extends Item {
+      constructor() {
+          super('Café');
+      }
+      preco() {
+          return 4.5;
+      }
+  }
+  console.log(new Cafe().nome);
+rodou
+  Café
+</pre>
+<pre class="solucao">abstract class Item {
+  constructor(public readonly nome: string) {}
+
+  abstract preco(): number;
+}
+
+class Cafe extends Item {
+  constructor() {
+    super('Café');
+  }
+
+  preco(): number {
+    return 4.5;
+  }
+}
+
+console.log(new Cafe().nome);
+
+const avulso = new Item('Item avulso');
+console.log(avulso.nome);
+</pre>
+</div>
+
+<div class="cenario">
+<p class="cen-titulo">O bolo entrou no catálogo e o total saiu errado</p>
+<p>A Ana criou <code>Bolo</code> herdando de <code>Item</code> e esqueceu o <code>preco()</code>. Com a classe
+abstrata, o <code>tsc</code> parou o build com <code>TS2515</code> e o bolo nunca chegou ao caixa.
+Sem ela, a loja teria vendido bolo por <code>undefined</code> e o prejuízo só apareceria no fechamento do dia.
+A regra que fica: se existe um dado que toda filha tem de fornecer, ele mora na mãe como membro abstrato.</p>
+</div>
+
+<h2>6. Propriedades e acessores também podem ser abstratos</h2>
+<p>Método é o caso mais lembrado, mas não é o único. Uma propriedade abstrata se escreve
+<code>abstract preco: number;</code> — sem inicializador, porque inicializador seria implementação. A filha
+pode cumprir com um campo comum, com um campo <code>readonly</code> ou com um acessor
+<code>get</code>. O compilador só confere o nome e o tipo; o jeito de fornecer o valor é escolha da filha.</p>
+<p>Acessores abstratos existem e são mais úteis do que parecem. Você pode declarar
+<code>abstract get preco(): number;</code> e <code>abstract set preco(valor: number);</code> e deixar cada
+filha decidir se guarda o valor num campo privado, se calcula na hora ou se valida antes de aceitar. Isso
+combina muito com a aula de getters com validação: a mãe promete que existe uma porta chamada
+<code>preco</code>, e cada produto decide o que acontece quando alguém bate nela. Note que, se você declarar
+só o <code>get</code>, a propriedade vira somente leitura para quem está fora — atribuir dá
+<code>TS2540</code>.</p>
+<p>Uma confusão comum é declarar a propriedade abstrata e também inicializá-la na mãe. Não dá: ou ela tem
+valor na mãe e não é abstrata, ou é abstrata e a mãe não atribui nada. Para valor padrão, o caminho é o
+construtor da mãe receber e a filha passar em <code>super(…)</code>.</p>
+
+<div class="cenario">
+<p class="cen-titulo">A propriedade abstrata virou campo com valor</p>
+<p>A Ana declarou <code>abstract preco: number;</code> na mãe e, no dia seguinte, escreveu
+<code>abstract preco: number = 0;</code> para “não quebrar nada”. O compilador responde
+<code>TS1246</code>: propriedade abstrata não pode ter inicializador. Se o valor padrão serve para todo
+mundo, ele não é abstrato — vira campo comum na mãe e a filha sobrescreve quando quiser.</p>
+</div>
+
+<h2>7. Classe abstrata ou interface?</h2>
+<p>Essa é a decisão que mais aparece no dia a dia, e a resposta prática é curta: se você tem código para
+compartilhar, classe abstrata; se tem só forma para conferir, interface. O <code>implements</code> confere a
+lista de membros e não traz uma linha de código. O <code>extends</code> traz código e cobra os membros
+vazios. Numa loja como a da Ana, o <code>resumo()</code> é código compartilhado — três classes iguais
+merecem uma mãe.</p>
+<p>Há uma diferença de quantidade que pesa: você herda de uma classe só, mas pode implementar várias
+interfaces. Quando o modelo pede “é um produto <em>e</em> é perecível <em>e</em> é tributável”, a classe
+abstrata não dá conta sozinha, e o desenho normal é uma classe abstrata para a parte comum mais interfaces
+para os papéis extras. Não é fracasso da ferramenta: é o formato da linguagem, e quem escreve TypeScript
+todo dia desenha assim.</p>
+<p>Um terceiro critério, menos falado e muito útil: interface não tem construtor, classe abstrata tem. Se a
+criação precisa seguir uma regra — “todo produto nasce com nome e preço, e o preço não pode ser negativo” —,
+o construtor da classe abstrata é o lugar natural para essa regra, e as filhas não conseguem fugir dela sem
+escrever <code>super(…)</code> errado. A tabela abaixo resume o confronto.</p>
+
+<div class="table-wrap">
+<table class="ref">
+<thead><tr><th>Pergunta</th><th>Classe abstrata</th><th>Interface</th></tr></thead>
+<tbody>
+<tr><td>Tem código pronto?</td><td>Sim, métodos concretos são herdados</td><td>Não, só assinaturas</td></tr>
+<tr><td>Impede <code>new</code>?</td><td>Sim, com <code>TS2511</code></td><td>Não existe <code>new</code> de interface</td></tr>
+<tr><td>Quantas por classe?</td><td>Uma, em <code>extends</code></td><td>Várias, em <code>implements</code></td></tr>
+<tr><td>Tem construtor?</td><td>Sim, e a filha chama <code>super</code></td><td>Não</td></tr>
+<tr><td>Some no JavaScript?</td><td>Não: vira uma classe normal</td><td>Sim, some por inteiro</td></tr>
+<tr><td>Serve para o catálogo da Ana?</td><td>Sim: preço obrigatório e cupom pronto</td><td>Só como papel extra</td></tr>
+</tbody>
+</table>
+</div>
+
+<p>Na loja da Ana, <code>Item</code> é a classe abstrata e <code>Tributavel</code> é a interface com
+<code>imposto()</code>. O café implementa as duas coisas; o pão também; o bolo, só a primeira. Se a regra de
+imposto fosse código — alíquota igual para todos —, ela viraria outra classe abstrata, e aí cada filha herda
+só uma: é essa limitação que obriga a escolher bem o que é “parte comum”.</p>
+
+<h2>8. O que sobra no JavaScript emitido</h2>
+<p>Aqui está a parte que surpreende quem vem de linguagem com classe abstrata de verdade. O TypeScript não
+emite nada para o <code>abstract</code>. A palavra desaparece da classe e os membros abstratos desaparecem
+inteiros — não viram método vazio, não lançam erro, não existem. A classe <code>Item</code> do exemplo sai do
+compilador como uma classe comum com o construtor e o <code>resumo()</code>, e mais nada.</p>
+<p>Isso tem uma consequência prática que vale internalizar: a proteção é toda em tempo de compilação. Se
+alguém, por um caminho qualquer — um <code>as any</code>, um objeto vindo de JSON, uma classe gerada em tempo
+de execução —  chamar <code>preco()</code> num objeto que não implementa, o erro é o de sempre em JavaScript:
+“não é uma função”. Quem quer guarda escreve guarda.</p>
+<p>A segunda consequência é a favor: como não há nada de especial no JavaScript gerado, a classe abstrata
+convive com qualquer biblioteca, com herança de classe de terceiros e com o <code>instanceof</code> normal.
+Não tem custo de desempenho nem sintaxe exótica no arquivo final. É só uma classe — uma classe que o
+compilador não deixa você instanciar nem deixar filha incompleta.</p>
+
+<pre class="term">$ npx tsc main.ts &amp;&amp; sed -n '1,20p' main.js
+
+class Item {
+    constructor(nome) {
+        this.nome = nome;
+    }
+    resumo() {
+        return this.nome + ' custa R$ ' + this.preco().toFixed(2);
+    }
+}
+class Cafe extends Item { /* … preco() escrito pela filha */ }
+</pre>
+<p>Compare com o <code>main.ts</code> que a Ana escreveu: o <code>abstract</code> da classe e a palavra
+<code>public</code> do construtor sumiram, o método abstrato <code>preco()</code> não aparece em
+<code>Item</code>, e <code>readonly</code> também não deixou rastro. O que era contrato virou código comum.</p>
+
+<div class="tryts" data-goal="ok:;;rodou:total 9.5">
+  <p class="try-task">O carrinho soma o preço dos itens, mas o código esqueceu os parênteses da chamada
+  <code>item.preco()</code> e o compilador recusa a soma com <code>TS2365</code>. Corrija a chamada até
+  compilar e imprimir <code>total 9.5</code>.</p>
+<pre class="ts">abstract class Item {
+  abstract preco(): number;
+}
+
+class Cafe extends Item {
+  preco(): number {
+    return 4.5;
+  }
+}
+
+class Bolo extends Item {
+  preco(): number {
+    return 5;
+  }
+}
+
+const carrinho: Item[] = [new Cafe(), new Bolo()];
+
+const total = carrinho.reduce((soma, item) =&gt; soma + item.preco, 0);
+
+console.log('total', total);
+</pre>
+<pre class="out">
+diagnósticos
+  TS2365 · linha 19, coluna 47 · Operator '+' cannot be applied to types 'number' and '() =&gt; number'.
+js emitido
+  "use strict";
+  class Item {
+  }
+  class Cafe extends Item {
+      preco() {
+          return 4.5;
+      }
+  }
+  class Bolo extends Item {
+      preco() {
+          return 5;
+      }
+  }
+  const carrinho = [new Cafe(), new Bolo()];
+  const total = carrinho.reduce((soma, item) =&gt; soma + item.preco, 0);
+  console.log('total', total);
+rodou
+  total 0preco() {
+          return 4.5;
+      }preco() {
+          return 5;
+      }
+</pre>
+<pre class="solucao">abstract class Item {
+  abstract preco(): number;
+}
+
+class Cafe extends Item {
+  preco(): number {
+    return 4.5;
+  }
+}
+
+class Bolo extends Item {
+  preco(): number {
+    return 5;
+  }
+}
+
+const carrinho: Item[] = [new Cafe(), new Bolo()];
+
+const total = carrinho.reduce((soma, item) =&gt; soma + item.preco(), 0);
+
+console.log('total', total);
+</pre>
+</div>
+
+<pre class="term">$ npx tsc --noEmit
+
+main.ts:3:7 - error TS2515: Non-abstract class 'Bolo' does not implement
+inherited abstract member 'preco' from class 'Item'.
+
+3 class Bolo extends Item {
+        ~~~~
+
+Found 1 error in main.ts
+</pre>
+
+<p>O bloco acima é o que a Ana vê no terminal dela. A tradução é direta: “a classe <code>Bolo</code> não é
+abstrata e não implementou <code>preco</code>”. O sublinhado cobre o nome da classe porque é ali que a
+declaração fica inválida — o compilador não tem como apontar um método que não foi escrito. Quando você
+recebe esse erro, não procure a linha do método: procure a classe e escreva o membro que falta.</p>
+
+<h2>9. Erros comuns e como sair deles</h2>
+<p>O primeiro erro comum é usar a classe abstrata como fábrica: <code>new Item()</code> para preencher
+depois. Não dá, e o conserto não é remover o <code>abstract</code> — é criar uma filha concreta. Se a loja
+precisa de um “item avulso”, ele é uma classe <code>Avulso</code> com nome e preço livres.</p>
+<p>O segundo é declarar o membro abstrato e mesmo assim escrever um corpo, por hábito. O compilador responde
+com <code>TS1245</code>: “método não pode ter <code>abstract</code> e implementação ao mesmo tempo”.
+Escolha uma das duas coisas. Se o corpo padrão serve para a maioria das filhas, ele é um método concreto
+normal e a filha sobrescreve se quiser — não precisa de <code>abstract</code>.</p>
+<p>O terceiro é o esquecimento do <code>super()</code> na filha que tem construtor próprio. Sem
+<code>super(…)</code>, o compilador avisa <code>TS17009</code> ao ver o primeiro <code>this</code>, e a
+mensagem é clara: “<code>super</code> tem de ser chamado antes de acessar <code>this</code> no construtor de
+uma classe derivada”. Se a filha não precisa de construtor, não escreva um — a herança já chama o da mãe com
+os argumentos que ela recebe.</p>
+<p>O quarto não gera erro, mas cobra depois: dado específico de café — “intensidade da torra” — dentro de
+<code>Item</code>. O dia em que o pão herda, o campo aparece vazio no pão. Abstrata serve para o que é comum.</p>
+
+<div class="cenario">
+<p class="cen-titulo">A promoção entrou e a assinatura mudou no meio do caminho</p>
+<p>A Ana decidiu que todo produto teria desconto, então mudou o membro abstrato de <code>preco(): number</code>
+para <code>preco(comDesconto: boolean): number</code>. O compilador acusou as três filhas de uma vez, com
+<code>TS2416</code>. Foi chato por dez minutos e salvou o cupom do mês: sem a mãe, ela teria mudado uma
+classe e esquecido as outras duas, e o desconto sairia em um produto só.</p>
+</div>
+
+<div class="table-wrap">
+<table class="ref">
+<thead><tr><th>O compilador diz</th><th>Em português</th><th>Conserto</th></tr></thead>
+<tbody>
+<tr><td><code>TS2511</code></td><td>você instanciou uma classe abstrata</td><td>use uma filha concreta</td></tr>
+<tr><td><code>TS2515</code></td><td>faltou implementar membro abstrato</td><td>escreva o membro na filha</td></tr>
+<tr><td><code>TS1244</code></td><td><code>abstract</code> fora de classe abstrata</td><td>marque a classe como abstrata ou tire o <code>abstract</code></td></tr>
+<tr><td><code>TS1245</code></td><td>membro abstrato com corpo</td><td>tire o corpo ou tire o <code>abstract</code></td></tr>
+<tr><td><code>TS2416</code></td><td>a filha implementou com tipo errado</td><td>alinhe a assinatura com a da mãe</td></tr>
+<tr><td><code>TS17009</code></td><td><code>this</code> antes de <code>super</code></td><td>chame <code>super(…)</code> primeiro</td></tr>
+</tbody>
+</table>
+</div>
+
+<h2>10. O catálogo da Ana, passo a passo</h2>
+<p>O desenho final da loja fica assim: uma classe abstrata <code>Item</code> com
+<code>nome</code> no construtor, o membro abstrato <code>preco()</code> e um <code>resumo()</code> concreto
+que formata o cupom. Três filhas concretas — <code>Cafe</code>, <code>Pao</code> e <code>Bolo</code> — cada
+uma com o seu preço. O carrinho é <code>Item[]</code>, e a soma chama <code>preco()</code> sem saber qual
+produto é. Quando a Ana criar a quinta variedade de pão, o compilador vai cobrar o preço dela no primeiro
+<code>build</code>, e não o cliente no caixa.</p>
+<p>Vale anotar o que esse desenho não resolve. Ele não valida o preço em tempo de execução, não impede que
+alguém grave <code>-1</code> vindo de um formulário e não protege contra dado de fora — para isso existem as
+guardas no construtor e os setters com validação, que vêm nas próximas aulas. O que a classe abstrata
+entrega é a forma: todo produto tem preço, e o código compartilhado
+fica num lugar só.</p>
+<p>Se você só puder levar uma frase desta aula, leve esta: classe abstrata é a forma de dizer “isso existe
+para ser completado, não para ser usado”. O compilador leva essa frase a sério nas duas pontas — impede o
+<code>new</code> na mãe e cobra a implementação na filha — e depois apaga tudo do JavaScript, porque em tempo
+de execução o que existe é a classe concreta com seus métodos.</p>
+
+<div class="exercise">
+<p class="ex-titulo">Complete o contrato da classe</p>
+<div class="ex-code">abstract class Item {
+  constructor(public readonly nome: string) {}
+
+  abstract <input data-answer="preco">(): number;
+}
+
+<input data-answer="abstract"> class Perecivel extends Item {
+  abstract validade: <input data-answer="string">;
+}</div>
+<p class="ex-dica">Dica: o primeiro espaço é o nome do membro que toda filha tem de implementar, citado na
+aula. O segundo é a palavra que marca uma classe intermediária que ainda não paga a dívida. O terceiro é o
+tipo de uma data escrita como texto no formato ISO.</p>
+</div>
+
+<div class="mc" data-answer="2"><p class="mc-q">1. O que o compilador faz quando você escreve
+<code>new Item()</code> e <code>Item</code> é abstrata?</p>
+<label><input type="radio" name="q1"> cria o objeto e deixa os métodos vazios</label>
+<label><input type="radio" name="q1"> recusa com <code>TS2511</code>: não se instancia classe abstrata</label>
+<label><input type="radio" name="q1"> avisa só na primeira vez que o programa roda</label>
+</div>
+<div class="mc" data-answer="3"><p class="mc-q">2. Uma classe <code>Bolo extends Item</code> não escreveu o
+método abstrato <code>preco()</code>. Qual é o diagnóstico?</p>
+<label><input type="radio" name="q2"> <code>TS2511</code>, porque o bolo virou abstrato</label>
+<label><input type="radio" name="q2"> nenhum, porque o método da mãe é herdado</label>
+<label><input type="radio" name="q2"> <code>TS2515</code>: classe não abstrata não implementou o membro</label>
+</div>
+<div class="mc" data-answer="1"><p class="mc-q">3. O que aparece no JavaScript emitido no lugar do método
+abstrato?</p>
+<label><input type="radio" name="q3"> nada: o membro abstrato desaparece por inteiro</label>
+<label><input type="radio" name="q3"> um método vazio que lança um erro</label>
+<label><input type="radio" name="q3"> um comentário com a assinatura original</label>
+</div>
+
+<h2>Resumo</h2>
+<p>Classe abstrata é a classe que existe para ser herdada: <code>abstract class Item</code> impede
+<code>new Item()</code> com <code>TS2511</code> e permite membros sem corpo, escritos como
+<code>abstract preco(): number;</code>, que toda filha concreta é obrigada a preencher — quem esquece recebe
+<code>TS2515</code> na linha da classe. A mãe pode entregar código pronto, e é isso que a diferencia da
+interface: o <code>resumo()</code> fica num lugar só em vez de ser copiado em cada produto. O construtor
+costuma ser <code>protected</code>, porque só a família deve construir; marcar <code>abstract</code> num
+método de classe comum dá <code>TS1244</code>, e membro abstrato com corpo dá <code>TS1245</code>. No
+JavaScript emitido, <code>abstract</code> e os membros vazios desaparecem: a proteção existe só em
+compilação. Escolha classe abstrata quando há
+código para compartilhar e uma regra de construção; interface, quando só a forma importa. Na loja da Ana, a
+mãe <code>Item</code> faz o compilador cobrar o preço de cada produto novo antes de o cliente chegar ao
+caixa.</p>
+
+<div class="pager"></div>
+</div>
+</main>
+</div>
+
+<script src="assets/site.js"></script>
+</body>
+</html>

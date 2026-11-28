@@ -1,0 +1,451 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Constraints com extends | Guia TypeScript</title>
+<meta name="description" content="Constraints com extends no TypeScript: como exigir que T tenha certos campos, restrição com união, interface e keyof, e o que fazer com TS2339 e TS2344.">
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="assets/style.css">
+<script>(function(){try{var t=localStorage.getItem("tema");if(t)document.documentElement.setAttribute("data-theme",t);}catch(e){}})();</script>
+</head>
+<body>
+<div class="layout">
+<nav class="sidebar" id="sidebar" aria-label="Tópicos"></nav>
+<main class="main">
+<div class="content">
+<div class="pager"></div>
+
+<h1>Constraints com <span class="hl">extends</span></h1>
+<p class="intro">A primeira vez que a Ana tentou usar um genérico de verdade, o compilador respondeu com uma
+frase seca: <em>Property 'nome' does not exist on type 'T'</em>. Ela achou que tinha errado o genérico. Não
+tinha: o <code>T</code> é, por definição, qualquer coisa, e de “qualquer coisa” não se pode ler o campo
+<code>nome</code>. O que faltava era dizer ao compilador o mínimo que esse tipo precisa ter — a
+<strong>restrição</strong>, escrita com <code>extends</code> dentro dos sinais de menor e maior. Esta aula é
+sobre esse contrato de mínimo: o que o genérico exige de quem entra e o que passa a poder fazer com isso.</p>
+
+<div class="note">
+<strong>Você vai aprender</strong>
+<ul>
+  <li>Por que <code>T</code> sozinho não deixa acessar propriedade nenhuma.</li>
+  <li>A forma <code>&lt;T extends { nome: string }&gt;</code> e o que ela significa exatamente.</li>
+  <li>Restrição estrutural, restrição por união e restrição por interface com nome.</li>
+  <li>O caso <code>&lt;K extends keyof T&gt;</code>, que volta com detalhe na próxima aula.</li>
+  <li>Por que a restrição se propaga para quem chama e o que é <code>TS2344</code>.</li>
+  <li>Restrições para objeto, array, função e construtor.</li>
+  <li>Como reconhecer uma restrição larga demais e uma restrição inútil.</li>
+</ul>
+</div>
+
+<h2>1. O problema: de <code>T</code> não se lê nada</h2>
+<p>Um parâmetro de tipo sem restrição é o tipo mais aberto que existe. Ele pode ser <code>string</code>,
+<code>number</code>, um objeto da loja ou uma função — e, como o compilador precisa valer para todos esses
+casos ao mesmo tempo, ele só permite o que todo valor em JavaScript tem. Praticamente nada. Escrever
+<code>function etiqueta&lt;T&gt;(produto: T) { return produto.nome }</code> é pedir para ler
+<code>nome</code> de algo que pode ser o número 42.</p>
+<p>A mensagem que aparece é <code>TS2339: Property 'nome' does not exist on type 'T'</code>. Repare que ela
+fala de <code>T</code>, não do seu objeto: o compilador não está dizendo que o objeto não tem
+<code>nome</code>; está dizendo que o contrato do parâmetro não garante que tenha. É a diferença entre “este
+valor não tem a propriedade” e “não me comprometi a que este tipo tenha a propriedade”.</p>
+<p>A reação errada, que a Ana teve primeiro, é trocar <code>T</code> por <code>any</code>. Aí compila, e o
+erro volta em produção com outro nome. A reação certa é a desta aula: dizer, na declaração, o mínimo que o
+tipo precisa ter para a função funcionar. O nome disso é <em>constraint</em>, e a palavra-chave é
+<code>extends</code> — a mesma de herança, com outro significado.</p>
+
+<pre class="term">$ npx tsc --noEmit
+main.ts:2:18 - error TS2339: Property 'nome' does not exist on type 'T'.
+
+2   return produto.nome + ': R$ ' + produto.preco.toFixed(2);
+                   ~~~~
+</pre>
+<p>O sublinhado fica embaixo de <code>nome</code>, e o tipo citado é <code>T</code>. Sempre que você vir
+“does not exist on type 'T'” num arquivo com generics, a resposta é a mesma: falta restrição, ou falta um
+tipo concreto no lugar do <code>T</code>.</p>
+
+<h2>2. A forma da restrição</h2>
+<p>A sintaxe é curta: depois do nome do parâmetro de tipo, <code>extends</code>, e o tipo que ele precisa
+satisfazer. <code>function etiqueta&lt;T extends { nome: string; preco: number }&gt;(produto: T):
+string</code>. Leia em voz alta como “T é um tipo que satisfaz esta forma”. A partir daí, dentro da função,
+<code>produto.nome</code> e <code>produto.preco</code> existem com os tipos declarados, e o compilador
+confere o resto normalmente.</p>
+<p>A restrição não muda o tipo de retorno nem o valor em execução. Ela é um filtro de entrada: só entra um
+tipo que tenha, no mínimo, aqueles campos com aqueles tipos. Quem chama continua recebendo o tipo que passou,
+com os campos extras que tiver — o genérico preserva a identidade do argumento, a restrição só garante o
+mínimo. Se você passar um objeto com <code>nome</code>, <code>preco</code> e <code>estoque</code>, o retorno
+de uma função que devolve <code>T</code> continua tendo <code>estoque</code>.</p>
+<p>E a palavra <code>extends</code> aqui não quer dizer “herda de”. Quer dizer “é atribuível a” ou “satisfaz”.
+Um objeto literal satisfaz <code>{ nome: string }</code> sem herdar nada de ninguém; é a tipagem estrutural
+que você já viu na aula de interfaces. Guardar essa diferença resolve metade da confusão: depois do nome de
+uma interface, <code>extends</code> é herança; dentro dos sinais de menor e maior, é restrição.</p>
+
+<dl class="anatomy">
+<dt>&lt;T extends X&gt;</dt>
+<dd>A restrição na declaração do parâmetro de tipo. <code>X</code> pode ser objeto literal, interface, união,
+<code>keyof</code>, array, assinatura de função ou construtor.</dd>
+<dt>&lt;T extends { id: number }&gt;</dt>
+<dd>A forma mais usada: exige um campo, com um tipo. O tipo argumentado pode ter campos extras; só precisa
+ter esse.</dd>
+<dt>&lt;K extends keyof T&gt;</dt>
+<dd>Restrição de chave: só aceita nomes de propriedades que existem em <code>T</code>. É o que transforma
+<code>obj[chave]</code> em acesso seguro.</dd>
+<dt>&lt;T extends string | number&gt;</dt>
+<dd>Restrição por união: fecha o conjunto de tipos aceitos. Dentro da função, só os membros comuns aos dois
+ficam disponíveis.</dd>
+<dt>&lt;T extends object&gt;</dt>
+<dd>Recusa primitivos e aceita qualquer objeto ou array. Útil quando a função só faz sentido com algo que
+tenha propriedades.</dd>
+<dt>&lt;T extends new () =&gt; unknown&gt;</dt>
+<dd>Restrição de construtor: aceita classes. É o que permite <code>new T()</code> dentro da função — o único
+jeito de instanciar um tipo genérico.</dd>
+</dl>
+
+<div class="tryts" data-goal="ok:;;rodou:Café: R$ 32.90">
+  <p class="try-task">A função <code>etiqueta</code> lê <code>nome</code> e <code>preco</code> de um
+  <code>T</code> sem restrição, e o compilador recusa. Acrescente a restrição mínima que os dois campos
+  exigem.</p>
+<pre class="ts">function etiqueta&lt;T&gt;(produto: T): string {
+  return produto.nome + ': R$ ' + produto.preco.toFixed(2);
+}
+
+console.log(etiqueta({ nome: 'Café', preco: 32.9 }));
+</pre>
+<pre class="out">
+diagnósticos
+  TS2339 · linha 2, coluna 18 · Property 'nome' does not exist on type 'T'.
+  TS2339 · linha 2, coluna 43 · Property 'preco' does not exist on type 'T'.
+js emitido
+  "use strict";
+  function etiqueta(produto) {
+      return produto.nome + ': R$ ' + produto.preco.toFixed(2);
+  }
+  console.log(etiqueta({ nome: 'Café', preco: 32.9 }));
+rodou
+  Café: R$ 32.90
+</pre>
+<pre class="solucao">function etiqueta&lt;T extends { nome: string; preco: number }&gt;(produto: T): string {
+  return produto.nome + ': R$ ' + produto.preco.toFixed(2);
+}
+
+console.log(etiqueta({ nome: 'Café', preco: 32.9 }));
+</pre>
+</div>
+
+<h2>3. Restrição estrutural: o mínimo que basta</h2>
+<p>A restrição é estrutural, e isso é uma vantagem enorme na prática. <code>&lt;T extends { id: number
+}&gt;</code> aceita qualquer objeto que tenha um <code>id</code> numérico, seja ele produto, pedido ou
+movimento de estoque. Você não precisa fazer os três herdarem de uma classe comum nem declararem
+<code>implements</code>; basta a forma. É o oposto do que aconteceria em linguagem com herança nominal.</p>
+<p>O exemplo clássico é a busca por identificador. A função <code>buscarPorId</code> só precisa saber que os
+itens têm <code>id</code>; todo o resto é irrelevante para ela, e o retorno preserva o tipo original, com nome
+e preço se eles existirem. Sem restrição, o acesso a <code>item.id</code> dentro do <code>find</code> quebra
+com <code>TS2339</code>. Com restrição, compila e continua valendo para qualquer entidade da loja.</p>
+<p>O detalhe que pega: em objeto literal passado direto como argumento, o compilador aplica a checagem de
+propriedade extra. Se a restrição é <code>{ id: number }</code> e você passa
+<code>{ nome: 'Café' }</code>, o erro é <code>TS2353</code> — “propriedade <code>nome</code> não existe no
+tipo”. Isso não é a restrição recusando campos extras; é o literal sendo checado com rigor. Atribua a uma
+variável antes e o mesmo objeto passa, porque a checagem de excesso só vale para literal escrito na
+hora.</p>
+
+<div class="tryts" data-goal="rodou:Pão;;nao:TS2339">
+  <p class="try-task">O <code>find</code> lê <code>item.id</code>, mas o parâmetro <code>T</code> não garante
+  que exista <code>id</code>. Restrinja o tipo para a busca funcionar — a meta é imprimir <code>Pão</code> e
+  não exibir mais <code>TS2339</code>.</p>
+<pre class="ts">function buscarPorId&lt;T&gt;(itens: T[], id: number): T | undefined {
+  return itens.find((item) =&gt; item.id === id);
+}
+
+const achado = buscarPorId([{ id: 1, nome: 'Café' }, { id: 2, nome: 'Pão' }], 2);
+
+console.log(achado?.nome);
+</pre>
+<pre class="out">
+diagnósticos
+  TS2339 · linha 2, coluna 36 · Property 'id' does not exist on type 'T'.
+js emitido
+  "use strict";
+  function buscarPorId(itens, id) {
+      return itens.find((item) =&gt; item.id === id);
+  }
+  const achado = buscarPorId([{ id: 1, nome: 'Café' }, { id: 2, nome: 'Pão' }], 2);
+  console.log(achado?.nome);
+rodou
+  Pão
+</pre>
+<pre class="solucao">function buscarPorId&lt;T extends { id: number }&gt;(itens: T[], id: number): T | undefined {
+  return itens.find((item) =&gt; item.id === id);
+}
+
+const achado = buscarPorId([{ id: 1, nome: 'Café' }, { id: 2, nome: 'Pão' }], 2);
+
+console.log(achado?.nome);
+</pre>
+</div>
+
+<h2>4. Restrição com união</h2>
+<p>Nem toda restrição é um objeto. <code>&lt;T extends string | number&gt;</code> fecha o conjunto em dois
+tipos e é útil quando a função sabe lidar com os dois, cada um do seu jeito. O ganho está do lado de quem
+chama: passar um <code>boolean</code> vira erro imediato, em vez de virar comportamento estranho depois.</p>
+<p>Dentro da função, porém, o <code>T</code> continua sendo a união, e o compilador só deixa usar o que os
+dois têm em comum — quase nada. Para chamar <code>.length</code> você precisa estreitar com
+<code>typeof valor === 'string'</code>; para somar, com <code>typeof valor === 'number'</code>. A restrição
+restringe a entrada, não faz o narrowing por você. Quem espera mágica aqui costuma concluir, errado, que a
+restrição não serviu para nada.</p>
+<p>Na loja, a função de desconto é o exemplo natural: ela aceita <code>13</code> ou <code>'pix'</code>,
+os dois formatos de código que o caixa emite, e recusa qualquer outra coisa. Um
+<code>tipoDesconto(booleano)</code> só falharia em execução. A restrição faz o erro nascer na chamada, com o
+tipo errado apontado no painel do editor.</p>
+<p>Há um caso em que a união de literais é preciosa: <code>&lt;T extends 'cafe' | 'pao' | 'bolo'&gt;</code>.
+Aí o parâmetro aceita só esses três textos, e qualquer erro de digitação aparece na hora. É o mesmo efeito de
+um tipo literal, embrulhado em genérico para preservar o valor exato que foi passado — útil quando o retorno
+depende do literal de entrada.</p>
+
+<h2>5. Restrição por interface com nome</h2>
+<p>Quando a restrição tem mais de dois campos ou vai ser repetida, dê um nome a ela:
+<code>interface ComId { id: number }</code> e depois <code>&lt;T extends ComId&gt;</code>. O código fica mais
+curto e, principalmente, a mensagem de erro fica legível — o compilador passa a dizer “does not satisfy the
+constraint 'ComId'”, e não um objeto literal enorme que o leitor precisa decifrar.</p>
+<p>Nomear também cria um vocabulário no projeto. O time da Ana tem <code>ComId</code>,
+<code>ComPreco</code>, <code>ComData</code> e <code>ComEstoque</code>, e as funções de repositório declaram
+“preciso de algo com id” em vez de repetir a forma. Quando o formato do identificador mudar — de número para
+string, digamos —, muda-se a interface e o compilador aponta cada função afetada.</p>
+<p>O ganho de nomear fica visível na mensagem. Com a restrição escrita como objeto literal, o erro é uma
+frase enorme citando cada campo; com <code>ComId</code>, o compilador diz apenas que o tipo não satisfaz
+<code>ComId</code>, e você abre a interface para ver o que falta. Em projeto com vinte funções de repositório,
+essa diferença aparece dezenas de vezes por dia.</p>
+<p>Cuidado com o exagero oposto: usar uma interface grande como restrição quando a função usa dois campos.
+<code>&lt;T extends Produto&gt;</code> numa função que só lê <code>nome</code> obriga quem chama a ter preço,
+estoque e categoria sem motivo. A restrição deve ser o mínimo que a função realmente usa — nem mais, nem
+menos.</p>
+
+<h2>6. Restrição com <code>keyof</code></h2>
+<p>Existe um tipo de restrição que merece parágrafo próprio: <code>&lt;K extends keyof T&gt;</code>. Ele diz
+“K é uma das chaves de T, e só isso”. Com ela, <code>obj[chave]</code> deixa de ser um acesso duvidoso e passa
+a ser verificado: se a chave não existe no objeto, o erro aparece na chamada, não em execução.</p>
+<p>A dupla <code>&lt;T, K extends keyof T&gt;</code> é a assinatura de quase toda função utilitária que lê uma
+propriedade por nome: <code>function pegar&lt;T, K extends keyof T&gt;(obj: T, chave: K): T[K]</code>. O
+retorno <code>T[K]</code> é o tipo exato daquela propriedade, e não a união de todas — detalhe que a aula de
+<code>keyof</code> desmonta com calma.</p>
+<p>A chamada <code>pegar(produto, 'preco')</code> devolve <code>number</code>, e
+<code>pegar(produto, 'nome')</code> devolve <code>string</code> — dois tipos diferentes da mesma função. Se a
+chave não existe no objeto, o erro é <code>TS2345</code> no argumento, porque a restrição transformou
+<code>keyof T</code> na lista fechada de chaves possíveis.</p>
+<p>O erro de quem começa é usar <code>&lt;K extends string&gt;</code> achando que resolve. Resolve o acesso,
+mas deixa passar qualquer texto: <code>pegar(produto, 'precoo')</code> compila e devolve
+<code>undefined</code> em execução. A restrição com <code>keyof</code> é a única que amarra a chave ao objeto
+de verdade — e é por isso que ela aparece tanto em código de biblioteca.</p>
+
+<h2>7. A restrição se propaga para quem chama</h2>
+<p>Este é o ponto que separa quem entendeu de quem só copiou a sintaxe. Quando uma função restrita é chamada
+de dentro de outra função genérica, o <code>T</code> de fora precisa carregar a mesma restrição. Se não
+carrega, o compilador não tem como garantir que o valor satisfaz o contrato interno, e reclama — com
+<code>TS2322</code> ou <code>TS2345</code>, dependendo de onde a conversa acontece.</p>
+<p>O caso mais explícito é quando você força o argumento de tipo:
+<code>buscarPorId&lt;T&gt;(itens, 1)</code> dentro de uma função em que <code>T</code> é livre. A resposta é
+<code>TS2344: Type 'T' does not satisfy the constraint '{ id: number }'</code>. A sigla é fácil de lembrar:
+é o erro de <em>argumento de tipo</em> que não satisfaz a restrição. Ele nunca aparece na declaração da
+função; aparece em quem tenta usá-la com um tipo que não serve.</p>
+<p>A correção é quase sempre mecânica: copie a restrição para o parâmetro da função de fora. Se
+<code>primeiroAtivo</code> chama <code>buscarPorId</code>, ela também precisa declarar
+<code>&lt;T extends { id: number }&gt;</code>. O efeito colateral é bom: a exigência sobe a cadeia e quem
+chamar <code>primeiroAtivo</code> com algo sem <code>id</code> recebe o erro no ponto certo.</p>
+
+<pre class="term">$ npx tsc --noEmit
+main.ts:6:22 - error TS2344: Type 'T' does not satisfy the constraint '{ id: number }'.
+
+6   return buscarPorId&lt;T&gt;(itens, 1);
+                       ~
+</pre>
+<p>Traduzindo: “o tipo que você chamou de T não promete ter id, então não posso passá-lo onde id é
+obrigatório”. A solução não é escrever <code>as any</code> na chamada; é declarar a restrição em
+<code>primeiroAtivo</code>, e o erro desaparece por construção.</p>
+
+<h2>8. Restrições combinadas e formas especiais</h2>
+<p>Para exigir duas coisas ao mesmo tempo, use interseção dentro da restrição:
+<code>&lt;T extends ComId &amp; ComPreco&gt;</code>. O tipo argumentado precisa ter os campos das duas
+interfaces. Não existe <code>&lt;T extends ComId, ComPreco&gt;</code> — a vírgula ali separaria dois
+parâmetros de tipo, não duas restrições. Esse é um erro de sintaxe que confunde bastante no começo.</p>
+<p>Além de objeto e união, três formas aparecem em código de verdade. <code>&lt;T extends object&gt;</code>
+recusa primitivo e aceita qualquer objeto; é útil em funções de chave-valor, como um conversor para
+<code>Map</code>. <code>&lt;T extends unknown[]&gt;</code> exige array, sem se importar com o item; serve para
+funções de lista como <code>juntar</code>. E <code>&lt;T extends new (...args: any[]) =&gt; unknown&gt;</code>
+exige um construtor, que é o que permite <code>new T()</code> — o único caminho para instanciar um tipo
+genérico, já que o tipo sozinho não existe em execução.</p>
+<p>Há ainda <code>&lt;T extends (...args: any[]) =&gt; any&gt;</code>, para quando o argumento precisa ser
+chamável. Essas assinaturas parecem hieróglifos na primeira vez, mas todas dizem a mesma coisa em língua
+diferente: “aceito só o que tiver esta forma”.</p>
+
+<div class="table-wrap">
+<table class="ref">
+<thead><tr><th>Restrição</th><th>Aceita</th><th>Quando usar</th></tr></thead>
+<tbody>
+<tr><td><code>{ id: number }</code></td><td>objeto com id numérico</td><td>busca e repositório</td></tr>
+<tr><td><code>ComId</code></td><td>o mesmo, com nome</td><td>restrição repetida no projeto</td></tr>
+<tr><td><code>string | number</code></td><td>texto ou número</td><td>função que trata os dois</td></tr>
+<tr><td><code>keyof T</code></td><td>chaves válidas de T</td><td>acesso por nome de propriedade</td></tr>
+<tr><td><code>object</code></td><td>objetos e arrays</td><td>recusar primitivos</td></tr>
+<tr><td><code>unknown[]</code></td><td>arrays</td><td>funções de lista</td></tr>
+<tr><td><code>new () =&gt; unknown</code></td><td>classes</td><td>instanciar dentro da função</td></tr>
+</tbody>
+</table>
+</div>
+
+<h2>9. Restrição larga demais, restrição inútil</h2>
+<p>Restrição larga demais é a que exige mais do que a função usa. Ela compila e funciona, mas fecha portas sem
+necessidade: quem tem um objeto com <code>nome</code> não consegue chamar uma função que só lê
+<code>nome</code>, porque exigiu <code>Produto</code> inteiro. O sintoma aparece na hora em que você precisa
+passar um objeto montado na mão, um recorte de outro tipo ou um dado parcial — e o compilador recusa por um
+campo que a função nem toca.</p>
+<p>Restrição inútil é a que não restringe nada. <code>&lt;T extends any&gt;</code> é igual a
+<code>&lt;T&gt;</code>; <code>&lt;T extends unknown&gt;</code> também. Elas não quebram código, só enganam o
+leitor. No mesmo grupo está a restrição que existe mas não é usada: <code>&lt;T extends ComId&gt;</code> numa
+função que nunca lê <code>id</code> — ela só obriga quem chama a ter um campo sem motivo.</p>
+<p>Há um caso delicado: restringir para <code>string</code> e esperar literais. <code>&lt;T extends
+string&gt;</code> aceita o literal <code>'café'</code> e mantém o tipo literal no retorno, o que é ótimo para
+montar tipos compostos. Já <code>&lt;T extends string | number&gt;</code> com um literal numérico mantém
+<code>42</code>, e não <code>number</code>. Entender que o genérico preserva o tipo mais estreito possível
+explica vários comportamentos que parecem mágica em bibliotecas.</p>
+
+<div class="table-wrap">
+<table class="ref">
+<thead><tr><th>O que você vê</th><th>Significa</th><th>Conserto</th></tr></thead>
+<tbody>
+<tr><td><code>TS2339</code> “on type 'T'”</td><td>falta restrição</td><td>declare <code>&lt;T extends …&gt;</code></td></tr>
+<tr><td><code>TS2344</code> “does not satisfy”</td><td>o tipo passado não cumpre a restrição</td><td>passe um tipo que tenha os campos, ou propague a restrição</td></tr>
+<tr><td><code>TS2322</code> “'T' could be instantiated…”</td><td>o retorno promete T e você devolve um subtipo</td><td>reestreite o retorno ou a restrição</td></tr>
+<tr><td><code>TS2353</code> em objeto literal</td><td>checagem de propriedade extra</td><td>atribua a uma variável antes</td></tr>
+</tbody>
+</table>
+</div>
+
+<h2>10. Ler os erros de restrição</h2>
+<p>Três mensagens concentram esta aula. A primeira, <code>TS2339</code> com “on type 'T'”, significa que o
+corpo da função usa algo que a restrição não garante. O conserto é acrescentar ao <code>extends</code> o campo
+que falta — e não trocar por <code>any</code>. A segunda, <code>TS2344</code>, aparece do lado de quem chama e
+diz que o tipo argumentado não satisfaz a restrição; o conserto é fornecer um tipo que satisfaça, ou propagar
+a restrição para cima.</p>
+<p>A terceira é mais sutil e vale reconhecer pelo texto: “'T' could be instantiated with an arbitrary type
+which could be unrelated to…”. Ela aparece quando você devolve algo concreto de uma função que promete
+<code>T</code>. O compilador está avisando que não pode garantir que o tipo que você devolveu é o mesmo que
+quem chamou pediu. O conserto é mudar o retorno para o tipo concreto, ou reestreitar a restrição.</p>
+<p>Com restrição, a leitura fica mais fácil do que nos genéricos livres, porque agora existe um tipo nomeado
+para comparar. Se a mensagem cita <code>ComId</code>, você abre a interface e sabe exatamente o que falta. É
+por isso que nomear restrições vale o esforço: transforma um erro sobre estrutura anônima em um erro sobre uma
+palavra do vocabulário do projeto.</p>
+
+<div class="tryts" data-goal="erro:TS2344;;texto:does not satisfy the constraint">
+  <p class="try-task">Missão ao contrário: force um argumento de tipo que <em>não</em> tem <code>id</code> e
+  veja o compilador recusar. A meta é o painel mostrar <code>TS2344</code> e a frase “does not satisfy the
+  constraint”.</p>
+<pre class="ts">function buscarPorId&lt;T extends { id: number }&gt;(itens: T[], id: number): T | undefined {
+  return itens.find((item) =&gt; item.id === id);
+}
+
+const achado = buscarPorId([{ id: 1, nome: 'Café' }], 1);
+
+console.log(achado?.nome);
+</pre>
+<pre class="out">
+diagnósticos
+  nenhum — compila sem erro
+js emitido
+  "use strict";
+  function buscarPorId(itens, id) {
+      return itens.find((item) =&gt; item.id === id);
+  }
+  const achado = buscarPorId([{ id: 1, nome: 'Café' }], 1);
+  console.log(achado?.nome);
+rodou
+  Café
+</pre>
+<pre class="solucao">function buscarPorId&lt;T extends { id: number }&gt;(itens: T[], id: number): T | undefined {
+  return itens.find((item) =&gt; item.id === id);
+}
+
+const achado = buscarPorId&lt;{ nome: string }&gt;([{ nome: 'Café' }], 1);
+
+console.log(achado?.nome);
+</pre>
+</div>
+
+<div class="cenario">
+<p class="cen-titulo">A etiqueta que só compilava com any</p>
+<p>A Ana escreveu <code>function etiqueta&lt;T&gt;(p: T)</code> e recebeu <code>TS2339</code> em
+<code>p.nome</code>. Colocou <code>any</code> no parâmetro e o problema sumiu — até o dia em que passou um
+pedido no lugar de um produto e a etiqueta imprimiu <code>undefined</code>. A restrição
+<code>&lt;T extends { nome: string; preco: number }&gt;</code> resolveu os dois lados: compila e recusa o
+pedido, que não tem <code>preco</code>.</p>
+</div>
+
+<div class="cenario">
+<p class="cen-titulo">A restrição que pedia o produto inteiro</p>
+<p>Para ler o nome, ela restringiu com <code>&lt;T extends Produto&gt;</code>. Funcionou até precisar chamar a
+função com <code>{ nome: 'Bolo' }</code>, vindo de um formulário. O compilador exigiu preço, estoque e
+categoria que a função nunca usou. Trocado por <code>&lt;T extends { nome: string }&gt;</code>, tudo passou a
+funcionar — e a função ficou reaproveitável em três telas.</p>
+</div>
+
+<div class="cenario">
+<p class="cen-titulo">A chave que não existia</p>
+<p>Com <code>&lt;K extends string&gt;</code>, <code>pegar(produto, 'precoo')</code> compilava e devolvia
+<code>undefined</code> na tela. Trocado por <code>&lt;K extends keyof T&gt;</code>, o erro de digitação passou
+a ser diagnosticado na chamada. A restrição certa não é a que parece genérica: é a que amarra a chave ao
+objeto.</p>
+</div>
+
+<div class="exercise">
+<p class="ex-titulo">Complete a restrição</p>
+<div class="ex-code">function etiqueta&lt;T extends <input data-answer="{ nome: string }|{nome: string}">&gt;(p: T): string {
+  return p.nome.toUpperCase();
+}
+
+function buscar&lt;T extends <input data-answer="{ id: number }|{id: number}">>(itens: T[], id: number) {
+  return itens.find((item) =&gt; item.id === id);
+}</div>
+<p class="ex-dica">Dica: a primeira função lê <code>nome</code> e devolve texto, então a restrição precisa do
+campo <code>nome: string</code>. A segunda compara <code>item.id</code> com um número, então precisa de
+<code>id: number</code>. Escreva entre chaves, como um tipo de objeto.</p>
+</div>
+
+<div class="mc" data-answer="2"><p class="mc-q">1. O que <code>&lt;T extends { id: number }&gt;</code>
+significa?</p>
+<label><input type="radio" name="q1"> que T herda da classe <code>id</code></label>
+<label><input type="radio" name="q1"> que T precisa ter, no mínimo, um campo <code>id</code> numérico</label>
+<label><input type="radio" name="q1"> que T só pode ser o tipo <code>{ id: number }</code>, sem campos
+extras</label>
+</div>
+<div class="mc" data-answer="3"><p class="mc-q">2. Você chamou uma função restrita de dentro de outra
+genérica e recebeu <code>TS2344</code>. O que aconteceu?</p>
+<label><input type="radio" name="q2"> a função interna tem um erro de sintaxe na declaração</label>
+<label><input type="radio" name="q2"> falta o <code>return</code> no fim da função externa</label>
+<label><input type="radio" name="q2"> o <code>T</code> da função externa não carrega a restrição que a
+interna exige</label>
+</div>
+<div class="mc" data-answer="1"><p class="mc-q">3. Por que <code>&lt;K extends string&gt;</code> não resolve
+o acesso por nome de propriedade?</p>
+<label><input type="radio" name="q3"> porque aceita qualquer texto, inclusive uma chave que não existe no
+objeto</label>
+<label><input type="radio" name="q3"> porque <code>string</code> não pode ser usado como restrição</label>
+<label><input type="radio" name="q3"> porque o acesso por colchetes exige <code>any</code></label>
+</div>
+
+<h2>Resumo</h2>
+<p>Parâmetro de tipo sem restrição é o tipo mais aberto que existe, e dele não se pode ler propriedade
+nenhuma — daí o <code>TS2339</code> com “on type 'T'”. A restrição, escrita com <code>extends</code> dentro
+dos sinais de menor e maior, declara o mínimo que o tipo precisa ter. Ela é estrutural: qualquer objeto com
+<code>id</code> serve, sem herança. Aceita objeto literal, interface nomeada, união, <code>keyof</code>,
+<code>object</code>, array, assinatura de função e construtor. Nomear restrições repetidas melhora a mensagem
+de erro e cria vocabulário no projeto; exigir mais do que a função usa só fecha portas. A restrição se
+propaga: quem chama uma função restrita de dentro de outra genérica precisa declarar a mesma restrição, e
+violá-la dá <code>TS2344</code>. Para exigir duas formas ao mesmo tempo, use interseção com <code>&amp;</code>,
+nunca vírgula. E lembre que <code>extends</code> tem dois empregos: herança, depois do nome da interface;
+restrição, dentro dos sinais de menor e maior. Na próxima aula, <code>keyof</code> ganha a cena e mostra como
+amarrar chave e objeto de verdade.</p>
+
+<div class="pager"></div>
+</div>
+</main>
+</div>
+
+<script src="assets/site.js"></script>
+</body>
+</html>

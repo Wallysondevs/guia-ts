@@ -1,0 +1,492 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>O modo strict | Guia TypeScript</title>
+<meta name="description" content="O modo strict do TypeScript: o que a flag guarda-chuva liga, noImplicitAny, strictNullChecks, strictPropertyInitialization, catch como unknown e como migrar aos poucos.">
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="assets/style.css">
+<script>(function(){try{var t=localStorage.getItem("tema");if(t)document.documentElement.setAttribute("data-theme",t);}catch(e){}})();</script>
+</head>
+<body>
+<div class="layout">
+<nav class="sidebar" id="sidebar" aria-label="Tópicos"></nav>
+<main class="main">
+<div class="content">
+<div class="pager"></div>
+
+<h1>O modo <span class="hl">strict</span></h1>
+<p class="intro">A loja da Ana começou com <code>"strict": false</code> no <code>tsconfig.json</code>, porque
+era assim que o tutorial que ela copiou fazia. O código compilava, os erros apareciam em produção e ninguém
+ligava os dois fatos. Nesta aula ela liga a flag e descobre que ela não é uma coisa só: é um pacote de nove
+checagens, cada uma com o seu custo e o seu ganho. Entender o que cada uma faz é o que permite ligar o rigor
+sem parar o projeto por três semanas.</p>
+
+<div class="note">
+<strong>Você vai aprender</strong>
+<ul>
+  <li>Quais checagens o <code>"strict": true</code> liga de uma vez e o que cada uma pega.</li>
+  <li>Como o <code>noImplicitAny</code> aparece no código e como consertar sem espalhar <code>any</code>.</li>
+  <li>O que muda com <code>strictNullChecks</code>, a checagem que mais altera o seu código.</li>
+  <li>Inicialização de propriedade de classe, <code>this</code> implícito e o <code>catch</code> como
+  <code>unknown</code>.</li>
+  <li>Como ligar o rigor aos poucos, sem uma semana de build quebrado.</li>
+  <li>O que o modo estrito <em>não</em> pega, mesmo com tudo ligado.</li>
+</ul>
+</div>
+
+<h2>1. A flag que não é uma flag</h2>
+<p>Quem lê <code>"strict": true</code> imagina um modo do compilador, como um interruptor de luz. Não é. É um
+atalho que liga nove opções de uma vez, e cada uma trata de um assunto diferente. Saber quais são muda a
+conversa, porque permite ligar só o que interessa e adiar o que dói mais.</p>
+<p>A lista é curta: <code>noImplicitAny</code> (parâmetro sem tipo não vira <code>any</code> sozinho),
+<code>strictNullChecks</code> (<code>null</code> e <code>undefined</code> saem de todos os tipos),
+<code>strictFunctionTypes</code> (parâmetro de função é conferido na direção certa),
+<code>strictBindCallApply</code> (<code>bind</code>, <code>call</code> e <code>apply</code> são conferidos),
+<code>strictPropertyInitialization</code> (campo de classe precisa ser inicializado),
+<code>noImplicitThis</code> (<code>this</code> sem tipo declarado é erro),
+<code>useUnknownInCatchVariables</code> (o erro do <code>catch</code> é <code>unknown</code>),
+<code>alwaysStrict</code> (emite <code>"use strict"</code> no JavaScript) e
+<code>strictBuiltinIteratorReturn</code> (o tipo de retorno dos iteradores embutidos).</p>
+<p>Existe um comando que mostra a resposta exata para o seu projeto: <code>npx tsc --showConfig</code>. Ele
+imprime a configuração resolvida, com todas as opções que a flag ligou e com os valores que o padrão
+completou. É a forma honesta de saber o que está ligado sem decorar lista.</p>
+<p>Duas dessas opções não são checagem de tipo. O <code>alwaysStrict</code> só escreve a diretiva no arquivo
+final — é modo estrito de <em>JavaScript</em>, que proíbe variável não declarada em tempo de execução. As
+outras oito são conferência estática: elas recusam código antes de ele rodar. Misturar as duas na cabeça é o
+começo da confusão.</p>
+
+<pre class="term">$ npx tsc --showConfig
+{
+    "compilerOptions": {
+        "strict": true,
+        "target": "es2022",
+        "module": "esnext",
+        "outDir": "./dist",
+        "moduleResolution": "classic",
+        "useDefineForClassFields": true,
+        "noImplicitAny": true,
+        "noImplicitThis": true,
+        "strictNullChecks": true,
+        "strictFunctionTypes": true,
+        "strictBindCallApply": true,
+        "strictPropertyInitialization": true,
+        "strictBuiltinIteratorReturn": true,
+        "alwaysStrict": true,
+        "useUnknownInCatchVariables": true
+    },
+    "files": ["./src/main.ts"]
+}
+</pre>
+
+<h2>2. noImplicitAny: o any que ninguém escreveu</h2>
+<p>A primeira checagem é sobre um <code>any</code> invisível. Sem ela, um parâmetro sem anotação vira
+<code>any</code> sem aviso: <code>function total(itens) { ... }</code> aceita qualquer coisa, e a função
+devolve <code>any</code> para quem chamou. O erro não está na linha; está na ausência de uma. Por isso o
+compilador precisa de uma regra explícita para reclamar — e a regra é o <code>noImplicitAny</code>.</p>
+<p>A mensagem é <code>TS7006</code>, “Parameter 'itens' implicitly has an 'any' type”. Existem primos dela:
+<code>TS7031</code> para desestruturação (<code>const { nome } = produto</code> com <code>produto</code>
+sem tipo) e <code>TS7053</code> para acesso por índice com chave solta. Todos dizem a mesma coisa: falta
+informação, e o compilador se recusa a inventar.</p>
+<p>O conserto certo é anotar o parâmetro com o tipo real. O conserto ruim é anotar com <code>any</code>, que
+cala o erro e devolve o problema para o próximo. O conserto intermediário é anotar com o tipo mais estreito
+que você consegue provar — o que, em código de verdade, quase sempre vem de uma interface que já existe no
+projeto.</p>
+<p>Há um caso em que o <code>any</code> implícito é inevitável e vale entender: funções que recebem callback
+de biblioteca sem tipos. Ali a anotação é sua responsabilidade, com o tipo que você espera, e vira
+documentação. Quando não há como saber, <code>unknown</code> é melhor que <code>any</code>: obriga a conferir
+antes de usar.</p>
+
+<h2>3. strictNullChecks: null e undefined fora do tipo</h2>
+<p>Esta é a checagem que mais muda o seu código, e é a que dá mais trabalho para ligar em projeto antigo.
+Sem ela, <code>null</code> e <code>undefined</code> são aceitos em qualquer lugar: uma variável
+<code>number</code> pode valer <code>null</code>, e o compilador não diz nada. Com ela, cada tipo passa a
+significar exatamente o que promete, e “pode não vir” precisa ser escrito: <code>number | null</code>.</p>
+<p>O efeito prático é uma enxurrada de erros na primeira compilação, todos legítimos. Uma função que devolve
+<code>T</code> e às vezes devolve <code>null</code> passa a ser erro (<code>TS2322</code>); uma propriedade
+opcional não pode ser lida direto (<code>TS18048</code>, “possibly 'undefined'”); um array acessado por
+índice continua tipado como se sempre tivesse elemento — e essa é a única parte que a flag não cobre.</p>
+<p>A mudança de mentalidade é maior do que a de sintaxe. Em JavaScript, “não achei” e “não veio” se
+misturam com o valor normal e a distinção fica no comentário. Com a checagem ligada, a distinção vai para o
+tipo, e o compilador obriga a tratar antes de usar: um <code>if</code>, um <code>??</code>, um
+<code>?.</code> ou uma exceção explícita. Nada disso é opcional.</p>
+<p>Vale saber o que acontece quando ela está desligada, porque muito tutorial desliga: sem
+<code>strictNullChecks</code>, a checagem de <code>null</code> nunca acontece, e o famoso <em>Cannot read
+properties of undefined</em> continua possível em qualquer linha. O TypeScript fica sendo quase só
+anotação.</p>
+
+<div class="table-wrap">
+<table class="ref">
+<thead><tr><th>Opção do pacote</th><th>O que ela pega</th><th>Código típico</th></tr></thead>
+<tbody>
+<tr><td><code>noImplicitAny</code></td><td>parâmetro sem anotação</td><td><code>TS7006</code></td></tr>
+<tr><td><code>strictNullChecks</code></td><td><code>null</code> e <code>undefined</code> fora do tipo</td><td><code>TS2322</code>, <code>TS18048</code></td></tr>
+<tr><td><code>strictPropertyInitialization</code></td><td>campo de classe sem valor</td><td><code>TS2564</code></td></tr>
+<tr><td><code>noImplicitThis</code></td><td><code>this</code> sem tipo declarado</td><td><code>TS2683</code></td></tr>
+<tr><td><code>useUnknownInCatchVariables</code></td><td>erro do <code>catch</code> usado direto</td><td><code>TS18046</code></td></tr>
+<tr><td><code>strictFunctionTypes</code></td><td>parâmetro de callback na direção errada</td><td><code>TS2322</code></td></tr>
+</tbody>
+</table>
+</div>
+
+<dl class="anatomy">
+<dt>function f(x) { … }</dt>
+<dd>Parâmetro sem tipo. Com <code>noImplicitAny</code>, o <code>x</code> não vira <code>any</code>: o
+compilador recusa e pede a anotação.</dd>
+<dt>preco: string | null</dt>
+<dd>A forma de dizer “pode não vir”. Com <code>strictNullChecks</code>, é o único jeito de o
+<code>null</code> ser aceito naquele lugar.</dd>
+<dt>constructor(public nome: string)</dt>
+<dd>Declara o campo, recebe no parâmetro e atribui no corpo — a forma que satisfaz
+<code>strictPropertyInitialization</code> sem escrever três linhas.</dd>
+<dt>nome!: string</dt>
+<dd>Asserção de atribuição definitiva. Desliga a checagem daquele campo e transfere a
+responsabilidade para você; não é verificada em lugar nenhum.</dd>
+<dt>catch (e)</dt>
+<dd>Com <code>useUnknownInCatchVariables</code>, <code>e</code> é <code>unknown</code>: precisa de
+<code>instanceof</code> ou de um teste de tipo antes de qualquer acesso.</dd>
+<dt>function f(this: Produto)</dt>
+<dd>Parâmetro que só existe para o compilador: declara o formato de <code>this</code> e satisfaz o
+<code>noImplicitThis</code>. Some do JavaScript emitido.</dd>
+</dl>
+
+<h2>4. strictFunctionTypes: a direção do parâmetro</h2>
+<p>Função é o lugar onde o tipo tem direção, e essa é a checagem mais conceitual do pacote. Se
+<code>f</code> é uma função que recebe <code>Animal</code> e você passa uma que só aceita <code>Cachorro</code>,
+o compilador recusa: quem chama <code>f</code> pode passar qualquer animal, e a sua função não saberia o que
+fazer com um gato.</p>
+<p>O contrário é permitido: uma função que recebe <code>Animal</code> pode substituir uma que recebe
+<code>Cachorro</code>, porque aceita mais. É a chamada contravariância, e o nome assusta mais do que a
+ideia — parâmetro aceita “mais largo”, retorno entrega “mais estreito”.</p>
+<p>Tem uma exceção que confunde: métodos de interface e de classe continuam bivariantes, aceitando as duas
+direções. Não é descuido; é compatibilidade com bibliotecas escritas em JavaScript, onde o padrão é aceitar
+qualquer coisa. Se você declarar a mesma coisa como propriedade de função
+(<code>aoClicar: (e: Evento) =&gt; void</code>) em vez de método (<code>aoClicar(e: Evento): void</code>), a
+regra estrita passa a valer.</p>
+<p>Na prática do dia a dia, essa opção pega um erro específico e caro: callback passado para biblioteca
+esperando um tipo mais amplo do que o seu. O sintoma é <code>TS2322</code> em uma função anônima, e a
+mensagem descreve os dois lados. O conserto é tipicamente alargar o parâmetro do seu callback.</p>
+
+<h2>5. strictPropertyInitialization: o campo que nasce vazio</h2>
+<p>Com <code>strictNullChecks</code> ligado, o compilador sabe que uma propriedade não inicializada vale
+<code>undefined</code> — e aí uma classe com <code>nome: string</code> sem valor seria uma mentira. O
+<code>strictPropertyInitialization</code> transforma isso em erro, com <code>TS2564</code>, “Property 'nome'
+has no initializer and is not definitely assigned in the constructor”.</p>
+<p>Há quatro consertos, e a escolha entre eles é a parte interessante. O primeiro é dar um valor no campo:
+<code>nome = ''</code>. O segundo é receber no construtor, com <code>constructor(public nome: string)</code>
+— o atalho que declara, atribui e tipa de uma vez. O terceiro é marcar como opcional
+(<code>nome?: string</code>), assumindo que pode faltar. O quarto é o <code>!</code>, a asserção de
+definitiva atribuição: <code>nome!: string</code> diz “eu juro que alguém vai preencher”.</p>
+<p>O <code>!</code> é o único dos quatro que não é verificado. Ele desliga a checagem naquele campo e
+transfere a responsabilidade para você. Usar em campo preenchido por framework — depois de um
+<code>ngOnInit</code>, de um decorator, de uma injeção — é legítimo e comum. Usar para calar o erro porque
+o construtor é chato é como tirar o alarme de incêndio porque ele apita.</p>
+<p>Repare que essa opção depende da anterior: sem <code>strictNullChecks</code>, ela não tem como saber que
+o campo está vazio. É por isso que ligar as duas juntas, ou nenhuma, evita metade dos sustos.</p>
+
+<div class="tryts" data-goal="ok:;;rodou:Café 4.5">
+  <p class="try-task">A classe declara dois campos e não os inicializa; com o rigor ligado, o compilador
+  recusa cada um com <code>TS2564</code>. Resolva pelo caminho mais curto: receba os dois no construtor e
+  crie o café com <code>'Café'</code> e <code>4.5</code>.</p>
+<pre class="ts">class Produto {
+  nome: string;
+  preco: number;
+}
+
+const cafe = new Produto();
+
+console.log(cafe.nome, cafe.preco);
+</pre>
+<pre class="out">
+diagnósticos
+  TS2564 · linha 2, coluna 3 · Property 'nome' has no initializer and is not definitely assigned in the constructor.
+  TS2564 · linha 3, coluna 3 · Property 'preco' has no initializer and is not definitely assigned in the constructor.
+js emitido
+  "use strict";
+  class Produto {
+      nome;
+      preco;
+  }
+  const cafe = new Produto();
+  console.log(cafe.nome, cafe.preco);
+rodou
+</pre>
+<pre class="solucao">class Produto {
+  constructor(public nome: string, public preco: number) {}
+}
+
+const cafe = new Produto('Café', 4.5);
+
+console.log(cafe.nome, cafe.preco);
+</pre>
+</div>
+
+<h2>6. noImplicitThis: this sem dono</h2>
+<p><code>this</code> em JavaScript é decidido por quem chama, não por onde a função foi escrita. Uma função
+solta, chamada sozinha, tem <code>this</code> como <code>undefined</code> em modo estrito — e acessar
+<code>this.nome</code> ali estoura. O <code>noImplicitThis</code> transforma esse perigo em erro de
+compilação: <code>TS2683</code>, “‘this’ implicitly has type ‘any’ because it does not have a type
+annotation”.</p>
+<p>O conserto mais direto é declarar o formato do <code>this</code> como primeiro parâmetro:
+<code>function etiqueta(this: Produto) { ... }</code>. Esse parâmetro não existe em tempo de execução — o
+compilador apaga —, e serve só para dizer o que a função espera. Quem chamar
+<code>etiqueta.call(cafe)</code> passa a ser conferido; quem chamar <code>etiqueta()</code> recebe erro.</p>
+<p>O conserto mais usado é não usar <code>this</code>: arrow function herda o <code>this</code> de fora e
+funciona como método de objeto quando você precisa. Em classe, o <code>this</code> é o da instância e o
+problema não aparece; em objeto literal com método, aparece.</p>
+<p>Existe ainda a variante <code>this: void</code>, que declara “esta função não usa <code>this</code>” e
+impede que ela seja chamada como método. É útil em callback, onde o <code>this</code> que chega é sempre
+surpresa.</p>
+<p>No código da loja, o caso concreto é um método de objeto que formata o total e é passado como callback
+para um temporizador. Chamado como <code>relogio.formatar()</code>, o <code>this</code> é o objeto e tudo
+funciona. Passado como <code>setTimeout(relogio.formatar, 100)</code> — sem parênteses, sem
+<code>bind</code> —, o <code>this</code> vira <code>undefined</code> em modo estrito e o acesso estoura. Com
+<code>noImplicitThis</code>, a anotação força o <code>this</code> a aparecer na assinatura, e alguém percebe
+o problema antes do bug chegar na tela. O conserto usual é uma arrow function dentro de outro método, que
+amarra o <code>this</code> no lugar da definição, e não no lugar da chamada.</p>
+
+<h2>7. useUnknownInCatchVariables: o erro do catch</h2>
+<p>Antes do TypeScript 4.4, a variável do <code>catch</code> era <code>any</code> e você podia escrever
+<code>e.message</code> sem pensar. A partir dessa versão, com o rigor ligado, ela é <code>unknown</code>: o
+que é jogado dentro de um <code>catch</code> pode ser qualquer coisa — <code>Error</code>, string, número,
+objeto de biblioteca —, e o compilador se recusa a supor.</p>
+<p>O erro é <code>TS18046</code>, “‘e’ is of type ‘unknown’”. O conserto é estreitar antes de usar, com
+<code>e instanceof Error</code>, com <code>typeof e === 'string'</code> ou com uma função que normalize o
+erro em uma forma só:</p>
+<p>Esse padrão vale a pena virar hábito. A maior parte dos bugs de tratamento de erro em produção é alguém
+lendo <code>e.message</code> de algo que não era <code>Error</code> — uma promessa rejeitada com string, um
+objeto do servidor. Com <code>unknown</code>, o compilador obriga a decidir o que fazer em cada caso, e a
+mensagem que chega ao usuário passa a ser a certa.</p>
+<p>Se o projeto inteiro usa a mesma normalização, ela vira uma função em <code>utils</code>:
+<code>function mensagemDeErro(e: unknown): string</code>. Aí cada <code>catch</code> tem uma linha e o
+rigor não pesa.</p>
+
+<div class="tryts" data-goal="ok:;;js:const msg = e instanceof Error">
+  <p class="try-task">O <code>catch</code> recebe <code>unknown</code>, e o acesso direto a
+  <code>e.message</code> é recusado com <code>TS18046</code>. Confira o tipo antes de usar: se for
+  <code>Error</code>, mostre a mensagem; se não, mostre um texto padrão. O JavaScript emitido deve guardar a
+  conferência.</p>
+<pre class="ts">try {
+  JSON.parse('{ nome: ');
+} catch (e) {
+  console.log(e.message);
+}
+</pre>
+<pre class="out">
+diagnósticos
+  TS18046 · linha 4, coluna 15 · 'e' is of type 'unknown'.
+js emitido
+  "use strict";
+  try {
+      JSON.parse('{ nome: ');
+  }
+  catch (e) {
+      console.log(e.message);
+  }
+rodou
+  Expected property name or '}' in JSON at position 2
+</pre>
+<pre class="solucao">try {
+  JSON.parse('{ nome: ');
+} catch (e) {
+  const msg = e instanceof Error ? e.message : 'erro desconhecido';
+  console.log(msg);
+}
+</pre>
+</div>
+
+<h2>8. alwaysStrict: a única que escreve no arquivo</h2>
+<p>Das nove, <code>alwaysStrict</code> é a única que muda o JavaScript emitido em vez de recusar código.
+Ligada, ela coloca <code>"use strict";</code> na primeira linha de cada arquivo. É por isso que o painel
+deste guia mostra essa linha quase sempre: o modo estrito do compilador está ligado, e ele chega ao arquivo
+final como diretiva.</p>
+<p>O que a diretiva faz é regra de execução: proíbe variável não declarada, proíbe <code>delete</code> em
+variável, proíbe nome de parâmetro duplicado, muda o valor de <code>this</code> em função solta para
+<code>undefined</code>. Nada disso é conferido por tipo; é a linguagem sendo mais dura com você em tempo de
+execução.</p>
+<p>Como as duas coisas têm o mesmo nome, vale fixar a distinção em uma frase: <code>strict: true</code> no
+<code>tsconfig</code> é sobre o que o compilador aceita; <code>"use strict"</code> no arquivo é sobre o que o
+motor aceita. O <code>alwaysStrict</code> é a ponte, e existe para que o arquivo emitido rode com as mesmas
+regras que você testou.</p>
+<p>Módulo ES já é estrito por definição, então em código de módulo a diretiva é redundante — mas inofensiva,
+e o compilador coloca de qualquer jeito. Quem olha o <code>dist</code> e estranha a linha pode ficar
+tranquilo: ela é o esperado.</p>
+<p>Em projeto com bundler, a diretiva aparece repetida em cada módulo que entra no pacote final. O
+minificador remove as duplicadas, porque a primeira já vale para o arquivo inteiro — mas, ao depurar o
+bundle não minificado, ver <code>"use strict"</code> dez vezes é o comportamento normal, e não sintoma de
+configuração errada.</p>
+
+<h2>9. Ligando aos poucos</h2>
+<p>Projeto novo: ligue tudo desde a primeira linha. Projeto antigo: ligar tudo de uma vez produz uma
+centena de erros e a tentação de desligar de novo. O caminho que funciona é o inverso do <code>strict</code>:
+<code>"strict": false</code> no arquivo principal e as opções individuais ligadas uma por vez.</p>
+<p>A ordem que costuma dar certo: <code>noImplicitAny</code> primeiro, porque os erros são pontuais e o
+conserto é anotar. Depois <code>noImplicitThis</code> e <code>useUnknownInCatchVariables</code>, que também
+são locais. <code>strictNullChecks</code> por último, porque ele mexe no modelo inteiro e é o que exige
+decisão de projeto em cada ponto. Quando os quatro estiverem ligados e o build estiver limpo, trocar tudo por
+<code>"strict": true</code> é um passo pequeno.</p>
+<p>Para conviver com o meio do caminho, duas ferramentas ajudam. O <code>// @ts-expect-error</code> marca uma
+linha que ainda vai quebrar e some sozinho quando o erro deixar de existir — melhor que <code>any</code>,
+porque não esconde o resto do arquivo. E um <code>tsconfig.base.json</code> com o rigor ligado, estendido por
+cada pacote, permite que código novo nasça estrito enquanto o antigo fica no modo frouxo até a migração.</p>
+
+<pre class="term">$ npx tsc --noEmit
+src/pedidos.ts:14:23 - error TS18048: 'cliente' is possibly 'undefined'.
+src/pedidos.ts:22:11 - error TS7006: Parameter 'item' implicitly has an 'any' type.
+src/produto.ts:6:3 - error TS2564: Property 'preco' has no initializer and is not definitely assigned in the constructor.
+Found 3 errors in 2 files.
+</pre>
+
+<div class="cenario">
+<p class="cen-titulo">O @ts-expect-error que se autoapagou</p>
+<p>Na migração, cada erro que pedia decisão de produto ganhou um <code>// @ts-expect-error</code> em cima,
+com o número do chamado no comentário. A regra do time era simples: quando o erro sumisse, o compilador
+passaria a reclamar de diretiva não usada (<code>TS2578</code>), e alguém removeria a linha. Funcionou
+melhor do que <code>any</code>, que nunca avisa. Em três meses, das sessenta marcas, sobraram quatro — e as
+quatro estavam documentadas.</p>
+</div>
+
+<h2>10. O que o strict não pega</h2>
+<p>Ligar tudo não transforma o TypeScript em validador. Dado que vem de fora — formulário, API, arquivo,
+<code>localStorage</code> — continua sem verificação: se você anotou <code>Produto</code>, o compilador
+acredita, e a resposta do servidor pode ser outra coisa. Validação é código, não configuração.</p>
+<p>Existem furos dentro do próprio rigor. O acesso a array por índice continua tipado como se o elemento
+existisse; para cobrir isso é preciso <code>noUncheckedIndexedAccess</code>, que fica fora do pacote e é
+bem mais barulhento. O <code>as</code> e o <code>!</code> desligam a checagem na linha onde aparecem. O
+<code>any</code> escrito à mão continua valendo. E o índice de objeto com chave dinâmica
+(<code>tabela[chave]</code>) devolve o tipo do valor sem conferir se a chave existe.</p>
+<p>Há também as opções que não entram no <code>strict</code> e que valem a discussão em time:
+<code>noUncheckedIndexedAccess</code>, <code>exactOptionalPropertyTypes</code>,
+<code>noImplicitOverride</code> e <code>noFallthroughCasesInSwitch</code>. Nenhuma é obrigatória; todas
+existem porque o rigor padrão ainda deixa passar coisa.</p>
+<p>Resumindo o que o modo estrito entrega: menos <code>any</code> invisível, <code>null</code> tratado como
+caso e não como acidente, classe com campo preenchido, e erro de execução virando erro de compilação nas
+situações em que isso é possível. É muito, e não é tudo.</p>
+
+<div class="table-wrap">
+<table class="ref">
+<thead><tr><th>Opção fora do strict</th><th>O que acrescenta</th><th>Vale a pena?</th></tr></thead>
+<tbody>
+<tr><td><code>noUncheckedIndexedAccess</code></td><td>acesso por índice devolve <code>T | undefined</code></td><td>sim em código com muitos arrays</td></tr>
+<tr><td><code>exactOptionalPropertyTypes</code></td><td>não deixa gravar <code>undefined</code> em <code>x?: T</code></td><td>sim em biblioteca publicada</td></tr>
+<tr><td><code>noImplicitOverride</code></td><td>exige <code>override</code> ao sobrescrever método</td><td>sim em projeto com herança</td></tr>
+<tr><td><code>noFallthroughCasesInSwitch</code></td><td>proíbe <code>case</code> que cai no seguinte</td><td>sim, é barato</td></tr>
+</tbody>
+</table>
+</div>
+
+<div class="tryts" data-goal="texto:nenhum — compila sem erro;;rodou:desconto 0">
+  <p class="try-task">O parâmetro é opcional, então pode chegar <code>undefined</code> — e o acesso direto a
+  <code>cliente.assinante</code> é recusado. Trate o caso antes de usar, e o painel deve voltar a dizer que
+  não há diagnóstico nenhum, com o desconto zero na saída.</p>
+<pre class="ts">function descontoDe(cliente?: { assinante: boolean }): number {
+  return cliente.assinante ? 0.1 : 0;
+}
+
+console.log('desconto', descontoDe() * 100);
+</pre>
+<pre class="out">
+diagnósticos
+  TS18048 · linha 2, coluna 10 · 'cliente' is possibly 'undefined'.
+js emitido
+  "use strict";
+  function descontoDe(cliente) {
+      return cliente.assinante ? 0.1 : 0;
+  }
+  console.log('desconto', descontoDe() * 100);
+rodou
+  ⨯ Cannot read properties of undefined (reading 'assinante')
+</pre>
+<pre class="solucao">function descontoDe(cliente?: { assinante: boolean }): number {
+  if (!cliente) return 0;
+  return cliente.assinante ? 0.1 : 0;
+}
+
+console.log('desconto', descontoDe() * 100);
+</pre>
+</div>
+
+<div class="cenario">
+<p class="cen-titulo">Os trezentos erros do primeiro dia</p>
+<p>O time da Ana ligou <code>"strict": true</code> numa sexta-feira e o build passou a acusar trezentos e
+quarenta erros. Desligaram na segunda. Na tentativa seguinte, ligaram só <code>noImplicitAny</code>: oitenta
+erros, todos de anotação, resolvidos em uma tarde. Duas semanas depois, <code>strictNullChecks</code>, com
+uma pessoa revisando os casos de “possivelmente undefined” que pediam decisão de produto. No fim do mês o
+<code>strict</code> estava ligado e ninguém tinha parado o trabalho.</p>
+</div>
+
+<div class="cenario">
+<p class="cen-titulo">O <code>!</code> que virou bug em produção</p>
+<p>Um campo era preenchido por um decorator de injeção, e o time usou <code>nome!: string</code> para calar o
+<code>TS2564</code>. Funcionou por meses, até um teste instanciar a classe sem passar pelo decorator. O campo
+ficou <code>undefined</code>, o <code>!</code> garantiu ao compilador que não, e o erro apareceu na tela do
+cliente. A asserção não estava errada por si; estava errada por não ter sido revista quando o ciclo de vida do
+objeto mudou.</p>
+</div>
+
+<div class="mc" data-answer="3"><p class="mc-q">1. O que <code>"strict": true</code> liga?</p>
+<label><input type="radio" name="q1"> uma verificação de tipos em tempo de execução</label>
+<label><input type="radio" name="q1"> o modo estrito do JavaScript dentro do navegador</label>
+<label><input type="radio" name="q1"> um pacote de checagens estáticas, mais o <code>alwaysStrict</code> no emit</label>
+</div>
+<div class="mc" data-answer="1"><p class="mc-q">2. Por que <code>strictPropertyInitialization</code> depende de
+<code>strictNullChecks</code>?</p>
+<label><input type="radio" name="q2"> porque sem ele o compilador não sabe que o campo vale <code>undefined</code></label>
+<label><input type="radio" name="q2"> porque as duas opções têm o mesmo nome interno</label>
+<label><input type="radio" name="q2"> porque classe não existe sem união de tipos</label>
+</div>
+<div class="mc" data-answer="2"><p class="mc-q">3. Qual é o melhor conserto para um <code>TS7006</code>?</p>
+<label><input type="radio" name="q3"> anotar o parâmetro com <code>any</code></label>
+<label><input type="radio" name="q3"> anotar o parâmetro com o tipo real que ele recebe</label>
+<label><input type="radio" name="q3"> desligar o <code>noImplicitAny</code> no arquivo</label>
+</div>
+
+<div class="exercise">
+<p class="ex-titulo">Complete o código para o modo estrito</p>
+<div class="ex-code">function total(itens: <input data-answer="number[]">): number {
+  return itens.reduce((soma, n) =&gt; soma + n, 0);
+}
+
+class Produto {
+  constructor(public nome: string, public preco: number) {}
+}
+
+try {
+  JSON.parse('{');
+} catch (e) {
+  const msg = e instanceof <input data-answer="Error"> ? e.message : 'erro';
+}
+
+const cliente: { assinante: boolean } | <input data-answer="null"> = null;</div>
+<p class="ex-dica">Dica: a primeira lacuna é o tipo da lista que entra. A segunda é o construtor nativo que
+todo erro de verdade é. A terceira é o valor que o tipo precisa admitir para a variável poder começar
+vazia.</p>
+</div>
+
+<h2>Resumo</h2>
+<p><code>"strict": true</code> é um atalho para nove opções: <code>noImplicitAny</code>,
+<code>strictNullChecks</code>, <code>strictFunctionTypes</code>, <code>strictBindCallApply</code>,
+<code>strictPropertyInitialization</code>, <code>noImplicitThis</code>,
+<code>useUnknownInCatchVariables</code>, <code>strictBuiltinIteratorReturn</code> e
+<code>alwaysStrict</code> — as oito primeiras conferem tipo, a última só escreve <code>"use strict"</code> no
+arquivo emitido. O <code>npx tsc --showConfig</code> mostra a lista resolvida do seu projeto.
+<code>noImplicitAny</code> acusa <code>TS7006</code> e o conserto é anotar com o tipo real, nunca com
+<code>any</code>. <code>strictNullChecks</code> é o que mais muda o código, porque tira
+<code>null</code> e <code>undefined</code> de todos os tipos e obriga a tratar cada caso.
+<code>strictPropertyInitialization</code> pede campo de classe preenchido — no construtor, com valor padrão,
+com <code>?</code> ou com o <code>!</code>, que é o único sem verificação. <code>noImplicitThis</code> exige
+declarar o <code>this</code>, e <code>useUnknownInCatchVariables</code> obriga a estreitar o erro antes de
+ler a mensagem. Ligue em projeto antigo uma opção por vez, começando pelos erros locais e deixando
+<code>strictNullChecks</code> para o fim. E lembre do que ele não faz: não valida dado de fora, não cobre
+acesso por índice e não impede <code>as</code>, <code>!</code> nem <code>any</code> escrito à mão. Na próxima
+aula, o erro de nulidade em detalhe — o que cada mensagem está dizendo e qual é o conserto em cada caso.</p>
+
+<div class="pager"></div>
+</div>
+</main>
+</div>
+
+<script src="assets/site.js"></script>
+</body>
+</html>

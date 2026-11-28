@@ -1,0 +1,493 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Pick e Omit | Guia TypeScript</title>
+<meta name="description" content="Pick e Omit no TypeScript: escolher campos de um tipo, esconder dados sensíveis do payload, compor os dois, entender keyof e por que Omit não distribui sobre uniões.">
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="assets/style.css">
+<script>(function(){try{var t=localStorage.getItem("tema");if(t)document.documentElement.setAttribute("data-theme",t);}catch(e){}})();</script>
+</head>
+<body>
+<div class="layout">
+<nav class="sidebar" id="sidebar" aria-label="Tópicos"></nav>
+<main class="main">
+<div class="content">
+<div class="pager"></div>
+
+<h1>Pick e <span class="hl">Omit</span>: escolher campos</h1>
+<p class="intro">A tela da vitrine da loja da Ana mostra nome, preço e foto do produto. O objeto que vem do banco
+tem muito mais: custo de compra, fornecedor, margem. Se a rota da vitrine devolver o objeto inteiro, o custo do
+café viaja até o navegador de qualquer visitante — basta abrir a aba de rede. A Ana precisa de dois tipos que
+digam “só estes campos” e “todos menos aquele”. O TypeScript chama os dois de <code>Pick</code> e
+<code>Omit</code>, e nesta aula você vai ver como eles funcionam, o que eles preservam e a armadilha que aparece
+quando o tipo de origem é uma união.</p>
+
+<div class="note">
+<strong>Você vai aprender</strong>
+<ul>
+  <li>Como <code>Pick&lt;T, K&gt;</code> monta um tipo com um subconjunto de propriedades.</li>
+  <li>Como <code>Omit&lt;T, K&gt;</code> faz o contrário e por que ele é o favorito para esconder campos.</li>
+  <li>Por que a chave precisa existir no tipo e o que é <code>K extends keyof T</code>.</li>
+  <li>O que os dois preservam: opcionalidade, <code>readonly</code>, tipo literal de cada campo.</li>
+  <li>Por que <code>Omit</code> sobre uma união não distribui e como resolver.</li>
+  <li>Quando derivar o tipo do original vale mais do que escrever uma interface nova.</li>
+</ul>
+</div>
+
+<h2>1. A vitrine não precisa do custo</h2>
+<p>Um produto na loja da Ana tem quatro campos: identificador, nome, preço de venda e custo de compra. A vitrine
+mostra dois deles. O painel administrativo mostra os quatro. O aplicativo do caixa mostra o preço e o custo,
+porque o operador precisa conferir a margem na hora de dar desconto. São três consumidores, um dado só, e cada
+um enxerga um pedaço diferente.</p>
+<p>O caminho preguiçoso é devolver o produto inteiro e deixar a tela escolher o que exibe. Compila sem erro e tem
+dois problemas. O primeiro é de negócio: custo de compra é informação sensível, e mandá-la ao navegador significa
+que qualquer visitante descobre quanto a loja paga no café. O segundo é de manutenção: no dia em que a tela
+mudar, ninguém lembrará que aquele campo era secreto, porque o tipo não dizia nada sobre isso.</p>
+<p>O caminho oposto também cansa: criar três interfaces quase iguais, uma para cada tela. Elas começam iguais e
+vão divergindo, e um dia alguém acrescenta <code>foto</code> em uma e esquece das outras. O que a Ana quer é uma
+fonte da verdade só — a interface <code>Produto</code> — e tipos derivados dela, que acompanham a mudança.</p>
+
+<p>Há ainda o custo de escrita. Três telas, três contratos: quem desenha o tipo de cada uma precisa saber o
+que aquela tela mostra hoje e o que vai mostrar amanhã. Quando o contrato é uma cópia, essa decisão se perde no
+meio do arquivo; quando é um tipo derivado do original, ela fica ao lado da definição do produto, no lugar em que
+qualquer pessoa vai olhar antes de acrescentar um campo.</p>
+
+<h2>2. Pick: escolher campos</h2>
+<p><code>Pick&lt;T, K&gt;</code> recebe um tipo e uma união de nomes de propriedades e devolve um tipo novo com
+apenas essas propriedades. A definição da biblioteca padrão é
+<code>type Pick&lt;T, K extends keyof T&gt; = { [P in K]: T[P] }</code>: para cada nome em K, copie a
+propriedade correspondente de T, com o mesmo tipo. O <code>K extends keyof T</code> é uma restrição — só entra
+ali o que existe em T — e é a razão de o compilador recusar um nome inventado.</p>
+<p>No caso da vitrine, <code>type Vitrine = Pick&lt;Produto, 'nome' | 'preco'&gt;</code> produz exatamente
+<code>{ nome: string; preco: number }</code>. Repare em três detalhes que costumam passar batido. As
+propriedades escolhidas continuam obrigatórias, se eram obrigatórias. Elas mantêm o tipo exato, inclusive se for
+um tipo literal como <code>'cafe' | 'pao'</code>. E as propriedades não escolhidas simplesmente não existem no
+tipo novo, então acessá-las dá erro — o que é o objetivo.</p>
+
+<p>Essa preservação é o que separa o Pick de escrever a forma de novo. Se a vitrine declarasse
+<code>{ nome: string; preco: number }</code> à mão e o preço passasse a ser opcional em <code>Produto</code>, a
+declaração manual continuaria exigindo — e a tela recusaria um produto que o resto do sistema aceita. O tipo
+derivado acompanha a mudança sozinho, inclusive quando a mudança é uma etiqueta e não um tipo.</p>
+
+<p>Um exemplo concreto de reaproveitamento: a impressora de etiqueta da loja precisa do nome e do preço, e de
+mais nada. A função recebe <code>Pick&lt;Produto, 'nome' | 'preco'&gt;</code> e passa a aceitar qualquer objeto com
+esses dois campos, venha ele do banco, do formulário ou de um teste. O contrato fica menor, o teste fica mais
+curto e a função não ganha dependência de campos que não usa.</p>
+
+<h2>3. Omit: proibir campos</h2>
+<p><code>Omit&lt;T, K&gt;</code> é o espelho: devolve todas as propriedades de T menos as listadas em K. Por
+dentro ele é <code>Pick&lt;T, Exclude&lt;keyof T, K&gt;&gt;</code> — pega todas as chaves e exclui as que você
+não quer. Duas consequências práticas vêm daí: K não é restringido a <code>keyof T</code>, então omitir um nome
+que não existe não dá erro; e o resultado depende de <code>keyof T</code>, o que vai importar muito na seção 8.</p>
+<p>A escolha entre os dois é uma questão de perspectiva. Pick é “lista fechada”: você diz o que entra, e um campo
+novo criado depois na interface original fica de fora por padrão. Omit é “lista aberta”: você diz o que sai, e
+um campo novo entra automaticamente no tipo derivado. Para a vitrine, Pick é mais seguro, porque o padrão é não
+vazar. Para o painel administrativo, Omit é mais confortável: “o produto inteiro, menos o fornecedor” continua
+correto no dia em que alguém acrescentar <code>foto</code> na interface.</p>
+<p>Essa diferença é a decisão de projeto mais importante da aula, e ela não aparece na documentação. Pergunte
+sempre: se alguém acrescentar um campo no tipo original amanhã, eu quero que ele entre aqui sozinho ou quero
+decidir explicitamente? Lista fechada protege; lista aberta acompanha. Nas duas rotas que lidam com dado
+sensível, a Ana escolheu lista fechada.</p>
+
+<dl class="anatomy">
+<dt>Pick&lt;Produto, 'nome' | 'preco'&gt;</dt>
+<dd>Tipo com exatamente essas duas propriedades. Cada uma mantém o tipo e a obrigatoriedade que tinha no
+original.</dd>
+<dt>Omit&lt;Produto, 'custo'&gt;</dt>
+<dd>Todas as propriedades menos <code>custo</code>. Aceita nomes que não existem em <code>Produto</code>, sem
+reclamar.</dd>
+<dt>'nome' | 'preco'</dt>
+<dd>A união de chaves literais. É o segundo argumento dos dois: nomes entre aspas, separados por barra
+vertical.</dd>
+<dt>keyof Produto</dt>
+<dd>A união de todos os nomes de propriedade de <code>Produto</code>: <code>'id' | 'nome' | 'preco' | 'custo'</code>.
+É a restrição do K no Pick.</dd>
+<dt>K extends keyof T</dt>
+<dd>A garantia de que a chave escolhida existe no tipo. Sem ela, <code>Pick</code> aceitaria qualquer texto e o
+erro apareceria longe.</dd>
+<dt>Omit&lt;T, K&gt; = Pick&lt;T, Exclude&lt;keyof T, K&gt;&gt;</dt>
+<dd>A definição real do Omit, em uma linha. Vale decorar porque explica o comportamento com uniões.</dd>
+</dl>
+
+<h2>4. Pick e a chave que não existe</h2>
+<p>O erro mais comum com Pick é escrever um nome de propriedade que o tipo não tem, geralmente porque o campo foi
+renomeado. O diagnóstico é <code>TS2344</code>: “type 'cor' is not assignable to type 'keyof Produto'”. Em
+português: “você me pediu uma chave que não existe neste tipo, e o nome dela é cor”.</p>
+<p>Tem uma segunda mensagem na caixa que merece atenção, porque é a que mais confunde: <code>TS2741</code>
+dizendo que falta a propriedade <code>cor</code> no objeto. Parece contraditório — o erro anterior dizia que
+<code>cor</code> não existe. O que aconteceu é que o compilador, ao não conseguir resolver o tipo do Pick, tratou
+a chave desconhecida como se fosse uma propriedade nova e obrigatória. Um erro de tipo plantou outro. Conserte o
+primeiro e o segundo desaparece; essa ordem de leitura vale para qualquer cascata.</p>
+
+<div class="tryts" data-goal="ok:;;rodou:Café 32.9">
+  <p class="try-task">A vitrine escolhe três campos, mas <code>Produto</code> não tem <code>cor</code>. Tire a
+  chave inexistente do <code>Pick</code> para a caixa compilar e imprimir <code>Café 32.9</code>.</p>
+<pre class="ts">interface Produto {
+  id: number;
+  nome: string;
+  preco: number;
+  custo: number;
+}
+
+type Vitrine = Pick&lt;Produto, 'nome' | 'preco' | 'cor'&gt;;
+
+const item: Vitrine = { nome: 'Café', preco: 32.9 };
+
+console.log(item.nome, item.preco);
+</pre>
+<pre class="out">
+diagnósticos
+  TS2344 · linha 8, coluna 30 · Type '"nome" | "preco" | "cor"' does not satisfy the constraint 'keyof Produto'. Type '"cor"' is not assignable to type 'keyof Produto'.
+  TS2741 · linha 10, coluna 7 · Property 'cor' is missing in type '{ nome: string; preco: number; }' but required in type 'Vitrine'.
+js emitido
+  "use strict";
+  const item = { nome: 'Café', preco: 32.9 };
+  console.log(item.nome, item.preco);
+rodou
+  Café 32.9
+</pre>
+<pre class="solucao">interface Produto {
+  id: number;
+  nome: string;
+  preco: number;
+  custo: number;
+}
+
+type Vitrine = Pick&lt;Produto, 'nome' | 'preco'&gt;;
+
+const item: Vitrine = { nome: 'Café', preco: 32.9 };
+
+console.log(item.nome, item.preco);
+</pre>
+</div>
+
+<p>Vale notar que o JavaScript emitido é idêntico nas duas versões: tipos não sobrevivem à compilação. Sem a
+conferência, a rota mandaria o objeto inteiro e ninguém notaria por meses. O tipo é o lugar em que a decisão fica
+registrada.</p>
+
+<pre class="term">$ npx tsc --noEmit
+
+main.ts:8:30 - error TS2344: Type '"nome" | "preco" | "cor"' does not satisfy the constraint 'keyof Produto'.
+  Type '"cor"' is not assignable to type 'keyof Produto'.
+
+8 type Vitrine = Pick&lt;Produto, 'nome' | 'preco' | 'cor'&gt;;
+                               ~~~~~~~~~~~~~~~~~~~~~~~~
+
+Found 1 error in the same file.
+</pre>
+<p>O sublinhado cobre a união inteira, e não apenas <code>'cor'</code>. É o compilador sendo econômico: ele
+descreve o argumento que falhou e, na linha seguinte, aponta o pedaço culpado. Ler as duas linhas juntas resolve
+o caso em segundos; ler só a primeira dá a impressão de que todos os nomes estão errados.</p>
+
+<h2>5. Omit e o campo que não está mais lá</h2>
+<p>Quando você omite um campo, ele deixa de existir no tipo — e o compilador passa a tratar qualquer acesso a ele
+como erro <code>TS2339</code>, “property 'custo' does not exist on type 'Vitrine'”. É o mesmo código de quando
+você erra o nome de uma propriedade, e a mensagem é quase a mesma. A diferença está no que você faz com ela: aqui
+o erro está certo e o código é que precisa mudar.</p>
+<p>O caso clássico: a função de relatório recebia o produto inteiro e recalculava a margem com
+<code>produto.custo</code>. Um dia alguém decidiu que a listagem pública não levaria mais o custo, aplicou
+<code>Omit</code> no tipo e a função de relatório parou de compilar. Isso é o sistema funcionando. A margem tem
+de ser calculada no servidor, onde o custo existe, e o que vai para a tela é a margem já pronta. O erro forçou a
+conversa que devia ter acontecido antes.</p>
+<p>Uma sutileza importante: Omit muda o tipo, não o objeto. Se você pegar um <code>Produto</code> e anotá-lo como
+<code>Omit&lt;Produto, 'custo'&gt;</code>, o atributo continua lá quando o programa roda. A regra só vale para
+quem enxerga o objeto pela variável tipada; para o dado não ir pela rede, é preciso montar a saída campo por
+campo — e é aí que o tipo ajuda a não esquecer nenhum.</p>
+
+<div class="tryts" data-goal="ok:;;rodou:Café 32.9">
+  <p class="try-task">A listagem pública usa <code>Omit&lt;Produto, 'custo'&gt;</code>, mas o código ainda tenta
+  ler o custo para calcular a margem. Imprima o nome e o preço, que são os campos que o tipo oferece.</p>
+<pre class="ts">interface Produto {
+  id: number;
+  nome: string;
+  preco: number;
+  custo: number;
+}
+
+const cafe: Produto = { id: 1, nome: 'Café', preco: 32.9, custo: 19.4 };
+
+type Vitrine = Omit&lt;Produto, 'custo'&gt;;
+
+const item: Vitrine = cafe;
+
+console.log(item.nome, item.custo);
+</pre>
+<pre class="out">
+diagnósticos
+  TS2339 · linha 14, coluna 29 · Property 'custo' does not exist on type 'Vitrine'.
+js emitido
+  "use strict";
+  const cafe = { id: 1, nome: 'Café', preco: 32.9, custo: 19.4 };
+  const item = cafe;
+  console.log(item.nome, item.custo);
+rodou
+  Café 19.4
+</pre>
+<pre class="solucao">interface Produto {
+  id: number;
+  nome: string;
+  preco: number;
+  custo: number;
+}
+
+const cafe: Produto = { id: 1, nome: 'Café', preco: 32.9, custo: 19.4 };
+
+type Vitrine = Omit&lt;Produto, 'custo'&gt;;
+
+const item: Vitrine = cafe;
+
+console.log(item.nome, item.preco);
+</pre>
+</div>
+
+<pre class="term">$ npx tsc --noEmit
+
+main.ts:14:29 - error TS2339: Property 'custo' does not exist on type 'Vitrine'.
+
+14 console.log(item.nome, item.custo);
+                             ~~~~~
+
+Found 1 error in the same file.
+</pre>
+<p>No painel, o código inicial imprime <code>Café 19.4</code>: o custo vazou para a saída mesmo com o tipo dizendo
+que ele não estava lá. Guarde essa imagem, porque ela é a prova de que tipo não é segurança em tempo de execução.
+O compilador recusou o acesso, você rodou o JavaScript emitido e o valor apareceu. TypeScript reduz a chance de
+você escrever a linha errada; não impede o dado de existir.</p>
+
+<h2>6. O que Pick e Omit preservam</h2>
+<p>Os dois são o que a documentação chama de mapped types homomórficos: eles copiam propriedade por propriedade e
+preservam os modificadores de cada uma. Se <code>foto</code> era opcional em <code>Produto</code>, continua
+opcional em <code>Pick&lt;Produto, 'nome' | 'foto'&gt;</code>. Se <code>preco</code> era
+<code>readonly</code>, continua somente leitura. Se era um tipo literal, o literal vem junto. Nada disso é
+acidente: é o mesmo mecanismo de cópia que o Partial usa, só que filtrando quais chaves entram.</p>
+<p>O que eles não fazem é descer. <code>Omit&lt;Pedido, 'cliente'&gt;</code> remove o cliente inteiro; não existe
+forma de remover <code>cliente.telefone</code> com um Omit só, porque a chave é um caminho e não um nome. Para
+isso é preciso montar o tipo à mão, com uma interseção ou uma interface nova. O Pick também é raso: ele copia a
+propriedade <code>endereco</code> com o tipo dela, e continua sendo o objeto completo.</p>
+<p>Há ainda um caso que surpreende: omitir o campo literal usado em narrowing. Se <code>Pagamento</code> tem
+<code>tipo: 'dinheiro' | 'pix'</code> e você faz <code>Omit&lt;Pagamento, 'tipo'&gt;</code>, o resultado perde a
+propriedade que distinguia as variantes e o <code>switch</code> para de compilar. A próxima seção mostra o caso
+mais sério: Omit sobre a união inteira.</p>
+
+<div class="table-wrap">
+<table class="ref">
+<thead><tr><th>Característica do original</th><th>Pick/Omit preservam?</th><th>Observação</th></tr></thead>
+<tbody>
+<tr><td>propriedade opcional (<code>?</code>)</td><td>sim</td><td>continua opcional no tipo derivado</td></tr>
+<tr><td><code>readonly</code></td><td>sim</td><td>atribuição segue bloqueada</td></tr>
+<tr><td>tipo literal (<code>'cafe' | 'pao'</code>)</td><td>sim</td><td>o literal vem junto, sem virar <code>string</code></td></tr>
+<tr><td>objeto aninhado</td><td>parcialmente</td><td>a propriedade é copiada inteira; não há “caminho”</td></tr>
+<tr><td>método declarado no tipo</td><td>sim, se a chave for escolhida</td><td>o método mantém a assinatura</td></tr>
+<tr><td>assinatura de índice</td><td>não</td><td><code>Omit</code> sobre <code>{ [k: string]: T }</code> perde a assinatura</td></tr>
+<tr><td>união de objetos</td><td>não distribui</td><td>o resultado usa só as chaves comuns às variantes</td></tr>
+</tbody>
+</table>
+</div>
+<p>A última linha é a que merece uma seção inteira, e é a próxima. A penúltima aparece em código que usa
+dicionário; quando o tipo de origem é um objeto com assinatura de índice, o Omit não consegue listar chaves que
+não são literais e o resultado fica imprevisível. Nesse caso, é mais claro declarar o tipo de saída à mão.</p>
+
+<h2>7. Por que a chave precisa existir</h2>
+<p>Toda a graça do Pick está no segundo parâmetro: ele é uma união de tipos literais, não uma lista de textos.
+Quando você escreve <code>'nome' | 'preco'</code>, o compilador vê dois tipos que são exatamente aquelas duas
+palavras. Como a restrição diz <code>K extends keyof T</code>, qualquer coisa fora da lista de chaves é recusada
+antes de o tipo ser montado. É por isso que o erro chega no lugar em que você escreveu a chave, e não no lugar em
+que você usa o valor.</p>
+<p>Essa restrição é a diferença entre um erro útil e um erro distante. Imagine que Pick aceitasse
+<code>string</code>: o tipo derivado teria uma propriedade que nenhum objeto real tem, e cada tentativa de montar
+o objeto daria erro em outro ponto do arquivo — três telas depois, sem pista da origem. O TypeScript prefere
+falhar cedo. Você vai reencontrar essa ideia em toda API genérica da biblioteca: restringir o parâmetro é o que
+permite dar uma mensagem precisa.</p>
+
+<p>O Omit é o oposto nesse ponto, e isso merece um aviso. Como ele aceita qualquer chave, um erro de digitação
+passa em silêncio: <code>Omit&lt;Produto, 'custto'&gt;</code> compila e devolve o produto inteiro, com o custo
+vazando para a rota pública. Se a proteção importa, prefira Pick — a restrição é justamente o que transforma um
+erro de digitação em diagnóstico na linha em que você o cometeu.</p>
+<p>Por baixo, essa diferença vem de uma palavra: <code>Pick</code> declara <code>K extends keyof T</code> e
+<code>Omit</code> não. O Omit é <code>Pick</code> com <code>Exclude</code> no meio, e o <code>Exclude</code> aceita
+qualquer tipo como critério.</p>
+
+<h2>8. Omit sobre união não distribui</h2>
+<p>Aqui está a armadilha que pega gente experiente. Quando o tipo de origem é uma união de objetos,
+<code>Omit</code> não é aplicado em cada variante: ele é aplicado sobre a união inteira. E <code>keyof</code> de
+uma união é a <em>interseção</em> das chaves, não a soma. Em <code>Pagamento = { tipo: 'dinheiro'; troco: number }
+| { tipo: 'pix'; chave: string }</code>, a única chave presente nas duas variantes é <code>tipo</code>. Então
+<code>Omit&lt;Pagamento, 'troco'&gt;</code> vira <code>{ tipo: 'dinheiro' | 'pix' }</code> — e a chave
+<code>chave</code> do pix desaparece junto, sem aviso.</p>
+<p>O sintoma é um <code>TS2353</code> aparentemente sem sentido: você monta o pagamento por pix, que sempre teve
+<code>chave</code>, e o compilador diz que <code>chave</code> não existe no tipo. Ele está certo: no tipo que você
+construiu, não existe mesmo. A solução é aplicar o Omit variante por variante, e isso se faz com um tipo
+condicional que distribui sobre a união.</p>
+<p>A receita é curta e vale guardar: <code>type SemTrocoEmCada&lt;T&gt; = T extends unknown ? Omit&lt;T,
+'troco'&gt; : never;</code>. O <code>T extends unknown</code> parece inútil, mas é o que força a distribuição —
+com um parâmetro nu à esquerda do <code>extends</code>, o TypeScript aplica o tipo condicional a cada membro da
+união separadamente. Você vai estudar conditional types a fundo mais adiante; por ora, leia como “faça isso em
+cada variante”.</p>
+
+<div class="tryts" data-goal="texto:nenhum;;rodou:pix">
+  <p class="try-task">O <code>Omit</code> aplicado à união <code>Pagamento</code> apagou a chave do pix.
+  Aplique o Omit em cada variante com o tipo condicional e confira a caixa compilando e imprimindo
+  <code>pix</code>.</p>
+<pre class="ts">type Pagamento =
+  | { tipo: 'dinheiro'; troco: number }
+  | { tipo: 'pix'; chave: string };
+
+type SemTroco = Omit&lt;Pagamento, 'troco'&gt;;
+
+const p: SemTroco = { tipo: 'pix', chave: 'ana@loja.test' };
+
+console.log(p.tipo);
+</pre>
+<pre class="out">
+diagnósticos
+  TS2353 · linha 7, coluna 36 · Object literal may only specify known properties, and 'chave' does not exist in type 'SemTroco'.
+js emitido
+  "use strict";
+  const p = { tipo: 'pix', chave: 'ana@loja.test' };
+  console.log(p.tipo);
+rodou
+  pix
+</pre>
+<pre class="solucao">type Pagamento =
+  | { tipo: 'dinheiro'; troco: number }
+  | { tipo: 'pix'; chave: string };
+
+type SemTrocoEmCada&lt;T&gt; = T extends unknown ? Omit&lt;T, 'troco'&gt; : never;
+
+const p: SemTrocoEmCada&lt;Pagamento&gt; = { tipo: 'pix', chave: 'ana@loja.test' };
+
+console.log(p.tipo);
+</pre>
+</div>
+
+<p>Se a receita parecer mágica, use a versão sem genérico enquanto ela não fizer sentido: um
+<code>Omit</code> para cada variante, unidos por barra vertical. É mais longa, é chata de manter, e funciona. Muita
+gente prefere escrever a união à mão nesse caso — e é uma resposta honesta: quando a ferramenta complica, o certo
+é não usá-la.</p>
+
+<h2>9. Derivar ou declarar: a decisão</h2>
+<p>Existe um custo em derivar tipos que ninguém comenta. Quando <code>Vitrine</code> é
+<code>Pick&lt;Produto, ...&gt;</code>, o erro que o leitor vê fala de <code>Pick&lt;Produto, "nome" |
+"preco"&gt;</code>, e não de <code>Vitrine</code>. Em um tipo derivado de três níveis, a mensagem fica enorme e a
+leitura fica lenta. Em compensação, o tipo acompanha a origem: mudou <code>Produto</code>, mudou a vitrine, e o
+compilador aponta os lugares afetados.</p>
+<p>A regra que a Ana adotou depois de algum atrito: derivar quando o tipo derivado é uma <em>variação</em> do
+original, com o mesmo significado de negócio; declarar à mão quando ele é um <em>contrato independente</em>, com
+nome próprio que sobrevive a mudanças no original. Vitrine é variação, então deriva. Já o formato que a API
+pública devolve é contrato: tem versão, tem documentação, tem clientes em outros projetos, e por isso merece uma
+interface escrita, mesmo que hoje ela seja idêntica a <code>Pick&lt;Produto, 'nome' | 'preco'&gt;</code>.</p>
+<p>Vale medir o custo da derivação pela mensagem de erro, e não pelo tamanho do código. Um tipo derivado de
+duas camadas gera uma mensagem de duas camadas; um de quatro gera uma parede de texto que ninguém lê. O nome
+próprio é o que corta a parede.</p>
+<p>Há um truque que resolve o melhor dos dois mundos: interface com nome que estende o tipo derivado. Escrever
+<code>interface Vitrine extends Pick&lt;Produto, 'nome' | 'preco'&gt; {}</code> dá ao tipo um nome que aparece
+nas mensagens de erro e mantém a ligação com o original. O corpo vazio é esquisito na primeira vez, e é o jeito
+mais curto de dizer “isto é aquele outro, com nome próprio”.</p>
+
+<h2>10. Os erros que aparecem e o que eles querem dizer</h2>
+<p>Os três códigos desta aula já foram vistos nas caixas, mas vale consolidar. <code>TS2344</code> é restrição
+não satisfeita: você passou uma chave que não existe. <code>TS2339</code> é propriedade inexistente: você tentou
+ler algo que o tipo não tem, muitas vezes porque o Omit tirou. <code>TS2353</code> é o objeto literal com campo
+desconhecido: ele aparece tanto quando você manda um campo tirado pelo Omit quanto quando a união foi achatada.</p>
+<p>E uma dica de projeto: prefira Pick para dado que sai do servidor rumo ao navegador, e Omit para dado interno
+que ganhou um campo novo e não deveria mudar em todo lugar. As duas listas precisam de revisão de tempos em
+tempos, porque campo sensível novo é fácil de acrescentar na interface e difícil de lembrar de esconder.</p>
+
+<div class="table-wrap">
+<table class="ref">
+<thead><tr><th>Situação</th><th>Use</th><th>Por quê</th></tr></thead>
+<tbody>
+<tr><td>mostrar três campos na vitrine</td><td><code>Pick</code></td><td>lista fechada: campo novo não vaza sozinho</td></tr>
+<tr><td>tirar o custo da rota pública</td><td><code>Omit</code></td><td>o resto do produto continua igual</td></tr>
+<tr><td>função que só lê nome e preço</td><td><code>Pick</code></td><td>aceita objeto com campos a mais</td></tr>
+<tr><td>formulário que altera dois campos</td><td><code>Partial&lt;Pick&gt;</code></td><td>os dois campos, e opcionais</td></tr>
+<tr><td>união de pagamentos sem um campo</td><td>condicional distributivo</td><td><code>Omit</code> sozinho achata a união</td></tr>
+<tr><td>contrato de API com nome próprio</td><td>interface que estende o derivado</td><td>o nome aparece nos erros e na documentação</td></tr>
+</tbody>
+</table>
+</div>
+<p>Nenhuma linha da tabela é regra absoluta. O que vale é a pergunta que você faz antes de escrever: este tipo deve
+mudar sozinho quando o original mudar, ou quero ser avisado?</p>
+
+<div class="cenario">
+<p class="cen-titulo">O custo do café no JSON público</p>
+<p>A rota da vitrine devolvia o objeto cru do banco, e o painel de rede mostrava <code>custo: 19.4</code> ao
+lado do preço. O dado estava no payload porque ninguém o tinha tirado. Depois de <code>Pick</code> com três
+campos, o custo saiu do contrato e o compilador passou a apontar todo lugar que tentava lê-lo.</p>
+</div>
+
+<div class="cenario">
+<p class="cen-titulo">A margem calculada no lugar errado</p>
+<p>O relatório de margem rodava no navegador com <code>produto.custo</code>. Quando o custo saiu da listagem, o
+código parou de compilar e a conta foi para o servidor, com o nome <code>margem</code> no contrato. O erro não foi
+obstáculo: foi a lembrança de que a conta dependia de um dado que não devia estar ali.</p>
+</div>
+
+<div class="cenario">
+<p class="cen-titulo">O pix que perdeu a chave</p>
+<p>Alguém escreveu <code>Omit&lt;Pagamento, 'troco'&gt;</code> para tirar o campo que só o dinheiro usa, e o
+compilador passou a recusar o pix com <code>TS2353</code>. O tipo derivado da união tinha só a chave comum,
+<code>tipo</code>. A correção foi distribuir o Omit em cada variante.</p>
+</div>
+
+<div class="exercise">
+<p class="ex-titulo">Complete os tipos derivados</p>
+<div class="ex-code">interface Produto {
+  id: number;
+  nome: string;
+  preco: number;
+  custo: number;
+}
+
+// só nome e preço, para a vitrine
+type Vitrine = <input data-answer="Pick&lt;Produto, 'nome' | 'preco'&gt;|Pick&lt;Produto, &quot;nome&quot; | &quot;preco&quot;&gt;|Pick&lt;Produto,'nome'|'preco'&gt;">;
+
+// tudo menos o custo, para o painel
+type Painel = <input data-answer="Omit&lt;Produto, 'custo'&gt;|Omit&lt;Produto, &quot;custo&quot;&gt;|Omit&lt;Produto,'custo'&gt;">;
+
+// a união de todas as chaves do tipo
+type Chaves = <input data-answer="keyof Produto">;</div>
+<p class="ex-dica">Dica: <code>Pick</code> recebe a união de chaves entre aspas, separadas por barra vertical;
+<code>Omit</code> recebe a chave que sai; e a união de nomes de propriedade tem um operador só para ela.</p>
+</div>
+
+<div class="mc" data-answer="1"><p class="mc-q">1. Qual é a restrição do segundo argumento de
+<code>Pick&lt;T, K&gt;</code>?</p>
+<label><input type="radio" name="q1"> <code>K extends keyof T</code>, só chaves que existem em T</label>
+<label><input type="radio" name="q1"> <code>K extends string</code>, qualquer texto</label>
+<label><input type="radio" name="q1"> nenhuma: o compilador aceita qualquer nome</label>
+</div>
+<div class="mc" data-answer="3"><p class="mc-q">2. O que <code>Omit&lt;Produto, 'custo'&gt;</code> garante
+sobre o objeto em tempo de execução?</p>
+<label><input type="radio" name="q2"> que a propriedade <code>custo</code> é apagada do objeto</label>
+<label><input type="radio" name="q2"> que o objeto é congelado sem o campo</label>
+<label><input type="radio" name="q2"> nada: o tipo muda, o objeto continua como está</label>
+</div>
+<div class="mc" data-answer="2"><p class="mc-q">3. Por que <code>Omit</code> aplicado a uma união de objetos
+perde propriedades?</p>
+<label><input type="radio" name="q3"> porque uniões não podem ser transformadas</label>
+<label><input type="radio" name="q3"> porque <code>keyof</code> de uma união é a interseção das chaves</label>
+<label><input type="radio" name="q3"> porque o Omit só aceita tipos primitivos</label>
+</div>
+
+<h2>Resumo</h2>
+<p><code>Pick&lt;T, K&gt;</code> monta um tipo com as chaves que você escolheu e <code>Omit&lt;T, K&gt;</code>
+monta com todas menos as que você tirou; os dois preservam opcionalidade, <code>readonly</code> e tipos literais,
+e os dois são rasos. A chave do Pick precisa existir em <code>keyof T</code>, o que gera <code>TS2344</code>
+quando você erra o nome — e pode gerar um <code>TS2741</code> em cascata logo depois. O Omit não é restrito, então
+omitir um nome inexistente passa em silêncio, e uma união de objetos aplicada ao Omit perde as propriedades que
+não são comuns a todas as variantes, o que se resolve com um condicional distributivo. Lista fechada (Pick)
+protege contra vazamento; lista aberta (Omit) acompanha o tipo original. E lembre: o tipo some do JavaScript, então
+esconder o campo do contrato não é o mesmo que tirá-lo do objeto que circula. Na próxima aula você monta
+dicionários com chaves e valores tipados usando <code>Record</code>.</p>
+
+<div class="pager"></div>
+</div>
+</main>
+</div>
+
+<script src="assets/site.js"></script>
+</body>
+</html>

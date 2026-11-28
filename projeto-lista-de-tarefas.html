@@ -1,0 +1,583 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Projeto: lista de tarefas | Guia TypeScript</title>
+<meta name="description" content="Projeto guiado de lista de tarefas no TypeScript: tipo da tarefa, status como união, funções puras com map e filter, ordenação sem mutar e JSON validado.">
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="assets/style.css">
+<script>(function(){try{var t=localStorage.getItem("tema");if(t)document.documentElement.setAttribute("data-theme",t);}catch(e){}})();</script>
+</head>
+<body>
+<div class="layout">
+<nav class="sidebar" id="sidebar" aria-label="Tópicos"></nav>
+<main class="main">
+<div class="content">
+<div class="pager"></div>
+
+<h1>Projeto: lista de <span class="hl">tarefas</span></h1>
+<p class="intro">A Ana mantém a lista de tarefas da loja em um papel colado atrás do balcão: abrir a loja,
+assar o pão, conferir o estoque, fechar o caixa. Ela quer a mesma lista na tela e com a mesma confiança do
+catálogo que você tipou na página anterior — só que agora o dado muda de estado, e estado é onde o
+JavaScript puro costuma tropeçar. Neste projeto a lista ganha um tipo de tarefa, um status com três valores
+possíveis em vez de um booleano, funções que devolvem uma lista nova em vez de mexer na original, contagem e
+filtro com tipo, ordenação por prioridade e persistência em <code>localStorage</code> com validação. As
+caixas compilam e rodam aqui, e cada uma pede uma mudança pequena com um efeito visível no painel.</p>
+
+<div class="note">
+<strong>Você vai aprender</strong>
+<ul>
+  <li>Modelar a tarefa com <code>interface</code> e um identificador que não se repete.</li>
+  <li>Trocar o booleano <code>feita</code> por um <code>type Status</code> com três valores.</li>
+  <li>Escrever funções puras que devolvem lista nova: <code>map</code>, <code>filter</code>,
+  <code>find</code>.</li>
+  <li>Por que <code>filter</code> não estreita o tipo sozinho e quando usar um predicado de tipo.</li>
+  <li>Ordenar com <code>[...lista].sort(...)</code> sem embaralhar a lista da tela.</li>
+  <li>Ler <code>TS18048</code>, <code>TS2345</code> e <code>TS2367</code> em código de lista.</li>
+  <li>Serializar, ler de volta e conferir o que veio do <code>localStorage</code>.</li>
+</ul>
+</div>
+
+<h2>1. A lista de tarefas do balcão</h2>
+<p>O primeiro código da Ana tem seis linhas e nenhum tipo: um array de objetos com <code>titulo</code> e
+<code>feita</code>, um <code>push</code> para acrescentar e um <code>for</code> para contar quantas faltam.
+Funciona no primeiro dia e começa a doer no segundo. O <code>push</code> muda o array compartilhado, então a
+tela que guardou a lista antiga e o código que acrescentou tarefa passam a olhar para objetos diferentes
+daquilo que imaginam. O booleano <code>feita</code> só sabe duas coisas: a tarefa foi feita ou não. Não há
+lugar para “desisti desta” nem para “está esperando o fornecedor”, e alguém vai tentar representar isso com
+um segundo booleano — <code>arquivada</code> —, criando quatro combinações, duas delas sem sentido.</p>
+<p>O terceiro tropeço é o identificador. Chave de lista é o índice: <code>tarefas[2]</code>. No instante em
+que uma tarefa é removida do meio, todos os índices depois dela mudam, e o botão de concluir da tela passa a
+marcar a tarefa errada. No papel isso não acontece porque o papel não se reordena sozinho; em código,
+reordenar é a regra. É por isso que toda lista de verdade tem um <code>id</code> — um texto que identifica a
+tarefa e não muda quando a posição muda.</p>
+
+<pre class="term">$ node lista.js
+abrir a loja ... feita
+assar o pao ... aberta
+conferir o estoque ... aberta
+fechar o caixa ... aberta
+abertas: 3
+$ node lista.js
+abrir a loja ... feita
+assar o pao ... aberta
+conferir o estoque ... aberta
+fechar o caixa ... aberta
+abrir a loja ... aberta
+</pre>
+
+<p>A segunda execução já mostra o defeito: a última linha é a tarefa “abrir a loja” de novo, porque o botão
+acrescentou sem conferir se já existia, e o acento sumiu do “pão” porque o texto foi digitado em dois lugares
+com regras diferentes. São dois problemas que tipo nenhum resolve sozinho, mas que ficam muito mais fáceis de
+ver quando a tarefa tem um tipo e um <code>id</code>. É por aí que este projeto começa.</p>
+
+<h2>2. A tarefa como tipo</h2>
+<p>Uma tarefa tem quatro informações que o código usa e uma que ele só mostra. O <code>id</code> é texto e
+não muda; o <code>titulo</code> é texto e pode ser corrigido; o <code>status</code> é um dos três valores que
+a próxima seção fecha; a <code>prioridade</code> é número e decide a ordem na tela; e a
+<code>criadaEm</code> é texto em formato ISO, porque data em JavaScript é <code>Date</code> e
+<code>Date</code> não sobrevive bem a <code>JSON</code> — guardar o texto e converter quando precisar é a
+escolha mais simples para uma lista de bazar.</p>
+<p>Repare que o tipo não descreve a tela. Ele descreve o dado que a tela mostra: não tem
+<code>corDoBotao</code>, não tem <code>estaSelecionada</code>, não tem <code>posicaoNaLista</code>. Estado de
+interface fica no componente; estado de domínio fica no tipo. Misturar os dois é o motivo de tanta lista
+difícil de manter: o dado passa a depender de onde ele está sendo desenhado. Quando você separa, o mesmo
+array alimenta a tela, o resumo impresso e o arquivo salvo, sem tradução no meio.</p>
+<p>O <code>readonly</code> no <code>id</code> é a única firula que vale desde o início. Ele impede que uma
+função de atualização troque o identificador por acidente — o tipo de bug que só aparece quando duas telas
+abrem a mesma tarefa e uma delas “renomeia” o id. Custa uma palavra e economiza uma investigação.</p>
+
+<dl class="anatomy">
+<dt>interface Tarefa {</dt>
+<dd>O nome do tipo, no singular e em maiúscula. Ele vai aparecer nas assinaturas de todas as funções da
+lista.</dd>
+<dt>readonly id: string;</dt>
+<dd>Identificador estável. Texto porque não entra em conta e porque aceita tanto um contador
+(<code>"t3"</code>) quanto um UUID.</dd>
+<dt>titulo: string;</dt>
+<dd>O que a pessoa lê na tela. Sempre texto, mesmo quando parece número: “conferir o estoque 2” é
+texto.</dd>
+<dt>status: Status;</dt>
+<dd>O campo que substitui o booleano, apoiado no <code>type Status</code> da seção 3. Três valores
+possíveis, nenhum outro.</dd>
+<dt>prioridade: number;</dt>
+<dd>Um a três, na convenção da loja. Número permite ordenar com uma conta; texto obrigaria a uma tabela de
+pesos.</dd>
+<dt>criadaEm: string;</dt>
+<dd>Data em ISO 8601 (<code>"2024-03-11T08:10:00Z"</code>). Texto sobrevive ao <code>JSON</code>; objeto
+<code>Date</code> vira texto na serialização e não volta sozinho.</dd>
+</dl>
+
+<h2>3. Três estados, não um booleano</h2>
+<p>O booleano <code>feita</code> parece suficiente e não é: a lista precisa representar “aberta”, “feita” e
+“arquivada” — a tarefa que a Ana desistiu de fazer, mas não quer apagar do histórico. Com dois booleanos, o
+tipo aceita quatro combinações, e uma delas é contraditória: <code>feita: true</code> e
+<code>arquivada: true</code> ao mesmo tempo não quer dizer nada. Nada no código impede esse estado de
+existir, então um dia ele existe, e a tela mostra a tarefa em duas colunas.</p>
+<p>A saída é um único campo cujo tipo é uma união de textos literais. <code>type Status = "aberta" | "feita"
+| "arquivada"</code> diz que o campo aceita exatamente três valores, e o compilador recusa o quarto — inclusive
+o quase certo, como <code>"aberto"</code> ou <code>"Aberta"</code>. O ganho de legibilidade é imediato:
+quem lê a interface sabe quais estados existem sem procurar constantes em outro arquivo.</p>
+<p>O segundo ganho aparece no <code>switch</code>. Quando o código trata os três casos, o
+<code>default</code> recebe um valor do tipo <code>never</code>, e escrever
+<code>const nunca: never = tarefa.status</code> ali prova que nenhum caso ficou de fora. No dia em que a
+lista ganhar <code>"cancelada"</code>, esse ponto para de compilar e aponta a função que precisa de mais um
+<code>case</code>. É o tipo funcionando como lista de afazeres do próprio código.</p>
+
+<dl class="anatomy">
+<dt>type Status =</dt>
+<dd>Um apelido de tipo, declarado com <code>type</code> e não com <code>interface</code>, porque aqui não há
+forma de objeto — há uma escolha entre valores.</dd>
+<dt>"aberta" | "feita"</dt>
+<dd>Cada termo entre aspas é um tipo literal: aceita aquele texto exato, e não “qualquer texto”. A barra
+vertical lê-se “ou”.</dd>
+<dt>| "arquivada";</dt>
+<dd>O terceiro estado. Deixar de fora não é erro de sintaxe: é a lista que perde a capacidade de representar
+a tarefa abandonada.</dd>
+<dt>switch (tarefa.status)</dt>
+<dd>Onde a união vira comportamento. Cada <code>case</code> é um estado; o <code>default</code> recebe
+<code>never</code> quando todos foram tratados.</dd>
+<dt>const nunca: never = ...</dt>
+<dd>A prova de exaustão. Se o compilador aceitar essa linha, não sobrou estado sem tratamento.</dd>
+</dl>
+
+<div class="table-wrap">
+<table class="ref">
+<thead><tr><th>Representação</th><th>Estados possíveis</th><th>Problema</th></tr></thead>
+<tbody>
+<tr><td><code>feita: boolean</code></td><td>2</td><td>não há lugar para “desisti” nem para “esperando”</td></tr>
+<tr><td><code>feita</code> + <code>arquivada</code></td><td>4, duas contraditórias</td><td>combinação inválida é representável</td></tr>
+<tr><td><code>status: string</code></td><td>infinitos</td><td>aceita <code>"Aberta"</code>, <code>"aberto"</code> e o erro de digitação</td></tr>
+<tr><td><code>status: Status</code></td><td>3</td><td>o quarto valor não compila</td></tr>
+</tbody>
+</table>
+</div>
+
+<h2>4. Uma lista nova a cada mudança</h2>
+<p>Concluir uma tarefa não deveria alterar a lista que a tela está mostrando; deveria devolver uma lista nova,
+igual à anterior em tudo menos naquela tarefa. Essa é a diferença entre uma função que muda o mundo e uma
+função que calcula um valor, e o TypeScript deixa a diferença visível no tipo: <code>readonly Tarefa[]</code>
+no parâmetro diz “não vou mexer na sua lista”, e <code>Tarefa[]</code> no retorno diz “o resultado é uma
+lista nova”. Quem lê a assinatura sabe o que esperar sem abrir o corpo.</p>
+<p>O <code>map</code> é a ferramenta certa porque percorre mantendo a posição: para cada tarefa, ou devolve
+ela mesma, ou devolve uma cópia com o <code>status</code> trocado. A cópia é o <code>{ ...tarefa, status:
+"feita" }</code> — o espalhamento copia os campos e a atribuição depois dele vence o valor antigo. Sem o
+espalhamento, você estaria escrevendo no objeto original, e a lista “nova” seria nova só na embalagem:
+mesmos objetos dentro.</p>
+<p>Isso tem consequência prática em telas: se a lista nova compartilha objetos com a antiga, comparar
+identidade não detecta a mudança e a tela não se atualiza. Em JavaScript puro você descobre isso no
+navegador, com um <code>console.log</code> e paciência. Com o tipo certo e uma cópia de verdade, o
+comportamento fica previsível — e a função vira testável, porque recebe tudo o que precisa e devolve tudo o
+que mudou.</p>
+
+<div class="tryts" data-goal="ok:;;js:lista.map(">
+  <p class="try-task">A função <code>concluirTarefa</code> percorre a lista com <code>for</code>, marca a
+  tarefa no lugar e devolve a mesma lista — e ainda por cima reclama de <code>TS7006</code> nos dois
+  parâmetros. Anote a assinatura e reescreva o corpo com <code>map</code> e espalhamento, devolvendo uma
+  lista nova. O JavaScript emitido tem de mostrar <code>lista.map(</code>.</p>
+<pre class="ts">interface Tarefa {
+  id: string;
+  titulo: string;
+  feita: boolean;
+}
+
+function concluirTarefa(lista, id) {
+  for (const tarefa of lista) {
+    if (tarefa.id === id) {
+      tarefa.feita = true;
+    }
+  }
+  return lista;
+}
+
+const tarefas: Tarefa[] = [
+  { id: '1', titulo: 'Abrir a loja', feita: false },
+  { id: '2', titulo: 'Assar o pão', feita: false },
+];
+
+console.log(concluirTarefa(tarefas, '2')[1].feita);
+</pre>
+<pre class="out">
+diagnósticos
+  TS7006 · linha 7, coluna 25 · Parameter 'lista' implicitly has an 'any' type.
+  TS7006 · linha 7, coluna 32 · Parameter 'id' implicitly has an 'any' type.
+js emitido
+  "use strict";
+  function concluirTarefa(lista, id) {
+      for (const tarefa of lista) {
+          if (tarefa.id === id) {
+              tarefa.feita = true;
+          }
+      }
+      return lista;
+  }
+  const tarefas = [
+      { id: '1', titulo: 'Abrir a loja', feita: false },
+      { id: '2', titulo: 'Assar o pão', feita: false },
+  ];
+  console.log(concluirTarefa(tarefas, '2')[1].feita);
+rodou
+  true
+</pre>
+<pre class="solucao">interface Tarefa {
+  id: string;
+  titulo: string;
+  feita: boolean;
+}
+
+function concluirTarefa(lista: readonly Tarefa[], id: string): Tarefa[] {
+  return lista.map((tarefa) =&gt;
+    tarefa.id === id ? { ...tarefa, feita: true } : tarefa,
+  );
+}
+
+const tarefas: Tarefa[] = [
+  { id: '1', titulo: 'Abrir a loja', feita: false },
+  { id: '2', titulo: 'Assar o pão', feita: false },
+];
+
+console.log(concluirTarefa(tarefas, '2')[1].feita);
+</pre>
+</div>
+
+<h2>5. Filtrar, contar e o que o <code>filter</code> devolve</h2>
+<p>Contar tarefas abertas não precisa de laço. <code>tarefas.filter((t) =&gt; !t.feita).length</code> faz a
+mesma coisa em uma linha, e a diferença não é só de tamanho: o laço acumula em uma variável externa, e
+variável externa é convite para alguém mexer no meio do caminho. <code>filter</code> devolve uma lista nova
+com os itens que passaram no teste, e essa lista pode ser contada, mapeada ou renderizada sem efeito
+colateral.</p>
+<p>Existe uma pegadinha de tipo que vale conhecer agora. O <code>filter</code> devolve o mesmo tipo do array
+de entrada: filtrar <code>Tarefa[]</code> devolve <code>Tarefa[]</code>, e não uma lista de tarefas que
+sabidamente estão abertas. Para o compilador, todas continuam podendo ter qualquer <code>status</code>,
+mesmo que o seu teste garanta o contrário. Isso vira problema quando você filtra por um membro da união e
+depois acessa um campo que só existe naquele membro: o compilador não vai deixar.</p>
+<p>O conserto é declarar a intenção no predicado: <code>function estaFeita(t: Tarefa): t is TarefaFeita</code>
+avisa o compilador do estreitamento. Sem isso, o caminho é mudar o desenho do dado — um campo
+<code>concluidaEm?: string</code> que só existe quando a tarefa foi feita —, ou aceitar o estado e tratar com
+uma checagem depois do filtro. O importante é não escrever <code>as</code> para calar a mensagem: aí você
+perde exatamente o que veio buscar.</p>
+<p>Quem devolve “talvez nada” é o <code>find</code>: procurar por id dá <code>Tarefa | undefined</code>, e o
+compilador exige que você trate o caso de não achar. É chato na primeira vez e é a razão de a lista não
+quebrar com id apagado.</p>
+
+<div class="tryts" data-goal="ok:;;texto:filter(">
+  <p class="try-task">O laço conta as tarefas abertas incrementando uma variável de fora. Troque-o por
+  <code>filter</code> e devolva a contagem pelo tamanho da lista filtrada: o painel tem de mostrar
+  <code>filter(</code> no JavaScript emitido e o mesmo número de antes.</p>
+<pre class="ts">interface Tarefa {
+  id: string;
+  titulo: string;
+  feita: boolean;
+}
+
+const tarefas: Tarefa[] = [
+  { id: '1', titulo: 'Abrir a loja', feita: false },
+  { id: '2', titulo: 'Assar o pão', feita: true },
+  { id: '3', titulo: 'Conferir o estoque', feita: false },
+];
+
+let abertas = 0;
+for (const tarefa of tarefas) {
+  if (!tarefa.feita) {
+    abertas++;
+  }
+}
+
+console.log('abertas: ' + abertas);
+</pre>
+<pre class="out">
+diagnósticos
+  nenhum — compila sem erro
+js emitido
+  "use strict";
+  const tarefas = [
+      { id: '1', titulo: 'Abrir a loja', feita: false },
+      { id: '2', titulo: 'Assar o pão', feita: true },
+      { id: '3', titulo: 'Conferir o estoque', feita: false },
+  ];
+  let abertas = 0;
+  for (const tarefa of tarefas) {
+      if (!tarefa.feita) {
+          abertas++;
+      }
+  }
+  console.log('abertas: ' + abertas);
+rodou
+  abertas: 2
+</pre>
+<pre class="solucao">interface Tarefa {
+  id: string;
+  titulo: string;
+  feita: boolean;
+}
+
+const tarefas: Tarefa[] = [
+  { id: '1', titulo: 'Abrir a loja', feita: false },
+  { id: '2', titulo: 'Assar o pão', feita: true },
+  { id: '3', titulo: 'Conferir o estoque', feita: false },
+];
+
+const abertas = tarefas.filter((tarefa) =&gt; !tarefa.feita);
+
+console.log('abertas: ' + abertas.length);
+</pre>
+</div>
+
+<div class="table-wrap">
+<table class="ref">
+<thead><tr><th>Método</th><th>Muda a lista?</th><th>Devolve</th><th>Cuidado</th></tr></thead>
+<tbody>
+<tr><td><code>map</code></td><td>não</td><td>lista nova, um item por entrada</td><td>devolver uma cópia, não o objeto original</td></tr>
+<tr><td><code>filter</code></td><td>não</td><td>lista nova com os aprovados</td><td>não estreita o tipo sem predicado</td></tr>
+<tr><td><code>find</code></td><td>não</td><td>item ou <code>undefined</code></td><td>tratar o caso de não achar</td></tr>
+<tr><td><code>sort</code></td><td>sim</td><td>a mesma lista, ordenada</td><td>copiar antes: <code>[...lista].sort(...)</code></td></tr>
+<tr><td><code>push</code></td><td>sim</td><td>o novo tamanho</td><td>é a origem da lista compartilhada por acidente</td></tr>
+</tbody>
+</table>
+</div>
+
+<h2>6. Ordenar sem mexer na lista</h2>
+<p><code>sort</code> é o único método de array desta página que muda a lista e devolve a mesma — e é a razão
+de metade dos “a tela embaralhou sozinha” que se vê por aí. Ele ordena no lugar e devolve a referência
+original, então <code>const ordenadas = tarefas.sort(...)</code> cria duas variáveis apontando para a mesma
+lista: a tela que mostrava a ordem de criação passa a mostrar a ordem de prioridade, sem que ninguém tenha
+pedido. O compilador não reclama, porque a assinatura de <code>sort</code> em <code>Tarefa[]</code> permite
+mutação.</p>
+<p>Duas correções, uma de cada lado. Do lado de quem chama, copie antes: <code>[...tarefas].sort(...)</code>
+usa um array novo, e a lista original fica intacta. Do lado de quem recebe, peça
+<code>readonly Tarefa[]</code>: aí o <code>sort</code> direto não compila, e o erro aponta a linha exata.
+Combinar as duas coisas é o padrão que o guia usa em qualquer função de ordenação.</p>
+<p>Falta o comparador. Sem argumento, <code>sort</code> converte cada item para texto e compara
+alfabeticamente — o que, em uma lista de objetos, compara <code>"[object Object]"</code> com
+<code>"[object Object]"</code> e não muda nada, dando a impressão de que a chamada foi ignorada. O
+comparador devolve negativo, zero ou positivo, e a forma mais curta para número é a subtração:
+<code>(a, b) =&gt; b.prioridade - a.prioridade</code> ordena do maior para o menor. Para texto, o correto é
+<code>a.titulo.localeCompare(b.titulo, "pt-BR")</code>, que respeita acento — em código de loja brasileira,
+isso não é detalhe.</p>
+
+<div class="tryts" data-goal="rodou:Abrir a loja | Conferir o estoque | Assar o pão">
+  <p class="try-task">A chamada <code>tarefas.sort()</code> não mudou a ordem, porque sem comparador o
+  <code>sort</code> converte objeto para texto. Ordene por prioridade decrescente, copiando a lista antes
+  para não mexer na original — o painel tem de imprimir
+  <code>Abrir a loja | Conferir o estoque | Assar o pão</code>.</p>
+<pre class="ts">interface Tarefa {
+  id: string;
+  titulo: string;
+  prioridade: number;
+}
+
+const tarefas: Tarefa[] = [
+  { id: '1', titulo: 'Assar o pão', prioridade: 1 },
+  { id: '2', titulo: 'Abrir a loja', prioridade: 3 },
+  { id: '3', titulo: 'Conferir o estoque', prioridade: 2 },
+];
+
+tarefas.sort();
+
+console.log(tarefas.map((t) =&gt; t.titulo).join(' | '));
+</pre>
+<pre class="out">
+diagnósticos
+  nenhum — compila sem erro
+js emitido
+  "use strict";
+  const tarefas = [
+      { id: '1', titulo: 'Assar o pão', prioridade: 1 },
+      { id: '2', titulo: 'Abrir a loja', prioridade: 3 },
+      { id: '3', titulo: 'Conferir o estoque', prioridade: 2 },
+  ];
+  tarefas.sort();
+  console.log(tarefas.map((t) =&gt; t.titulo).join(' | '));
+rodou
+  Assar o pão | Abrir a loja | Conferir o estoque
+</pre>
+<pre class="solucao">interface Tarefa {
+  id: string;
+  titulo: string;
+  prioridade: number;
+}
+
+const tarefas: Tarefa[] = [
+  { id: '1', titulo: 'Assar o pão', prioridade: 1 },
+  { id: '2', titulo: 'Abrir a loja', prioridade: 3 },
+  { id: '3', titulo: 'Conferir o estoque', prioridade: 2 },
+];
+
+const ordenadas = [...tarefas].sort((a, b) =&gt; b.prioridade - a.prioridade);
+
+console.log(ordenadas.map((t) =&gt; t.titulo).join(' | '));
+</pre>
+</div>
+
+<div class="cenario">
+<p class="cen-titulo">A lista da tela mudou de ordem depois de imprimir o resumo</p>
+<p>A função que monta o resumo do dia chamava <code>tarefas.sort(...)</code> para imprimir na ordem certa e
+devolvia a lista ordenada. A tela guardava o mesmo array, então o resumo saía bonito e a lista da tela
+aparecia reordenada ao voltar. Ninguém tinha escrito nada de errado — <code>sort</code> muda no lugar, e o
+tipo permitia. O conserto foi <code>[...tarefas].sort(...)</code> dentro da função de resumo e
+<code>readonly</code> no parâmetro, para o próximo caso ser pego pelo compilador.</p>
+</div>
+
+<h2>7. Guardar e ler: o que sai e o que volta</h2>
+<p>A lista precisa sobreviver ao recarregamento da página, e no navegador o lugar óbvio é o
+<code>localStorage</code>. Ele guarda texto, sempre. <code>JSON.stringify(tarefas)</code> transforma a lista
+em uma <code>string</code>, e <code>JSON.parse</code> faz o caminho de volta — mas devolve <code>any</code>,
+porque o compilador não tem como saber o que está naquele texto. Anotar o retorno como
+<code>Tarefa[]</code> é uma promessa, não uma garantia: se o dado salvo for de uma versão antiga da lista,
+sem o campo <code>status</code>, o programa quebra na primeira leitura.</p>
+<p>O jeito honesto de ler é tratar o retorno como <code>unknown</code>, conferir a forma e só então converter.
+Uma função <code>ehTarefa(valor: unknown): valor is Tarefa</code> faz as checagens com <code>typeof</code> e
+com uma busca na lista de status válidos; a partir do <code>if</code> que usa essa função, o compilador passa
+a aceitar o valor como <code>Tarefa</code>. É mais código que um <code>as Tarefa[]</code>, e é o código que
+impede o erro de aparecer no caixa da loja.</p>
+<p>Também vale pensar no formato. Datas como texto ISO sobrevivem; objetos <code>Date</code> viram texto na
+ida e não voltam como <code>Date</code> na volta. Campos opcionais podem desaparecer, e o código precisa
+tratar a ausência. E o texto salvo pode ser <code>null</code>, quando a chave ainda não existe — por isso o
+<code>?? "[]"</code> antes do <code>JSON.parse</code>, que garante uma lista vazia no primeiro acesso em vez
+de uma exceção.</p>
+
+<h2>8. Fechar o dia: resumo, ids e erros comuns</h2>
+<p>O resumo que a Ana imprime é uma função de leitura pura: recebe <code>readonly Tarefa[]</code>, devolve
+<code>string</code>, não escreve em lugar nenhum. A montagem usa <code>filter</code> para separar as abertas,
+<code>map</code> para transformar cada tarefa em uma linha e <code>join("\n")</code> para juntar tudo. Nenhum
+laço com variável externa, nenhum <code>push</code>, nenhuma surpresa: o mesmo array de entrada sempre
+produz o mesmo texto.</p>
+<p>Os ids merecem uma decisão explícita. Contador que cresce é simples e funciona em uma aba; duas abas
+abertas ao mesmo tempo podem gerar o mesmo número, e aí a lista tem duas tarefas com o mesmo identificador.
+Para uma lista local, o mais confiável é o UUID que o navegador já sabe gerar com
+<code>crypto.randomUUID()</code>. Em qualquer dos casos, o tipo do campo não muda: continua
+<code>string</code>.</p>
+<p>Os erros que aparecem neste projeto são poucos e reconhecíveis. <code>TS7006</code> é parâmetro sem
+anotação; <code>TS18048</code> é o “possivelmente <code>undefined</code>” do <code>find</code>;
+<code>TS2367</code> é comparação entre dois tipos que não se cruzam, quase sempre um <code>status</code>
+escrito errado; e <code>TS2345</code> é argumento de tipo errado na chamada, geralmente um id numérico indo
+para um campo <code>string</code>. Ler o código e a linha já resolve.</p>
+
+<pre class="term">$ npx tsc --noEmit
+lista.ts:14:3 - error TS18048: 'tarefa' is possibly 'undefined'.
+
+14   tarefa.feita = true;
+     ~~~~~~
+
+lista.ts:21:7 - error TS2345: Argument of type 'number' is not assignable to parameter of type 'string'.
+
+21       concluir(lista, 2);
+
+Found 2 errors in the same file.
+</pre>
+
+<div class="table-wrap">
+<table class="ref">
+<thead><tr><th>Diagnóstico</th><th>Onde aparece</th><th>Conserto honesto</th></tr></thead>
+<tbody>
+<tr><td><code>TS7006</code></td><td>parâmetro de função sem anotação</td><td>anotar o parâmetro com o tipo do item</td></tr>
+<tr><td><code>TS18048</code></td><td>resultado de <code>find</code> usado direto</td><td>checar antes com <code>if</code> ou usar <code>?.</code></td></tr>
+<tr><td><code>TS2367</code></td><td>comparação com estado que não existe</td><td>conferir a lista do <code>type Status</code></td></tr>
+<tr><td><code>TS2345</code></td><td>argumento de tipo errado na chamada</td><td>converter o valor antes de passar</td></tr>
+<tr><td><code>TS2741</code></td><td>objeto sem campo obrigatório</td><td>acrescentar o campo ou torná-lo opcional no tipo</td></tr>
+</tbody>
+</table>
+</div>
+
+<div class="cenario">
+<p class="cen-titulo">A tarefa salva ontem não tem status</p>
+<p>A Ana publicou a lista com <code>status</code> e a primeira pessoa que abriu o navegador recebeu o
+<code>JSON</code> salvo na versão anterior, em que o campo se chamava <code>feita</code>. A tela mostrou
+todas as tarefas como abertas, porque <code>undefined</code> não é nenhum dos três valores. O
+<code>as Tarefa[]</code> não reclamou: era promessa, não verificação. A correção foi uma função de leitura
+que confere versão e forma, converte <code>feita</code> em <code>status</code> e, no fim, reescreve o
+armazenamento no formato novo.</p>
+</div>
+
+<h2>9. O projeto fechado: um arquivo, quatro funções, um teste</h2>
+<p>A lista inteira cabe em um arquivo <code>lista.ts</code> com quatro funções: acrescentar, concluir,
+filtrar e resumir. Todas recebem <code>readonly Tarefa[]</code>, todas devolvem algo novo, nenhuma toca em
+<code>localStorage</code> — persistência é responsabilidade da camada de fora, e misturar as duas coisas é o
+que torna esse tipo de código impossível de testar. O arquivo <code>main.ts</code> lê o armazenamento, chama
+as funções e escreve de volta.</p>
+<p>Com essa separação, testar é chamar função com lista fixa e comparar o resultado, sem navegador e sem
+espera. É o tipo de teste que pega o bug de mutação: você chama <code>concluirTarefa(lista, "2")</code>,
+confere o retorno e depois confere que a <code>lista</code> original continua com a tarefa aberta. Se a
+segunda checagem falhar, alguém voltou a usar <code>for</code> com atribuição no lugar do
+<code>map</code> — e o tipo <code>readonly</code> já teria evitado metade dos casos.</p>
+<p>O critério de pronto é curto: <code>npx tsc --noEmit</code> sem saída; nenhum <code>any</code> nas
+assinaturas; <code>sort</code> sempre sobre cópia; o id como <code>string</code> e <code>readonly</code>; e
+o resumo do dia saindo igual todas as vezes, com as tarefas na ordem de prioridade. Se o resumo muda sem
+ninguém mexer em nada, tem mutação escondida em alguma função de leitura — e é aí que a próxima rodada de
+tipos começa.</p>
+
+<pre class="term">$ npx tsc --noEmit
+$ node dist/main.js
+abrir a loja (aberta, prioridade 3)
+conferir o estoque (aberta, prioridade 2)
+assar o pão (aberta, prioridade 1)
+fechar o caixa (feita)
+abertas: 3 de 4
+</pre>
+
+<div class="exercise">
+<p class="ex-titulo">Complete as assinaturas da lista</p>
+<div class="ex-code">type Status = 'aberta' | 'feita' | <input data-answer="'arquivada'">;
+
+interface Tarefa {
+  readonly id: <input data-answer="string">;
+  titulo: string;
+  status: <input data-answer="Status">;
+  prioridade: number;
+}
+
+function concluir(lista: readonly Tarefa[], id: string): <input data-answer="Tarefa[]"> {
+  return lista.map((t) =&gt; (t.id === id ? { ...t, status: 'feita' } : t));
+}
+
+function abertas(lista: readonly Tarefa[]): number {
+  return lista.filter((t) =&gt; t.status === 'aberta').<input data-answer="length">;
+}</div>
+<p class="ex-dica">Dica: o terceiro estado é um literal de texto, como os outros dois. O retorno de
+<code>concluir</code> é uma lista de tarefas, e o de <code>abertas</code> é o tamanho da lista filtrada —
+<code>number</code>, obtido pela propriedade <code>length</code>.</p>
+</div>
+
+<div class="mc" data-answer="2"><p class="mc-q">1. O que <code>tarefas.filter((t) =&gt; t.status ===
+'aberta')</code> devolve, para o compilador?</p>
+<label><input type="radio" name="q1"> uma lista de tarefas que sabidamente estão abertas</label>
+<label><input type="radio" name="q1"> um único item ou <code>undefined</code></label>
+<label><input type="radio" name="q1"> uma lista de <code>Tarefa</code>, sem estreitar o tipo</label>
+</div>
+<div class="mc" data-answer="3"><p class="mc-q">2. Por que <code>const ordenadas = tarefas.sort(...)</code>
+costuma causar bug na tela?</p>
+<label><input type="radio" name="q2"> porque <code>sort</code> devolve <code>undefined</code></label>
+<label><input type="radio" name="q2"> porque <code>sort</code> só funciona com <code>string</code></label>
+<label><input type="radio" name="q2"> porque <code>sort</code> ordena no lugar e devolve a mesma lista</label>
+</div>
+<div class="mc" data-answer="1"><p class="mc-q">3. Qual é o tipo de <code>JSON.parse(texto)</code>, e por que
+isso importa ao ler a lista salva?</p>
+<label><input type="radio" name="q3"> <code>any</code>, então nada confere o formato que voltou</label>
+<label><input type="radio" name="q3"> <code>unknown</code>, então o compilador obriga a validar</label>
+<label><input type="radio" name="q3"> <code>Tarefa[]</code>, por inferência do conteúdo</label>
+</div>
+
+<h2>Resumo</h2>
+<p>Uma lista de tarefas é um exercício de estado: o dado muda, e a pergunta é quem pode mudá-lo. A tarefa
+ganha <code>interface</code> com <code>id</code> (<code>readonly</code>, <code>string</code>),
+<code>titulo</code>, <code>status</code>, <code>prioridade</code> e <code>criadaEm</code> como texto ISO. O
+booleano cede lugar a um <code>type Status = "aberta" | "feita" | "arquivada"</code>, que representa três
+estados sem permitir o quarto, e o <code>switch</code> com <code>never</code> no <code>default</code>
+transforma a união em garantia de exaustão. As funções recebem <code>readonly Tarefa[]</code> e devolvem
+listas novas com <code>map</code> e <code>filter</code>; <code>find</code> devolve
+<code>Tarefa | undefined</code> e obriga o tratamento; <code>sort</code> muda no lugar e por isso sempre
+aparece como <code>[...lista].sort(comparador)</code>, com comparador explícito, porque objeto sem
+comparador não ordena. A persistência fica fora das funções puras, e o que volta do
+<code>localStorage</code> é <code>any</code> até uma validação provar o contrário. No fim, quatro funções
+testáveis e o mesmo resumo todas as vezes. A próxima página leva essas ideias para o terminal, com uma CLI
+de gastos que lê argumento de linha de comando.</p>
+
+<div class="pager"></div>
+</div>
+</main>
+</div>
+
+<script src="assets/site.js"></script>
+</body>
+</html>

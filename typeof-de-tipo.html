@@ -1,0 +1,455 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>typeof de tipo | Guia TypeScript</title>
+<meta name="description" content="typeof na posição de tipo: extraia o tipo de um valor, entenda const e let, as const, keyof typeof, typeof de função e de classe, e o erro TS2749.">
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="assets/style.css">
+<script>(function(){try{var t=localStorage.getItem("tema");if(t)document.documentElement.setAttribute("data-theme",t);}catch(e){}})();</script>
+</head>
+<body>
+<div class="layout">
+<nav class="sidebar" id="sidebar" aria-label="Tópicos"></nav>
+<main class="main">
+<div class="content">
+<div class="pager"></div>
+
+<h1><code>typeof</code> de <span class="hl">tipo</span></h1>
+<p class="intro">A Ana tinha o objeto do produto já escrito e precisava do tipo dele em três funções. Escreveu
+a interface à mão, e a interface envelheceu: alguém trocou o preço para número e a interface continuou dizendo
+texto. O compilador reclamou no lugar errado, e ela perdeu uma tarde. Nesta aula ela aprende que o
+<code>typeof</code> de TypeScript pode olhar um valor e devolver o tipo dele — a mesma palavra do JavaScript,
+com outro trabalho. Você vai ver o que ele copia, o que ele arredonda, como se combina com
+<code>as const</code> e com <code>keyof</code>, e como ler a mensagem que ensina o conserto sozinha.</p>
+
+<div class="note">
+<strong>Você vai aprender</strong>
+<ul>
+  <li>A diferença entre <code>typeof</code> de execução e <code>typeof</code> de tipo.</li>
+  <li>Como extrair o tipo de um objeto, de um array e de uma função já existentes.</li>
+  <li>Por que <code>const</code> e <code>let</code> produzem tipos diferentes para o mesmo texto.</li>
+  <li>O papel de <code>as const</code> na hora de derivar um tipo.</li>
+  <li><code>keyof typeof</code> para tirar chaves e valores de um objeto constante.</li>
+  <li>O que <code>typeof</code> devolve para uma função e para uma classe.</li>
+  <li>Onde o operador não funciona e como ler <code>TS2749</code> e <code>TS2693</code>.</li>
+</ul>
+</div>
+
+<h2>1. Dois operadores com o mesmo nome</h2>
+<p><code>typeof</code> já existia no JavaScript muito antes do TypeScript, e faz outra coisa: recebe um valor e
+devolve uma string com o tipo dele em execução. <code>typeof 42</code> é <code>'number'</code>,
+<code>typeof 'café'</code> é <code>'string'</code>, <code>typeof {}</code> é <code>'object'</code>. Note o
+detalhe: array também dá <code>'object'</code>, porque em JavaScript array é objeto — e é por isso que existe
+<code>Array.isArray</code>.</p>
+<p>O <code>typeof</code> do TypeScript é primo dele no nome e nada mais. Ele aparece na <em>posição de
+tipo</em> — depois dos dois pontos de uma anotação, dentro de um <code>type</code>, num parâmetro genérico — e
+devolve um tipo, não uma string. A posição é o que decide qual dos dois você está usando: se está em uma
+expressão, é o de execução; se está onde se espera um tipo, é o de tipo.</p>
+<p>Essa confusão de nome é uma das razões de o recurso assustar. Não deveria: o de tipo é o mais simples da
+aula inteira. Ele diz “pegue o tipo que o compilador já inferiu para este valor e use aqui” — o que evita
+repetir anotações e, principalmente, evita que elas fiquem desatualizadas.</p>
+
+<pre class="term">$ node -e "console.log(typeof 42, typeof 'café', typeof {}, typeof [])"
+number string object object
+$ node -e "const p = { nome: 'Café' }; console.log(typeof p)"
+object
+</pre>
+<p>Em execução você recebe texto e nunca a forma do objeto. Se a Ana quer a forma — <code>{ nome: string
+}</code> —, o caminho é o compilador, e é aí que entra o <code>type Pessoa = typeof p</code>. Nenhuma linha
+desse tipo chega ao navegador.</p>
+
+<h2>2. Extraindo o tipo de um valor</h2>
+<p>A forma é curta: <code>const produto = { nome: 'Café', preco: 32.9 }</code> e, logo abaixo,
+<code>type Produto = typeof produto</code>. A partir dali, <code>Produto</code> é a forma exata daquele
+objeto, com <code>nome: string</code> e <code>preco: number</code>, e pode ser usada em qualquer anotação,
+parâmetro ou retorno.</p>
+<p>O ganho é a fonte única. O objeto é a verdade; o tipo passa a ser uma leitura dela. Se amanhã o preço virar
+<code>string</code> porque o servidor manda assim, o tipo acompanha na mesma hora, e o erro aparece em quem
+usa, não em uma interface esquecida em outro arquivo. É o oposto do que acontece quando você declara a
+interface à mão e depois esquece de sincronizar.</p>
+<p>Vale saber o que o operador copia: a forma das propriedades, os modificadores <code>readonly</code> e
+<code>?</code>, a assinatura de métodos, a profundidade dos objetos aninhados. E o que ele não copia: nada de
+execução, nenhuma checagem em tempo real, nenhuma marca nominal. Dois objetos com a mesma forma produzem tipos
+compatíveis, porque a tipagem é estrutural — <code>Produto</code> derivado de um objeto é o mesmo tipo que uma
+interface escrita à mão com os campos iguais.</p>
+
+<dl class="anatomy">
+<dt>type X = typeof valor</dt>
+<dd>A forma do valor, lida da inferência do compilador. É o uso mais comum e o que substitui a interface
+escrita à mão.</dd>
+<dt>typeof valor.propriedade</dt>
+<dd>O tipo de uma propriedade específica. Aceita caminho, desde que o valor exista.</dd>
+<dt>keyof typeof valor</dt>
+<dd>As chaves do valor como união de literais. A ordem é esta: primeiro o valor vira tipo, depois as chaves são
+lidas.</dd>
+<dt>typeof funcao</dt>
+<dd>A assinatura inteira — parâmetros e retorno. Serve de base para <code>ReturnType</code> e
+<code>Parameters</code>.</dd>
+<dt>typeof Classe</dt>
+<dd>O tipo do construtor, com estáticos e a assinatura <code>new</code>. Não é o tipo da instância.</dd>
+<dt>InstanceType&lt;typeof C&gt;</dt>
+<dd>O tipo da instância, derivado do construtor. É o caminho de volta do <code>typeof</code> de classe.</dd>
+</dl>
+
+<div class="tryts" data-goal="ok:;;rodou:32.90">
+  <p class="try-task">A interface escrita à mão diz que <code>preco</code> é texto, e o objeto tem número.
+  Apague a interface e derive o tipo do próprio objeto com <code>typeof</code> para a caixa compilar e
+  imprimir <code>32.90</code>.</p>
+<pre class="ts">interface Produto {
+  nome: string;
+  preco: string;
+}
+
+const produto = { nome: 'Café', preco: 32.9 };
+const p: Produto = produto;
+
+console.log(p.preco.toFixed(2));
+</pre>
+<pre class="out">
+diagnósticos
+  TS2322 · linha 7, coluna 7 · Type '{ nome: string; preco: number; }' is not assignable to type 'Produto'. Types of property 'preco' are incompatible. Type 'number' is not assignable to type 'string'.
+  TS2551 · linha 9, coluna 21 · Property 'toFixed' does not exist on type 'string'. Did you mean 'fixed'?
+js emitido
+  "use strict";
+  const produto = { nome: 'Café', preco: 32.9 };
+  const p = produto;
+  console.log(p.preco.toFixed(2));
+rodou
+  32.90
+</pre>
+<pre class="solucao">const produto = { nome: 'Café', preco: 32.9 };
+type Produto = typeof produto;
+
+const p: Produto = produto;
+
+console.log(p.preco.toFixed(2));
+</pre>
+</div>
+
+<h2>3. const, let e a largura do tipo</h2>
+<p>O tipo que <code>typeof</code> devolve depende de como o valor foi declarado, e aqui está a pegadinha mais
+comum. <code>const tema = 'claro'</code> tem tipo <code>'claro'</code>, o literal exato, porque uma constante
+não muda de valor. <code>let tema = 'claro'</code> tem tipo <code>string</code>, porque a variável pode
+receber outro texto amanhã. O mesmo texto, dois tipos diferentes, e o <code>typeof</code> de cada um herda
+essa diferença.</p>
+<p>Em objetos, a regra muda um pouco: as propriedades são mutáveis, então <code>const produto = { nome: 'Café'
+}</code> tem tipo <code>{ nome: string }</code>, e não <code>{ nome: 'Café' }</code>. O <code>const</code>
+impede reatribuir a variável, não impede alterar o campo. É a razão pela qual derivar o tipo de um objeto
+costuma dar a forma larga, e não os literais.</p>
+<p>Entender isso evita duas frustrações. A primeira é achar que <code>typeof</code> “perdeu informação” quando
+o objeto é mutável — ele copiou o que o compilador tinha. A segunda é o contrário: uma função que só aceita
+<code>'claro' | 'escuro'</code> recusa a variável <code>let</code>, mas aceita a constante. A largura do tipo
+é a largura da variável, não do texto que está dentro.</p>
+
+<div class="tryts" data-goal="ok:;;rodou:tema: escuro">
+  <p class="try-task">A constante faz o tipo ser o literal <code>'claro'</code>, e <code>pintar('escuro')</code>
+  é recusado. Troque por <code>let</code> para o tipo ser <code>string</code> e a caixa imprimir
+  <code>tema: escuro</code>.</p>
+<pre class="ts">const tema = 'claro';
+type Tema = typeof tema;
+
+function pintar(t: Tema): void {
+  console.log('tema:', t);
+}
+
+pintar('escuro');
+</pre>
+<pre class="out">
+diagnósticos
+  TS2345 · linha 8, coluna 8 · Argument of type '"escuro"' is not assignable to parameter of type '"claro"'.
+js emitido
+  "use strict";
+  const tema = 'claro';
+  function pintar(t) {
+      console.log('tema:', t);
+  }
+  pintar('escuro');
+rodou
+  tema: escuro
+</pre>
+<pre class="solucao">let tema = 'claro';
+type Tema = typeof tema;
+
+function pintar(t: Tema): void {
+  console.log('tema:', t);
+}
+
+pintar('escuro');
+</pre>
+</div>
+
+<h2>4. <code>as const</code> e o tipo congelado</h2>
+<p>Se você quer que o tipo derivado guarde os literais e a imutabilidade, use <code>as const</code>:
+<code>const config = { tema: 'claro', idioma: 'pt' } as const</code>. O tipo derivado passa a ser
+<code>{ readonly tema: 'claro'; readonly idioma: 'pt' }</code> — valores exatos e propriedades que não podem ser
+alteradas. Sem <code>as const</code>, o mesmo objeto daria <code>{ tema: string; idioma: string }</code>.</p>
+<p>Esse é o jeito canônico de escrever uma tabela de constantes no TypeScript. Você cria o objeto com os
+valores reais, marca <code>as const</code> e deriva tudo o que precisa: as chaves com
+<code>keyof typeof</code>, os valores com <code>typeof config[keyof typeof config]</code>, e o tipo do objeto
+inteiro com <code>typeof config</code>. Um lugar para editar, três tipos derivados que acompanham.</p>
+<p>O efeito colateral do <code>as const</code> é que o objeto fica <code>readonly</code>: tentar
+<code>config.tema = 'escuro'</code> dá <code>TS2540</code>, porque o tipo proíbe. Em tabela de configuração
+isso é exatamente o que se quer; em objeto de estado que muda, não use. E cuidado com arrays:
+<code>[1, 2] as const</code> vira uma tupla <code>readonly [1, 2]</code>, e não <code>number[]</code>, o que
+muda o tipo de quem o recebe.</p>
+
+<h2>5. <code>keyof typeof</code>: o par da aula anterior</h2>
+<p>Juntar os dois operadores é rotina:
+<code>type Chave = keyof typeof config</code> produz a união das chaves do objeto —
+<code>'tema' | 'idioma'</code>. A ordem é sempre essa, e ela não é capricho: primeiro o
+<code>typeof</code> transforma o valor em tipo, depois o <code>keyof</code> lê as chaves desse tipo. Invertido
+não compila, porque <code>typeof</code> espera um valor e <code>keyof</code> espera um tipo.</p>
+<p>Com a união em mãos, você tem autocompletar e checagem para nomes de chave. Uma função
+<code>function ler(chave: Chave): string { return config[chave]; }</code> recusa
+<code>ler('temaa')</code> com sugestão de correção, e aceita só as chaves que existem. O mesmo tipo serve para
+indexar outro objeto que use as mesmas chaves, como <code>Record&lt;Chave, string&gt;</code>.</p>
+<p>Na loja, esse padrão aparece no armazenamento local: um objeto <code>CHAVES</code> com as chaves reais e o
+tipo derivado garantindo que ninguém grave com nome inventado. É pouco código e resolve uma classe inteira de
+bug — o de digitar <code>carinho</code> no lugar de <code>carrinho</code> e sumir com o pedido do cliente.</p>
+
+<p>Os valores também podem ser derivados: <code>typeof config[keyof typeof config]</code> é a união
+<code>'claro' | 'pt'</code>, útil quando uma função recebe qualquer valor da tabela. Com os dois tipos em mãos,
+chaves e valores, você consegue tipar funções genéricas sobre a configuração sem repetir os literais em
+nenhum lugar.</p>
+
+<h2>6. <code>typeof</code> de função</h2>
+<p>Quando o valor é uma função, o tipo derivado é a assinatura inteira: parâmetros e retorno.
+<code>function formatar(preco: number): string</code> dá
+<code>typeof formatar</code> igual a <code>(preco: number) =&gt; string</code>. É útil para tipar outra função
+que recebe exatamente esse formato, sem repetir a anotação e sem correr o risco de divergir.</p>
+<p>A combinação mais usada é com os utility types que extraem partes da assinatura:
+<code>ReturnType&lt;typeof formatar&gt;</code> é <code>string</code>, e
+<code>Parameters&lt;typeof formatar&gt;</code> é a tupla <code>[preco: number]</code>. Isso permite escrever
+<code>const rotulo: ReturnType&lt;typeof formatar&gt; = formatar(32.9)</code> e manter o alinhamento
+automático: se o retorno da função mudar, o tipo da variável muda junto.</p>
+<p>Há um idioma de biblioteca que nasce daqui: exporte o valor, derive o tipo. Em vez de declarar
+<code>export interface Formatador</code> e depois <code>export const formatar: Formatador</code> — duas coisas
+para manter iguais —, a biblioteca exporta a função e escreve
+<code>export type Formatador = typeof formatar</code>. Quem consome importa o tipo e o valor, e os dois não
+podem divergir porque o tipo é derivado do valor.</p>
+
+<p>Em função com sobrecargas, o <code>typeof</code> devolve o tipo das assinaturas declaradas — e é
+aí que ele fica interessante para biblioteca: quem consome ganha a lista de formas aceitas sem que ninguém
+repita a anotação. Se a sobrecarga mudar, o tipo derivado muda junto, e o consumidor é avisado no próximo
+build.</p>
+
+<h2>7. <code>typeof</code> de classe</h2>
+<p>Em classe, o operador devolve o tipo do <em>construtor</em>, não o da instância. Se
+<code>class Produto { static total = 0; constructor(public nome: string) {} }</code>, então
+<code>typeof Produto</code> é o tipo da função construtora, com o membro estático <code>total</code> e a
+assinatura <code>new (nome: string) =&gt; Produto</code>. Usar <code>Produto</code> como tipo, sem
+<code>typeof</code>, é o tipo da instância — <code>{ nome: string }</code> mais os métodos.</p>
+<p>Essa distinção explica por que o estático não aparece na instância e por que o tipo da instância não tem o
+construtor. Se você precisa do tipo da instância a partir do valor, use
+<code>InstanceType&lt;typeof Produto&gt;</code>; se precisa do construtor, use
+<code>typeof Produto</code>. O primeiro é o que aparece em fábrica que recebe a classe como argumento:
+<code>function criar&lt;T&gt;(Classe: new () =&gt; T): T</code>.</p>
+<p>Em <code>enum</code> a história é parecida: o nome do enum é um valor cujo tipo contém as chaves dos
+membros, e <code>keyof typeof Cor</code> dá os nomes das cores. É outro caso em que <code>typeof</code> lê o
+objeto de execução que o enum gera e o transforma em tipo utilizável.</p>
+
+<div class="table-wrap">
+<table class="ref">
+<thead><tr><th>Valor</th><th><code>typeof</code> devolve</th><th>Observação</th></tr></thead>
+<tbody>
+<tr><td>objeto literal</td><td>a forma <code>{ nome: string }</code></td><td>propriedades largas</td></tr>
+<tr><td>array</td><td>o tipo do array, como <code>number[]</code></td><td>não a tupla</td></tr>
+<tr><td>função</td><td>a assinatura completa</td><td>parâmetros e retorno</td></tr>
+<tr><td>classe</td><td>o tipo do construtor</td><td>com os estáticos</td></tr>
+<tr><td>enum</td><td>objeto com os membros</td><td>as chaves saem com <code>keyof</code></td></tr>
+<tr><td>interface</td><td><code>TS2693</code></td><td>não existe em execução</td></tr>
+</tbody>
+</table>
+</div>
+
+<p>Existe um atalho que confunde: <code>typeof Produto.prototype</code> dá o tipo da instância, porque
+<code>prototype</code> é o objeto compartilhado pelos exemplares. Funciona, mas é mais obscuro que
+<code>InstanceType</code> e depende do valor existir. Em código de time, prefira a forma explícita — quem lê
+depois agradece.</p>
+
+<h2>8. Onde o <code>typeof</code> de tipo não serve</h2>
+<p>Ele precisa de um valor. <code>type X = typeof Produto</code> só funciona se <code>Produto</code> for valor
+— uma classe, uma função, uma constante. Se <code>Produto</code> for uma interface, o compilador responde
+<code>TS2693: 'Produto' only refers to a type, but is being used as a value here</code>. A interface não
+existe em execução, e o operador olha para valores.</p>
+<p>Também não vale escrever <code>typeof</code> de uma chamada: <code>typeof criarProduto()</code> não é
+permitido. O operador aceita um nome de valor (ou um caminho de propriedade, como
+<code>typeof config.tema</code>), não uma expressão que produz um valor novo. Para esse caso, existem
+<code>ReturnType</code> e companhia.</p>
+<p>Um detalhe que surpreende: o <code>typeof</code> de tipo enxerga o arquivo inteiro, então pode referenciar
+uma variável declarada mais abaixo. Isso funciona porque tipos são resolvidos antes da execução — mas confunde
+na leitura, porque o tipo aparece antes do valor que lhe dá origem. O time da Ana combina declarar o valor
+antes do tipo derivado, para o arquivo se ler de cima para baixo.</p>
+
+<p>Em módulos, o operador funciona com valor importado normalmente:
+<code>import { produto } from './dados'</code> e depois <code>type Produto = typeof produto</code>. É o
+idioma de biblioteca que exporta constantes e tipos derivados delas, e o único cuidado é que o valor precisa
+estar visível no arquivo — <code>typeof</code> não adivinha o que existe em outro módulo sem
+<code>import</code>.</p>
+
+<h2>9. Valor e tipo: o que usar em cada lugar</h2>
+<p>A confusão central desta aula é escolher entre o valor e o tipo. Em execução, você tem o objeto e usa
+<code>produto.nome</code>. Em anotação, você tem o tipo e usa <code>Produto</code>. Quando quer o tipo a
+partir do valor, <code>typeof produto</code>. Quando quer o valor a partir do tipo, não dá — tipo não constrói
+valor, e é por isso que <code>new T()</code> nunca funciona.</p>
+<p>Na prática, isso significa que derivar tipo é uma via de mão única: valor para tipo. Se você tem a interface
+e quer um objeto padrão, precisa escrever o objeto. Se tem o objeto e quer o tipo, usa
+<code>typeof</code>. Muita gente tenta o caminho de volta com <code>as Produto</code> ou com
+<code>new Produto()</code>, e o compilador recusa pelo mesmo motivo.</p>
+<p>Para decidir na hora de escrever, faça a pergunta “isto existe quando o programa roda?”. Se sim, é valor, e
+o tipo dele sai com <code>typeof</code>. Se não, é tipo, e ele precisa ser declarado de outra forma. Parece
+filosófico, mas resolve a maior parte das dúvidas de quem está começando — inclusive as que viram
+<code>TS2693</code> e <code>TS2749</code>.</p>
+
+<div class="table-wrap">
+<table class="ref">
+<thead><tr><th>Você tem</th><th>Você quer</th><th>Escreve</th></tr></thead>
+<tbody>
+<tr><td>um objeto</td><td>o tipo dele</td><td><code>typeof obj</code></td></tr>
+<tr><td>um objeto</td><td>as chaves dele</td><td><code>keyof typeof obj</code></td></tr>
+<tr><td>uma função</td><td>o retorno</td><td><code>ReturnType&lt;typeof f&gt;</code></td></tr>
+<tr><td>uma função</td><td>os parâmetros</td><td><code>Parameters&lt;typeof f&gt;</code></td></tr>
+<tr><td>uma classe</td><td>o tipo da instância</td><td><code>InstanceType&lt;typeof C&gt;</code></td></tr>
+<tr><td>uma interface</td><td>o tipo dela</td><td>o próprio nome da interface</td></tr>
+</tbody>
+</table>
+</div>
+
+<h2>10. Erros comuns e a mensagem que ensina o conserto</h2>
+<p><code>TS2749</code> é o erro mais pedagógico do TypeScript: <em>'produto' refers to a value, but is being
+used as a type here. Did you mean 'typeof produto'?</em> Ele aparece quando você escreve
+<code>type Produto = produto</code> sem o operador, e a própria mensagem diz o conserto. Depois de ver duas
+vezes, você não erra mais.</p>
+<p><code>TS2693</code> é o inverso: você usou <code>typeof</code> em algo que só existe como tipo, como uma
+interface. E <code>TS2345</code> aparece quando o tipo derivado ficou estreito demais — o caso do
+<code>const</code> com literal, em que passar outro texto é recusado. A leitura é comparar o tipo derivado com
+o que você esperava e perguntar “de onde veio essa largura?”.</p>
+<p>O erro que não tem código é derivar tipo de objeto mutável e esperar literais. <code>typeof produto</code>
+com <code>const produto = { tema: 'claro' }</code> dá <code>{ tema: string }</code>; para literais, é preciso
+<code>as const</code>. Sem entender isso, a pessoa passa a achar que o operador “não funciona”, quando ele só
+está copiando a informação que existia.</p>
+
+<pre class="term">$ npx tsc --noEmit
+main.ts:2:16 - error TS2749: 'produto' refers to a value, but is being used as a type here. Did you mean 'typeof produto'?
+
+2 type Produto = produto;
+                 ~~~~~~~
+</pre>
+<p>O sublinhado cobre <code>produto</code>, e a dica vem entre aspas simples no fim da frase. Quando o
+compilador oferece a forma correta, o conserto é copiar e colar — e o hábito que fica é associar “nome de
+variável onde se espera tipo” a esse código.</p>
+
+<div class="tryts" data-goal="erro:TS2749;;texto:Did you mean 'typeof produto'">
+  <p class="try-task">Missão ao contrário: use o valor como tipo, sem o operador, de propósito. A meta é o
+  painel mostrar <code>TS2749</code> e a frase que sugere <code>typeof produto</code>.</p>
+<pre class="ts">const produto = { nome: 'Café', preco: 32.9 };
+type Produto = typeof produto;
+
+const p: Produto = produto;
+
+console.log(p.nome);
+</pre>
+<pre class="out">
+diagnósticos
+  nenhum — compila sem erro
+js emitido
+  "use strict";
+  const produto = { nome: 'Café', preco: 32.9 };
+  const p = produto;
+  console.log(p.nome);
+rodou
+  Café
+</pre>
+<pre class="solucao">const produto = { nome: 'Café', preco: 32.9 };
+type Produto = produto;
+
+const p: Produto = produto;
+
+console.log(p.nome);
+</pre>
+</div>
+
+<div class="cenario">
+<p class="cen-titulo">A interface que envelheceu</p>
+<p>A interface <code>Produto</code> dizia <code>preco: string</code>, herança de quando a API mandava texto. A
+API passou a mandar número, o objeto foi atualizado e a interface ficou. O compilador acusou erro em uma
+função que nem era a dona do problema. Trocado por <code>type Produto = typeof produto</code>, o tipo passou a
+seguir a fonte e o erro nunca mais ficou velho.</p>
+</div>
+
+<div class="cenario">
+<p class="cen-titulo">O tema que só aceitava um valor</p>
+<p>Com <code>const tema = 'claro'</code>, o tipo derivado era <code>'claro'</code>, e
+<code>pintar('escuro')</code> não compilava. Parecia bug do compilador. Era o contrato dizendo “esta variável
+nunca vale outra coisa”. Trocado por <code>let</code>, o tipo virou <code>string</code> e a função passou a
+aceitar os dois temas — com o custo de perder a garantia de que o valor inicial é válido.</p>
+</div>
+
+<div class="cenario">
+<p class="cen-titulo">O enum que virou chaves</p>
+<p>O time queria uma lista de categorias válidas e escreveu <code>enum Categoria { Cafe, Pao, Bolo }</code>. A
+partir de <code>keyof typeof Categoria</code>, ganhou a união <code>'Cafe' | 'Pao' | 'Bolo'</code> para as
+funções que recebem o nome. O tipo derivado do valor evitou repetir a lista em três arquivos — e qualquer
+categoria nova passa a ser exigida em todos eles.</p>
+</div>
+
+<div class="exercise">
+<p class="ex-titulo">Complete os tipos derivados</p>
+<div class="ex-code">const produto = { nome: 'Café', preco: 32.9, tags: ['quente'] };
+
+type Produto = <input data-answer="typeof produto">;
+type Chave = <input data-answer="keyof typeof produto|keyof Produto">;
+type Tags = Produto[<input data-answer="'tags'">];
+
+function formatar(p: Produto): string {
+  return p.nome;
+}</div>
+<p class="ex-dica">Dica: para o tipo do objeto, o operador antes do nome do valor; para as chaves, o
+<code>keyof</code> antes do <code>typeof</code>; para o tipo de uma propriedade, o tipo indexado com o nome
+entre aspas.</p>
+</div>
+
+<div class="mc" data-answer="2"><p class="mc-q">1. O que <code>typeof produto</code> devolve na posição de
+tipo?</p>
+<label><input type="radio" name="q1"> a string <code>'object'</code>, como no JavaScript</label>
+<label><input type="radio" name="q1"> o tipo da forma do valor <code>produto</code></label>
+<label><input type="radio" name="q1"> uma cópia do objeto, para uso em execução</label>
+</div>
+<div class="mc" data-answer="3"><p class="mc-q">2. Por que <code>type T = typeof Produto</code> falha quando
+<code>Produto</code> é uma interface?</p>
+<label><input type="radio" name="q2"> porque interfaces não podem ter nome maiúsculo</label>
+<label><input type="radio" name="q2"> porque falta o <code>keyof</code> antes do operador</label>
+<label><input type="radio" name="q2"> porque a interface só existe como tipo, e o operador espera um
+valor</label>
+</div>
+<div class="mc" data-answer="1"><p class="mc-q">3. O que muda ao escrever <code>as const</code> no objeto de
+configuração?</p>
+<label><input type="radio" name="q3"> o tipo derivado fica com literais e <code>readonly</code></label>
+<label><input type="radio" name="q3"> o objeto passa a ser validado em execução</label>
+<label><input type="radio" name="q3"> o tipo derivado vira <code>any</code></label>
+</div>
+
+<h2>Resumo</h2>
+<p><code>typeof</code> existe duas vezes: em execução, devolve uma string com o tipo do valor; na posição de
+tipo, devolve a forma do valor como tipo. A posição — expressão ou anotação — decide qual dos dois você está
+usando. <code>type Produto = typeof produto</code> lê o objeto e produz a forma dele, o que evita interface
+duplicada e desatualizada. O resultado depende da largura do valor: <code>const</code> com texto dá o literal,
+<code>let</code> dá <code>string</code>, e propriedade de objeto dá a forma larga; <code>as const</code>
+congela literais e marca <code>readonly</code>. Combinado com <code>keyof</code>, dá as chaves do objeto
+(<code>keyof typeof config</code>), base do padrão de tabela de constantes. Em função, devolve a assinatura
+inteira e serve de base para <code>ReturnType</code> e <code>Parameters</code>; em classe, devolve o tipo do
+construtor, e <code>InstanceType</code> dá o da instância. O operador só aceita valor — usar uma interface dá
+<code>TS2693</code>, e esquecer o operador ao derivar o tipo dá <code>TS2749</code>, com a sugestão do conserto
+na própria mensagem. Com isso você fecha o bloco de generics sabendo derivar tipo em vez de repetir anotação:
+a fonte única é o valor, e o tipo passa a ser uma leitura dele.</p>
+
+<div class="pager"></div>
+</div>
+</main>
+</div>
+
+<script src="assets/site.js"></script>
+</body>
+</html>

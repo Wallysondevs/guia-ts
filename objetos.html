@@ -1,0 +1,487 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Objetos: tipo, propriedades e erros comuns no TypeScript | Guia TypeScript</title>
+<meta name="description" content="Objetos no TypeScript: o tipo que o compilador infere do objeto literal, anotação de forma, propriedade opcional, mutação, objetos aninhados e TS2353 explicado.">
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="assets/style.css">
+<script>(function(){try{var t=localStorage.getItem("tema");if(t)document.documentElement.setAttribute("data-theme",t);}catch(e){}})();</script>
+</head>
+<body>
+<div class="layout">
+<nav class="sidebar" id="sidebar" aria-label="Tópicos"></nav>
+<main class="main">
+<div class="content">
+<div class="pager"></div>
+
+<h1>Objetos: a forma que o <span class="hl">compilador</span> enxerga</h1>
+<p class="intro">A Ana vende café, pão e bolo numa loja de bairro e já tem o primeiro arquivo de verdade: uma
+lista de produtos, um carrinho e uma função que soma o pedido. Tudo é objeto — o produto, o carrinho, o
+pedido que ela manda para a cozinha. Nesta aula ela descobre o que o TypeScript faz com essas chaves entre
+chaves: lê a forma do objeto, dá um nome a ela e passa a conferir cada acesso e cada objeto que entra numa
+função. O compilador é o de verdade, rodando na caixa, e o diagnóstico do painel é o mesmo que o
+<code>tsc</code> imprimiria no notebook dela.</p>
+
+<div class="note">
+<strong>Você vai aprender</strong>
+<ul>
+  <li>O que é um objeto literal e como o TypeScript lê a forma dele.</li>
+  <li>Qual é o tipo que o compilador infere quando você escreve <code>{ nome: "Café", preco: 32.9 }</code>.</li>
+  <li>Como anotar a forma de um objeto — inline ou com um nome.</li>
+  <li>Por que um campo a mais no literal vira erro <code>TS2353</code>.</li>
+  <li>Como funcionam as propriedades opcionais e por que ler uma delas exige cuidado.</li>
+  <li>O que muda quando o objeto é aninhado, tem método ou é passado para uma função.</li>
+</ul>
+</div>
+
+<h2>1. O objeto literal da loja</h2>
+<p>Objeto literal é aquele bloco entre chaves com pares de chave e valor separados por vírgula:
+<code>{ nome: "Café", preco: 32.9, estoque: 12 }</code>. Em JavaScript ele é uma sacola de coisas e nada
+mais; você põe o que quiser, tira quando quiser, e o programa só descobre o problema quando alguém tenta
+ler uma chave que não existe. O TypeScript olha para a mesma sacola e faz uma pergunta diferente: qual é a
+forma dela? Quais chaves existem, e que tipo de valor cada uma guarda? Essa forma é o tipo do objeto.</p>
+<p>Repare num detalhe que confunde muita gente no começo. Dentro do literal, os dois pontos não são
+anotação de tipo: são a separação entre a chave e o valor. Em <code>{ preco: 32.9 }</code>, o
+<code>preco</code> é o nome da propriedade e <code>32.9</code> é o valor guardado ali. Já em
+<code>const preco: number = 32.9</code>, os dois pontos separam o nome da variável do tipo dela. A mesma
+pontuação, dois papéis. A regra que resolve: se depois dos dois pontos vem um valor que existe no programa
+(<code>32.9</code>, <code>"Café"</code>, <code>true</code>), é dado; se vem uma palavra do vocabulário de
+tipos (<code>number</code>, <code>string</code>, o nome de uma interface), é anotação.</p>
+<p>Na loja da Ana, o primeiro objeto é o produto: nome, preço em reais e quantidade em estoque, três campos
+que sempre andam juntos. Como variáveis soltas, nada impediria alguém de trocar a ordem na hora de somar.
+Juntando num objeto, a informação viaja em bloco, e o compilador confere o bloco inteiro de uma vez. É essa
+unidade que ele tipa, e é por isso que objeto é o assunto em que o TypeScript mais muda a vida de quem vem
+de JavaScript.</p>
+
+<h2>2. O tipo que o compilador infere</h2>
+<p>Quando você escreve <code>const cafe = { nome: "Café", preco: 32.9 }</code> sem anotar nada, o compilador
+faz o trabalho sozinho e guarda o tipo <code>{ nome: string; preco: number }</code>. Repare em dois
+detalhes. O primeiro: o tipo tem ponto e vírgula entre as propriedades, não vírgula — é a forma de escrever
+objeto em posição de tipo, e o compilador aceita vírgula também, mas o time da Ana combinou ponto e
+vírgula para não confundir tipo com valor. O segundo: o <code>nome</code> virou <code>string</code>, e não
+o texto exato <code>"Café"</code>. O compilador alargou o valor para o tipo, porque a variável pode
+receber outro nome depois.</p>
+<p>Esse tipo inferido é generoso e específico ao mesmo tempo. Generoso porque qualquer texto serve em
+<code>nome</code>; específico porque a forma está fechada: só existem as chaves que você escreveu. Se você
+tentar ler <code>cafe.estoque</code>, o compilador responde <code>TS2339</code> — a propriedade não existe
+no tipo. Não é teimosia: é a única leitura possível de um objeto que nasceu sem esse campo. E se depois
+você acrescentar <code>estoque: 12</code> na criação, o tipo passa a ter quatro campos e o erro some.</p>
+<p>Vale notar o que <code>const</code> faz e não faz aqui. Em <code>const cafe = { ... }</code>, o
+<code>const</code> impede que a variável <code>cafe</code> aponte para outro objeto; o objeto em si
+continua mutável, e <code>cafe.preco = 39.9</code> é permitido. Quem protege contra troca de valor é
+<code>readonly</code>, e quem protege contra troca de tipo é o próprio tipo da propriedade. Guarde essa
+separação: <code>const</code> trava a etiqueta, não a gaveta.</p>
+
+<div class="table-wrap">
+<table class="ref">
+<thead><tr><th>Literal</th><th>Tipo inferido</th><th>Aceita</th><th>Recusa</th></tr></thead>
+<tbody>
+<tr><td><code>{ nome: "Café" }</code></td><td><code>{ nome: string }</code></td><td><code>nome: "Pão"</code></td><td><code>nome: 42</code></td></tr>
+<tr><td><code>{ preco: 32.9 }</code></td><td><code>{ preco: number }</code></td><td><code>preco: 0.9</code></td><td><code>preco: "caro"</code></td></tr>
+<tr><td><code>{ ativo: true }</code></td><td><code>{ ativo: boolean }</code></td><td><code>ativo: false</code></td><td><code>ativo: "sim"</code></td></tr>
+<tr><td><code>{ tags: ["café"] }</code></td><td><code>{ tags: string[] }</code></td><td><code>tags: ["pão"]</code></td><td><code>tags: [1]</code></td></tr>
+<tr><td><code>{ desconto: null }</code></td><td><code>{ desconto: null }</code></td><td><code>desconto: null</code></td><td><code>desconto: 0.1</code></td></tr>
+</tbody>
+</table>
+</div>
+<p>A última linha da tabela é a que mais surpreende. Um objeto que nasce com <code>null</code> numa
+propriedade ganha o tipo <code>null</code> naquela propriedade, não <code>number</code>. Sem anotação, o
+compilador entende que o campo é sempre nulo, porque foi o único valor que ele viu. É o mesmo mecanismo do
+array vazio virando <code>never[]</code>. A lição vale para os dois casos: quando o valor inicial é
+"vazio", o tipo não tem informação suficiente, e aí sim vale anotar.</p>
+
+<h2>3. Anotar a forma do objeto</h2>
+<p>Anotar a forma de um objeto é escrever o tipo entre chaves no lugar do tipo:
+<code>const cafe: { nome: string; preco: number } = { nome: "Café", preco: 32.9 }</code>. Funciona, mas
+repetir essa forma em dez lugares é pedir para um deles ficar diferente do outro. Por isso o normal é dar
+um nome à forma com <code>interface</code> e usar o nome: <code>interface Produto { nome: string; preco:
+number; estoque: number }</code> e depois <code>const cafe: Produto = { ... }</code>. O efeito prático é
+que a mensagem de erro passa a falar a sua língua — ela diz <code>Produto</code> em vez de recitar os três
+campos.</p>
+<p>Com um nome, a forma vira contrato de vários lugares ao mesmo tempo: a variável, o parâmetro da função,
+o retorno, o item do carrinho. Mudou a interface, o compilador aponta todos os pontos que precisam de
+atenção. É a diferença entre corrigir um erro e corrigir um sistema. A interface também serve de
+documentação barata: quem abre o arquivo entende o que é um produto na loja da Ana sem ler o corpo das
+funções.</p>
+<p>Um cuidado com a interface: ela descreve a forma, não os valores. <code>preco: number</code> não diz que
+o café custa 32.9, nem que o preço é positivo, nem que tem duas casas decimais. Essas regras são do
+programa, escritas em <code>if</code> e em validação de entrada. Confundir a forma com a regra de negócio é
+o segundo erro mais comum de quem começa — o primeiro é achar que a anotação converte valor.</p>
+
+<dl class="anatomy">
+<dt>chave: Tipo;</dt>
+<dd>Uma propriedade obrigatória. O nome à esquerda, o tipo à direita, ponto e vírgula no fim. Sempre vai
+existir em todo objeto que disser que é daquele tipo.</dd>
+<dt>chave?: Tipo;</dt>
+<dd>Propriedade opcional. Ou tem o tipo declarado, ou está ausente. Por baixo, o tipo é
+<code>Tipo | undefined</code>, e é por isso que ler exige cuidado.</dd>
+<dt>readonly chave: Tipo;</dt>
+<dd>Depois de criada, não muda mais. Atribuir nela vira erro do compilador. Combinar com
+<code>readonly Tipo[]</code> diz "lista que eu não altero".</dd>
+<dt>{ chave: { dentro: Tipo } }</dt>
+<dd>Forma aninhada: um objeto dentro de outro. A anotação acompanha o aninhamento, e o acesso também
+(<code>pedido.cliente.nome</code>).</dd>
+<dt>método(argumento: Tipo): Tipo;</dt>
+<dd>Um método na forma do objeto. A assinatura fica na interface, o corpo fica no valor. O compilador
+confere os dois lados.</dd>
+<dt>type Nome = { … }</dt>
+<dd>A outra forma de dar nome a uma forma de objeto. Para objeto simples, <code>interface</code> e
+<code>type</code> fazem o mesmo; o guia usa <code>interface</code> quando o tipo é uma coisa do mundo e
+<code>type</code> quando é uma combinação.</dd>
+</dl>
+
+<h2>4. A checagem de propriedade extra</h2>
+<p>Existe um erro que só aparece quando o objeto é escrito na hora, colado na atribuição. Se você declarar
+<code>const pao: Produto = { nome: "Pão", preco: 0.9, desconto: 0.1 }</code> e <code>Produto</code> não tem
+<code>desconto</code>, o compilador reclama com <code>TS2353</code>: "Object literal may only specify known
+properties". É a checagem de propriedade extra, e ela existe para pegar o erro mais bobo e mais caro de
+todos: o nome do campo digitado errado. <code>preço</code> com cedilha, <code>precoUnitario</code> em vez
+de <code>preco</code>, <code>quatidade</code> sem o "n".</p>
+<p>Só que a checagem é mais estreita do que parece. Ela vale para o literal escrito naquele ponto; não vale
+para uma variável que já existe. Isto compila:
+<code>const bruto = { nome: "Pão", preco: 0.9, desconto: 0.1 }; const pao: Produto = bruto;</code>. O
+compilador não reclama, porque <code>bruto</code> tem tudo o que <code>Produto</code> pede; o
+<code>desconto</code> simplesmente fica de fora quando alguém usa o objeto como <code>Produto</code>. Essa
+assimetria é intencional: no literal, o campo a mais é quase sempre um erro de digitação; na variável, é
+quase sempre um dado que veio de outro lugar e tem informação demais.</p>
+
+<pre class="term">$ npx tsc --noEmit
+
+main.ts:6:57 - error TS2353: Object literal may only specify known properties,
+  and 'desconto' does not exist in type 'Produto'.
+
+6 const pao: Produto = { nome: 'Pão francês', preco: 0.9, desconto: 0.1 };
+                                                          ~~~~~~~~
+
+Found 1 error.
+</pre>
+<p>A leitura do erro é sempre a mesma: o compilador aponta a propriedade que sobrou e diz em que tipo ela
+não existe. Duas saídas legítimas: ou o campo não devia estar ali (apague), ou o tipo está incompleto
+(declare <code>desconto?: number</code> na interface). O que não resolve é <code>as any</code> — ele cala
+a mensagem e mantém o problema, que só aparece quando alguém tenta usar o campo mais adiante.</p>
+
+<div class="tryts" data-goal="texto:TS2353">
+  <p class="try-task">A caixa compila limpa. Acrescente <code>desconto: 0.1</code> dentro do objeto
+  literal do <code>pao</code>, sem tocar na interface, e veja o compilador recusar. A meta pede o código
+  <code>TS2353</code> na tela — leia a mensagem e repare que ele aponta a chave que sobrou.</p>
+<pre class="ts">interface Produto {
+  nome: string;
+  preco: number;
+}
+
+const pao: Produto = { nome: 'Pão francês', preco: 0.9 };
+
+console.log(pao.nome + ' custa R$ ' + pao.preco.toFixed(2));
+</pre>
+<pre class="out">
+diagnósticos
+  nenhum — compila sem erro
+js emitido
+  "use strict";
+  const pao = { nome: 'Pão francês', preco: 0.9 };
+  console.log(pao.nome + ' custa R$ ' + pao.preco.toFixed(2));
+rodou
+  Pão francês custa R$ 0.90
+</pre>
+<pre class="solucao">interface Produto {
+  nome: string;
+  preco: number;
+}
+
+const pao: Produto = { nome: 'Pão francês', preco: 0.9, desconto: 0.1 };
+
+console.log(pao.nome + ' custa R$ ' + pao.preco.toFixed(2));
+</pre>
+</div>
+
+<h2>5. Propriedades opcionais</h2>
+<p>Nem todo produto tem desconto, e nem todo pedido tem observação. Para esses campos existe a interrogação:
+<code>desconto?: number</code>. Ela não significa "número ou nada em qualquer lugar"; significa "pode estar
+ausente neste objeto, e quem lê precisa lidar com isso". O tipo por baixo é
+<code>number | undefined</code>, e é aí que o compilador começa a cobrar. Escrever
+<code>bolo.desconto.toFixed(2)</code> dá <code>TS18048</code> — "'bolo.desconto' is possibly
+'undefined'". Ele está avisando do que aconteceria em produção: <code>undefined.toFixed</code> não
+existe, e o programa quebra com uma mensagem que não fala nada sobre desconto.</p>
+<p>Existem três jeitos honestos de resolver, e a escolha depende da regra da loja. O primeiro é o valor
+padrão com <code>??</code>: <code>(bolo.desconto ?? 0).toFixed(2)</code>, que trata a ausência como zero.
+O segundo é o <code>if</code> explícito, que separa os dois casos e deixa cada um com a sua mensagem. O
+terceiro é <code>if (bolo.desconto !== undefined)</code> antes de usar, quando o certo é não mostrar nada em
+vez de mostrar zero. O que não serve é o ponto de exclamação <code>bolo.desconto!.toFixed(2)</code>: ele
+diz "confie em mim" e joga a checagem no lixo.</p>
+<p>A diferença entre "ausente" e "zero" é regra de negócio, não de tipo. <code>??</code> só entra quando o
+valor é <code>null</code> ou <code>undefined</code>; por isso <code>0</code> passa intacto, ao contrário do
+que aconteceria com <code>||</code>. Guarde: <code>||</code> troca zero, string vazia e <code>false</code>
+pelo padrão; <code>??</code> troca só a ausência. Numa loja, onde zero é um preço válido e
+<code>false</code> é "não é promoção", essa diferença é a diferença entre um desconto certo e um erro de
+caixa.</p>
+
+<div class="tryts" data-goal="ok:;;rodou:Desconto: R$ 0.00">
+  <p class="try-task">O bolo não tem desconto, mas o código chama <code>toFixed</code> direto no campo
+  opcional — o compilador recusa e em execução o programa estoura. Trate a ausência com <code>??</code>
+  para o painel imprimir <code>Desconto: R$ 0.00</code> sem nenhum diagnóstico.</p>
+<pre class="ts">interface Item {
+  nome: string;
+  preco: number;
+  desconto?: number;
+}
+
+const bolo: Item = { nome: 'Bolo de cenoura', preco: 28 };
+
+console.log('Desconto: R$ ' + bolo.desconto.toFixed(2));
+</pre>
+<pre class="out">
+diagnósticos
+  TS18048 · linha 9, coluna 31 · 'bolo.desconto' is possibly 'undefined'.
+js emitido
+  "use strict";
+  const bolo = { nome: 'Bolo de cenoura', preco: 28 };
+  console.log('Desconto: R$ ' + bolo.desconto.toFixed(2));
+rodou
+  ⨯ Cannot read properties of undefined (reading 'toFixed')
+</pre>
+<pre class="solucao">interface Item {
+  nome: string;
+  preco: number;
+  desconto?: number;
+}
+
+const bolo: Item = { nome: 'Bolo de cenoura', preco: 28 };
+
+console.log('Desconto: R$ ' + (bolo.desconto ?? 0).toFixed(2));
+</pre>
+</div>
+
+<h2>6. Trocar valor, não trocar tipo</h2>
+<p>Objeto em JavaScript é mutável, e continua mutável em TypeScript. O que muda é que a troca passa pela
+peneira do tipo: <code>cafe.estoque = 11</code> é permitido porque <code>estoque</code> é
+<code>number</code>; <code>cafe.estoque = "acabou"</code> é recusado com <code>TS2322</code>, "Type
+'string' is not assignable to type 'number'". O compilador não está proibindo você de mudar o estoque —
+está proibindo mudar o tipo do estoque no meio do caminho. São coisas diferentes, e essa confusão faz
+gente concluir que TypeScript não deixa programar.</p>
+<p>Quando o valor precisa ser texto, a mudança é no tipo, não no grito. Se o estoque pode vir como número
+ou como o rótulo <code>"acabou"</code>, o campo tem de ser <code>number | string</code> e o código que
+imprime tem de tratar os dois casos. Esse é o caminho honesto: o tipo descreve a realidade, e a realidade
+da loja é que estoque às vezes é texto. Sempre que a mensagem do compilador bater de frente com o seu
+desejo, pergunte qual das duas coisas está errada — o valor ou o tipo. Na dúvida, é o tipo que está
+desatualizado.</p>
+<p>Há um caso em que a mutação é silenciosa e perigosa: passar o objeto para uma função que muda o que
+recebeu. Como o objeto é passado por referência, a função altera o original, e o tipo não vê nada de
+errado, porque o tipo não registra quem mudou o quê. Funções que devolvem um objeto novo em vez de alterar
+o recebido são mais fáceis de testar e de ler. A Ana adotou a regra na loja: se o nome começa com
+<code>com</code> ou <code>sem</code>, devolve cópia; se começa com <code>aplicar</code>, pode alterar.</p>
+
+<div class="tryts" data-goal="ok:;;js:cafe.estoque = cafe.estoque - 1;">
+  <p class="try-task">O estoque do café é número, e a linha seguinte tenta gravar um texto. Corrija a
+  atribuição para dar baixa de uma unidade e confira no painel que o JavaScript emitido ficou idêntico ao
+  que você escreveu, só sem os tipos.</p>
+<pre class="ts">const cafe = { nome: 'Café', preco: 32.9, estoque: 12 };
+
+cafe.estoque = 'acabou';
+
+console.log(`${cafe.nome}: ${cafe.estoque} un.`);
+</pre>
+<pre class="out">
+diagnósticos
+  TS2322 · linha 3, coluna 1 · Type 'string' is not assignable to type 'number'.
+js emitido
+  "use strict";
+  const cafe = { nome: 'Café', preco: 32.9, estoque: 12 };
+  cafe.estoque = 'acabou';
+  console.log(`${cafe.nome}: ${cafe.estoque} un.`);
+rodou
+  Café: acabou un.
+</pre>
+<pre class="solucao">const cafe = { nome: 'Café', preco: 32.9, estoque: 12 };
+
+cafe.estoque = cafe.estoque - 1;
+
+console.log(`${cafe.nome}: ${cafe.estoque} un.`);
+</pre>
+</div>
+
+<h2>7. Objetos aninhados e listas de objetos</h2>
+<p>Objeto dentro de objeto é o normal: o pedido tem um cliente, o cliente tem um endereço, o endereço tem
+um CEP. A anotação acompanha o aninhamento sem nenhuma magia — <code>cliente: { nome: string; telefone?:
+string }</code> dentro da interface do pedido. O acesso segue o mesmo caminho, e cada passo é conferido.
+Se <code>cliente</code> é obrigatório e <code>telefone</code> é opcional, então
+<code>pedido.cliente.nome</code> compila e <code>pedido.cliente.telefone.length</code> não, porque o
+telefone pode não existir.</p>
+<p>Listas de objetos são o caso mais comum da loja: <code>const carrinho: Item[] = []</code>. Repare na
+anotação — ela é obrigatória aí. Um array vazio sem anotação é inferido como <code>never[]</code>, uma
+lista que não aceita nada, e o primeiro <code>push</code> já falha. Com <code>Item[]</code>, o
+<code>push</code> aceita objeto com a forma de <code>Item</code> e o <code>map</code> devolve coisas
+tipadas, o que faz o resto do código se ajeitar sozinho.</p>
+<p>Quando o array nasce preenchido, a inferência acerta e a anotação vira redundante. E <code>let</code> em
+vez de <code>const</code> não muda o tipo do array: muda só se você pode trocar a lista inteira por outra.
+Para acrescentar item, <code>const</code> serve.</p>
+
+<pre class="term">$ node main.js
+
+{
+  nome: 'Pão francês',
+  preco: 0.9,
+  desconto: 0.1
+}
+Pão francês custa R$ 0.90
+
+$ npx tsc --noEmit
+main.ts:6:57 - error TS2353: Object literal may only specify known properties.
+</pre>
+<p>A sessão acima mostra que a checagem é de compilação, não de execução. O <code>node</code> rodou o mesmo
+arquivo e imprimiu o objeto com <code>desconto</code> e tudo: o JavaScript gerado não tem tipo nenhum. Quem
+barrou a linha foi o <code>tsc</code>, antes de o programa existir. Se o objeto vem de fora (banco, arquivo,
+<code>localStorage</code>), ninguém barra nada, e a conferência é problema do seu código.</p>
+
+<h2>8. Métodos dentro do objeto</h2>
+<p>Objeto também guarda função, e a interface descreve isso como método:
+<code>{ nome: string; preco: number; etiqueta(): string }</code>. Do lado do valor, a função é escrita
+normalmente: <code>etiqueta() { return "R$ " + this.preco.toFixed(2); }</code>. O compilador confere a
+assinatura e o corpo contra ela. Se você devolver número, o erro aparece no <code>return</code>, perto de
+onde nasceu.</p>
+<p>O <code>this</code> é a parte delicada. Dentro de um método, <code>this</code> aponta para o objeto que
+recebeu a chamada; se você copia o método para uma variável solta (<code>const f = cafe.etiqueta</code>),
+o <code>this</code> deixa de existir e a chamada estoura em execução. A defesa prática é não usar
+<code>this</code> em função que vai circular como valor: prefira receber o objeto como parâmetro
+(<code>etiqueta(produto)</code>) e deixar o método só para uso direto.</p>
+<p>Também é possível guardar função numa propriedade: <code>etiqueta: () =&gt; string</code>. A diferença
+para o método é o <code>this</code>: a função na propriedade não captura o objeto, então não enxerga
+<code>preco</code>. Para objeto de dado, método é o mais natural. O guia volta ao assunto na aula de
+<code>this</code> em funções.</p>
+
+<p>Na loja, o produto ganhou um método <code>etiqueta()</code> que devolve
+<code>"R$ " + this.preco.toFixed(2)</code>. Um dia a Ana trocou o <code>toFixed</code> por
+<code>Math.round</code> e passou a devolver número. O compilador apontou a linha do <code>return</code>, e não
+a chamada espalhada em três telas. Consertar levou um minuto; achar teria levado bem mais. É esse o tipo de
+ganho que aparece quando a interface descreve o método e não só os campos de dado.</p>
+
+<h2>9. Objeto como parâmetro de função</h2>
+<p>Quando a função recebe objeto, a anotação é a forma dele:
+<code>function etiqueta(item: { nome: string; preco: number }): string</code>. Aqui aparece uma das ideias
+mais bonitas e mais estranhas do TypeScript: a tipagem é estrutural. Não importa o nome do tipo nem de onde
+ele veio; importa a forma. Um objeto que tenha <code>nome</code> e <code>preco</code> serve, venha ele de
+uma interface, de uma classe ou de um literal escrito na hora.</p>
+<p>É por isso que a checagem de propriedade extra não vale para variável. Passar <code>bruto</code> (com
+<code>desconto</code> a mais) para uma função que pede <code>{ nome: string; preco: number }</code> é
+permitido: o objeto tem o que a função precisa. Já passar o literal direto
+(<code>etiqueta({ nome: "Pão", preco: 0.9, desconto: 0.1 })</code>) dá <code>TS2353</code>, porque ali o
+campo a mais não tem para onde ir. A regra é a mesma da seção 4, agora do lado da chamada.</p>
+<p>Na prática, o time da Ana prefere dar nome à forma quando ela aparece em dois lugares. Forma inline fica
+para função de uma linha. E se a função só precisa de um campo, peça só aquele campo:
+<code>function formatar(preco: number)</code> é mais fácil de chamar e de testar do que uma que exige o
+produto inteiro.</p>
+
+<p>Um exemplo mostra o ganho:
+<code>function nomeDoItem(item: { nome: string }): string { return item.nome }</code> aceita o produto
+inteiro, o item do carrinho e até <code>{ nome: "Bolo" }</code> escrito na hora, porque a função promete ler
+só <code>nome</code> e só isso exige. Quando a Ana precisou incluir o preço na etiqueta, mudou a anotação
+para <code>{ nome: string; preco: number }</code> e o compilador listou as chamadas que passavam objeto sem
+preço. Nenhum teste manual teria encontrado todas.</p>
+
+<h2>10. Ler os diagnósticos de objeto</h2>
+<p>Quatro códigos cobrem quase tudo o que você vai ver nesta aula. <code>TS2353</code> é propriedade extra
+num literal. <code>TS2339</code> é acesso a propriedade que não existe no tipo. <code>TS2741</code> é
+propriedade obrigatória faltando na criação. <code>TS2322</code> é atribuição de tipo incompatível — o mais
+genérico dos quatro.</p>
+<p>A coluna informada é onde o compilador aponta o dedo, e nem sempre é onde está o conserto. Em
+<code>TS2741</code>, ele aponta o objeto incompleto, mas o conserto pode ser acrescentar o campo ou tornar a
+propriedade opcional — decisão sua. Em <code>TS2322</code>, ele descreve os dois lados: esperado e recebido.
+Ler esses dois lados resolve nove em cada dez casos.</p>
+
+<div class="table-wrap">
+<table class="ref">
+<thead><tr><th>Código</th><th>O que significa</th><th>Onde aparece</th></tr></thead>
+<tbody>
+<tr><td><code>TS2353</code></td><td>propriedade extra num objeto literal</td><td>criar objeto já anotado</td></tr>
+<tr><td><code>TS2339</code></td><td>propriedade não existe no tipo</td><td>ler ou gravar campo desconhecido</td></tr>
+<tr><td><code>TS2741</code></td><td>faltou propriedade obrigatória</td><td>objeto incompleto na criação</td></tr>
+<tr><td><code>TS2322</code></td><td>tipo não atribuível</td><td>gravar valor de outro tipo</td></tr>
+<tr><td><code>TS18048</code></td><td>valor possivelmente <code>undefined</code></td><td>ler propriedade opcional</td></tr>
+</tbody>
+</table>
+</div>
+
+<div class="cenario">
+<p class="cen-titulo">O produto veio do banco com um campo a mais</p>
+<p>A consulta devolveu <code>preco_centavos</code> além de <code>preco</code>, e o objeto foi montado com
+os dois. O compilador não reclamou, porque o objeto veio numa variável e a checagem extra só vale para
+literal. O erro aparece depois: alguém soma <code>preco</code> e <code>preco_centavos</code> e o total
+multiplica por cem. A defesa é não repassar o registro cru: monte o <code>Item</code> campo por campo, na
+fronteira, e deixe o resto do programa trabalhar com a forma certa.</p>
+</div>
+
+<div class="cenario">
+<p class="cen-titulo">O carrinho começou vazio e não aceitava nada</p>
+<p><code>const carrinho = []</code> foi inferido como <code>never[]</code>, e o primeiro
+<code>carrinho.push({ nome: "Café", preco: 32.9 })</code> falhou com <code>TS2345</code>. A mensagem fala
+de <code>never</code>, que assusta, mas o problema é só falta de informação: ninguém disse ao compilador
+que tipo de coisa entra ali. <code>const carrinho: Item[] = []</code> resolve na hora, e o
+<code>push</code> passa a aceitar exatamente a forma de <code>Item</code>.</p>
+</div>
+
+<div class="cenario">
+<p class="cen-titulo">A função mudou a forma e o objeto ficou pela metade</p>
+<p>Alguém tornou <code>estoque</code> obrigatório na interface e esqueceu de dois lugares que criavam
+produto. O compilador apontou <code>TS2741</code> nos dois, com a propriedade que faltava no nome. Foi
+trabalho de dois minutos, e nenhum deles chegou ao caixa da loja. É esse o retorno de dar nome à forma:
+uma mudança de regra vira uma lista de lugares para visitar, em vez de um bug que aparece três dias
+depois.</p>
+</div>
+
+<h2>Resumo</h2>
+<p>Objeto literal é um bloco de pares chave-valor, e o TypeScript lê dele uma forma: quais chaves existem e
+que tipo cada uma guarda. Sem anotação, a forma é inferida com os valores alargados para os tipos
+primitivos, e é fechada — ler chave não declarada dá <code>TS2339</code>. Para reaproveitar, dê um nome à
+forma com <code>interface</code> e use o nome na variável, no parâmetro e no array. A interrogação marca
+propriedade opcional e deixa o tipo <code>Tipo | undefined</code>, obrigando a tratar a ausência;<code>??</code>
+faz isso sem confundir zero com ausência. Mutar é permitido, mas o tipo da propriedade não muda: trocar
+número por texto é <code>TS2322</code>. Objeto aninhado acompanha o aninhamento na anotação, e lista
+precisa de anotação quando nasce vazia. A checagem de propriedade extra só vale para literal escrito na
+hora, o que explica por que dado de fora passa sem conferência. Na próxima aula, a mesma ideia aplicada a
+funções: o que entra, o que sai e o que o compilador confere em cada lado.</p>
+
+<div class="exercise">
+<p class="ex-titulo">Complete a forma do produto</p>
+<div class="ex-code">interface Produto {
+  nome: <input data-answer="string">;
+  preco: <input data-answer="number">;
+  desconto?: <input data-answer="number">;
+}
+
+const pao: Produto = { nome: 'Pão francês', preco: 0.9 };
+
+console.log(pao.nome, pao.preco);</div>
+<p class="ex-dica">Dica: os dois primeiros campos são obrigatórios e guardam texto e número. O terceiro
+tem interrogação, então pode estar ausente — mas quando existir, é número. Repare que o objeto criado
+abaixo não preenche <code>desconto</code> e ainda assim está correto.</p>
+</div>
+
+<div class="mc" data-answer="2"><p class="mc-q">1. O que o compilador infere para
+<code>const cafe = { nome: "Café", preco: 32.9 }</code>?</p>
+<label><input type="radio" name="q1"> <code>any</code>, porque não houve anotação</label>
+<label><input type="radio" name="q1"> <code>{ nome: string; preco: number }</code>, a forma do literal</label>
+<label><input type="radio" name="q1"> <code>{ nome: "Café"; preco: 32.9 }</code>, com os valores exatos</label>
+</div>
+<div class="mc" data-answer="3"><p class="mc-q">2. Por que <code>const p: Produto = { nome: "Pão", preco:
+0.9, desconto: 0.1 }</code> dá <code>TS2353</code> quando <code>Produto</code> não tem
+<code>desconto</code>?</p>
+<label><input type="radio" name="q2"> porque objeto literal não aceita número decimal</label>
+<label><input type="radio" name="q2"> porque a interface precisa ser exportada antes</label>
+<label><input type="radio" name="q2"> porque o literal tem uma propriedade que o tipo não conhece</label>
+</div>
+<div class="mc" data-answer="1"><p class="mc-q">3. O que <code>desconto?: number</code> significa na
+prática?</p>
+<label><input type="radio" name="q3"> o campo pode faltar, e quem lê precisa tratar a ausência</label>
+<label><input type="radio" name="q3"> o campo é sempre <code>0</code> quando não vem nada</label>
+<label><input type="radio" name="q3"> o campo aceita qualquer valor, menos número</label>
+</div>
+
+<div class="pager"></div>
+</div>
+</main>
+</div>
+
+<script src="assets/site.js"></script>
+</body>
+</html>

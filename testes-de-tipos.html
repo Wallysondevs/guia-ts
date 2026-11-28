@@ -1,0 +1,509 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Testes de Tipos | Guia TypeScript</title>
+<meta name="description" content="Testes de tipos no TypeScript: afirmar o tipo de uma função em tempo de compilação com o helper Igual, expect-type e tsd, usar @ts-expect-error e rodar no CI.">
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="assets/style.css">
+<script>(function(){try{var t=localStorage.getItem("tema");if(t)document.documentElement.setAttribute("data-theme",t);}catch(e){}})();</script>
+</head>
+<body>
+<div class="layout">
+<nav class="sidebar" id="sidebar" aria-label="Tópicos"></nav>
+<main class="main">
+<div class="content">
+<div class="pager"></div>
+
+<h1>Testes de <span class="hl">tipos</span></h1>
+<p class="intro">A Ana já tem testes de unidade na loja: um arquivo que confere se o total do pedido dá
+<code>24.9</code> e se o desconto de 10% sai certo. O problema apareceu na sexta-feira, quando ela mudou
+<code>formatarPreco</code> para devolver <code>number</code> em centavos e nenhum teste ficou vermelho — os
+números continuavam iguais, só a unidade tinha mudado. O compilador também não reclamou, porque nada no
+código dela dizia qual era o contrato esperado. Nesta aula ela aprende a escrever testes que rodam
+<em>antes</em> do programa existir: afirmações sobre tipos, conferidas pelo <code>tsc</code>, que quebram
+no dia em que alguém muda um contrato sem avisar. Cada caixa abaixo compila de verdade, com o mesmo
+compilador que roda no terminal dela.</p>
+
+<div class="note">
+<strong>Você vai aprender</strong>
+<ul>
+  <li>Por que um teste comum não pega regressão de tipo e o que um teste de tipo pega.</li>
+  <li>A forma de uma afirmação de tipo e o helper <code>Igual&lt;A, B&gt;</code> escrito à mão.</li>
+  <li>Como <code>expect-type</code> e <code>tsd</code> fazem a mesma coisa com uma API pronta.</li>
+  <li>Testes negativos com <code>@ts-expect-error</code> e o erro <code>TS2578</code> quando a diretiva
+  envelhece.</li>
+  <li>O que vale a pena testar — e o que é só cerimônia.</li>
+  <li>Como rodar os testes de tipo no CI junto com o resto do <code>npm test</code>.</li>
+</ul>
+</div>
+
+<h2>1. O tipo que ninguém testa</h2>
+<p>Um teste comum de JavaScript confere valores: entra <code>10</code>, sai <code>11</code>. Ele roda em
+tempo de execução e precisa de framework, de ambiente, de dados — e o tipo não aparece em nenhum lugar
+dessa história, porque o tipo foi apagado na compilação. Resultado: no dia em que alguém troca o retorno de
+<code>string</code> para <code>number</code>, o teste antigo continua passando se o valor por acaso bater.
+O contrato mudou e nenhum alarme tocou.</p>
+<p>Um teste de tipo é o contrário: ele não confere valor nenhum, confere a <em>forma</em> declarada. É uma
+linha de TypeScript que só compila se a afirmação for verdadeira. O verificador é o próprio
+<code>tsc</code>; o resultado é vermelho ou verde na aba do compilador, sem framework nenhum. Quando o
+retorno de <code>formatarPreco</code> deixa de ser <code>string</code>, o teste falha na hora, na máquina de
+quem mudou, antes do commit.</p>
+<p>O que está sendo testado aqui não é o comportamento da função — isso é trabalho do teste de unidade. É o
+<em>contrato público</em> dela: o que entra, o que sai, quais campos o objeto tem, qual membro da união é
+possível. Em uma biblioteca, esse contrato é o produto; em um app grande, é o que impede o módulo de
+pagamentos de depender de um formato que o de pedidos mudou ontem. Por isso os testes de tipo são curtos,
+sem <code>expect</code> e sem dados de exemplo: afirmam frases sobre tipos, e o compilador diz se a frase é
+verdadeira.</p>
+<p>A economia é grande: como o teste é só código TypeScript, ele roda junto com o <code>tsc --noEmit</code>
+que você já tem. Sem runner, sem <code>describe</code>, sem mock.</p>
+
+<h2>2. A forma de uma afirmação de tipo</h2>
+<p>A ideia é sempre a mesma: comparar dois tipos e transformar o resultado da comparação em algo que o
+compilador aceite ou recuse. Se a comparação der <code>true</code>, atribuímos <code>true</code> a uma
+variável anotada com <code>true</code>, e tudo compila. Se der <code>false</code>, a mesma linha se torna
+uma atribuição impossível e o compilador reclama com <code>TS2322</code>. O erro é o alarme; a ausência
+dele é o verde.</p>
+<p>Isso explica duas características que assustam no começo. A primeira: o arquivo de teste de tipo
+<em>não faz nada</em> quando roda — não há asserção em tempo de execução, muitas vezes ele nem é executado;
+o valor está inteiro na compilação. A segunda: o teste é código morto do ponto de vista do programa, com
+nome começando por <code>_</code> ou uma variável que ninguém lê. Pura convenção, mas que avisa: “isto aqui
+não é lógica, é conferência”.</p>
+<p>A convenção que a maioria dos projetos usa é o sufixo <code>.test-d.ts</code> (o “d” é de
+<em>declaração</em>). O <code>tsc</code> trata esse arquivo como qualquer outro <code>.ts</code>, então ele
+entra no <code>include</code> do <code>tsconfig</code> e é conferido junto. O sufixo serve para o editor, o
+CI e o <code>tsd</code> saberem que ali dentro não há programa, só afirmações. O time do TypeScript usa
+essa convenção nos testes do próprio compilador, e é de lá que ela veio.</p>
+<p>O que o teste não faz: não substitui o teste de unidade, não garante que o cálculo está certo e não
+protege contra dado vindo da rede. Ele só congela a forma — e por ser barato pode ser repetido em cada
+função pública.</p>
+
+<h2>3. O helper <code>Igual&lt;A, B&gt;</code> escrito à mão</h2>
+<p>Antes de instalar qualquer biblioteca, vale escrever o comparador. Comparar tipos não é trivial porque
+dois tipos estruturalmente iguais podem ser escritos de formas diferentes, e <code>extends</code> é uma
+relação de “é compatível com”, não de “é igual a”: <code>{ nome: string; preco: number }</code> estende
+<code>{ nome: string }</code>, mas os dois não são o mesmo tipo. Um teste que usa <code>extends</code>
+direto aceita contrato mais largo do que você pediu, e perde o valor.</p>
+<p>O truque que a comunidade usa há anos é comparar duas assinaturas de função genérica,
+<code>&lt;T&gt;() =&gt; T extends A ? 1 : 2</code> e <code>&lt;T&gt;() =&gt; T extends B ? 1 : 2</code>. O
+compilador só as considera iguais quando <code>A</code> e <code>B</code> são idênticos nos dois sentidos,
+inclusive em detalhes como <code>readonly</code> e campos opcionais. É o mecanismo que a biblioteca
+<code>expect-type</code> usa por dentro, em duas linhas no topo do arquivo.</p>
+<p>Com o helper no lugar, a afirmação fica legível: o tipo esperado à direita, <code>true</code> atribuído
+a uma variável desse tipo. Funciona para retorno de função (<code>ReturnType&lt;typeof f&gt;</code>), para
+chaves de interface (<code>keyof</code>) e para o tipo de uma constante. Se o teste falhar, a mensagem é
+<code>Type 'true' is not assignable to type 'false'</code> — feia, mas aponta a linha exata da afirmação
+errada.</p>
+
+<dl class="anatomy">
+<dt>type Igual&lt;A, B&gt; = …</dt>
+<dd>O helper de comparação. Duas assinaturas genéricas idênticas devolvem <code>true</code>; qualquer
+diferença devolve <code>false</code>. Escreva uma vez e importe nos arquivos de teste.</dd>
+<dt>ReturnType&lt;typeof f&gt;</dt>
+<dd>O tipo que a função <code>f</code> devolve. É a forma mais comum de afirmar o contrato de uma função:
+<code>Igual&lt;ReturnType&lt;typeof f&gt;, string&gt;</code>.</dd>
+<dt>Parameters&lt;typeof f&gt;[0]</dt>
+<dd>O tipo do primeiro parâmetro. Serve para afirmar que a entrada continua sendo
+<code>number</code> depois de uma refatoração.</dd>
+<dt>const teste: DeveSer = true</dt>
+<dd>A afirmação. Se o alias <code>DeveSer</code> valer <code>false</code>, a linha não compila. O nome
+começa com <code>teste</code> ou <code>_</code> só por convenção.</dd>
+<dt>// @ts-expect-error</dt>
+<dd>Teste negativo: a linha de baixo <em>tem</em> de dar erro. Se der, a diretiva é consumida e o arquivo
+compila; se não der, aparece <code>TS2578</code>.</dd>
+<dt>*.test-d.ts</dt>
+<dd>O sufixo convencional do arquivo de testes de tipo. Não muda nada para o compilador; avisa o time de
+que ali só há afirmações.</dd>
+</dl>
+
+<div class="tryts" data-goal="ok:;;rodou:teste de tipo passou">
+  <p class="try-task">O primeiro teste da Ana afirma que <code>formatarPreco</code> devolve
+  <code>number</code>, mas a função devolve texto — e o compilador recusa a afirmação. Corrija o tipo
+  esperado à direita do <code>Igual</code> para a caixa compilar limpa.</p>
+<pre class="ts">type Igual&lt;A, B&gt; = (&lt;T&gt;() =&gt; T extends A ? 1 : 2) extends (&lt;T&gt;() =&gt; T extends B ? 1 : 2)
+  ? true
+  : false;
+
+function formatarPreco(valor: number): string {
+  return "R$ " + valor.toFixed(2);
+}
+
+type DeveRetornarTexto = Igual&lt;ReturnType&lt;typeof formatarPreco&gt;, number&gt;;
+const teste: DeveRetornarTexto = true;
+
+console.log("teste de tipo passou");
+</pre>
+<pre class="out">
+diagnósticos
+  TS2322 · linha 10, coluna 7 · Type 'true' is not assignable to type 'false'.
+js emitido
+  "use strict";
+  function formatarPreco(valor) {
+      return "R$ " + valor.toFixed(2);
+  }
+  const teste = true;
+  console.log("teste de tipo passou");
+rodou
+  teste de tipo passou
+</pre>
+<pre class="solucao">type Igual&lt;A, B&gt; = (&lt;T&gt;() =&gt; T extends A ? 1 : 2) extends (&lt;T&gt;() =&gt; T extends B ? 1 : 2)
+  ? true
+  : false;
+
+function formatarPreco(valor: number): string {
+  return "R$ " + valor.toFixed(2);
+}
+
+type DeveRetornarTexto = Igual&lt;ReturnType&lt;typeof formatarPreco&gt;, string&gt;;
+const teste: DeveRetornarTexto = true;
+
+console.log("teste de tipo passou");
+</pre>
+</div>
+
+<h2>4. O mesmo teste com <code>expect-type</code> e <code>tsd</code></h2>
+<p>Escrever o helper à mão é ótimo para entender, mas em um projeto com trinta arquivos de teste a API
+pronta é mais legível e produz mensagens melhores. As duas bibliotecas que dominam o mercado são
+<code>tsd</code>, do time do sindresorhus, e <code>expect-type</code>, que virou o padrão dentro do Vitest
+e é usada por bibliotecas grandes como o Zod. As duas fazem a mesma coisa: transformam uma afirmação em
+erro de compilação, com uma frase em português claro no lugar do <code>true não é false</code>.</p>
+<p>A diferença está no encaixe. O <code>tsd</code> é um executável separado (<code>npx tsd</code>): lê os
+arquivos <code>*.test-d.ts</code> do projeto, compila e imprime o nome do teste que falhou — uma etapa a
+mais no <code>package.json</code>, sem relação com o seu runner. O <code>expect-type</code> é biblioteca
+importada no arquivo e funciona dentro do Vitest, com o modo <code>typecheck</code> ligado: os testes
+aparecem no mesmo relatório dos testes de unidade, prático para quem já roda tudo com
+<code>npm test</code>.</p>
+<p>O nome das funções segue a mesma lógica: <code>expectTypeOf(f).toEqualTypeOf&lt;string&gt;()</code> exige
+igualdade estrita, e <code>toMatchTypeOf</code> aceita um tipo mais largo (o antigo
+<code>toMatchTypeOf</code> virou <code>toExtend</code> nas versões novas, justamente para deixar a diferença
+explícita). Escolher entre os dois é a mesma decisão de antes: <code>toEqualTypeOf</code> congela o
+contrato; <code>toExtend</code> afirma compatibilidade e continua passando se o tipo ganhar campos, o que é
+útil quando você quer garantir só “isto ainda serve como <code>Produto</code>”.</p>
+<p>Nenhuma das duas precisa de configuração exótica: <code>npm i -D tsd</code> ou
+<code>npm i -D expect-type</code>, um arquivo, um script no <code>package.json</code>.</p>
+
+<pre class="term">$ npx vitest typecheck --run
+
+ ✓ testes/preco.test-d.ts (2 tests) 5ms
+   ✓ formatarPreco devolve texto
+   ✓ precoEmCentavos recusa texto
+
+ Test Files  1 passed (1)
+      Tests  2 passed (2)
+</pre>
+
+<h2>5. Testes negativos com <code>@ts-expect-error</code></h2>
+<p>Metade do valor de uma API está no que ela recusa. Se <code>precoEmCentavos</code> só aceita número,
+isso é parte do contrato, e um teste de tipo que só confere o que ela aceita deixa a outra metade solta:
+no dia em que alguém afrouxar o parâmetro para <code>any</code>, o teste continua verde. Para fechar a
+tampa existe a diretiva <code>@ts-expect-error</code>, que diz ao compilador: “a próxima linha tem erro, e
+isso é esperado”.</p>
+<p>O comportamento é mais esperto do que parece e por isso confunde. Se a linha de baixo realmente tiver
+erro, a diretiva é consumida, o erro é escondido e o arquivo compila limpo. Se a linha <em>não</em> tiver
+erro, o compilador reclama com <code>TS2578</code>, “Unused '@ts-expect-error' directive”. Ou seja, a
+diretiva é uma afirmação nos dois sentidos: ela promete que o erro existe, e o teste quebra quando o erro
+deixa de existir. É exatamente o que você quer de um teste.</p>
+<p>Compare com a alternativa antiga, <code>@ts-ignore</code>: ela só cala o erro e nunca reclama de nada,
+então um <code>@ts-ignore</code> esquecido esconde o próximo problema daquela linha por anos. Em código novo,
+<code>@ts-ignore</code> é dívida; <code>@ts-expect-error</code> é teste — muitos projetos proíbem o
+primeiro por regra de lint.</p>
+<p>O lugar natural da diretiva é o arquivo de teste de tipo, não o código de produção. Ali ela documenta o
+que a API rejeita e serve de aviso para quem for mexer na assinatura: se o parâmetro virar
+<code>string</code>, o <code>TS2578</code> aparece e o autor descobre na hora que o contrato mudou. É a
+mesma ideia de um teste que verifica uma exceção, só que no mundo dos tipos.</p>
+
+<div class="tryts" data-goal="nao:TS2345;;rodou:3290">
+  <p class="try-task">A linha que chama <code>precoEmCentavos("32,90")</code> é um teste negativo escrito
+  pela metade: o erro existe, mas ninguém o declarou, e o arquivo fica vermelho. Transforme a chamada em
+  teste documentado para o painel deixar de mostrar <code>TS2345</code>.</p>
+<pre class="ts">function precoEmCentavos(reais: number): number {
+  return Math.round(reais * 100);
+}
+
+// o compilador precisa recusar texto aqui
+precoEmCentavos("32,90");
+
+console.log(precoEmCentavos(32.9));
+</pre>
+<pre class="out">
+diagnósticos
+  TS2345 · linha 6, coluna 17 · Argument of type 'string' is not assignable to parameter of type 'number'.
+js emitido
+  "use strict";
+  function precoEmCentavos(reais) {
+      return Math.round(reais * 100);
+  }
+  // o compilador precisa recusar texto aqui
+  precoEmCentavos("32,90");
+  console.log(precoEmCentavos(32.9));
+rodou
+  3290
+</pre>
+<pre class="solucao">function precoEmCentavos(reais: number): number {
+  return Math.round(reais * 100);
+}
+
+// o compilador precisa recusar texto aqui
+// @ts-expect-error — texto não é centavo
+precoEmCentavos("32,90");
+
+console.log(precoEmCentavos(32.9));
+</pre>
+</div>
+
+<h2>6. Rodando os testes de tipo no CI</h2>
+<p>Teste que ninguém roda não é teste. Como o verificador é o <code>tsc</code>, a forma mais simples de
+ligar essa conferência no CI é <code>tsc --noEmit</code>. Se o arquivo de teste está no
+<code>include</code> do <code>tsconfig</code>, ele entra na conta e uma afirmação falsa derruba o build com
+<code>TS2322</code>.</p>
+<p>A pegadinha é o <code>include</code>: é comum o <code>tsconfig</code> de build excluir
+<code>**/*.test-d.ts</code> para não gerar JavaScript de teste. Se o CI roda só o build, os testes nunca são
+conferidos e você fica com a pior situação: testes que parecem existir. A saída é um segundo arquivo,
+<code>tsconfig.test.json</code>, que estende o principal e inclui os testes, rodado em etapa separada — o
+padrão “build não inclui testes, typecheck inclui”.</p>
+<p>Com <code>tsd</code> a lógica muda um pouco: ele tem entrada própria no <code>package.json</code>
+(<code>"tsd": { "directory": "testes" }</code>), compila os arquivos que encontra ali e imprime o nome de
+cada teste. Com <code>expect-type</code> no Vitest, a etapa é <code>vitest typecheck --run</code>, que
+confere junto os testes de unidade. Nos três caminhos, o CI só precisa de um comando que saia com código
+diferente de zero quando uma afirmação for falsa.</p>
+<p>Dois cuidados economizam tarde de sexta: fixe a versão do TypeScript no <code>package.json</code>, para
+que CI e máquina local usem a mesma inferência; e rode o typecheck <em>antes</em> do build, porque o erro de
+tipo é mais fácil de ler do que o erro de bundler que vem depois.</p>
+
+<pre class="term">$ npx tsc --noEmit -p tsconfig.test.json
+tests/preco.test-d.ts:12:7 - error TS2322: Type 'true' is not assignable to type 'false'.
+
+12 const teste: DeveRetornarTexto = true;
+         ~~~~~
+
+Found 1 error in tests/preco.test-d.ts
+</pre>
+
+<h2>7. O que vale a pena testar</h2>
+<p>Nem tudo merece uma afirmação. A regra prática é a mesma do código: teste o que é público e o que dói
+quando muda. Funções exportadas de um módulo, tipos de payload de API, o resultado de um generic
+complicado, o formato de um retorno que outra equipe consome. Se ninguém de fora encosta, o
+<code>tsc</code> já cobre enquanto compila o próprio uso.</p>
+<p>O caso mais valioso é o generic: quando você escreve <code>function agrupar&lt;T&gt;(itens: T[], chave:
+(keyof T)[]): Record&lt;string, T[]&gt;</code>, ninguém sabe de cabeça o que sai. Um teste com
+<code>Igual&lt;ReturnType&lt;typeof agrupar&gt;, …&gt;</code> documenta a resposta e congela a inferência; no
+dia em que o <code>tsc</code> mudar de ideia sobre como inferir, o teste avisa antes do usuário da
+biblioteca.</p>
+<p>O segundo caso é a união discriminada — o tipo de resultado que representa sucesso e falha. Afirmar que
+o membro de sucesso tem <code>ok: true</code> e não <code>ok: boolean</code> parece bobo, mas é o que
+garante que o <code>if</code> de quem consome continua estreitando. Já viram isso quebrar quando alguém
+trocou literal por <code>boolean</code> e o narrowing parou de funcionar sem nenhum erro.</p>
+<p>O terceiro é o contrato que atravessa a fronteira: o JSON da API, o objeto de configuração, o formato
+que vai para o banco. Uma afirmação de três linhas com <code>keyof</code> avisa quando alguém acrescenta,
+renomeia ou remove um campo — especialmente quando o campo é opcional e o compilador não reclama em lugar
+nenhum. O quarto caso, mais sutil, é a sobrecarga: um teste em cada assinatura garante que a ordem e o
+retorno continuam corretos depois de três refatorações.</p>
+
+<h2>8. O que não vale a pena testar</h2>
+<p>O erro clássico de quem descobre testes de tipo é afirmar o óbvio. Dizer que “o retorno de
+<code>formatarPreco</code> é <code>string</code>” quando a função tem <code>: string</code> no cabeçalho não
+acrescenta nada: a linha já é a afirmação. O sintoma de excesso é um <code>.test-d.ts</code> maior do que o
+módulo que ele testa.</p>
+<p>Também não vale testar tipo interno. Se <code>ItemInterno</code> só existe dentro do módulo e não é
+exportado, afirmar sua forma é cristalizar uma decisão de implementação que você vai querer mudar na semana
+que vem. Teste de tipo deve olhar para fora, na mesma direção de quem importa o módulo.</p>
+<p>Outra armadilha é afirmar <code>any</code>. Um <code>Igual&lt;ReturnType&lt;typeof f&gt;, any&gt;</code>
+passa quase sempre, porque <code>any</code> é compatível com tudo nos dois sentidos — o teste vira uma
+formalidade que nunca falha. Se o que você quer é pegar <code>any</code> vazando, existe o utilitário
+<code>IsAny</code> da própria <code>expect-type</code>; escrever isso à mão é chato e é onde a biblioteca
+ganha o salário.</p>
+<p>Por fim, não transforme o teste de tipo em teste de comportamento: valor, data, formato de moeda e
+arredondamento pertencem ao teste de unidade. Misturar os dois obriga o <code>.test-d.ts</code> a precisar
+de dados e de mock, e ele perde a única vantagem que tem.</p>
+<p>A Ana usa uma medida simples: se a afirmação cabe em uma linha e quebra quando o contrato muda, vale;
+se precisa de contexto para fazer sentido, é teste de unidade disfarçado.</p>
+
+<h2>9. As armadilhas que fazem o teste mentir</h2>
+<p>A primeira é o alargamento de literal. Em <code>const config = { moeda: "BRL" }</code>, o tipo de
+<code>config.moeda</code> é <code>string</code>, não <code>"BRL"</code>: a propriedade pode ser reatribuída,
+então o compilador alarga o literal. Se o teste espera <code>"BRL"</code> e o objeto não tem
+<code>as const</code>, ele falha por um motivo que não tem nada a ver com o contrato real. O conserto é no
+código, não no teste: escreva <code>as const</code> ou anote a propriedade com o tipo literal.</p>
+<p>A segunda é o <code>toMatchTypeOf</code> usado como <code>toEqualTypeOf</code>. Caso clássico: alguém
+remove um campo opcional e o teste continua verde, porque o tipo menor ainda “casa” com o maior. Se você
+quer congelar, use igualdade estrita; se quer só compatibilidade, escreva
+<code>toExtend</code>/<code>toMatchTypeOf</code> e saiba que ele é mais frouxo por desenho.</p>
+<p>A terceira é esquecer <code>readonly</code> e os modificadores. <code>Igual&lt;string[],
+readonly string[]&gt;</code> dá <code>false</code>, porque são tipos diferentes para o compilador.
+<code>Igual&lt;{ a?: number }, { a: number | undefined }&gt;</code> também dá <code>false</code> — e essa
+distinção vira bug de verdade quando alguém liga o <code>exactOptionalPropertyTypes</code>.</p>
+<p>A quarta é a diferença de versão do TypeScript entre a máquina e o CI. A inferência do
+<code>ReturnType</code> de uma função genérica já mudou de detalhe entre versões menores; um teste escrito
+com <code>5.4</code> pode falhar em <code>5.9</code> sem que ninguém tenha tocado no código. Versão fixada
+no <code>package.json</code> e no CI resolve, e é por isso que o guia insiste nisso em toda página de
+produção.</p>
+<p>A quinta é sutil: teste que importa o módulo pelo caminho errado. Se o teste importa o
+<code>index</code> e o app importa o arquivo interno, você mede outro contrato.</p>
+
+<div class="tryts" data-goal="ok:;;rodou:BRL">
+  <p class="try-task">Aqui a armadilha do alargamento apareceu de verdade: o teste espera o literal
+  <code>"BRL"</code> e <code>config.moeda</code> é <code>string</code>. O conserto é no código, não no
+  teste — faça o objeto conservar o literal.</p>
+<pre class="ts">type Igual&lt;A, B&gt; = (&lt;T&gt;() =&gt; T extends A ? 1 : 2) extends (&lt;T&gt;() =&gt; T extends B ? 1 : 2)
+  ? true
+  : false;
+
+const config = { moeda: "BRL" };
+
+type DeveSerLiteral = Igual&lt;typeof config.moeda, "BRL"&gt;;
+const teste: DeveSerLiteral = true;
+
+console.log(config.moeda, teste);
+</pre>
+<pre class="out">
+diagnósticos
+  TS2322 · linha 8, coluna 7 · Type 'true' is not assignable to type 'false'.
+js emitido
+  "use strict";
+  const config = { moeda: "BRL" };
+  const teste = true;
+  console.log(config.moeda, teste);
+rodou
+  BRL true
+</pre>
+<pre class="solucao">type Igual&lt;A, B&gt; = (&lt;T&gt;() =&gt; T extends A ? 1 : 2) extends (&lt;T&gt;() =&gt; T extends B ? 1 : 2)
+  ? true
+  : false;
+
+const config = { moeda: "BRL" } as const;
+
+type DeveSerLiteral = Igual&lt;typeof config.moeda, "BRL"&gt;;
+const teste: DeveSerLiteral = true;
+
+console.log(config.moeda, teste);
+</pre>
+</div>
+
+<h2>10. O primeiro teste de tipo da loja</h2>
+<p>Na loja da Ana, o alvo óbvio é o módulo de preço, porque todo mundo o importa. O arquivo nasce com
+quatro ou cinco afirmações: o retorno de <code>formatarPreco</code> é <code>string</code>; o parâmetro de
+<code>precoEmCentavos</code> é <code>number</code>; a chamada com texto é recusada (com
+<code>@ts-expect-error</code>); <code>criarProduto</code> devolve exatamente <code>nome</code>,
+<code>preco</code> e <code>estoque</code>. Nada disso é comportamento; tudo isso é contrato.</p>
+<p>Depois vem o encaixe na esteira: um script <code>"typecheck": "tsc --noEmit -p tsconfig.test.json"</code>
+no <code>package.json</code>, chamado no CI antes do build, e a regra de time — quem muda assinatura pública
+muda o teste na mesma PR. Se a mudança é intencional, a diferença aparece no diff, que é o ponto: o teste
+não proíbe mudanças, ele faz a mudança de contrato ser uma decisão visível.</p>
+<p>Se a esteira ficar vermelha em um teste que ninguém tocou, o roteiro é curto: leia a linha apontada,
+veja qual dos dois lados mudou e decida se o código voltou atrás ou se o teste é que está velho. Nunca
+“conserte” trocando o esperado por <code>any</code> — isso desliga o teste e ainda dá a impressão de
+proteção.</p>
+<p>Depois de dois meses o padrão se paga: a loja pegou três mudanças de contrato em revisão, todas antes de
+chegar ao caixa. É a mesma economia do teste de unidade, aplicada à parte que ele não vê.</p>
+
+<div class="cenario">
+<p class="cen-titulo">A refatoração que ninguém viu</p>
+<p>A Ana trocou <code>formatarPreco(valor: number): string</code> por uma versão que devolve centavos em
+<code>number</code>, porque a API nova exige inteiro. Os testes de unidade comparavam o total do pedido,
+não o formato, e continuaram verdes. Na tela, o preço passou a aparecer <code>3290</code> em vez de
+<code>R$ 32,90</code>. Um teste de tipo de duas linhas
+(<code>Igual&lt;ReturnType&lt;typeof formatarPreco&gt;, string&gt;</code>) teria deixado a PR vermelha na
+hora, com o nome do contrato no relatório.</p>
+</div>
+
+<div class="cenario">
+<p class="cen-titulo">A diretiva que envelheceu</p>
+<p>Um <code>@ts-expect-error</code> ficou em cima de uma chamada inválida em março. Em maio alguém corrigiu
+a assinatura, a chamada ficou válida, mas a diretiva continuou ali disparando <code>TS2578</code> em toda
+compilação. O CI ficou vermelho sem bug nenhum. O conserto foi apagar a diretiva — ela é um teste, e teste
+se atualiza quando a realidade muda.</p>
+</div>
+
+<div class="cenario">
+<p class="cen-titulo">O <code>any</code> que passou por todos os testes</p>
+<p>Alguém trocou o retorno de <code>buscarProduto</code> por <code>any</code> para “destravar” uma
+refatoração e todos os testes de tipo continuaram verdes: <code>any</code> é compatível com qualquer coisa
+nos dois lados. O contrato não estava congelado, estava vazio. A proteção é afirmar explicitamente que o
+tipo não é <code>any</code> e proibir <code>any</code> em código exportado por lint.</p>
+</div>
+
+<h2>Resumo</h2>
+<p>Teste de tipo é uma afirmação sobre a forma do código, conferida pelo compilador e não pelo runtime. Ele
+existe porque a anotação some na compilação: nenhum teste de unidade enxerga a mudança de contrato que não
+mude o valor. A afirmação mais simples compara dois tipos com o helper <code>Igual&lt;A, B&gt;</code> e
+atribui <code>true</code> a uma variável desse tipo; se a comparação for falsa, o <code>tsc</code> responde
+<code>TS2322</code> e o build quebra. <code>expect-type</code> e <code>tsd</code> fazem o mesmo com
+mensagens melhores: <code>toEqualTypeOf</code> para congelar, <code>toExtend</code> para exigir só
+compatibilidade. Testes negativos usam <code>@ts-expect-error</code>, que promete a existência do erro e
+devolve <code>TS2578</code> quando ele deixa de existir. Teste o que é público e caro de mudar; não teste o
+óbvio, o tipo interno nem <code>any</code>. No CI, a etapa é <code>tsc --noEmit</code> com um
+<code>tsconfig</code> que inclui os testes, ou <code>npx tsd</code>, sempre com a versão do TypeScript
+fixada. A próxima aula mostra essa etapa entrando na esteira de verdade.</p>
+
+<div class="table-wrap">
+<table class="ref">
+<thead><tr><th>Ferramenta</th><th>Como afirma</th><th>Falha quando</th></tr></thead>
+<tbody>
+<tr><td><code>Igual&lt;A, B&gt;</code> à mão</td><td><code>const t: Igual&lt;X, Y&gt; = true</code></td><td>os tipos não são idênticos</td></tr>
+<tr><td><code>@ts-expect-error</code></td><td>diretiva em cima da linha</td><td>a linha deixa de dar erro</td></tr>
+<tr><td><code>tsd</code></td><td><code>expectType&lt;T&gt;(valor)</code></td><td>o tipo não bate, ou sobra diretiva</td></tr>
+<tr><td><code>expect-type</code></td><td><code>expectTypeOf(f).toEqualTypeOf&lt;T&gt;()</code></td><td>os tipos não são idênticos</td></tr>
+<tr><td><code>tsc --noEmit</code></td><td>compila o projeto com os testes</td><td>qualquer afirmação falsa</td></tr>
+</tbody>
+</table>
+</div>
+
+<div class="table-wrap">
+<table class="ref">
+<thead><tr><th>Sintoma</th><th>Causa</th><th>Conserto</th></tr></thead>
+<tbody>
+<tr><td><code>Type 'true' is not assignable to type 'false'</code></td><td>a comparação deu falso</td><td>ver qual lado mudou e atualizar o esperado</td></tr>
+<tr><td><code>TS2578</code></td><td>diretiva sem erro correspondente</td><td>apagar a diretiva ou reverter o código</td></tr>
+<tr><td>teste verde com <code>any</code></td><td><code>any</code> casa com tudo</td><td>afirmar o tipo real, proibir <code>any</code> no lint</td></tr>
+<tr><td>falha só no CI</td><td>versão do TypeScript diferente</td><td>fixar a versão no <code>package.json</code></td></tr>
+</tbody>
+</table>
+</div>
+
+<div class="exercise">
+<p class="ex-titulo">Complete o primeiro teste de tipo do carrinho</p>
+<div class="ex-code">type Igual&lt;A, B&gt; = (&lt;T&gt;() =&gt; T extends A ? 1 : 2) extends (&lt;T&gt;() =&gt; T extends B ? 1 : 2)
+  ? true
+  : false;
+
+interface Item { nome: string; <input data-answer="number"> : number }
+
+function total(itens: Item[]): <input data-answer="number"> {
+  return itens.reduce((soma, item) =&gt; soma + item.preco, 0);
+}
+
+type DeveSomar = Igual&lt;ReturnType&lt;typeof total&gt;, <input data-answer="number">&gt;;
+const teste: DeveSomar = <input data-answer="true">;</div>
+<p class="ex-dica">Dica: o campo que falta na interface é o preço de cada item, e ele é um número. O retorno
+de <code>total</code> também é número, e a afirmação termina atribuindo <code>true</code> a uma variável do
+tipo calculado.</p>
+</div>
+
+<div class="mc" data-answer="2"><p class="mc-q">1. Por que um teste de unidade comum não pega uma mudança
+de contrato que não altera o valor calculado?</p>
+<label><input type="radio" name="q1"> porque testes de unidade não rodam no CI</label>
+<label><input type="radio" name="q1"> porque o tipo é apagado na compilação e o teste compara valores</label>
+<label><input type="radio" name="q1"> porque o TypeScript impede testes em tempo de execução</label>
+</div>
+<div class="mc" data-answer="3"><p class="mc-q">2. O que acontece quando um <code>@ts-expect-error</code>
+está em cima de uma linha que <em>não</em> dá erro?</p>
+<label><input type="radio" name="q2"> a diretiva é ignorada em silêncio</label>
+<label><input type="radio" name="q2"> o compilador gera o JavaScript com um aviso no console</label>
+<label><input type="radio" name="q2"> aparece <code>TS2578</code>: a diretiva não foi usada</label>
+</div>
+<div class="mc" data-answer="1"><p class="mc-q">3. Qual é a diferença entre <code>toEqualTypeOf</code> e
+<code>toExtend</code>?</p>
+<label><input type="radio" name="q3"> igualdade estrita contra compatibilidade: o segundo aceita tipo mais largo</label>
+<label><input type="radio" name="q3"> nenhuma: são apelidos da mesma função</label>
+<label><input type="radio" name="q3"> o primeiro só funciona com classes</label>
+</div>
+
+<div class="pager"></div>
+</div>
+</main>
+</div>
+
+<script src="assets/site.js"></script>
+</body>
+</html>

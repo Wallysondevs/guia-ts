@@ -1,0 +1,466 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Exclude e Extract | Guia TypeScript</title>
+<meta name="description" content="Exclude e Extract no TypeScript: remover e selecionar membros de uma união, como a distribuição funciona, o que é never e por que Exclude não mexe em propriedades.">
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="assets/style.css">
+<script>(function(){try{var t=localStorage.getItem("tema");if(t)document.documentElement.setAttribute("data-theme",t);}catch(e){}})();</script>
+</head>
+<body>
+<div class="layout">
+<nav class="sidebar" id="sidebar" aria-label="Tópicos"></nav>
+<main class="main">
+<div class="content">
+<div class="pager"></div>
+
+<h1>Exclude e <span class="hl">Extract</span>: mexer na união</h1>
+<p class="intro">A loja da Ana tem quatro estados de pedido: <code>novo</code>, <code>pago</code>,
+<code>enviado</code> e <code>cancelado</code>. A tela do caixa só precisa dos dois primeiros; a tela de logística
+precisa dos dois últimos. Se as duas recebem o tipo <code>Status</code> inteiro, nada impede o caixa de exibir
+“cancelado” e ninguém é avisado quando um estado novo aparece e uma das telas esquece dele. Nesta aula você
+conhece os dois utility types que operam sobre uniões: <code>Exclude</code>, que tira membros, e
+<code>Extract</code>, que seleciona membros. São as ferramentas certas para dizer, no tipo, qual pedaço de um
+conjunto cada parte do sistema pode ver.</p>
+
+<div class="note">
+<strong>Você vai aprender</strong>
+<ul>
+  <li>O que <code>Exclude&lt;T, U&gt;</code> e <code>Extract&lt;T, U&gt;</code> fazem com uma união.</li>
+  <li>Como a distribuição funciona por baixo, com o tipo condicional e o <code>never</code>.</li>
+  <li>Que a comparação é por atribuibilidade, e não por igualdade de texto.</li>
+  <li>Por que <code>Exclude&lt;Status, string&gt;</code> vira <code>never</code> e como reconhecer isso.</li>
+  <li>A diferença entre Exclude (membros da união) e Omit (propriedades de um objeto).</li>
+  <li>Quando o resultado é <code>never</code> e o que o compilador diz nesse caso.</li>
+</ul>
+</div>
+
+<h2>1. Estados demais para uma tela só</h2>
+<p>O status do pedido começou como dois valores: pago e pendente. Depois vieram enviado, entregue, cancelado,
+estornado. Hoje a união tem seis membros e cada tela usa um pedaço diferente. A tela do caixa mostra os pedidos
+que ainda podem receber dinheiro; a de logística mostra o que já saiu; a do relatório mostra tudo menos os
+cancelados. Cada uma dessas frases é uma operação de conjunto, e o TypeScript tem uma ferramenta para cada
+direção.</p>
+<p>O caminho ruim é declarar o status como <code>string</code> e escrever as regras em <code>if</code>. Compila,
+funciona e não avisa nada: no dia em que alguém digitar <code>'cncelado'</code>, a tela aceita, o filtro não pega
+e o pedido fica invisível em todos os relatórios. O caminho também ruim é copiar a união à mão em cada tela com
+os valores que interessam. São seis nomes duplicados em quatro arquivos; no dia em que o sétimo aparecer, alguém
+vai lembrar de três telas e esquecer a quarta.</p>
+<p>A saída é montar tipos derivados da união original, do mesmo jeito que você derivou tipos com Pick e Omit. E,
+para derivar de união, as ferramentas são <code>Exclude</code> e <code>Extract</code>. As duas recebem dois
+parâmetros: a união de origem e o critério. A primeira devolve o que <em>não</em> casa com o critério; a segunda
+devolve o que casa. Todo o resto desta aula é entender o que “casa” significa.</p>
+
+<h2>2. Exclude: tirar membros de uma união</h2>
+<p><code>Exclude&lt;T, U&gt;</code> é definido em uma linha:
+<code>type Exclude&lt;T, U&gt; = T extends U ? never : T</code>. Lê-se “para cada membro T, se ele é atribuível a
+U, descarte; senão, mantenha”. O resultado é uma união com os membros que sobraram. Com
+<code>Status</code> sendo os quatro estados, <code>Exclude&lt;Status, 'cancelado'&gt;</code> é
+<code>'novo' | 'pago' | 'enviado'</code> — o cancelado some.</p>
+<p>O segundo parâmetro pode ser uma união também. <code>Exclude&lt;Status, 'cancelado' | 'enviado'&gt;</code>
+remove os dois de uma vez, o que é útil quando uma tela só trabalha com o começo do fluxo. E o segundo parâmetro
+não precisa ser um literal: pode ser qualquer tipo, e é aí que a coisa fica interessante e perigosa. Se você
+passar <code>string</code>, todo membro que é texto casa com o critério e a união inteira é descartada.</p>
+<p>Repare no nome: <em>exclude</em> no sentido de “excluir do conjunto”, e não de “excluir do objeto”. Essa
+confusão com <code>Omit</code> é a mais comum da aula, e a seção 8 volta nela. Exclude mexe em membros de uma
+união; Omit mexe em propriedades de um objeto. São eixos diferentes, e os nomes em inglês não ajudam.</p>
+
+<p>Um detalhe de uso que economiza confusão: o Exclude não reordena nem renomeia. A união que sobra tem os
+mesmos membros, na ordem em que apareceram, e um deles pode ser um objeto inteiro. Ele também não filtra valor em
+tempo de execução — a lista que sai do tipo é a mesma lista do programa, e um valor antigo que ainda esteja no
+banco continua passando pelo código sem checagem nenhuma. O tipo garante o que o seu código aceita escrever, não o
+que o mundo manda.</p>
+
+<h2>3. Extract: selecionar membros</h2>
+<p><code>Extract&lt;T, U&gt;</code> é o espelho: <code>type Extract&lt;T, U&gt; = T extends U ? T : never</code>.
+Para cada membro de T, se ele é atribuível a U, mantenha; senão, descarte. Com a mesma união de status,
+<code>Extract&lt;Status, 'novo' | 'pago'&gt;</code> devolve exatamente <code>'novo' | 'pago'</code>. É a operação
+de “só quero estes”, escrita no tipo em vez de num comentário.</p>
+<p>O uso mais forte do Extract aparece com uniões discriminadas — aquelas em que cada variante tem um campo
+literal que a identifica. Se <code>Pagamento</code> é a união de dinheiro, pix e cartão, então
+<code>Extract&lt;Pagamento, { tipo: 'pix' }&gt;</code> devolve só a variante do pix, com a propriedade
+<code>chave</code> e tudo. Isso permite escrever uma função que só aceita pix sem repetir a forma da variante:
+“pegue do conjunto o que casa com esta forma”.</p>
+<p>O critério aqui não precisa ser a variante inteira: basta a parte que identifica. <code>{ tipo: 'pix' }</code>
+casa com a variante <code>{ tipo: 'pix'; chave: string }</code> porque toda variante do pix tem <code>tipo:
+'pix'</code> — atribuibilidade, de novo. Se você passar a variante completa, também funciona; o resultado é o
+mesmo, só mais longo de escrever.</p>
+
+<dl class="anatomy">
+<dt>Exclude&lt;Status, 'cancelado'&gt;</dt>
+<dd>A união sem os membros que casam com <code>'cancelado'</code>. Sobram os outros três estados.</dd>
+<dt>Extract&lt;Status, 'novo' | 'pago'&gt;</dt>
+<dd>Apenas os membros que casam com a lista. Um membro que não está na lista simplesmente não aparece.</dd>
+<dt>T extends U ? never : T</dt>
+<dd>A definição do Exclude. Cada membro é testado contra U; quem casa vira <code>never</code> e desaparece da
+união.</dd>
+<dt>never</dt>
+<dd>O tipo vazio: nenhum valor pertence a ele. Serve como “descarte” dentro do tipo condicional e como resultado
+quando nada sobra.</dd>
+<dt>{ tipo: 'pix' }</dt>
+<dd>Critério de Extract sobre união discriminada. Casa com qualquer variante que tenha <code>tipo: 'pix'</code>,
+mesmo que ela tenha mais campos.</dd>
+<dt>'novo' | 'pago'</dt>
+<dd>O segundo argumento pode ser uma união: a comparação é feita contra o conjunto inteiro, membro a membro.</dd>
+</dl>
+
+<h2>4. A distribuição, e por que ela importa</h2>
+<p>As duas definições usam um tipo condicional, e tipos condicionais têm uma regra especial: quando o lado
+esquerdo é um parâmetro de tipo “nu” e o argumento é uma união, a operação é aplicada a cada membro
+separadamente. É isso que faz <code>Exclude</code> funcionar em uma união e não no conjunto como um bloco. Se a
+distribuição não existisse, o teste seria “a união inteira é atribuível a U?”, e a resposta quase sempre seria
+não, mantendo tudo.</p>
+<p>O resultado da distribuição é uma nova união montada com os pedaços que sobreviveram. Quando um membro é
+descartado, ele vira <code>never</code>, e <code>never</code> desaparece quando você une: <code>'a' | never</code>
+é simplesmente <code>'a'</code>. Essa é a razão de o “descarte” ser <code>never</code> e não outra coisa — é o
+elemento neutro da união. Você não precisa lembrar do nome técnico, mas precisa dessa imagem: cada membro entra
+sozinho no teste e volta ou não volta.</p>
+<p>Quando <em>todos</em> os membros são descartados, o resultado é <code>never</code> puro. Isso não é um erro
+por si só, mas costuma gerar um na linha seguinte, quando você tenta atribuir qualquer valor a uma variável desse
+tipo. É o assunto da seção 7, e vale reconhecer de longe: a mensagem “type 'X' is not assignable to type 'never'”
+sem nenhum <code>never</code> escrito no seu código quase sempre vem de um Exclude ou Extract que não casou com
+nada.</p>
+
+<p>Uma consequência curiosa da distribuição: <code>Exclude&lt;T, never&gt;</code> não remove nada, porque nenhum
+membro é atribuível a <code>never</code>; e <code>Exclude&lt;T, any&gt;</code> remove tudo, porque todos são
+atribuíveis a <code>any</code>. Os dois extremos são a melhor forma de testar se você entendeu a regra: o critério
+remove o que cabe nele, e <code>any</code> é o critério em que tudo cabe.</p>
+
+<h2>5. Exclude na prática</h2>
+<p>A caixa abaixo é o caso mais comum: o tipo derivado tirou o estado <code>cancelado</code>, e alguém tenta
+usar justamente ele. O diagnóstico é <code>TS2322</code>, com a mensagem “type '"cancelado"' is not assignable to
+type 'Ativo'”. A mensagem fala do nome do alias, e não dos três membros que sobraram, o que às vezes confunde;
+quando quiser ver o tipo expandido, passe o mouse sobre <code>Ativo</code> no editor.</p>
+
+<div class="tryts" data-goal="rodou:pago">
+  <p class="try-task">O tipo <code>Ativo</code> é o Status sem <code>cancelado</code>, mas a variável recebe
+  <code>cancelado</code>. Use um estado que pertença ao tipo: a caixa tem de terminar imprimindo
+  <code>pago</code>.</p>
+<pre class="ts">type Status = 'novo' | 'pago' | 'enviado' | 'cancelado';
+
+type Ativo = Exclude&lt;Status, 'cancelado'&gt;;
+
+const s: Ativo = 'cancelado';
+
+console.log(s);
+</pre>
+<pre class="out">
+diagnósticos
+  TS2322 · linha 5, coluna 7 · Type '"cancelado"' is not assignable to type 'Ativo'.
+js emitido
+  "use strict";
+  const s = 'cancelado';
+  console.log(s);
+rodou
+  cancelado
+</pre>
+<pre class="solucao">type Status = 'novo' | 'pago' | 'enviado' | 'cancelado';
+
+type Ativo = Exclude&lt;Status, 'cancelado'&gt;;
+
+const s: Ativo = 'pago';
+
+console.log(s);
+</pre>
+</div>
+
+<p>Como sempre, o programa roda mesmo com o erro: o console imprime <code>cancelado</code> na versão inicial. O
+diagnóstico está dizendo que aquele valor não deveria nem chegar àquela variável — e, se ela alimenta a tela de
+logística, o pedido cancelado vai aparecer entre os que precisam ser despachados. O tipo é a primeira barreira
+contra um dado que não devia entrar no fluxo.</p>
+
+<pre class="term">$ npx tsc --noEmit
+
+main.ts:5:7 - error TS2322: Type '"cancelado"' is not assignable to type 'Ativo'.
+
+5 const s: Ativo = 'cancelado';
+        ~
+
+Found 1 error in the same file.
+</pre>
+<p>No terminal, o sublinhado cobre o nome da constante porque o erro é da atribuição. Quando o alvo é um alias de
+união, a mensagem cita o alias; se você declarasse a união direto, ela listaria os três literais. O alias é mais
+legível no dia a dia, e o editor compensa a economia mostrando a expansão ao passar o mouse.</p>
+
+<h2>6. Extract na prática</h2>
+<p>Agora o erro de direção: usar <code>Exclude</code> quando a intenção era <code>Extract</code>. No código
+abaixo, a ideia era “só o pix”, mas o <code>Exclude&lt;Pagamento, { tipo: 'pix' }&gt;</code> faz o contrário —
+devolve dinheiro e cartão. O diagnóstico aparece em duas camadas: primeiro o <code>TS2322</code> reclamando que
+<code>'pix'</code> não é atribuível a <code>'dinheiro' | 'cartao'</code>; depois um <code>TS2339</code> porque a
+propriedade <code>chave</code> não existe naquele tipo. Um erro de escolha, dois sintomas.</p>
+<p>Essa dupla é uma pista valiosa. Quando o compilador reclama de uma propriedade que com certeza existe na
+variante certa, o problema pode estar na seleção da variante, e não no acesso. Ler as duas mensagens juntas, e não
+a primeira só, é o que economiza o tempo de depuração.</p>
+
+<div class="tryts" data-goal="ok:;;rodou:ana@loja.test">
+  <p class="try-task">O tipo <code>ComPix</code> deveria conter só a variante do pix, mas foi escrito com
+  <code>Exclude</code>. Troque por <code>Extract</code> para a caixa compilar e imprimir a chave.</p>
+<pre class="ts">type Pagamento =
+  | { tipo: 'dinheiro'; troco: number }
+  | { tipo: 'pix'; chave: string }
+  | { tipo: 'cartao'; parcelas: number };
+
+type ComPix = Exclude&lt;Pagamento, { tipo: 'pix' }&gt;;
+
+const p: ComPix = { tipo: 'pix', chave: 'ana@loja.test' };
+
+console.log(p.chave);
+</pre>
+<pre class="out">
+diagnósticos
+  TS2322 · linha 8, coluna 21 · Type '"pix"' is not assignable to type '"dinheiro" | "cartao"'.
+  TS2339 · linha 10, coluna 15 · Property 'chave' does not exist on type 'ComPix'. Property 'chave' does not exist on type '{ tipo: "dinheiro"; troco: number; }'.
+js emitido
+  "use strict";
+  const p = { tipo: 'pix', chave: 'ana@loja.test' };
+  console.log(p.chave);
+rodou
+  ana@loja.test
+</pre>
+<pre class="solucao">type Pagamento =
+  | { tipo: 'dinheiro'; troco: number }
+  | { tipo: 'pix'; chave: string }
+  | { tipo: 'cartao'; parcelas: number };
+
+type ComPix = Extract&lt;Pagamento, { tipo: 'pix' }&gt;;
+
+const p: ComPix = { tipo: 'pix', chave: 'ana@loja.test' };
+
+console.log(p.chave);
+</pre>
+</div>
+
+<p>Note que o critério <code>{ tipo: 'pix' }</code> não repete <code>chave: string</code>. Isso é atribuibilidade
+em ação: a variante inteira é atribuível a um objeto com apenas o campo <code>tipo</code>, então ela casa. Se você
+escrevesse <code>{ tipo: 'pix'; chave: number }</code>, nada casaria e o resultado seria <code>never</code> — o
+critério precisa ser compatível com a variante que você quer.</p>
+
+<h2>7. Quando nada sobra: never</h2>
+<p>O terceiro erro clássico é passar um critério largo demais. <code>Exclude&lt;Status, string&gt;</code> parece
+“tirar o status chamado string”, mas não é: <code>string</code> é o tipo de todos os literais de texto, então
+<code>'novo'</code>, <code>'pago'</code> e <code>'enviado'</code> são todos atribuíveis a ele. Resultado:
+<code>never</code>. A variável do tipo <code>never</code> não aceita valor nenhum, e o compilador avisa com
+<code>TS2322</code> dizendo que o literal não é atribuível a <code>never</code>.</p>
+<p>A leitura dessa mensagem é contraintuitiva na primeira vez, porque o seu código não tem a palavra
+<code>never</code> em lugar nenhum. A regra prática: se o erro citar <code>never</code> e você não escreveu
+<code>never</code>, procure um tipo derivado nas redondezas — é quase certo que um Exclude ou um Extract não
+casou com nada. A correção é trocar o critério por literais específicos, ou perceber que a operação devia ser outra.</p>
+<p>Existe um uso legítimo de chegar a <code>never</code>: provar que um <code>switch</code> cobriu todos os
+casos. No <code>default</code>, você atribui o valor a uma variável do tipo <code>never</code>; se um estado novo
+entrar na união e ficar sem <code>case</code>, o compilador reclama ali. É a checagem de exaustividade, e ela
+depende de o tipo ser fechado — mais um motivo para não usar <code>string</code> em status.</p>
+
+<div class="tryts" data-goal="ok:;;js:const s = 'novo';">
+  <p class="try-task">O Exclude está descartando a união inteira porque <code>string</code> casa com todos os
+  literais, e o tipo virou <code>never</code>. Remova só o status <code>pago</code> para a caixa compilar e
+  emitir o JavaScript com <code>const s = 'novo';</code>.</p>
+<pre class="ts">type Status = 'novo' | 'pago' | 'enviado';
+
+type NaoPago = Exclude&lt;Status, string&gt;;
+
+const s: NaoPago = 'novo';
+
+console.log(s);
+</pre>
+<pre class="out">
+diagnósticos
+  TS2322 · linha 5, coluna 7 · Type '"novo"' is not assignable to type 'never'.
+js emitido
+  "use strict";
+  const s = 'novo';
+  console.log(s);
+rodou
+  novo
+</pre>
+<pre class="solucao">type Status = 'novo' | 'pago' | 'enviado';
+
+type NaoPago = Exclude&lt;Status, 'pago'&gt;;
+
+const s: NaoPago = 'novo';
+
+console.log(s);
+</pre>
+</div>
+
+<p>Observe que o JavaScript emitido das duas versões é o mesmo: <code>const s = 'novo';</code>. A diferença está
+inteira na conferência de tipos, e é por isso que a meta da caixa pede as duas coisas — compilar sem diagnóstico
+e emitir aquela linha. Um erro de tipo pode não mudar uma vírgula do programa e ainda assim apontar um bug que
+apareceria na próxima alteração.</p>
+
+<h2>8. Exclude, Omit e NonNullable: cada um no seu eixo</h2>
+<p>Os três nomes aparecem juntos em qualquer busca, e a confusão custa caro. <code>Exclude</code> opera em
+<strong>membros de união</strong>: tira <code>'cancelado'</code> de <code>Status</code>.
+<code>Omit</code> opera em <strong>propriedades de objeto</strong>: tira <code>custo</code> de
+<code>Produto</code>. <code>NonNullable</code> é um caso particular de Exclude: tira <code>null</code> e
+<code>undefined</code> da união. E <code>Extract</code> é o espelho do Exclude, para selecionar em vez de
+remover.</p>
+<p>Uma forma de não errar: olhe o que você tem em mãos. Se a ferramenta mostra três ou quatro valores separados
+por barra vertical, é união — Exclude e Extract. Se mostra um objeto com chaves, é Omit e Pick. Se mostra um tipo
+com <code>| null</code> no fim, é NonNullable. O compilador aceita as combinações erradas com frequência
+surpreendente, porque os dois parâmetros são tipos, e o resultado só aparece quando você tenta usar.</p>
+<p>Um exemplo do dia a dia da Ana: o campo <code>responsavel</code> do pedido é
+<code>string | null</code>, porque pedido novo ainda não tem responsável. A tela de expedição só abre pedido com
+responsável, então o tipo dela é <code>NonNullable&lt;Pedido['responsavel']&gt;</code> — que é
+<code>Exclude&lt;string | null, null | undefined&gt;</code>, ou simplesmente <code>string</code>. É a mesma
+ferramenta, com um nome que diz a intenção.</p>
+
+<div class="table-wrap">
+<table class="ref">
+<thead><tr><th>Tipo</th><th>Opera sobre</th><th>Exemplo</th><th>Resultado</th></tr></thead>
+<tbody>
+<tr><td><code>Exclude</code></td><td>membros de união</td><td><code>Exclude&lt;Status, 'cancelado'&gt;</code></td><td><code>'novo' | 'pago' | 'enviado'</code></td></tr>
+<tr><td><code>Extract</code></td><td>membros de união</td><td><code>Extract&lt;Status, 'novo' | 'pago'&gt;</code></td><td><code>'novo' | 'pago'</code></td></tr>
+<tr><td><code>Omit</code></td><td>propriedades de objeto</td><td><code>Omit&lt;Produto, 'custo'&gt;</code></td><td>as outras propriedades</td></tr>
+<tr><td><code>Pick</code></td><td>propriedades de objeto</td><td><code>Pick&lt;Produto, 'nome'&gt;</code></td><td>só <code>nome</code></td></tr>
+<tr><td><code>NonNullable</code></td><td><code>null</code> e <code>undefined</code></td><td><code>NonNullable&lt;string | null&gt;</code></td><td><code>string</code></td></tr>
+<tr><td><code>Exclude&lt;T, never&gt;</code></td><td>união inteira</td><td><code>Exclude&lt;Status, never&gt;</code></td><td><code>Status</code>, sem mudança</td></tr>
+</tbody>
+</table>
+</div>
+<p>A última linha parece inútil e não é: ela mostra que <code>never</code> não casa com nada, então nada é
+removido. Saber os dois extremos — <code>never</code> que remove tudo e <code>never</code> que não remove nada,
+dependendo do lado em que está — é o que permite prever o resultado sem executar o código.</p>
+
+<h2>9. Os limites: primitivo não é união</h2>
+<p>Exclude e Extract só fazem sentido quando o primeiro parâmetro é uma união. Se você aplica em
+<code>string</code>, o resultado é <code>string</code>: <code>Exclude&lt;string, 'ana'&gt;</code> não é “texto
+menos a palavra ana”, é o próprio <code>string</code>, porque <code>string</code> não é atribuível a
+<code>'ana'</code> e por isso não é descartado. O compilador não levanta a mão: aceita e segue. É um dos poucos
+casos em que o tipo faz algo diferente do que o nome sugere, e por isso vale testar antes de confiar.</p>
+<p>O segundo limite é que a comparação é estrutural. Em uniões de objetos, dois membros com a mesma forma são
+tratados como o mesmo tipo, e o Exclude pode remover os dois de uma vez. Se <code>Pagamento</code> tivesse
+<code>{ tipo: 'dinheiro'; valor: number }</code> e <code>{ tipo: 'pix'; valor: number }</code>, um
+<code>Exclude</code> com um critério largo demais removeria as duas variantes. Quando a união é discriminada por
+um campo literal, esse campo é o critério seguro.</p>
+<p>O terceiro limite é de leitura: o tipo derivado não tem nome nas mensagens de erro. Se você usar
+<code>Exclude&lt;Status, 'cancelado'&gt;</code> direto em cinco lugares, cada erro vai imprimir a expressão
+inteira. Dê um nome ao resultado — <code>type StatusAtivo = Exclude&lt;...&gt;</code> — e o erro passa a ser
+curto. O hábito que você já viu nas outras aulas vale aqui também: derivar é bom, derivar sem nome é confuso.</p>
+
+<pre class="term">$ node dist/main.js
+
+status aceitos: novo, pago, enviado
+fila de logística: enviado
+</pre>
+<p>A saída acima vem de um código em que <code>StatusAtivo</code> é o Status sem o cancelado e a fila de
+logística é um <code>Extract</code> com dois literais. Nenhuma verificação em tempo de execução: o programa só
+imprime o que foi colocado na lista, e a garantia é que a lista não aceita valor fora do conjunto. Tipo trabalha
+enquanto você escreve; a saída é a mesma de sempre.</p>
+
+<h2>10. Onde isso aparece em código de verdade</h2>
+<p>Três lugares concentram o uso dessas ferramentas. O primeiro é status e estado: pedido, pagamento, assinatura,
+processo. Cada tela ou função declara o subconjunto que aceita, e o tipo derivado garante que ninguém invente um
+estado no meio do caminho. O segundo é evento ou ação: uma união de nomes de evento, com as telas assinando só os
+que lhes interessam. O terceiro é formulário: campos obrigatórios de um lado, opcionais do outro, derivados do
+mesmo tipo original.</p>
+<p>Em todos os três, a regra é a mesma: uma união de origem, derivada em pedaços. O ganho não é escrever menos —
+é que o compilador passa a cobrar quando um membro novo aparece. Você acrescenta <code>'estornado'</code> em
+<code>Status</code> e o compilador pergunta o que fazer com ele em cada <code>switch</code> que não tem
+<code>default</code>, em cada <code>Exclude</code> que não o menciona, em cada função que precisa lidar com o
+caso novo. Isso é o que se compra com tipo derivado.</p>
+<p>E o custo é o de sempre: cadeias longas ficam ilegíveis. <code>Exclude&lt;Extract&lt;Status, ...&gt;, ...&gt;</code>
+é um quebra-cabeça. Se a derivação passar de duas camadas, dê nome e escreva um comentário de uma linha.
+TypeScript não premia tipo curto; premia tipo que a próxima pessoa entende.</p>
+
+<div class="table-wrap">
+<table class="ref">
+<thead><tr><th>Diagnóstico</th><th>O que quer dizer</th><th>Conserto</th></tr></thead>
+<tbody>
+<tr><td><code>TS2322</code> citando o alias</td><td>o valor não pertence ao subconjunto derivado</td><td>use um membro que ficou, ou mude o Exclude</td></tr>
+<tr><td><code>TS2322</code> citando <code>never</code></td><td>o critério removeu tudo</td><td>troque <code>string</code> por literais específicos</td></tr>
+<tr><td><code>TS2339</code> após o Extract</td><td>a variante selecionada não tem essa propriedade</td><td>confira qual variante o critério escolheu</td></tr>
+<tr><td><code>TS2345</code></td><td>o argumento não está no subconjunto</td><td>o valor é de um estado que a função não aceita</td></tr>
+<tr><td><code>TS2344</code></td><td>restrição não satisfeita</td><td>aparece quando o segundo parâmetro precisa ser chave</td></tr>
+<tr><td><code>TS2678</code></td><td>o <code>case</code> compara com algo fora da união</td><td>o estado foi removido do tipo por um Exclude</td></tr>
+</tbody>
+</table>
+</div>
+<p>O penúltimo e o último são primos: os dois dizem que o valor não está no conjunto que o tipo descreve. Quando
+aparecerem, olhe o tipo da variável do <code>switch</code> antes de olhar o <code>case</code>. É comum o
+<code>case</code> estar certo e o tipo ter sido estreitado por um Exclude que alguém escreveu três aulas
+atrás.</p>
+
+<div class="cenario">
+<p class="cen-titulo">O pedido cancelado na fila de despacho</p>
+<p>A tela de logística recebia o tipo <code>Status</code> inteiro e filtrava em tempo de execução com um
+<code>if (status !== 'cancelado')</code>. Um dia a condição foi invertida em uma refatoração e ninguém percebeu. O
+tipo <code>Exclude&lt;Status, 'cancelado'&gt;</code> teria impedido a variável de receber o valor, e o erro
+apareceria na hora da refatoração, não no dia da entrega.</p>
+</div>
+
+<div class="cenario">
+<p class="cen-titulo">A tela que aceitava boleto</p>
+<p>O serviço de pagamento só trabalhava com dinheiro, pix e cartão. Alguém digitou <code>'boleto'</code> em um
+teste manual e a tela exibiu o pedido como pago, sem cobrança nenhuma. Com a união <code>Pagamento</code> usada no
+tipo do formulário, o valor nunca teria passado da compilação; com <code>string</code>, passa sempre.</p>
+</div>
+
+<div class="cenario">
+<p class="cen-titulo">O Exclude que apagou a união</p>
+<p>Uma tentativa de “tirar os status de texto” virou <code>Exclude&lt;Status, string&gt;</code> e o tipo ficou
+<code>never</code>. O erro seguinte dizia que <code>'novo'</code> não era atribuível a <code>never</code>, e a
+equipe perdeu uma tarde procurando um <code>never</code> que não existia no código. A pista era o parágrafo
+anterior: <code>string</code> engole todos os literais.</p>
+</div>
+
+<div class="exercise">
+<p class="ex-titulo">Complete os tipos</p>
+<div class="ex-code">type Status = 'novo' | 'pago' | 'enviado' | 'cancelado';
+
+// todos menos o cancelado
+type Ativo = <input data-answer="Exclude&lt;Status, 'cancelado'&gt;|Exclude&lt;Status, &quot;cancelado&quot;&gt;">;
+
+// só os dois primeiros
+type Inicial = <input data-answer="Extract&lt;Status, 'novo' | 'pago'&gt;|Extract&lt;Status, &quot;novo&quot; | &quot;pago&quot;&gt;">;
+
+// de uma união com null, o texto sem null
+type Responsavel = <input data-answer="NonNullable&lt;string | null&gt;">;</div>
+<p class="ex-dica">Dica: para remover membros, o primeiro parâmetro é a união e o segundo é o que sai; para
+selecionar, o segundo é o que fica. Para tirar <code>null</code> e <code>undefined</code>, existe um utility type
+com nome próprio.</p>
+</div>
+
+<div class="mc" data-answer="3"><p class="mc-q">1. Qual é o resultado de <code>Extract&lt;'a' | 'b' | 'c',
+'b'&gt;</code>?</p>
+<label><input type="radio" name="q1"> <code>'a' | 'c'</code></label>
+<label><input type="radio" name="q1"> <code>'a' | 'b' | 'c'</code></label>
+<label><input type="radio" name="q1"> <code>'b'</code></label>
+</div>
+<div class="mc" data-answer="2"><p class="mc-q">2. O que <code>Exclude&lt;'a' | 'b', string&gt;</code>
+devolve?</p>
+<label><input type="radio" name="q2"> <code>'a' | 'b'</code>, porque nenhum é <code>string</code></label>
+<label><input type="radio" name="q2"> <code>never</code>, porque os dois literais são atribuíveis a
+<code>string</code></label>
+<label><input type="radio" name="q2"> <code>string</code>, sem os literais</label>
+</div>
+<div class="mc" data-answer="1"><p class="mc-q">3. Para tirar a propriedade <code>custo</code> de um objeto
+<code>Produto</code>, o tipo certo é…</p>
+<label><input type="radio" name="q3"> <code>Omit&lt;Produto, 'custo'&gt;</code>, porque a operação é em
+propriedades</label>
+<label><input type="radio" name="q3"> <code>Exclude&lt;Produto, 'custo'&gt;</code>, porque custo é um membro</label>
+<label><input type="radio" name="q3"> <code>Extract&lt;Produto, 'custo'&gt;</code>, porque quer manter o resto</label>
+</div>
+
+<h2>Resumo</h2>
+<p><code>Exclude&lt;T, U&gt;</code> devolve os membros de T que não são atribuíveis a U e
+<code>Extract&lt;T, U&gt;</code> devolve os que são. Os dois são tipos condicionais distributivos: cada membro da
+união é testado sozinho, quem é descartado vira <code>never</code> e <code>never</code> desaparece na união. A
+comparação é por atribuibilidade, então <code>string</code> engole todos os literais de texto e o resultado vira
+<code>never</code> — o erro típico daí é “not assignable to never”. Eles operam em membros de união, não em
+propriedades de objeto (isso é Omit e Pick), e em primitivo não fazem nada: <code>Exclude&lt;string, 'ana'&gt;</code>
+é <code>string</code>. Com união discriminada, o critério pode ser só o campo literal, como
+<code>{ tipo: 'pix' }</code>. Dê nome ao resultado para o erro ficar legível, e use o <code>never</code> de
+propósito no <code>default</code> do <code>switch</code> para provar que todos os casos foram tratados. Na próxima
+aula você remove <code>null</code> e <code>undefined</code> com <code>NonNullable</code> e descobre o tipo de
+retorno de uma função com <code>ReturnType</code>.</p>
+
+<div class="pager"></div>
+</div>
+</main>
+</div>
+
+<script src="assets/site.js"></script>
+</body>
+</html>

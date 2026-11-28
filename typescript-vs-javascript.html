@@ -1,0 +1,460 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>TypeScript e JavaScript | Guia TypeScript</title>
+<meta name="description" content="TypeScript e JavaScript lado a lado: tipagem estática e dinâmica, o que muda no arquivo e no build, como usar bibliotecas JS e como migrar sem parar a loja.">
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="assets/style.css">
+<script>(function(){try{var t=localStorage.getItem("tema");if(t)document.documentElement.setAttribute("data-theme",t);}catch(e){}})();</script>
+</head>
+<body>
+<div class="layout">
+<nav class="sidebar" id="sidebar" aria-label="Tópicos"></nav>
+<main class="main">
+<div class="content">
+<div class="pager"></div>
+
+<h1>TypeScript e <span class="hl">JavaScript</span></h1>
+<p class="intro">A Ana tem dois arquivos abertos no editor: <code>loja.js</code>, escrito há dois anos, e
+<code>loja.ts</code>, a versão que ela começou ontem. Os dois fazem a mesma coisa — somam preços, calculam
+desconto, imprimem o total — e os dois terminam em JavaScript no fim das contas. A diferença está no
+caminho: um aceita qualquer coisa e só descobre o problema na hora de rodar; o outro é conferido antes.
+Nesta aula você vê os dois lado a lado, entende o que é tipagem dinâmica e tipagem estática na prática, e
+aprende a conviver com bibliotecas JavaScript dentro de um projeto TypeScript.</p>
+
+<div class="note">
+<strong>Você vai aprender</strong>
+<ul>
+  <li>O que é tipagem dinâmica e o que é tipagem estática — sem definição de dicionário.</li>
+  <li>As diferenças concretas entre um arquivo <code>.js</code> e um <code>.ts</code>, linha por linha.</li>
+  <li>O que o JavaScript emitido tem a ver com o JavaScript que você escreveria à mão.</li>
+  <li>Como usar uma biblioteca que não tem tipos, e o que fazer com o erro <code>TS7016</code>.</li>
+  <li>Como migrar um projeto aos poucos com <code>allowJs</code>, <code>checkJs</code> e <code>@ts-check</code>.</li>
+  <li>Em que situações o JavaScript puro continua sendo a escolha certa.</li>
+</ul>
+</div>
+
+<h2>1. Os dois arquivos da Ana, lado a lado</h2>
+<p>O <code>loja.js</code> da Ana começa assim: <code>const precos = [4.5, 7, 12];</code>. O
+<code>loja.ts</code> começa assim: <code>const precos: number[] = [4.5, 7, 12];</code>. Fora os dois pontos
+e a palavra <code>number</code>, o texto é idêntico. Aliás, é literalmente o mesmo arquivo: se ela renomear
+o <code>.js</code> para <code>.ts</code> e não mexer em mais nada, o editor vai aceitar — e o compilador
+também, com uma condição que você vê na seção 6.</p>
+<p>A diferença aparece na segunda semana, quando alguém acrescenta um item vindo da planilha. No
+<code>.js</code>, nada acontece: o array aceita <code>'12'</code> e a conta vira <code>11.512</code>. No
+<code>.ts</code>, o editor pinta a linha de vermelho antes mesmo de você salvar, e o <code>tsc</code>
+recusa. É a mesma linguagem, o mesmo operador <code>+</code>, o mesmo resultado em tempo de execução — mas
+um dos arquivos tem uma descrição do que é aceitável, e o outro não.</p>
+<p>Vale dizer desde já o que <em>não</em> muda: <code>console.log</code>, <code>Array</code>,
+<code>JSON</code>, <code>Date</code>, promessas, <code>async</code>/<code>await</code>, o modelo de objetos,
+o laço <code>for</code>, o <code>this</code>. O TypeScript não tem biblioteca padrão própria nem jeito
+próprio de fazer as coisas. Quem chega de outra linguagem compilada costuma esperar uma sintaxe diferente
+para tudo e se surpreende: é JavaScript, com etiquetas.</p>
+
+<h2>2. Tipagem dinâmica: quem manda é o valor</h2>
+<p>Em JavaScript, o tipo pertence ao <em>valor</em>, não à variável. Uma variável declarada com
+<code>let</code> pode guardar um número hoje e um texto amanhã, e isso não é erro: é a linguagem
+funcionando como foi projetada. Quem lê o código descobre o tipo olhando o que está guardado naquele
+momento, e o motor descobre na hora de executar cada operação. Essa é a definição de tipagem dinâmica.</p>
+<p>O lado bom é a flexibilidade. A função da Ana que formata preço aceita número, texto ou até
+<code>null</code> e se vira com <code>String(valor)</code>. O lado ruim aparece quando o valor é de um tipo
+que ninguém previu: <code>'3' + 1</code> devolve <code>'31'</code>, não <code>4</code>;
+<code>[4.5, 7, '12'].reduce(...)</code> cola texto no meio da soma; <code>undefined.toFixed(2)</code>
+derruba o programa com uma exceção. Nenhum desses casos é exótico — são todos bugs de loja.</p>
+<p>O ponto central é <em>quando</em> a linguagem sabe o tipo. Em JavaScript, ela só sabe no instante em que
+executa a linha. Antes disso, o tipo é uma suposição de quem leu o código. E suposição de leitor humano é
+justamente o que falha às sete da noite, com fila no balcão.</p>
+<p>Uma consequência prática: em JavaScript, o teste de tipo em tempo de execução é o
+<code>typeof</code>, que devolve <code>'string'</code>, <code>'number'</code>, <code>'object'</code> e
+pouco mais. Ele não distingue um <code>Produto</code> de um <code>Cliente</code>, porque a diferença entre
+esses tipos só existe no papel. Quem precisa dessa distinção em execução escreve uma checagem própria — um
+campo marcador, por exemplo.</p>
+
+<h2>3. Tipagem estática: quem manda é a declaração</h2>
+<p>Em TypeScript, a variável também ganha um tipo — um tipo que vem da anotação que você escreveu ou da
+inferência do compilador sobre o valor inicial. Depois disso, a variável aceita só aquele tipo até sair do
+escopo. <code>const precos: number[]</code> nunca vai receber <code>'12'</code>, e o compilador garante
+isso antes de qualquer linha rodar. A essa altura, o tipo deixou de ser suposição e virou contrato
+verificado.</p>
+<p>Essa mudança tem um efeito que surpreende: o erro passa a ser encontrado no lugar onde você escreveu,
+não no lugar onde o valor foi usado. Quando a Ana chama <code>total(precos)</code> com um array que tem
+texto dentro, o compilador aponta a linha do array, não o <code>NaN</code> que apareceria três telas
+depois. Quanto mais longe o erro viaja antes de estourar, mais caro ele fica — e tipagem estática é,
+basicamente, uma máquina de encurtar essa viagem.</p>
+<p>Cuidado com uma confusão comum: estático não quer dizer imutável. <code>let total: number = 0</code>
+pode mudar de valor quantas vezes você quiser; o que não muda é o tipo. Estático quer dizer “decidido
+antes de rodar”, não “congelado”.</p>
+
+<div class="table-wrap">
+<table class="ref">
+<thead><tr><th>Aspecto</th><th>JavaScript</th><th>TypeScript</th></tr></thead>
+<tbody>
+<tr><td>extensão do arquivo</td><td><code>.js</code></td><td><code>.ts</code> (e <code>.tsx</code> com JSX)</td></tr>
+<tr><td>tipos</td><td>do valor, descobertos ao rodar</td><td>da declaração, conferidos antes</td></tr>
+<tr><td>quem executa</td><td>direto no Node ou no navegador</td><td>o <code>.js</code> emitido pelo <code>tsc</code></td></tr>
+<tr><td>erro de tipo</td><td>vira bug em execução, se aparecer</td><td>vira diagnóstico na linha</td></tr>
+<tr><td>build</td><td>nenhum</td><td>uma etapa de compilação</td></tr>
+<tr><td>bibliotecas</td><td>funcionam como são</td><td>precisam de tipos (<code>@types</code> ou <code>.d.ts</code>)</td></tr>
+<tr><td>custo de entrada</td><td>zero</td><td>instalar Node + TypeScript e aprender a ler diagnósticos</td></tr>
+</tbody>
+</table>
+</div>
+
+<h2>4. As diferenças que você sente no primeiro dia</h2>
+<p>A primeira diferença é o <strong>arquivo a mais</strong>. Depois de compilar, existem dois arquivos com o
+mesmo nome e extensões diferentes: <code>loja.ts</code>, que você edita, e <code>loja.js</code>, que roda.
+Editar o <code>.js</code> é perder tempo: a próxima compilação sobrescreve. Por isso os projetos costumam
+mandar esse <code>.js</code> para uma pasta separada, como <code>dist</code>, o que a aula de
+<code>tsconfig</code> mostra.</p>
+<p>A segunda é o <strong>tempo de espera</strong>. Em JavaScript, salvar e rodar é instantâneo. Em
+TypeScript, existe uma etapa entre as duas coisas — no começo você roda o comando na mão; depois configura
+o modo de observação, que recompila sozinho a cada salvamento. Em projetos pequenos a compilação leva menos
+de um segundo, e ninguém percebe.</p>
+<p>A terceira é a <strong>mensagem em inglês</strong> quando algo não bate. Em troca, você recebe algo que o
+JavaScript não dá: o editor sabendo o que existe e o que não existe. Digitar <code>produto.</code> e ver a
+lista de propriedades reais, ou passar o mouse e ler “<code>string | null</code>”, muda o dia de trabalho
+mais do que qualquer recurso de linguagem. Quem migra costuma dizer que o ganho não está em compilar, está
+em não precisar abrir o arquivo do vizinho para lembrar o nome do campo.</p>
+
+<h2>5. O que o compilador cobra e o JavaScript perdoa</h2>
+<p>Existe uma lista curta de coisas que o JavaScript aceita sem piscar e o TypeScript, com
+<code>strict</code>, recusa na hora. Chamar uma função com menos argumentos do que ela pede. Passar texto
+onde a função espera número — o caso clássico que imprime <code>31</code> em vez de <code>4</code>.
+Acessar uma propriedade que não existe no objeto. Usar um valor que pode ser <code>null</code> sem conferir
+antes. Devolver <code>undefined</code> de uma função declarada como retorno de número.</p>
+<p>Nenhuma dessas coisas é ilegal em JavaScript: todas rodam, e algumas até dão o resultado esperado por
+coincidência. É por isso que a frase “mas funciona” não convence ninguém que já depurou produção. O
+TypeScript não está dizendo que o programa vai explodir; está dizendo que ele depende de uma coincidência,
+e que a coincidência não está escrita em lugar nenhum.</p>
+<p>Também é importante notar o que o compilador <em>não</em> cobra: se o desconto é 10% ou 15%, se o
+imposto incide antes ou depois, se a promoção vale para pão. Nada disso é tipo; é regra de negócio. O
+TypeScript deixa o programa internamente coerente, não correto. A diferença entre essas duas palavras é o
+assunto de metade das reuniões de revisão de código.</p>
+
+<h2>6. Todo JavaScript é TypeScript, mas nem todo TypeScript é JavaScript</h2>
+<p>A afirmação da seção anterior tem uma direção só. Um arquivo <code>.js</code> renomeado para
+<code>.ts</code> é aceito, porque a sintaxe do JavaScript é um subconjunto da sintaxe do TypeScript. Mas o
+contrário não vale: <code>const preco: number = 4.5</code> é TypeScript e não é JavaScript válido — se
+você entregar essa linha a um navegador, ele reclama de sintaxe. O tipo é a parte que não existe no
+destino.</p>
+<p>Daí a regra mental que resolve quase tudo: <strong>o TypeScript é um formato de origem; o JavaScript é o
+formato de entrega</strong>. Você escreve <code>.ts</code>, entrega <code>.js</code>. O navegador do
+cliente nunca vê a anotação, nunca vê a <code>interface</code>, nunca vê o <code>enum</code>. Vê
+JavaScript, do mesmo jeito que veria se você tivesse escrito à mão.</p>
+<p>Por isso não existe “rodar TypeScript no navegador”. Existe rodar o JavaScript que o TypeScript gerou. E
+por isso a compatibilidade é total: qualquer ambiente que aceite JavaScript — um navegador antigo, o Node
+de um servidor, um aplicativo embutido — aceita o resultado. Se o compilador estiver configurado para um
+alvo moderno, como <code>ES2022</code>, ele preserva a sintaxe nova; se estiver para <code>ES5</code>, ele
+reescreve até <code>const</code> em <code>var</code>. Essa conversa é o assunto da aula de
+<code>tsc</code>.</p>
+
+<h2>7. Usando bibliotecas JavaScript: @types e arquivos .d.ts</h2>
+<p>O projeto da Ana usa <code>lodash</code> para agrupar as vendas por dia. A biblioteca é JavaScript puro,
+escrita muito antes do TypeScript existir, e o compilador não sabe nada sobre ela. Ao importar, ele reclama
+com <code>TS7016</code>: “Could not find a declaration file for module 'lodash'”. Repare que ele não diz
+que a biblioteca está errada — diz que ninguém descreveu os tipos dela.</p>
+<p>A solução mais comum é instalar o pacote de tipos: <code>npm i --save-dev @types/lodash</code>. Esses
+pacotes vivem no repositório DefinitelyTyped e contêm só arquivos <code>.d.ts</code> — declarações, sem
+código. O compilador lê as declarações, passa a conferir o seu uso e continua emitindo o mesmo
+<code>.js</code>. Nenhuma linha da biblioteca é alterada.</p>
+<p>Quando não existe <code>@types</code>, restam duas saídas honestas: escrever um <code>.d.ts</code>
+mínimo, declarando só as funções que você usa, ou aceitar <code>any</code> naquele ponto com
+<code>declare module 'nome'</code>. As duas são piores que tipos de verdade e melhores que espalhar
+<code>any</code> pelo projeto inteiro. O que não funciona é fingir que o problema não existe: sem tipos, o
+primeiro erro de uso passa batido, e você descobre na tela do caixa.</p>
+
+<pre class="term">$ npx tsc --noEmit
+
+src/relatorio.ts:1:20 - error TS7016: Could not find a declaration file for module 'lodash'.
+  Try `npm i --save-dev @types/lodash` if it exists or add a new declaration (.d.ts) file
+  containing `declare module 'lodash';`.
+
+Found 1 error in src/relatorio.ts:1
+</pre>
+<p>A mensagem já entrega o conserto, o que é uma cortesia dos mantenedores. Vale ler com atenção: ela cita
+as duas saídas — instalar <code>@types/lodash</code> ou criar um <code>.d.ts</code>. Na dúvida, tente o
+pacote de tipos primeiro: alguém já descreveu aquela biblioteca, provavelmente melhor do que você faria
+hoje.</p>
+
+<dl class="anatomy">
+<dt>loja.js</dt>
+<dd>JavaScript puro. Roda direto, não passa por compilação. Pode ser conferido também, com
+<code>checkJs</code>, mas o tipo só existe nos comentários.</dd>
+<dt>loja.ts</dt>
+<dd>O arquivo de origem do TypeScript: JavaScript com anotações. Não roda em navegador nenhum sem
+compilar.</dd>
+<dt>index.d.ts</dt>
+<dd>Só declarações — nada de código executável. É como uma biblioteca JavaScript conta ao compilador quais
+são os tipos dela.</dd>
+<dt>@types/alguma-coisa</dt>
+<dd>Pacote publicado no npm só com arquivos <code>.d.ts</code>, mantido pela comunidade no DefinitelyTyped.
+Instala-se como dependência de desenvolvimento.</dd>
+<dt>// @ts-check</dt>
+<dd>Comentário no topo de um <code>.js</code> que liga a conferência de tipos só naquele arquivo. É a
+porta de entrada da migração.</dd>
+<dt>any</dt>
+<dd>O tipo que desliga a conferência. Aparece quando o compilador não sabe nada sobre um valor — e é o
+buraco por onde os erros passam.</dd>
+</dl>
+
+<h2>8. Migrando aos poucos: allowJs, checkJs e @ts-check</h2>
+<p>Nenhuma loja pode parar três dias para reescrever o sistema. A migração real é feita em degraus, e o
+TypeScript foi projetado para isso. O primeiro degrau é deixar arquivos <code>.js</code> e <code>.ts</code>
+convivendo no mesmo projeto, com <code>"allowJs": true</code> no <code>tsconfig.json</code>. Nada precisa
+ser renomeado no primeiro dia; o compilador simplesmente passa a aceitar os dois formatos e emite os
+dois.</p>
+<p>O segundo degrau é conferir os <code>.js</code> também, com <code>"checkJs": true</code> — no arquivo
+inteiro — ou com o comentário <code>// @ts-check</code> no topo de um arquivo só. Aí o compilador começa a
+reclamar do JavaScript antigo, e você decide o que conserta. É comum começar pelo arquivo que mais dói, o
+que calcula dinheiro.</p>
+<p>O terceiro degrau é renomear um arquivo por vez para <code>.ts</code>, começando pelos que não têm
+dependências. Cada renomeação é um commit pequeno, testável, reversível. Em duas semanas a Ana migrou o
+carrinho e o cálculo de total; o cadastro de cliente ficou para depois, e o sistema nunca parou. Essa
+ordem — aceitar, conferir, renomear — é a mesma que os times grandes usam, só em escala maior.</p>
+
+<div class="table-wrap">
+<table class="ref">
+<thead><tr><th>Arquivo ou opção</th><th>O que faz</th><th>Quando usar</th></tr></thead>
+<tbody>
+<tr><td><code>loja.ts</code></td><td>origem com anotações, conferida pelo <code>tsc</code></td><td>código novo, conta de dinheiro, dado de cliente</td></tr>
+<tr><td><code>loja.js</code></td><td>JavaScript puro, roda sem etapa de build</td><td>script descartável, snippet de teste</td></tr>
+<tr><td><code>"allowJs": true</code></td><td>aceita <code>.js</code> e <code>.ts</code> no mesmo projeto</td><td>primeiro degrau da migração</td></tr>
+<tr><td><code>"checkJs": true</code></td><td>confere os <code>.js</code> como se fossem tipados</td><td>quando você quer achar bug no código antigo</td></tr>
+<tr><td><code>// @ts-check</code></td><td>liga a conferência só naquele arquivo</td><td>experimentar sem tocar no projeto</td></tr>
+<tr><td><code>index.d.ts</code></td><td>descreve os tipos de uma biblioteca</td><td>quando não existe pacote <code>@types</code></td></tr>
+</tbody>
+</table>
+</div>
+
+<h2>9. Onde o JavaScript ainda ganha</h2>
+<p>Seria desonesto dizer que TypeScript é sempre melhor. Para um script de vinte linhas que lê um CSV e
+imprime um relatório, a etapa de compilação é peso morto: você ganha pouco e paga em configuração. Para
+quem está aprendendo a programar, a mensagem de erro em inglês pode atrapalhar mais do que ajudar. E para
+um protótipo que vai ser jogado fora em dois dias, anotar tipo é investimento sem retorno.</p>
+<p>Também há ambientes em que a compilação não é opcional, mas incomoda: um snippet colado no console do
+navegador, uma função de página HTML solta, um teste rápido de API. Nesses casos o JavaScript é a
+ferramenta certa, e não há vergonha nenhuma nisso.</p>
+<p>O critério honesto é o tempo de vida do código. Se ele vai ser lido por outra pessoa, ou por você daqui
+a um mês, os tipos pagam o próprio custo rapidamente. Se ele morre hoje, não pagam. A loja da Ana tem
+código dos dois tipos, e é assim em quase todo projeto real — a decisão não é ideológica, é por arquivo.</p>
+
+<h2>10. O checklist da Ana para escolher</h2>
+<p>Antes de abrir um arquivo novo, a Ana faz quatro perguntas. A primeira: esse código vai calcular dinheiro
+ou lidar com dado de cliente? Se sim, TypeScript, sem discussão — erro de conta custa caro e o compilador
+pega a maioria antes do caixa. A segunda: alguém além de mim vai mexer nisso? Se sim, os tipos são a
+documentação que não envelhece, porque o compilador a cobra.</p>
+<p>A terceira: isso é um script descartável de uma tarde? Se sim, JavaScript resolve, e a etapa de build só
+atrapalha. A quarta: a biblioteca principal tem tipos? Se não tem e não há <code>@types</code>, o custo
+sobe, e talvez valha a pena manter esse pedaço em <code>.js</code> com <code>checkJs</code> desligado —
+desde que ele fique isolado.</p>
+<p>Respondidas as quatro, a decisão fica fácil e para de virar briga de time. O que não funciona é misturar
+critérios: exigir tipos em todo lugar e reclamar da verbosidade, ou dispensar tipos em todo lugar e
+reclamar do bug que chegou no cliente. O TypeScript não pede fidelidade; pede critério.</p>
+
+<div class="tryts" data-goal="ok:;;js:function precoComDesconto(preco, desconto)">
+  <p class="try-task">A função devolve número, mas foi anotada como texto. Corrija a anotação de retorno e
+  compare: no painel, o JavaScript emitido é o mesmo do arquivo <code>.js</code> que a Ana escreveria —
+  sem nenhum tipo.</p>
+<pre class="ts">function precoComDesconto(preco: number, desconto: number): string {
+  return preco - desconto;
+}
+
+console.log(precoComDesconto(10, 2));
+</pre>
+<pre class="out">
+diagnósticos
+  TS2322 · linha 2, coluna 3 · Type 'number' is not assignable to type 'string'.
+js emitido
+  "use strict";
+  function precoComDesconto(preco, desconto) {
+      return preco - desconto;
+  }
+  console.log(precoComDesconto(10, 2));
+rodou
+  8
+</pre>
+<pre class="solucao">function precoComDesconto(preco: number, desconto: number): number {
+  return preco - desconto;
+}
+
+console.log(precoComDesconto(10, 2));
+</pre>
+</div>
+
+<div class="tryts" data-goal="nao:TS7006;;rodou:Total: 11.5">
+  <p class="try-task">Este é o arquivo <code>.js</code> antigo da Ana, renomeado para <code>.ts</code>. Ele
+  roda, mas o modo estrito reclama de três parâmetros sem tipo. Descreva o item e a lista para o painel
+  ficar sem <code>TS7006</code>, mantendo o total em <code>11.5</code>.</p>
+<pre class="ts">const itens = [{ nome: 'Café', preco: 4.5 }, { nome: 'Pão', preco: 7 }];
+
+function total(lista) {
+  return lista.reduce((soma, item) =&gt; soma + item.preco, 0);
+}
+
+console.log('Total: ' + total(itens));
+</pre>
+<pre class="out">
+diagnósticos
+  TS7006 · linha 3, coluna 16 · Parameter 'lista' implicitly has an 'any' type.
+  TS7006 · linha 4, coluna 24 · Parameter 'soma' implicitly has an 'any' type.
+  TS7006 · linha 4, coluna 30 · Parameter 'item' implicitly has an 'any' type.
+js emitido
+  "use strict";
+  const itens = [{ nome: 'Café', preco: 4.5 }, { nome: 'Pão', preco: 7 }];
+  function total(lista) {
+      return lista.reduce((soma, item) =&gt; soma + item.preco, 0);
+  }
+  console.log('Total: ' + total(itens));
+rodou
+  Total: 11.5
+</pre>
+<pre class="solucao">type Item = { nome: string; preco: number };
+
+const itens: Item[] = [{ nome: 'Café', preco: 4.5 }, { nome: 'Pão', preco: 7 }];
+
+function total(lista: Item[]) {
+  return lista.reduce((soma, item) =&gt; soma + item.preco, 0);
+}
+
+console.log('Total: ' + total(itens));
+</pre>
+</div>
+
+<div class="tryts" data-goal="erro:TS2345;;texto:Argument of type 'string'">
+  <p class="try-task">Agora provoque o erro que o JavaScript nunca daria: chame <code>somarEstoque</code>
+  com <code>'3'</code> entre aspas. O painel mostra <code>TS2345</code> — e a seção “rodou” revela o que o
+  JavaScript faria com esse valor.</p>
+<pre class="ts">function somarEstoque(quantidade: number): number {
+  return quantidade + 1;
+}
+
+console.log(somarEstoque(3));
+</pre>
+<pre class="out">
+diagnósticos
+  nenhum — compila sem erro
+js emitido
+  "use strict";
+  function somarEstoque(quantidade) {
+      return quantidade + 1;
+  }
+  console.log(somarEstoque(3));
+rodou
+  4
+</pre>
+<pre class="solucao">function somarEstoque(quantidade: number): number {
+  return quantidade + 1;
+}
+
+console.log(somarEstoque('3'));
+</pre>
+</div>
+
+<h2>11. O que o Node faz com o arquivo emitido</h2>
+<p>Vale ver o caminho completo uma vez, porque ele desfaz a ilusão de que o TypeScript “roda”. A Ana salva
+<code>src/loja.ts</code>. O <code>tsc</code> lê, confere e grava <code>dist/loja.js</code>. O Node executa
+<code>dist/loja.js</code>. Em nenhum momento existe um interpretador de TypeScript: existem um compilador e
+um runtime de JavaScript, ligados por um arquivo gerado.</p>
+<p>Isso explica por que o <code>package.json</code> de um projeto TypeScript costuma ter um script de build
+e um de execução, e por que o arquivo gerado não entra no controle de versão. É também o motivo de o erro
+de tipo não aparecer no log do servidor em produção: em produção, o que existe é o <code>.js</code>, e ele
+não tem tipos para conferir.</p>
+<p>Nas caixas deste guia o caminho é o mesmo, só que instantâneo: o painel compila e roda ali mesmo. O
+bloco “diagnósticos” é a etapa do <code>tsc</code>; o “js emitido” é o <code>dist/loja.js</code>; o
+“rodou” é o Node executando. Três colunas, três momentos — e é lendo as três juntas que o modelo entra na
+cabeça.</p>
+
+<div class="cenario">
+<p class="cen-titulo">O erro sumiu do editor e apareceu no build</p>
+<p>O editor da Ana mostrava o arquivo limpo, mas o <code>npm run build</code> acusava dez erros. A causa:
+o VS Code estava usando a versão de TypeScript que vem embutida nele, mais antiga que a do projeto, e com
+configuração própria. O conserto é apontar o editor para a versão da pasta <code>node_modules</code>, no
+comando “TypeScript: Select TypeScript Version”. Enquanto isso não acontece, vale confiar no terminal: é
+ele que publica.</p>
+</div>
+
+<div class="cenario">
+<p class="cen-titulo">A biblioteca nova não tinha tipos</p>
+<p>Para gerar etiquetas em PDF, a Ana instalou uma biblioteca antiga, sem <code>@types</code>. O build
+quebrou com <code>TS7016</code>. Ela escreveu um <code>pdf.d.ts</code> de seis linhas declarando as duas
+funções que usava, e o projeto voltou a compilar com conferência naquele ponto. Escrever dez linhas de
+declaração é mais barato que abandonar a biblioteca — e muito mais barato que depurar um
+<code>undefined</code> em produção.</p>
+</div>
+
+<div class="cenario">
+<p class="cen-titulo">Metade do time queria ficar no JavaScript</p>
+<p>A discussão durou uma semana e terminou num acordo por arquivo: o cálculo de preço e o carrinho viram
+<code>.ts</code>; os scripts de importação de planilha ficam <code>.js</code>, com <code>checkJs</code>
+desligado. O projeto não virou TypeScript de um dia para o outro e ninguém precisou reescrever o que
+funcionava. Migração é isso: escolher onde os tipos pagam e deixar o resto em paz.</p>
+</div>
+
+<pre class="term">$ npx tsc --allowJs --checkJs --noEmit loja.js
+
+loja.js:2:31 - error TS2322: Type 'string' is not assignable to type 'number'.
+
+2 const precos = [4.5, 7, '12'];
+                                ~~~~
+
+Found 1 error in loja.js:2
+</pre>
+<p>Com <code>--checkJs</code>, o compilador confere até o JavaScript sem anotação nenhuma: ele infere o tipo
+do array como <code>(string | number)[]</code> e, quando o código soma os itens com <code>+</code>, percebe
+que o resultado pode ser texto. O erro aparece no <code>.js</code>, sem renomear nada. É o primeiro degrau
+da migração, e custa uma opção de linha de comando.</p>
+
+<div class="exercise">
+<p class="ex-titulo">Ajuste o arquivo para o modo estrito</p>
+<div class="ex-code">type Item = { nome: <input data-answer="string">; preco: <input data-answer="number"> };
+
+const itens: <input data-answer="Item[]|Array&lt;Item&gt;"> = [{ nome: "Pão", preco: 7 }];
+
+function total(lista: <input data-answer="Item[]|Array&lt;Item&gt;">): <input data-answer="number"> {
+  return lista.reduce((soma, item) =&gt; soma + item.preco, 0);
+}</div>
+<p class="ex-dica">Dica: nome é texto, preço é número; a lista é uma lista de <code>Item</code>, tanto no
+tipo da variável quanto no parâmetro. O retorno de <code>total</code> é o resultado da soma, ou seja, um
+número.</p>
+</div>
+
+<div class="mc" data-answer="1"><p class="mc-q">1. O que significa tipagem dinâmica?</p>
+<label><input type="radio" name="q1"> o tipo pertence ao valor e só é conhecido na hora de rodar</label>
+<label><input type="radio" name="q1"> a variável pode mudar de tipo a cada linha, e o compilador recusa</label>
+<label><input type="radio" name="q1"> o tipo é escrito pelo programador em toda variável</label>
+</div>
+<div class="mc" data-answer="3"><p class="mc-q">2. Ao importar uma biblioteca JavaScript sem declarações, o
+compilador reclama com <code>TS7016</code>. Qual é o conserto mais comum?</p>
+<label><input type="radio" name="q2"> reescrever a biblioteca em TypeScript</label>
+<label><input type="radio" name="q2"> desligar o <code>strict</code> no projeto inteiro</label>
+<label><input type="radio" name="q2"> instalar o pacote <code>@types/…</code>, se ele existir</label>
+</div>
+<div class="mc" data-answer="2"><p class="mc-q">3. Para que serve o <code>"allowJs": true</code> no
+<code>tsconfig.json</code>?</p>
+<label><input type="radio" name="q3"> para o Node executar arquivos <code>.ts</code> diretamente</label>
+<label><input type="radio" name="q3"> para <code>.js</code> e <code>.ts</code> conviverem no mesmo projeto</label>
+<label><input type="radio" name="q3"> para converter automaticamente todo <code>.js</code> em <code>.ts</code></label>
+</div>
+
+<h2>Resumo</h2>
+<p>JavaScript é dinâmico: o tipo pertence ao valor e só é conhecido quando a linha executa. TypeScript é
+estático: o tipo vem da declaração ou da inferência e é conferido antes de qualquer coisa rodar. Na
+prática, o arquivo <code>.ts</code> é o formato de origem e o <code>.js</code> emitido é o formato de
+entrega — o navegador e o Node nunca veem uma anotação. O que muda no dia a dia são três coisas: um arquivo
+gerado a mais, uma etapa de compilação entre salvar e rodar, e mensagens de erro em inglês em troca de um
+editor que conhece o seu código. O que não muda é a linguagem: arrays, objetos, promessas e
+<code>console.log</code> continuam iguais. Para usar bibliotecas antigas, instale os tipos em
+<code>@types</code> ou escreva um <code>.d.ts</code> mínimo; para migrar, aceite os dois formatos com
+<code>allowJs</code>, confira o que já existe com <code>checkJs</code> e renomeie um arquivo por vez. Na
+próxima aula você põe a mão na massa e instala o Node, que é o programa sem o qual nada disso roda.</p>
+
+<div class="pager"></div>
+</div>
+</main>
+</div>
+
+<script src="assets/site.js"></script>
+</body>
+</html>

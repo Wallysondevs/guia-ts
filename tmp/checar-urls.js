@@ -2,9 +2,9 @@
 /* checar-urls.js — confere o site publicado de ponta a ponta.
 
    Lê o NIVEIS de assets/site.js, monta a URL de cada página no GitHub Pages e pede uma por uma.
-   Também confere o MIME do .wasm e do bundle do motor, que já quebraram build antes.
+   Também confere o MIME do motor e do compilador vendorizado, que já quebraram build antes.
 
-   Uso: node tmp/checar-urls.js [--base https://wallysondevs.github.io/guia-nextjs]
+   Uso: node tmp/checar-urls.js [--base https://wallysondevs.github.io/guia-ts]
 */
 "use strict";
 
@@ -15,7 +15,7 @@ const https = require("https");
 const RAIZ = path.join(__dirname, "..");
 const base = (() => {
   const i = process.argv.indexOf("--base");
-  return (i === -1 ? "https://wallysondevs.github.io/guia-nextjs" : process.argv[i + 1]).replace(/\/$/, "");
+  return (i === -1 ? "https://wallysondevs.github.io/guia-ts" : process.argv[i + 1]).replace(/\/$/, "");
 })();
 
 function paginas() {
@@ -58,9 +58,9 @@ function pedir(url) {
   const ativos = [
     ["assets/style.css", "text/css"],
     ["assets/site.js", "javascript"],
-    ["assets/nextbox.js", "javascript"],
-    ["assets/vendor/nextbox.bundle.js", "javascript"],
-    ["assets/vendor/esbuild.wasm", "application/wasm"]
+    ["assets/tssim.js", "javascript"],
+    ["assets/vendor/typescript.js", "javascript"],
+    ["assets/vendor/tslibs.json", "json"]
   ];
   for (const [caminho, esperado] of ativos) {
     const r = await pedir(base + "/" + caminho);

@@ -1,0 +1,480 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Tipos do Node | Guia TypeScript</title>
+<meta name="description" content="Tipos do Node no TypeScript: @types/node, process.env como string ou undefined, fs com Buffer e utf8, NodeJS.Timeout, argv e os erros TS2580 e TS2307.">
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="assets/style.css">
+<script>(function(){try{var t=localStorage.getItem("tema");if(t)document.documentElement.setAttribute("data-theme",t);}catch(e){}})();</script>
+</head>
+<body>
+<div class="layout">
+<nav class="sidebar" id="sidebar" aria-label="Tópicos"></nav>
+<main class="main">
+<div class="content">
+<div class="pager"></div>
+
+<h1>Tipos do <span class="hl">Node</span></h1>
+<p class="intro">A Ana agora tem um serviço de pedidos rodando no servidor da loja, além do site. O código
+é o mesmo TypeScript que ela já conhece, mas metade das coisas que ele usa — <code>process</code>,
+<code>Buffer</code>, <code>fs</code>, <code>path</code> — não faz parte da linguagem: são APIs do Node, e
+o compilador só as conhece se alguém as declarar. Nesta aula ela instala esse alguém, entende por que toda
+variável de ambiente é <code>string | undefined</code>, por que o <code>fs</code> devolve um
+<code>Buffer</code> quando você esquece o <code>"utf8"</code> e por que <code>process</code> sem
+<code>@types/node</code> dá <code>TS2580</code>. As caixas compilam de verdade e mostram as mensagens
+exatas que ela vai encontrar no terminal.</p>
+
+<div class="note">
+<strong>Você vai aprender</strong>
+<ul>
+  <li>O que é o pacote <code>@types/node</code> e por que ele é uma dependência de desenvolvimento.</li>
+  <li>O tipo de <code>process.env</code>, <code>process.argv</code> e o que fazer com eles.</li>
+  <li>As sobrecargas de <code>fs</code>: quando vem texto e quando vem <code>Buffer</code>.</li>
+  <li><code>NodeJS.Timeout</code>, <code>setImmediate</code> e o <code>ReturnType</code> que resolve os dois mundos.</li>
+  <li>Os erros <code>TS2580</code>, <code>TS2307</code>, <code>TS18048</code> e o que cada um pede.</li>
+  <li>Como escrever código de Node que se testa sem servidor, recebendo o ambiente como parâmetro.</li>
+</ul>
+</div>
+
+<h2>1. O Node não está na linguagem</h2>
+<p>Uma confusão comum no começo: <code>console.log</code> funciona no Node, então parece que o Node está no
+TypeScript. Não está. O <code>console</code> que aparece no navegador vem de
+<code>lib.dom.d.ts</code>; no servidor, quem o declara é o pacote <code>@types/node</code>. A linguagem em
+si — <code>lib.es2022.d.ts</code> — só descreve o que é da especificação JavaScript: objetos, arrays,
+promessas, JSON. Tudo que é específico do Node (<code>process</code>, <code>Buffer</code>,
+<code>fs</code>, <code>path</code>, <code>__dirname</code>, <code>require</code>) vive fora e precisa ser
+instalado.</p>
+<p>O pacote chama-se <code>@types/node</code> e é uma dependência de desenvolvimento, porque ele é feito
+só de arquivos <code>.d.ts</code>: não tem código que roda, não vai para produção e não deixa o
+<code>node_modules</code> mais pesado em produção. A instalação é
+<code>npm i -D @types/node</code>. A versão importa: o pacote acompanha a versão do Node, e o combinado é
+usar a mesma linha — <code>@types/node@22</code> para Node 22. Um <code>@types</code> adiantado descreve
+funções que o seu Node ainda não tem, e o programa compila e quebra em execução.</p>
+<p>Há duas opções de <code>tsconfig</code> que conversam com isso. <code>lib</code> não deve incluir
+<code>DOM</code> num serviço — senão <code>document</code> e <code>localStorage</code> passam a existir
+para o compilador e o erro aparece só em produção. E <code>types</code> pode listar
+<code>["node"]</code>, o que deixa explícito de onde vêm os globais e evita que outros pacotes de
+<code>@types</code> entrem de carona.</p>
+
+<dl class="anatomy">
+<dt>NodeJS.ProcessEnv</dt>
+<dd>O tipo de <code>process.env</code>: um índice de texto para <code>string | undefined</code>. Toda
+leitura pode devolver <code>undefined</code>.</dd>
+<dt>Buffer</dt>
+<dd>Bytes crus. Existe só com <code>@types/node</code>. Tem <code>length</code>,
+<code>toString("utf8")</code> e não tem <code>split</code>.</dd>
+<dt>NodeJS.Timeout</dt>
+<dd>O que <code>setTimeout</code> devolve no Node, com <code>ref()</code> e <code>unref()</code>. No
+navegador, o mesmo <code>setTimeout</code> devolve <code>number</code>.</dd>
+<dt>NodeJS.ErrnoException</dt>
+<dd>O erro que o <code>fs</code> entrega no primeiro argumento do retorno de chamada, com
+<code>code</code> como <code>"ENOENT"</code>.</dd>
+<dt>NodeRequire</dt>
+<dd>O tipo de <code>require</code>, que devolve <code>any</code> por natureza. Prefira
+<code>import</code> sempre que der.</dd>
+<dt>node:fs</dt>
+<dd>O módulo do sistema de arquivos, com sobrecargas: com codificação devolve <code>string</code>, sem
+codificação devolve <code>Buffer</code>.</dd>
+</dl>
+
+<h2>2. process.env: toda variável é texto ou nada</h2>
+<p>A primeira surpresa do serviço da Ana foi o total da taxa de entrega sair como <code>"30001"</code>. Ela
+tinha lido a porta do ambiente, somado um e o resultado virou texto colado. O motivo é o tipo:
+<code>process.env</code> é <code>NodeJS.ProcessEnv</code>, que é um índice
+<code>{ [chave: string]: string | undefined }</code>. Variável de ambiente no Node é sempre
+<code>string</code> — nunca número, nunca booleano — e pode não existir, e é aí que entra o
+<code>undefined</code>.</p>
+<p>Junte as duas coisas e você tem o formato de toda leitura de configuração:
+<code>Number(process.env.PORTA ?? 3000)</code>. O <code>??</code> trata a ausência com um padrão, o
+<code>Number</code> converte o texto em número, e o resultado é <code>number</code>. Se você inverter a
+ordem, o padrão também é convertido — o que funciona — mas o texto que veio do ambiente passa a ser
+aceito sem checagem. Para porta, taxa e qualquer valor numérico, converta na fronteira e trabalhe com
+<code>number</code> daí para dentro.</p>
+<p>E quando não há padrão possível? Senha de banco, chave de pagamento: se faltar, o serviço não pode
+subir. O padrão do time da Ana é uma função de configuração que valida tudo na largada e derruba o
+processo com mensagem clara, em vez de deixar <code>undefined</code> virar a string
+<code>"undefined"</code> dentro de uma conexão três horas depois. A tipagem não faz essa validação, mas
+ela empurra você para ela: o <code>string | undefined</code> obriga a decidir alguma coisa.</p>
+
+<div class="tryts" data-goal="ok:;;rodou:3001">
+  <p class="try-task">O ambiente chega como texto e a Ana anotou a porta como número — o compilador
+  recusa. Converta na leitura, trate o caso de a variável não existir e faça a caixa imprimir
+  <code>3001</code>.</p>
+<pre class="ts">
+const env: Record&lt;string, string | undefined&gt; = { PORTA: "3000" };
+
+const porta: number = env.PORTA;
+
+console.log(porta + 1);
+</pre>
+<pre class="out">
+diagnósticos
+  TS2322 · linha 3, coluna 7 · Type 'string | undefined' is not assignable to type 'number'. Type 'undefined' is not assignable to type 'number'.
+js emitido
+  "use strict";
+  const env = { PORTA: "3000" };
+  const porta = env.PORTA;
+  console.log(porta + 1);
+rodou
+  30001
+</pre>
+<pre class="solucao">
+const env: Record&lt;string, string | undefined&gt; = { PORTA: "3000" };
+
+const porta = Number(env.PORTA ?? 3000);
+
+console.log(porta + 1);
+</pre>
+</div>
+
+<div class="cenario">
+<p class="cen-titulo">A senha do banco virou a palavra undefined</p>
+<p>A variável não estava definida no painel do servidor, e o código montou a string de conexão com
+<code>`${usuario}:${process.env.SENHA}@…`</code>. O template converteu <code>undefined</code> em texto e a
+mensagem de erro falou de autenticação, não de configuração. A Ana perdeu duas horas. Serviço bem feito
+valida a configuração na subida e falha dizendo o nome da variável que faltou.</p>
+</div>
+
+<h2>3. Sem @types/node, process não existe</h2>
+<p>Se você escrever <code>process.env.PORTA</code> num projeto sem <code>@types/node</code>, o compilador
+responde <code>TS2580</code>: “Cannot find name 'process'. Do you need to install type definitions for
+node? Try <code>npm i --save-dev @types/node</code>”. Essa mensagem é uma das mais prestativas do
+TypeScript: ela diz o nome do pacote. O mesmo código de erro aparece para <code>Buffer</code>,
+<code>require</code> e <code>module</code>, porque todos vêm do mesmo pacote.</p>
+<p>A caixa abaixo reproduz a situação pelo caminho inverso: o código já tem uma declaração mínima de
+<code>process</code>, e a missão é apagá-la para ver a mensagem original. É uma boa forma de aprender a
+ler o erro sem instalar nada, e é o que acontece na prática quando alguém clona o repositório e esquece de
+rodar <code>npm install</code>: o <code>node_modules</code> existe, o <code>@types/node</code> não.</p>
+<p>Um detalhe que mostra que a mensagem é montada a partir de uma lista: <code>__dirname</code> dá
+<code>TS2304</code>, “Cannot find name '__dirname'”, sem a dica do pacote. Os dois erros parecem iguais e
+não são: o <code>TS2580</code> já sabe que o nome pertence ao Node e sugere o conserto; o
+<code>TS2304</code> só diz que não conhece. Quando a dica aparecer, siga a dica; quando não aparecer,
+suspeite de erro de digitação ou de biblioteca faltando, nessa ordem.</p>
+
+<div class="tryts" data-goal="erro:TS2580">
+  <p class="try-task">A primeira linha declara um <code>process</code> mínimo, e por isso a caixa compila.
+  Apague essa linha e rode de novo: o exercício é ver o <code>TS2580</code> que aparece quando o
+  <code>@types/node</code> não está instalado.</p>
+<pre class="ts">
+declare const process: { env: Record&lt;string, string | undefined&gt; };
+
+function portaDoAmbiente(): number {
+  return Number(process.env.PORTA ?? 3000);
+}
+</pre>
+<pre class="out">
+diagnósticos
+  nenhum — compila sem erro
+js emitido
+  "use strict";
+  function portaDoAmbiente() {
+      return Number(process.env.PORTA ?? 3000);
+  }
+rodou
+  (sem saída no console)
+</pre>
+<pre class="solucao">
+function portaDoAmbiente(): number {
+  return Number(process.env.PORTA ?? 3000);
+}
+</pre>
+</div>
+
+<pre class="term">$ npx tsc --noEmit
+
+src/servidor.ts:3:16 - error TS2580: Cannot find name 'process'.
+  Do you need to install type definitions for node?
+  Try `npm i --save-dev @types/node`.
+
+Found 1 error.
+
+$ npm i -D @types/node@22
+$ npx tsc --noEmit
+$ node dist/servidor.js
+loja no ar em http://loja.test:3000
+</pre>
+<p>O terminal conta a história completa: erro, instalação, silêncio e o serviço no ar. Repare que a
+instalação é a única mudança — nenhuma linha do <code>src/servidor.ts</code> foi tocada. É a assinatura de
+um problema de dependência de tipos, e não de código.</p>
+
+<h2>4. fs: sobrecargas, Buffer e string</h2>
+<p>O segundo tropeço da Ana foi ler o arquivo de pedidos e tentar <code>split</code> no resultado. O
+TypeScript respondeu <code>TS2339</code>, “Property 'split' does not exist on type 'Buffer'”. O motivo: o
+<code>readFileSync</code> tem duas assinaturas. Com uma codificação — por exemplo <code>"utf8"</code> — ele
+devolve <code>string</code>. Sem codificação, devolve <code>Buffer</code>, que é a sequência de bytes
+crua, sem nenhuma noção de texto.</p>
+<p>Essa é uma escolha de projeto do Node, e o <code>.d.ts</code> só a descreve: se você não disse como
+interpretar os bytes, ele não adivinha. Então o conserto é dizer —
+<code>readFileSync(caminho, "utf8")</code> — e a partir dali <code>texto.split("\n")</code> compila. Se o
+arquivo é binário, como a foto do produto, você fica com o <code>Buffer</code> de propósito e usa
+<code>length</code> ou <code>toString("base64")</code>; o tipo está avisando qual dos dois caminhos você
+escolheu.</p>
+<p>Na versão assíncrona, <code>readFile</code>, a mesma escolha aparece no retorno de chamada:
+<code>(err, data)</code>, em que <code>err</code> é <code>NodeJS.ErrnoException | null</code> e
+<code>data</code> é <code>Buffer</code> — ou <code>string</code>, se você passou a codificação. E o
+código do erro é o que permite tratar o caso certo: <code>err.code === "ENOENT"</code> é “arquivo não
+existe”, que na loja significa “primeiro pedido do dia, ainda não há arquivo”. Tratar isso é diferente de
+tratar permissão negada.</p>
+
+<div class="tryts" data-goal="ok:;;js:const texto = lerArquivo('/home/ana/pedidos.json', 'utf8')">
+  <p class="try-task">As duas declarações abaixo imitam as sobrecargas do <code>fs</code>: sem codificação
+  vem um objeto de bytes, com <code>"utf8"</code> vem texto. Passe a codificação na chamada para a função
+  poder contar as linhas do arquivo de pedidos.</p>
+<pre class="ts">
+declare function lerArquivo(caminho: string): { tamanho: number };
+declare function lerArquivo(caminho: string, codificacao: "utf8"): string;
+
+function linhasDoPedido(): number {
+  const texto = lerArquivo('/home/ana/pedidos.json');
+
+  return texto.split("\n").length;
+}
+</pre>
+<pre class="out">
+diagnósticos
+  TS2339 · linha 7, coluna 16 · Property 'split' does not exist on type '{ tamanho: number; }'.
+js emitido
+  "use strict";
+  function linhasDoPedido() {
+      const texto = lerArquivo('/home/ana/pedidos.json');
+      return texto.split("\n").length;
+  }
+rodou
+  (sem saída no console)
+</pre>
+<pre class="solucao">
+declare function lerArquivo(caminho: string): { tamanho: number };
+declare function lerArquivo(caminho: string, codificacao: "utf8"): string;
+
+function linhasDoPedido(): number {
+  const texto = lerArquivo('/home/ana/pedidos.json', 'utf8');
+
+  return texto.split("\n").length;
+}
+</pre>
+</div>
+
+<div class="cenario">
+<p class="cen-titulo">O split que funcionava na máquina da Ana</p>
+<p>No notebook dela, o arquivo era pequeno e o código usava <code>readFileSync(caminho, "utf-8")</code> —
+com hífen. Funcionava. Ao refatorar, alguém trocou por <code>"utf-8"</code> numa sobrecarga que esperava
+<code>BufferEncoding</code> e o compilador aceitou; no outro arquivo, a chamada ficou sem codificação e o
+<code>split</code> estourou em execução. Com <code>strict</code> e a sobrecarga certa, o erro apareceria na
+hora de escrever.</p>
+</div>
+
+<h2>5. path, url e o prefixo node:</h2>
+<p>Nem todo módulo do Node é global: <code>fs</code>, <code>path</code>, <code>os</code> e
+<code>url</code> são importados, e o <code>@types/node</code> declara cada um com seus tipos próprios.
+<code>path.join("pedidos", "2024", "janeiro.csv")</code> devolve <code>string</code>, sempre;
+<code>path.parse(caminho)</code> devolve <code>ParsedPath</code>, um objeto com <code>dir</code>,
+<code>base</code>, <code>ext</code> e <code>name</code>. Como o retorno é tipado, você descobre o nome do
+campo no autocomplete em vez de procurar na documentação.</p>
+<p>O prefixo <code>node:</code> — <code>import { readFileSync } from "node:fs"</code> — é a forma moderna
+e deixa claro para quem lê que o módulo é do Node e não um pacote de terceiro. Ele exige
+<code>moduleResolution</code> em <code>"node16"</code>, <code>"nodenext"</code> ou
+<code>"bundler"</code>, e um <code>@types/node</code> relativamente recente. Se o compilador reclamar
+<code>TS2307</code>, “Cannot find module 'node:fs'”, quase sempre é uma dessas duas coisas: uma versão
+antiga dos tipos ou uma configuração antiga de resolução.</p>
+<p>Para caminhos de arquivo a partir do módulo atual, o padrão moderno é
+<code>new URL("./pedidos.json", import.meta.url)</code>, que devolve uma <code>URL</code> e precisa de
+<code>fileURLToPath</code> quando a API pede texto. Funciona em ESM e não depende de
+<code>__dirname</code>, que em ESM nem existe — mais um caso em que o tipo do Node está descrevendo uma
+limitação real do ambiente, e não implicando com você.</p>
+
+<h2>6. Timers: NodeJS.Timeout e o ReturnType</h2>
+<p>A briga entre DOM e Node já apareceu na aula anterior; aqui interessa o lado do servidor.
+No <code>@types/node</code>, <code>setTimeout</code> devolve <code>NodeJS.Timeout</code>, um objeto com
+<code>ref()</code> e <code>unref()</code>, porque no Node o timer é um recurso do sistema que mantém o
+processo vivo. O <code>unref()</code> é justamente o que diz “não segure o processo por minha causa”, e é
+o que a Ana usa no serviço de pedidos para um timer de faxina que não deve impedir o encerramento.</p>
+<p>Se você anotar <code>let timer: number = setTimeout(...)</code> no servidor, o compilador recusa —
+<code>number</code> é o tipo do navegador. A saída é não escrever o tipo à mão: quem guarda o retorno de
+<code>setTimeout</code> numa variável sem anotação recebe o tipo do ambiente em que compila, e a mesma
+variável continua válida ao chamar <code>clearTimeout</code>. Se em algum lugar for preciso um nome — num
+parâmetro de função, por exemplo —, <code>ReturnType&lt;typeof setTimeout&gt;</code> responde “o que esta
+chamada devolve aqui?” sem que você escolha um dos dois mundos.</p>
+<p>O mesmo raciocínio vale para <code>setImmediate</code>, que devolve <code>NodeJS.Immediate</code>, e
+para <code>process.nextTick</code>, que devolve <code>void</code>. Nenhum desses tipos existe no DOM, e é
+por isso que um arquivo compartilhado entre front e servidor não deve nomeá-los: ele recebe o timer pronto
+e usa.</p>
+
+<div class="cenario">
+<p class="cen-titulo">O serviço que não encerrava no deploy</p>
+<p>Havia um <code>setInterval</code> de faxina a cada cinco minutos, guardado numa variável tipada como
+<code>NodeJS.Timeout</code>. No deploy, o processo não terminava nunca: o timer mantinha o event loop
+vivo, e o orquestrador esperava até matar à força. O conserto foi chamar <code>faxina.unref()</code> —
+método que existe no tipo <code>NodeJS.Timeout</code> e não existe em <code>number</code>. O tipo tinha
+dito isso desde o começo.</p>
+</div>
+
+<h2>7. argv, exitCode e o never que ajuda a fechar casos</h2>
+<p>A loja ganhou um script de linha de comando para importar pedidos do dia:
+<code>node dist/importar.js --dia 12</code>. Em <code>process.argv</code> chegam o caminho do Node, o do
+script e os argumentos, nessa ordem, tudo como <code>string[]</code>. Sem a opção
+<code>noUncheckedIndexedAccess</code>, <code>argv[2]</code> é tipado como <code>string</code> mesmo quando
+não existe — o tipo está otimista, e a leitura devolve <code>undefined</code>. Com a opção ligada, o tipo
+vira <code>string | undefined</code> e o compilador passa a exigir a checagem. Para script de verdade, vale
+ligar.</p>
+<p>Do outro lado, <code>process.exit()</code> devolve <code>never</code>, e isso não é curiosidade: uma
+função cujo retorno é <code>never</code> nunca termina normalmente, e o compilador usa essa informação
+para estreitar tipos. Numa função de configuração, depois de <code>process.exit(1)</code> o código abaixo é
+inalcançável; numa união, um <code>default</code> que chama <code>exit</code> faz o resto do fluxo
+continuar estreito. <code>process.exitCode = 1</code>, por outro lado, é só uma atribuição:
+<code>number</code>, e o processo sai quando a fila esvaziar.</p>
+<pre class="term">$ npx tsc --noEmit
+
+src/importar.ts:6:7 - error TS18048: 'dia' is possibly 'undefined'.
+
+6 const dia = process.argv[2].trim();
+        ~~~
+  'dia' is possibly 'undefined': noUncheckedIndexedAccess está ligado
+
+Found 1 error.
+</pre>
+<p>O erro acima é a opção fazendo o trabalho dela: o índice 2 pode não existir, e o compilador exige que
+você trate antes de chamar <code>trim</code>. Em script pequeno, a correção é uma linha —
+<code>const dia = process.argv[2] ?? ""</code> — e o programa passa a imprimir o uso correto em vez de
+estourar com <code>Cannot read properties of undefined</code>.</p>
+<p>O terceiro campo que aparece em script é <code>process.platform</code>, tipado como
+<code>NodeJS.Platform</code> — uma união de textos como <code>"linux"</code>, <code>"darwin"</code> e
+<code>"win32"</code>. Comparar com outra string qualquer dá erro de tipo, o que é ótimo: o compilador
+conhece a lista e recusa <code>"win64"</code>, que não existe. É um dos poucos lugares em que o Node ganha
+um tipo de união fechado de fábrica.</p>
+
+<h2>8. O tsconfig de um serviço Node</h2>
+<p>O arquivo de configuração do serviço da Ana tem quatro linhas que importam nesta aula.
+<code>"lib": ["ES2022"]</code>, sem DOM. <code>"types": ["node"]</code>, para dizer de onde vêm os
+globais. <code>"module": "nodenext"</code> e <code>"moduleResolution": "nodenext"</code>, para o
+<code>import</code> seguir as regras do Node e o prefixo <code>node:</code> resolver.
+<code>"target": "ES2022"</code>, para o JavaScript emitido ser o que o Node 22 entende. O resto é higiene:
+<code>strict</code> ligado e <code>outDir</code> apontando para <code>dist</code>.</p>
+<p>Vale considerar <code>noUncheckedIndexedAccess</code> num serviço, porque ele transforma
+<code>argv[2]</code> e <code>itens[0]</code> em <code>string | undefined</code>. É a opção que mais
+acha bug de índice em código de servidor, onde a lista quase sempre pode vir vazia. O custo é ter de
+checar mais vezes — e é exatamente o que se quer num lugar onde <code>undefined</code> vira 500.</p>
+<p>Por último, <code>skipLibCheck: true</code> é quase obrigatório: os arquivos do <code>@types/node</code>
+são enormes, e não conferi-los corta bastante tempo de build. Você confia no pacote e mantém a versão
+alinhada com o Node; é um risco pequeno e conhecido, diferente de confiar em <code>any</code>.</p>
+
+<h2>9. Os erros que o Node produz</h2>
+<p>Quatro códigos cobrem quase tudo. <code>TS2580</code> é o mais comum: falta <code>@types/node</code>,
+e a mensagem já diz isso. <code>TS2307</code> aparece quando o módulo não é encontrado — em código de
+Node, quase sempre uma configuração de resolução antiga com o prefixo <code>node:</code>, ou um
+<code>@types/node</code> velho demais. <code>TS2339</code> é a propriedade que não existe no tipo, como o
+<code>split</code> no <code>Buffer</code>. E <code>TS2345</code> é o argumento incompatível, típico de
+retorno de chamada do <code>fs</code> escrito com <code>err</code> do tipo errado.</p>
+<p>O hábito que economiza tempo: leia o caminho do arquivo na mensagem. Se o erro está no seu
+<code>src/</code>, o problema é o seu código. Se está em <code>node_modules/@types/node</code>, o problema é
+de versão ou de configuração — e mexer no seu código não resolve. Essa distinção poupa muita tentativa
+cega.</p>
+
+<div class="table-wrap">
+<table class="ref">
+<thead><tr><th>API do Node</th><th>Tipo que o <code>@types/node</code> declara</th><th>Pegadinha</th></tr></thead>
+<tbody>
+<tr><td><code>process.env.PORTA</code></td><td><code>string | undefined</code></td><td>converter com <code>Number</code></td></tr>
+<tr><td><code>process.argv[2]</code></td><td><code>string</code> (ou <code>| undefined</code> com a flag)</td><td>índice pode não existir</td></tr>
+<tr><td><code>readFileSync(p, "utf8")</code></td><td><code>string</code></td><td>codificação é obrigatória</td></tr>
+<tr><td><code>readFileSync(p)</code></td><td><code>Buffer</code></td><td>não tem <code>split</code></td></tr>
+<tr><td><code>setTimeout</code></td><td><code>NodeJS.Timeout</code></td><td>não é <code>number</code></td></tr>
+<tr><td><code>path.join(a, b)</code></td><td><code>string</code></td><td>não normaliza para URL</td></tr>
+<tr><td><code>process.exit(1)</code></td><td><code>never</code></td><td>o código abaixo não roda</td></tr>
+</tbody>
+</table>
+</div>
+
+<div class="table-wrap">
+<table class="ref">
+<thead><tr><th>Código</th><th>Mensagem</th><th>O que fazer</th></tr></thead>
+<tbody>
+<tr><td><code>TS2580</code></td><td>Cannot find name 'process'… install type definitions for node</td><td><code>npm i -D @types/node</code></td></tr>
+<tr><td><code>TS2304</code></td><td>Cannot find name '__dirname'</td><td>é ESM: use <code>import.meta.url</code></td></tr>
+<tr><td><code>TS2307</code></td><td>Cannot find module 'node:fs'</td><td>atualize os tipos ou a resolução</td></tr>
+<tr><td><code>TS2339</code></td><td>Property 'split' does not exist on type 'Buffer'</td><td>passe <code>"utf8"</code></td></tr>
+<tr><td><code>TS18048</code></td><td>'porta' is possibly 'undefined'</td><td><code>??</code> ou validação na subida</td></tr>
+</tbody>
+</table>
+</div>
+
+<h2>10. Um serviço que se testa sem servidor</h2>
+<p>A última lição é de projeto, e resolve o problema de testar código de Node. O código que lê
+<code>process.env</code> e chama <code>readFileSync</code> diretamente é impossível de testar sem um
+processo de verdade e um arquivo de verdade. Então a Ana separou em duas camadas: uma função de borda, que
+lê o ambiente e o disco e monta um objeto de configuração; e funções puras, que recebem
+<code>config</code> e <code>texto</code> e fazem a regra de negócio. A borda tem cinco linhas; o resto tem
+teste.</p>
+<p>É por isso que as caixas desta aula recebem o <code>env</code> como um objeto literal e o arquivo como
+uma declaração: o motor que roda as caixas compila TypeScript de verdade, mas não é um processo Node — não
+tem <code>process</code> nem disco. Essa limitação é a mesma que você encontra ao testar: quando a leitura
+do mundo está numa função só, o teste substitui essa função e o resto roda. O padrão não é uma concessão
+didática; é a forma recomendada.</p>
+<p>Com a borda isolada, o <code>TS2580</code> e o <code>Buffer</code> e o <code>Timeout</code> viram
+detalhes de cinco linhas em vez de espalhar tipos do Node por todo o projeto. E o dia em que a versão do
+Node subir, você conserta em um lugar.</p>
+
+<div class="exercise">
+<p class="ex-titulo">Complete o serviço de pedidos</p>
+<div class="ex-code">// src/config.ts — a borda que lê o mundo
+const porta = <input data-answer="Number">(process.env.PORTA ?? "3000");
+
+const ambiente: <input data-answer="NodeJS.ProcessEnv"> = process.env;
+
+const texto: string = readFileSync("/home/ana/pedidos.json", <input data-answer="utf8">);
+
+let faxina: <input data-answer="NodeJS.Timeout"> = setTimeout(() =&gt; {}, 60000);
+
+function pararComErro(mensagem: string): <input data-answer="never"> {
+  console.error(mensagem);
+  process.exit(1);
+}</div>
+<p class="ex-dica">Dica: o ambiente é texto ou nada, então a porta precisa ser convertida antes da conta.
+O tipo de <code>process.env</code> tem nome próprio, no espaço <code>NodeJS</code>. A codificação do
+<code>fs</code> é o texto que faz vir <code>string</code> em vez de <code>Buffer</code>. O timer do Node
+não é <code>number</code>. E a função que chama <code>process.exit</code> nunca retorna.</p>
+</div>
+
+<div class="mc" data-answer="1"><p class="mc-q">1. Qual é o tipo de <code>process.env.PORTA</code>?</p>
+<label><input type="radio" name="q1"> <code>string | undefined</code></label>
+<label><input type="radio" name="q1"> <code>number</code>, porque porta é número</label>
+<label><input type="radio" name="q1"> <code>any</code>, porque vem de fora do programa</label>
+</div>
+<div class="mc" data-answer="3"><p class="mc-q">2. <code>readFileSync(caminho)</code>, sem o segundo
+argumento, devolve o quê?</p>
+<label><input type="radio" name="q2"> <code>string</code>, como no navegador</label>
+<label><input type="radio" name="q2"> <code>any</code>, porque o retorno depende do arquivo</label>
+<label><input type="radio" name="q2"> <code>Buffer</code>, e por isso não tem <code>split</code></label>
+</div>
+<div class="mc" data-answer="2"><p class="mc-q">3. O que fazer com <code>let timer: number =
+setTimeout(…)</code> num projeto Node?</p>
+<label><input type="radio" name="q3"> deixar assim: número é número em qualquer lugar</label>
+<label><input type="radio" name="q3"> tirar a anotação ou usar <code>ReturnType&lt;typeof setTimeout&gt;</code></label>
+<label><input type="radio" name="q3"> trocar por <code>as any</code> para calar o compilador</label>
+</div>
+
+<h2>Resumo</h2>
+<p>O Node não faz parte da linguagem: <code>process</code>, <code>Buffer</code>, <code>fs</code>,
+<code>path</code> e <code>__dirname</code> vêm do pacote <code>@types/node</code>, instalado como
+dependência de desenvolvimento e com a versão alinhada à do Node. Sem ele, o primeiro erro é
+<code>TS2580</code>, com a dica do pacote na própria mensagem; <code>__dirname</code> dá
+<code>TS2304</code>, sem dica. Todo valor de <code>process.env</code> é <code>string | undefined</code>:
+trate a ausência com <code>??</code>, converta com <code>Number</code> e valide a configuração na subida
+em vez de deixar <code>undefined</code> virar texto numa conexão. No <code>fs</code>, a sobrecarga decide
+o retorno — com <code>"utf8"</code> vem <code>string</code>, sem codificação vem <code>Buffer</code>, e o
+<code>TS2339</code> no <code>split</code> é o compilador avisando que você está no caminho dos bytes.
+Timers no Node devolvem <code>NodeJS.Timeout</code>, não <code>number</code>: deixe a inferência decidir
+ou use <code>ReturnType&lt;typeof setTimeout&gt;</code>. E o desenho que torna tudo isso gerenciável é
+separar a borda — que toca ambiente e disco — das funções puras que fazem a conta; é assim que se testa
+código de Node e é assim que as caixas desta aula funcionam. Na próxima, o assunto é o dado que chega
+nessa borda: JSON e <code>unknown</code>.</p>
+
+<div class="pager"></div>
+</div>
+</main>
+</div>
+
+<script src="assets/site.js"></script>
+</body>
+</html>

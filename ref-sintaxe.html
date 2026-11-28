@@ -1,0 +1,416 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Sintaxe em uma página | Guia TypeScript</title>
+<meta name="description" content="A sintaxe do TypeScript em uma página: variáveis, funções, objetos, arrays, classes, generics, módulos e os sinais de valor, com os erros de sintaxe mais comuns.">
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="assets/style.css">
+<script>(function(){try{var t=localStorage.getItem("tema");if(t)document.documentElement.setAttribute("data-theme",t);}catch(e){}})();</script>
+</head>
+<body>
+<div class="layout">
+<nav class="sidebar" id="sidebar" aria-label="Tópicos"></nav>
+<main class="main">
+<div class="content">
+<div class="pager"></div>
+
+<h1>Sintaxe em <span class="hl">uma página</span></h1>
+<p class="intro">A Ana cansou de abrir seis abas para lembrar onde vão os dois pontos. Ela imprimiu esta página
+e pregou atrás do balcão: aqui está a sintaxe inteira do TypeScript, na ordem em que ela aparece no código —
+a variável, a função, o objeto, o array, a classe, o genérico, o módulo. Não é uma aula para ler de cima a
+baixo na primeira vez, é uma página para voltar quando a memória falha. Cada seção diz o essencial em
+poucas linhas e aponta a aula que explica o porquê; o compilador de verdade continua logo abaixo de cada
+caixa, para você conferir na hora se a linha que você escreveu é sintaxe válida ou só parece.</p>
+
+<h2>1. A linha de base: <code>nome: Tipo</code></h2>
+<p>Tudo no TypeScript começa com o mesmo gesto: depois do nome vem dois pontos, depois o tipo. Em uma
+variável, <code>const preco: number = 4.5</code>. O valor depois do sinal de igual é o dado; o que está
+entre os dois pontos e o igual é a anotação, e ela some do JavaScript gerado. Escrever
+<code>const preco = 4.5</code> dá no mesmo: o compilador vê um número e infere <code>number</code>. A
+anotação só é necessária quando o valor não conta a história inteira — um array que nasce vazio, um
+parâmetro de função, uma variável que começa sem valor.</p>
+<p>As palavras do vocabulário básico vão em minúscula: <code>string</code>, <code>number</code>,
+<code>boolean</code>, <code>null</code>, <code>undefined</code>, <code>void</code>, <code>never</code>,
+<code>unknown</code>, <code>any</code>. Com maiúscula existem <code>String</code>, <code>Number</code> e
+<code>Boolean</code>, mas são as funções construtoras do JavaScript, e usá-las como tipo é quase sempre um
+engano: <code>String</code> aceita qualquer objeto que se disfarce de texto, enquanto <code>string</code>
+aceita só texto de verdade.</p>
+<p>Duas palavras decidem se a variável pode ser reatribuída. <code>const</code> cria uma ligação que não
+muda — o objeto dentro dela pode mudar, o nome não. <code>let</code> deixa reatribuir, e por isso é o que
+você usa para o total de um carrinho que cresce. <code>var</code> ainda compila, mas o guia não usa:
+o escopo dele é a função inteira, e isso já causou bug demais.</p>
+
+<dl class="anatomy">
+<dt>const</dt>
+<dd>A palavra que abre a declaração. Com <code>const</code> a ligação não pode ser reatribuída; com
+<code>let</code> pode; com <code>var</code> pode e vaza do bloco — evite.</dd>
+<dt>desconto</dt>
+<dd>O nome da variável. Sempre em português claro no código da Ana: <code>preco</code>,
+<code>total</code>, <code>carrinho</code>. Nome curto demais é a origem de metade das dúvidas de leitura.</dd>
+<dt>: number</dt>
+<dd>A anotação de tipo, com os dois pontos colados no nome e um espaço depois. É a parte que o compilador
+confere e depois apaga do JavaScript emitido.</dd>
+<dt>=</dt>
+<dd>O sinal de atribuição, que não tem nada a ver com os dois pontos. Confundir os dois é o erro de
+digitação mais comum de quem está começando: <code>const desconto = 0.1</code> atribui,
+<code>const desconto: 0.1</code> declara o tipo literal.</dd>
+<dt>0.1</dt>
+<dd>O valor inicial, que tem de ser compatível com o tipo anotado. Se não for, o compilador responde
+<code>TS2322</code>.</dd>
+<dt>;</dt>
+<dd>O ponto e vírgula que fecha a declaração. O TypeScript aceita omitir, mas o time da Ana combinou de
+manter, porque o formatador recoloca e a discussão acaba.</dd>
+</dl>
+
+<div class="table-wrap">
+<table class="ref">
+<thead><tr><th>Forma</th><th>Para que serve</th><th>Vira JavaScript?</th></tr></thead>
+<tbody>
+<tr><td><code>const x: T = valor</code></td><td>ligação fixa, com anotação</td><td>sim, sem a anotação</td></tr>
+<tr><td><code>let x: T</code></td><td>ligação que muda depois</td><td>sim</td></tr>
+<tr><td><code>type Nome = ...</code></td><td>apelido para qualquer tipo</td><td>não: só existe na conferência</td></tr>
+<tr><td><code>interface Nome { ... }</code></td><td>forma de objeto, com nome</td><td>não</td></tr>
+<tr><td><code>enum Nome { ... }</code></td><td>conjunto de constantes nomeadas</td><td>sim, vira objeto</td></tr>
+<tr><td><code>declare const x: T</code></td><td>diz que algo existe em outro lugar</td><td>não</td></tr>
+</tbody>
+</table>
+</div>
+
+<h2>2. Funções: parâmetros, opcionais e retorno</h2>
+<p>Função é onde a sintaxe deixa de ser enfeite. Cada parâmetro recebe a sua anotação, uma por uma, e o
+retorno vai depois do fecha-parênteses: <code>function total(itens: Produto[]): number</code>. O
+compilador não tem como adivinhar o tipo de um parâmetro — quem chama está em outro lugar —, então sem
+anotação ele vira <code>any</code>, e no modo estrito isso é o erro <code>TS7006</code>. O retorno é
+opcional, mas anotar é o que transforma a função em contrato: se o corpo devolver texto onde você prometeu
+número, o erro aparece no <code>return</code>, e não no caixa da loja.</p>
+<p>Três sinais alteram a assinatura. O ponto de interrogação marca o parâmetro opcional,
+<code>function etiqueta(nome: string, desconto?: number)</code>: quem chama pode omitir o segundo
+argumento, e dentro da função ele é <code>number | undefined</code>. O sinal de igual dá valor padrão,
+<code>function etiqueta(nome: string, desconto = 0)</code>, e aí o parâmetro vira opcional para quem chama
+e obrigatório dentro do corpo, porque o padrão sempre preenche. As reticências juntam o resto,
+<code>function somar(...valores: number[])</code>.</p>
+<p>Função que não devolve nada se anota <code>void</code> — e devolver alguma coisa ali não é erro, só não
+é usado. Função que nunca termina, porque lança exceção ou entra em laço infinito, se anota
+<code>never</code>. Quando a função é guardada numa variável, o tipo dela se escreve com a flecha:
+<code>const dobro: (n: number) =&gt; number = (n) =&gt; n * 2</code>. É a mesma flecha da arrow function,
+mas do lado do tipo ela significa “recebe isto e devolve aquilo”.</p>
+
+<pre class="term">function etiqueta(nome: string, desconto?: number): string
+function etiqueta(nome: string, desconto = 0): string
+const etiqueta = (nome: string, desconto = 0): string => nome
+function somar(...valores: number[]): number
+function avisar(msg: string): void
+const dobro: (n: number) =&gt; number = (n) =&gt; n * 2
+</pre>
+
+<h2>3. Objetos: <code>interface</code>, <code>type</code> e o ponto de interrogação</h2>
+<p>Para dois campos você pode anotar na mão, <code>const p: { nome: string; preco: number }</code>. A
+partir de três, crie um nome: <code>interface Produto { nome: string; preco: number }</code> e use
+<code>Produto</code> em todo lugar. O compilador passa a chamar o erro pelo seu nome, e não pela forma
+inteira. A mesma forma também pode ser escrita com <code>type Produto = { ... }</code>; para objeto os dois
+funcionam igual, e a diferença real aparece quando você precisa de união, interseção ou de um tipo derivado
+— aí só o <code>type</code> resolve.</p>
+<p>O ponto de interrogação marca propriedade opcional: <code>promocao?: boolean</code> quer dizer
+<code>boolean | undefined</code>, e quem lê o campo precisa tratar a ausência. <code>readonly</code> impede
+a atribuição depois da criação, <code>readonly criadoEm: Date</code>, o que é útil para identificador e
+data de cadastro. E a assinatura de índice, <code>[chave: string]: number</code>, libera qualquer chave
+daquele tipo — é o que descreve um mapa de preços por código de barras.</p>
+<p>Duas interfaces se combinam com <code>extends</code>: <code>interface Cafe extends Produto { torra:
+string }</code>. Com <code>type</code>, o equivalente é a interseção: <code>type Cafe = Produto &amp; {
+torra: string }</code>. E existe uma conferência que surpreende: quando você atribui um objeto literal a
+uma variável anotada, propriedade que não está no tipo é recusada na hora, mesmo que o tipo aceite objetos
+com campos a mais vindos de variáveis. É a checagem de propriedade excedente, e ela existe para pegar
+justamente o erro de digitação no nome do campo.</p>
+
+<div class="table-wrap">
+<table class="ref">
+<thead><tr><th>Sinal</th><th>Lê-se</th><th>Exemplo</th></tr></thead>
+<tbody>
+<tr><td><code>?</code></td><td>pode não existir</td><td><code>promocao?: boolean</code></td></tr>
+<tr><td><code>|</code></td><td>ou</td><td><code>string | number</code></td></tr>
+<tr><td><code>&amp;</code></td><td>e também</td><td><code>Produto &amp; { torra: string }</code></td></tr>
+<tr><td><code>[]</code></td><td>lista de</td><td><code>Produto[]</code></td></tr>
+<tr><td><code>&lt;T&gt;</code></td><td>genérico, “qualquer tipo”</td><td><code>Array&lt;Produto&gt;</code></td></tr>
+<tr><td><code>keyof</code></td><td>os nomes das chaves</td><td><code>keyof Produto</code></td></tr>
+<tr><td><code>typeof</code></td><td>o tipo desta variável</td><td><code>typeof produto</code></td></tr>
+</tbody>
+</table>
+</div>
+
+<h2>4. Arrays, tuplas e uniões</h2>
+<p>Lista de números se escreve <code>number[]</code> ou <code>Array&lt;number&gt;</code>, e as duas formas
+são a mesma coisa. Com tipos curtos os colchetes ganham; com genéricos aninhados, a forma com sinal de
+menor é mais legível: <code>Array&lt;Record&lt;string, number&gt;&gt;</code>. Lista que não pode ser mexida
+se anota <code>readonly number[]</code>, e aí <code>push</code>, <code>sort</code> e
+<code>splice</code> deixam de existir no tipo — é a forma de deixar claro que aquela lista é só de
+leitura.</p>
+<p>Tupla é array de tamanho e posições conhecidas: <code>type Ponto = [number, number]</code>,
+<code>type Item = [nome: string, preco: number]</code>. Serve para devolver dois valores de uma vez sem
+criar um objeto, e o compilador confere posição por posição. A união junta alternativas com a barra
+vertical: <code>string | number</code>. Quando os valores são um conjunto fechado, o padrão é a união de
+literais, <code>type Pagamento = "pix" | "cartao" | "dinheiro"</code>: o editor completa, e qualquer outra
+palavra vira erro <code>TS2322</code> antes de rodar.</p>
+<p>Uma armadilha de sintaxe mora aqui: <code>const lista = []</code> é inferido como
+<code>never[]</code> — uma lista que não aceita nada. Anote o item, <code>const lista: Item[] = []</code>.
+E o <code>as const</code> no fim de um literal congela tudo em valores literais e <code>readonly</code>:
+<code>const taxas = { pix: 0, cartao: 0.03 } as const</code>. É a forma mais curta de dizer “isto é uma
+tabela fixa, não um objeto que vai mudar”.</p>
+
+<div class="tryts" data-goal="ok:;;js:const desconto = 0.1">
+  <p class="try-task">A caixa mistura o que você viu até aqui: uma interface, um array anotado, uma
+  função com parâmetro e retorno, e uma variável que promete número e recebe texto. Corrija o valor do
+  desconto para um número e faça a caixa compilar sem diagnóstico — o JavaScript emitido tem de mostrar a
+  linha <code>const desconto = 0.1;</code>, sem anotação nenhuma.</p>
+<pre class="ts">interface Produto {
+  nome: string;
+  preco: number;
+  promocao?: boolean;
+}
+
+const paes: Produto[] = [
+  { nome: "Pão francês", preco: 0.9, promocao: true }
+];
+
+function total(itens: Produto[]): number {
+  return itens.reduce((soma, item) =&gt; soma + item.preco, 0);
+}
+
+const desconto: number = "10%";
+
+console.log(total(paes), desconto);
+</pre>
+<pre class="out">
+diagnósticos
+  TS2322 · linha 15, coluna 7 · Type 'string' is not assignable to type 'number'.
+js emitido
+  "use strict";
+  const paes = [
+      { nome: "Pão francês", preco: 0.9, promocao: true }
+  ];
+  function total(itens) {
+      return itens.reduce((soma, item) =&gt; soma + item.preco, 0);
+  }
+  const desconto = "10%";
+  console.log(total(paes), desconto);
+rodou
+  0.9 10%
+</pre>
+<pre class="solucao">interface Produto {
+  nome: string;
+  preco: number;
+  promocao?: boolean;
+}
+
+const paes: Produto[] = [
+  { nome: "Pão francês", preco: 0.9, promocao: true }
+];
+
+function total(itens: Produto[]): number {
+  return itens.reduce((soma, item) =&gt; soma + item.preco, 0);
+}
+
+const desconto = 0.1;
+
+console.log(total(paes), desconto);
+</pre>
+</div>
+
+<h2>5. Classes e os modificadores</h2>
+<p>A classe em TypeScript é a classe do JavaScript com três acréscimos: campos declarados com tipo,
+modificadores de acesso e a possibilidade de declarar o campo direto no construtor. O construtor com
+<code>private readonly nome: string</code> cria o campo, recebe o valor e guarda — três linhas em uma, sem
+perder a checagem. <code>public</code> é o padrão e não precisa ser escrito; <code>private</code> impede o
+acesso de fora da classe em tempo de compilação; <code>protected</code> libera para as subclasses;
+<code>readonly</code> impede reatribuição depois do construtor.</p>
+<p><code>implements</code> não herda nada: ele só promete que a classe cumpre aquela forma, e o compilador
+confere membro por membro. <code>extends</code> herda de verdade, com <code>super()</code> obrigatório no
+construtor. <code>abstract</code> marca a classe que não pode ser instanciada e o método que as filhas são
+obrigadas a implementar. Getters e setters aparecem com <code>get</code> e <code>set</code> antes do nome,
+e são a forma de validar o que entra sem expor o campo.</p>
+<p>Existe ainda o campo privado de verdade, com cerquilha: <code>#desconto = 0</code>. Ele existe no
+JavaScript, não só na conferência, e nem <code>console.log</code> de fora alcança. A diferença prática:
+<code>private</code> é uma combinação entre você e o compilador — some do arquivo emitido —, enquanto
+<code>#desconto</code> continua privado quando o programa está rodando. O time da Ana usa
+<code>private</code> no código interno e <code>#</code> quando o dado é sensível.</p>
+
+<h2>6. Generics: a sintaxe do <code>&lt;T&gt;</code></h2>
+<p>Genérico é um tipo que recebe parâmetro, como uma função recebe argumento. Em vez de escrever
+<code>function primeiroNumero(lista: number[]): number</code> e a versão para texto, você escreve
+<code>function primeiro&lt;T&gt;(lista: T[]): T</code>: o <code>T</code> é preenchido por quem chama, e o
+retorno acompanha. O nome é convenção, não regra — <code>T</code> para tipo genérico, <code>K</code> para
+chave, <code>V</code> para valor, <code>E</code> para elemento.</p>
+<p>O ponto de exclamação que assusta é a restrição: <code>&lt;T extends { preco: number }&gt;</code>
+significa “qualquer tipo, desde que tenha preço”. Sem isso, o corpo da função só pode usar o que todo tipo
+tem — nada —, e é por isso que aparece <code>TS7053</code> quando você tenta indexar um <code>T</code>
+cru. A restrição também aparece em <code>&lt;T extends string&gt;</code>, muito usada para template literal
+types, e em <code>&lt;T extends keyof Produto&gt;</code>, para aceitar só os nomes das chaves.</p>
+<p>Em interfaces e tipos a sintaxe é a mesma: <code>interface Caixa&lt;T&gt; { conteudo: T }</code>, e o
+uso é <code>Caixa&lt;Produto&gt;</code>. Parâmetro com padrão existe:
+<code>interface Caixa&lt;T = string&gt;</code>. E a biblioteca padrão já vem cheia de genéricos:
+<code>Array&lt;T&gt;</code>, <code>Map&lt;Chave, Valor&gt;</code>, <code>Promise&lt;T&gt;</code>,
+<code>Record&lt;Chave, Valor&gt;</code>. Ler <code>Map&lt;string, Produto&gt;</code> em voz alta é
+“mapa de texto para produto”, e essa leitura resolve a maioria dos sustos.</p>
+
+<h2>7. Módulos e os sinais de valor</h2>
+<p>Um arquivo com <code>export</code> ou <code>import</code> é um módulo, e cada módulo tem o seu escopo:
+o que não é exportado não existe fora dali. <code>export const preco = 4.5</code> leva o valor e o tipo;
+<code>export type Produto = { ... }</code> leva só o tipo, e some do JavaScript. Do outro lado,
+<code>import { preco } from "./loja.js"</code> e, quando o que você importa é só tipo,
+<code>import type { Produto } from "./tipos.js"</code> — assim o bundler não tenta carregar um arquivo que
+só existia na conferência. Repare no <code>.js</code> no caminho, mesmo importando um <code>.ts</code>: é
+o arquivo que vai existir depois da compilação.</p>
+<p>Os cinco sinais que mudam o valor, e não o tipo, aparecem o tempo todo. <code>?.</code> só acessa se
+não for nulo — <code>filial?.bairro</code>. <code>??</code> escolhe o lado direito só quando o esquerdo é
+<code>null</code> ou <code>undefined</code> — diferente de <code>||</code>, que troca também o
+<code>0</code> e o <code>""</code>. O <code>!</code> no fim de uma expressão diz “confie em mim, não é
+nulo”, e é uma promessa que pode quebrar em execução. <code>as</code> reetiqueta o tipo sem converter
+nada. E <code>satisfies</code> confere a forma sem alargar o tipo: <code>const taxas = { pix: 0 } satisfies
+Record&lt;string, number&gt;</code> mantém a chave <code>pix</code> conhecida e ainda garante que os valores
+são números.</p>
+
+<div class="table-wrap">
+<table class="ref">
+<thead><tr><th>Sinal</th><th>O que faz</th><th>Exemplo</th></tr></thead>
+<tbody>
+<tr><td><code>?.</code></td><td>acessa só se não for nulo</td><td><code>filial?.bairro</code></td></tr>
+<tr><td><code>??</code></td><td>troca só <code>null</code> e <code>undefined</code></td><td><code>bairro ?? "retirada"</code></td></tr>
+<tr><td><code>!</code></td><td>promete que não é nulo</td><td><code>filial!.bairro</code></td></tr>
+<tr><td><code>as</code></td><td>reetiqueta o tipo, sem converter</td><td><code>dado as Produto</code></td></tr>
+<tr><td><code>satisfies</code></td><td>confere a forma sem alargar o tipo</td><td><code>{{ pix: 0 }} satisfies Taxas</code></td></tr>
+<tr><td><code>===</code></td><td>compara sem converter tipos</td><td><code>if (tipo === "pix")</code></td></tr>
+</tbody>
+</table>
+</div>
+
+<div class="tryts" data-goal="ok:;;rodou:retirada">
+  <p class="try-task">A função devolve uma filial que pode ser <code>null</code>. O acesso com
+  <code>?.</code> devolve <code>string | undefined</code>, e a variável promete <code>string</code>. Complete
+  a linha com <code>??</code> e um texto de reserva para a caixa compilar e imprimir
+  <code>retirada</code>.</p>
+<pre class="ts">type Filial = { bairro: string } | null;
+
+function filialDoDia(): Filial {
+  return null;
+}
+
+const filial = filialDoDia();
+const bairro: string = filial?.bairro;
+
+console.log(bairro);
+</pre>
+<pre class="out">
+diagnósticos
+  TS2322 · linha 8, coluna 7 · Type 'string | undefined' is not assignable to type 'string'. Type 'undefined' is not assignable to type 'string'.
+js emitido
+  "use strict";
+  function filialDoDia() {
+      return null;
+  }
+  const filial = filialDoDia();
+  const bairro = filial?.bairro;
+  console.log(bairro);
+rodou
+  (sem saída no console)
+</pre>
+<pre class="solucao">type Filial = { bairro: string } | null;
+
+function filialDoDia(): Filial {
+  return null;
+}
+
+const filial = filialDoDia();
+const bairro: string = filial?.bairro ?? "retirada";
+
+console.log(bairro);
+</pre>
+</div>
+
+<pre class="term">$ npx tsc --noEmit --pretty false
+main.ts(4,7): error TS2322: Type 'string | undefined' is not assignable to type 'string'.
+main.ts(9,18): error TS7006: Parameter 'item' implicitly has an 'any' type.
+
+Found 2 errors in the same file.
+</pre>
+
+<h2>8. Os erros de sintaxe que você vai ver</h2>
+<p>Erro de sintaxe não fala do seu raciocínio, fala de um sinal fora do lugar, e o compilador aponta a
+posição em que ele desistiu de entender. <code>TS1005</code> é “esperava este sinal” — quase sempre uma
+vírgula ou um fecha-chave que faltou. <code>TS1110</code> é “esperava um tipo”: você escreveu os dois
+pontos e não escreveu o tipo, <code>const taxa: = 0.1</code>. <code>TS1128</code> é “esperava uma
+declaração”: sobra uma chave de fechamento de algum bloco, ou falta a abertura. <code>TS2304</code> é
+“não achei este nome” — geralmente o <code>import</code> não veio, o nome está escrito diferente ou o
+arquivo não é um módulo.</p>
+<p>Três confusões causam a maior parte disso no começo. A primeira é trocar dois pontos por sinal de
+igual: <code>const preco: 4.5</code> é sintaxe válida, mas declara o tipo literal <code>4.5</code>, e a
+variável nasce sem valor. A segunda é usar <code>=&gt;</code> dentro de objeto literal, onde o certo é
+dois pontos. A terceira é separar campos de classe com vírgula, hábito de quem vem de objeto literal: na
+classe o separador é ponto e vírgula ou quebra de linha, e a vírgula vira outro membro. O editor marca a
+linha em vermelho antes de você salvar; o painel da caixa mostra o código, a linha e a coluna exatas.</p>
+<p>Quando a mensagem parecer incompreensível, leia a linha e a coluna e olhe dois caracteres para trás. O
+compilador reclama onde ele parou, e o erro de digitação quase sempre está imediatamente antes. Se o
+arquivo tem um erro de sintaxe, os erros de tipo somem do relatório até você consertar — o compilador não
+consegue analisar um programa que não consegue ler.</p>
+
+<div class="tryts" data-goal="erro:TS1110">
+  <p class="try-task">Esta linha compila. Agora quebre de propósito: apague o nome do tipo depois dos dois
+  pontos, deixando <code>const taxa: = 0.1;</code>, e rode de novo. A meta é o diagnóstico
+  <code>TS1110</code> aparecer no painel — é a mensagem que você vai receber quando esquecer o tipo.</p>
+<pre class="ts">const taxa: number = 0.1;
+
+console.log(taxa);
+</pre>
+<pre class="out">
+diagnósticos
+  nenhum — compila sem erro
+js emitido
+  "use strict";
+  const taxa = 0.1;
+  console.log(taxa);
+rodou
+  0.1
+</pre>
+<pre class="solucao">const taxa: = 0.1;
+
+console.log(taxa);
+</pre>
+</div>
+
+<div class="table-wrap">
+<table class="ref">
+<thead><tr><th>Código</th><th>Mensagem em inglês</th><th>O que costuma ser</th></tr></thead>
+<tbody>
+<tr><td><code>TS1005</code></td><td><code>';' expected.</code></td><td>falta ponto e vírgula, vírgula ou fecha-chave</td></tr>
+<tr><td><code>TS1110</code></td><td><code>Type expected.</code></td><td>dois pontos sem tipo depois</td></tr>
+<tr><td><code>TS1128</code></td><td><code>Declaration or statement expected.</code></td><td>chave sobrando ou faltando</td></tr>
+<tr><td><code>TS2304</code></td><td><code>Cannot find name 'X'.</code></td><td>falta import ou o nome está trocado</td></tr>
+<tr><td><code>TS2322</code></td><td><code>Type 'A' is not assignable to type 'B'.</code></td><td>o tipo do valor não é o do contrato</td></tr>
+<tr><td><code>TS7006</code></td><td><code>Parameter 'x' implicitly has an 'any' type.</code></td><td>parâmetro sem anotação</td></tr>
+</tbody>
+</table>
+</div>
+
+<h2>Resumo</h2>
+<p>A sintaxe cabe em uma frase: nome, dois pontos, tipo — e essa anotação some do JavaScript emitido. Em
+funções, cada parâmetro tem a sua anotação e o retorno vem depois do fecha-parênteses; <code>?</code>
+torna opcional, <code>=</code> dá padrão, <code>...</code> junta o resto. Em objetos, prefira nomear a
+forma com <code>interface</code> ou <code>type</code>, use <code>?</code> para o que pode faltar e
+<code>readonly</code> para o que não muda. Em arrays, anote o item quando a lista nasce vazia; em uniões,
+liste as alternativas com <code>|</code> e prefira literais para conjuntos fechados. Em classes, os
+modificadores <code>public</code>, <code>private</code>, <code>protected</code> e <code>readonly</code>
+declaram intenção, e o construtor pode criar o campo. Em generics, o <code>&lt;T&gt;</code> é um tipo que
+vem de fora e <code>extends</code> é a restrição que deixa o corpo usar alguma coisa. Módulos separam o que
+é valor do que é só tipo com <code>import type</code>. E os sinais de valor — <code>?.</code>,
+<code>??</code>, <code>!</code>, <code>as</code>, <code>satisfies</code> — mudam o que roda, não o que o
+compilador sabe. Quando a mensagem vier com <code>TS1005</code> ou <code>TS1110</code>, olhe o caractere
+anterior ao ponto indicado: o erro está ali.</p>
+
+<div class="pager"></div>
+</div>
+</main>
+</div>
+
+<script src="assets/site.js"></script>
+</body>
+</html>

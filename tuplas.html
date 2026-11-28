@@ -1,0 +1,476 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Tuplas | Guia TypeScript</title>
+<meta name="description" content="Tuplas no TypeScript: lista com posições e tipos fixos, rótulos, elementos opcionais e rest, desestruturação, readonly, as const e quando usar objeto no lugar.">
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="assets/style.css">
+<script>(function(){try{var t=localStorage.getItem("tema");if(t)document.documentElement.setAttribute("data-theme",t);}catch(e){}})();</script>
+</head>
+<body>
+<div class="layout">
+<nav class="sidebar" id="sidebar" aria-label="Tópicos"></nav>
+<main class="main">
+<div class="content">
+<div class="pager"></div>
+
+<h1><span class="hl">Tuplas</span></h1>
+<p class="intro">A Ana precisava devolver duas coisas de uma função: a média do pedido e o resto da divisão
+entre os clientes. Em JavaScript, o jeito conhecido é devolver um array de dois números — e aí quem chama
+recebe uma lista sem saber que a posição zero é média e a um é resto. A tupla existe para isso: é um array em
+que cada posição tem um tipo, e o comprimento é fixo. Com ela, <code>[number, number]</code> diz que o
+primeiro item é média e o segundo é resto, e o compilador confere na hora da desestruturação. Nesta aula você
+vê a sintaxe, os rótulos, os elementos opcionais, o <code>as const</code> e o critério para decidir entre
+tupla e objeto.</p>
+
+<div class="note">
+<strong>Você vai aprender</strong>
+<ul>
+  <li>O que uma tupla tem que um array não tem: posições e comprimento.</li>
+  <li>A sintaxe <code>[string, number]</code> e por que a ordem importa.</li>
+  <li>Rótulos dentro do tipo — documentação que o editor mostra.</li>
+  <li>Elementos opcionais (<code>T?</code>) e rest (<code>...T[]</code>).</li>
+  <li>Desestruturar uma tupla e receber o tipo certo em cada variável.</li>
+  <li><code>readonly</code> e <code>as const</code>: congelar posição e literal.</li>
+  <li>Quando tupla vira dor de cabeça e um objeto resolve melhor.</li>
+</ul>
+</div>
+
+<h2>1. Uma lista com posições combinadas</h2>
+<p>Array e tupla parecem a mesma coisa na sintaxe de valor: colchetes com itens dentro. Na sintaxe de tipo são
+coisas diferentes. <code>number[]</code> é “zero ou mais números”; <code>[number, number]</code> é
+“exatamente dois números, nesta ordem”. O array é uma coleção homogênea; a tupla é um registro posicional,
+como uma ficha com campos numerados em vez de nomeados.</p>
+<p>Essa diferença aparece na leitura. Em <code>const [media, resto] = dividir(25, 2)</code>, com tupla, o
+<code>media</code> é <code>number</code> e o <code>resto</code> é <code>number</code>, cada um vindo da sua
+posição. Com array, os dois seriam <code>number</code> também — mas se os tipos das posições fossem
+diferentes, como <code>[string, number]</code>, o array entregaria <code>string | number</code> para os dois
+lados e você perderia a informação de quem é quem.</p>
+<p>Tuplas aparecem em código de biblioteca o tempo todo, às vezes sem você notar:
+<code>Object.entries(obj)</code> devolve <code>[string, T][]</code>; <code>useState</code> do React devolve
+<code>[valor, setValor]</code>; <code>Promise.all</code> devolve uma tupla com o resultado de cada promessa,
+na ordem em que foram passadas. Reconhecer a forma <code>[A, B]</code> ajuda a ler a documentação e o
+autocompletar.</p>
+<p>Na loja, a tupla resolve retorno múltiplo de função e linha de CSV — dois casos em que a posição tem
+significado acordado. Fora deles, objeto costuma ser melhor, e a seção 8 mostra o critério.</p>
+
+<h2>2. A sintaxe e a ordem</h2>
+<p>O tipo se escreve com colchetes e os tipos separados por vírgula: <code>[string, number]</code>. O valor é
+um array literal com a mesma quantidade de itens: <code>["Café", 4.5]</code>. Se a ordem trocar, o tipo é
+outro: <code>[number, string]</code> aceita <code>[4.5, "Café"]</code> e recusa o contrário, com
+<code>TS2322</code> e a mensagem “Type 'string' is not assignable to type 'number'”.</p>
+<p>O comprimento é parte do tipo. Um array de três itens não entra em <code>[string, number]</code>: o
+compilador responde “Source has 3 element(s) but target allows only 2”. E um array de um item também não:
+“Source has 1 element(s) but target requires 2”. É uma conferência que array nunca teve, e é o que impede a
+função de devolver dois valores e receber um só.</p>
+<p>Na atribuição, o literal é conferido posição por posição. Isso significa que o compilador sabe que
+<code>par[0]</code> é <code>string</code> e <code>par[1]</code> é <code>number</code>, e autocompleta os
+métodos certos em cada caso: <code>par[0].toUpperCase()</code> compila, <code>par[0].toFixed(2)</code>
+não.</p>
+<p>Um detalhe de leitura: tupla não é “array com dois tipos”. <code>(string | number)[]</code> é o array com
+dois tipos — cada item pode ser qualquer um dos dois, e o comprimento é livre. A tupla fixa a posição; a
+união fixa o conjunto. Confundir os dois é a origem do erro mais comum da aula.</p>
+
+<h2>3. Rótulos: nomes para as posições</h2>
+<p>Colocar nomes dentro do tipo é opcional e ajuda muito:
+<code>[nome: string, preco: number]</code>. Os rótulos não mudam nada em execução nem na compatibilidade —
+<code>[nome: string, preco: number]</code> e <code>[string, number]</code> são o mesmo tipo para efeito de
+atribuição. O que muda é a documentação: o editor mostra os nomes ao passar o mouse, o autocompletar sugere
+<code>nome</code> e <code>preco</code>, e a mensagem de erro fala em “element 1” com o rótulo do lado.</p>
+<p>Na loja, <code>type LinhaPedido = [produto: string, quantidade: number, preco: number]</code> deixa a
+intenção clara em qualquer lugar que use o tipo. Sem rótulo, quem lê precisa contar posição na cabeça — e
+errar a contagem é fácil quando a tupla tem quatro ou cinco itens.</p>
+<p>Rótulo não substitui objeto, e vale dizer isso em voz alta: o acesso continua sendo por índice,
+<code>linha[2]</code>, e a posição continua fixa. Se você precisa de <code>linha.preco</code>, o tipo certo é
+objeto. Os rótulos são um passo intermediário de legibilidade, não uma promoção a campo nomeado.</p>
+<p>Um uso elegante é em tipo de função que devolve dois valores:
+<code>function buscar(id: string): [encontrado: boolean, preco: number]</code>. Quem chama lê a assinatura e
+já sabe o que cada posição significa, sem abrir a documentação.</p>
+<p>Um efeito prático que só aparece no dia a dia: os rótulos viajam para a mensagem de erro. Em vez de
+“Type 'string' is not assignable to type 'number'. The expected type comes from property '1' of the tuple”,
+você lê o nome do campo na posição errada. Em tupla de cinco itens, isso economiza a contagem e a dúvida
+sobre qual valor estava trocado — e o mesmo nome aparece na dica do editor quando você passa o mouse sobre a
+variável.</p>
+
+<h2>4. Elementos opcionais e rest</h2>
+<p>O ponto de interrogação marca posição opcional: <code>[string, number?]</code> aceita um ou dois itens.
+Isso muda o comprimento mínimo, e o comprimento máximo continua dois. A regra é que opcional vem por último:
+<code>[string?, number]</code> é erro, porque o compilador não teria como saber qual posição falta em
+<code>[4.5]</code>. Colocar opcional no meio deixaria o índice ambíguo, e a linguagem simplesmente proíbe.</p>
+<p>Quando a quantidade é variável a partir de uma posição, entra o rest: <code>[string,
+...number[]]</code> significa “um texto obrigatório e depois zero ou mais números”. É o tipo de coisas como
+“nome da coluna e os valores da linha”, e o compilador aceita <code>["Totais"]</code>,
+<code>["Totais", 10]</code> e <code>["Totais", 10, 20, 30]</code>, mas recusa
+<code>[10, 20]</code>.</p>
+<p>Acesso a posição opcional precisa de tratamento, porque o tipo incluí <code>undefined</code>. Em
+<code>pedido[2]</code>, quando o terceiro item é opcional, o compilador exige conferir antes de usar — o mesmo
+<code>??</code> e o mesmo <code>?.</code> da aula de nulos. É aí que tupla e nulo se encontram, e a regra é a
+mesma: nunca use sem tratar.</p>
+<p>Existe também uma forma de índice opcional em tipo de lista longa que usa <code>(T | undefined)</code> em
+vez de <code>T?</code>; a diferença é sutil e o guia prefere <code>T?</code>, que é mais curto e produz
+mensagens melhores. O que importa é que a posição que pode faltar esteja marcada no tipo, e não na
+esperança.</p>
+
+<h2>5. Desestruturar uma tupla</h2>
+<p>A desestruturação é a razão de a tupla existir na prática. <code>const [nome, preco] = par</code> cria
+duas variáveis, cada uma com o tipo da sua posição. Com tupla, <code>nome</code> é <code>string</code> e
+<code>preco</code> é <code>number</code>. Com array de união, os dois viram <code>string | number</code>, e
+você passa a precisar de <code>typeof</code> para chamar <code>toFixed</code>.</p>
+<p>Para pular posição, use vírgula: <code>const [, preco] = par</code> pega só o segundo. Para pegar o resto
+como array, use rest na desestruturação: <code>const [titulo, ...valores] = cabecalho</code>, onde
+<code>titulo</code> é <code>string</code> e <code>valores</code> é <code>number[]</code>. É a mesma sintaxe
+da seção anterior, vista do lado do valor.</p>
+<p>Em parâmetro de função também funciona:
+<code>function formatar([nome, preco]: [string, number])</code>. Fica compacto e às vezes é o que se quer —
+mas cuidado, porque a assinatura passa a exigir tupla, e um array qualquer deixa de servir. Na dúvida, receba
+um objeto e desestruture dentro; é mais fácil de evoluir.</p>
+<p>Uma pegadinha de JavaScript que vale repetir: desestruturar não copia o array, só lê os valores. Se um dos
+itens for objeto, a referência é a mesma, e alterar o objeto altera a tupla original. Para copiar de verdade,
+espalhe: <code>const copia = [...par]</code> — que funciona, mas devolve <code>(string | number)[]</code> se
+você não anotar. Em tupla, <code>const copia: [string, number] = [...par]</code>.</p>
+
+<h2>6. Tupla como retorno de função</h2>
+<p>Quando uma função precisa devolver dois valores e a posição tem significado fixo, a tupla é a forma mais
+curta. <code>function dividir(total: number, pessoas: number): [number, number]</code> deixa claro que vêm
+dois números: a média e o resto. Quem chama desestrutura e ganha nomes locais, sem precisar de objeto
+intermediário.</p>
+<p>A anotação do retorno é o que faz a mágica. Sem ela, o TypeScript infere <code>number[]</code> — porque o
+literal <code>[media, resto]</code> é um array de números — e a desestruturação perde a informação de
+posição. O sintoma é exatamente o da caixa da seção seguinte: com array, <code>preco</code> é
+<code>string | number</code> e o método não existe; com tupla anotada, cada lado tem o seu tipo.</p>
+<p>O compilador também confere o corpo da função contra a promessa. Se você anotou
+<code>[number, number]</code> e devolveu um array de um item, a resposta é <code>TS2322</code>, “Source has 1
+element(s) but target requires 2”. O erro nasce na linha do <code>return</code>, e não no chamador — a
+vantagem de anotar retorno, que já apareceu na aula de inferência.</p>
+<p>Alternativa que evita tupla: devolver objeto com nomes. <code>{ media, resto }</code> é mais legível e
+tolera acrescentar campo depois. A tupla ganha quando a função é interna, o retorno é pequeno e a ordem é
+convencional. A seção 8 dá o critério completo.</p>
+
+<h2>7. readonly e tuplas congeladas</h2>
+<p><code>readonly [string, number]</code> impede alterar as posições e chamar métodos que mudam o conteúdo.
+A tentativa de atribuir dá <code>TS2540</code>, “Cannot assign to '0' because it is a read-only property”, e o
+<code>push</code> deixa de existir naquele tipo. É o que você quer em constante de configuração e em
+parâmetro de função que só lê.</p>
+<p>Tuplas criadas com <code>as const</code> já vêm <code>readonly</code>, e mais: os literais ficam
+preservados. <code>const par = ["Bolo", 12] as const</code> tem tipo
+<code>readonly ["Bolo", 12]</code> — não <code>[string, number]</code>. É a diferença entre “um texto seguido
+de um número” e “exatamente Bolo, exatamente 12”, e ela tem uso em união de valores válidos, onde o literal é
+a informação principal.</p>
+
+<pre class="term">$ cat main.ts
+const par: [string, number] = ['Café', 4.5];
+const rotulado: [nome: string, preco: number] = ['Pão', 3];
+const travado = ['Bolo', 12] as const;
+const cabecalho: [string, ...number[]] = ['Totais', 10, 20];
+
+$ npx tsc main.ts --declaration --emitDeclarationOnly --strict
+
+$ cat main.d.ts
+declare const par: [string, number];
+declare const rotulado: [nome: string, preco: number];
+declare const travado: readonly ["Bolo", 12];
+declare const cabecalho: [string, ...number[]];
+</pre>
+<p>O arquivo de declaração é a resposta oficial do compilador para “que tipo ficou aqui?”. As três primeiras
+linhas mostram as três variações da aula: tupla simples, tupla com rótulos — que sobrevivem na declaração,
+porque documentam a posição — e tupla congelada com literais. A quarta mostra o rest. Se em algum momento
+você não souber se o tipo ficou como tupla ou como array, emita o <code>.d.ts</code> e leia: se aparecer
+<code>[]</code> no fim de todos os tipos, é array; se aparecerem posições dentro dos colchetes, é tupla.</p>
+<p>A conversão entre os dois mundos existe: <code>readonly [string, number]</code> aceita tanto uma tupla
+mutável quanto uma <code>as const</code>. No sentido contrário não vai, e o erro é
+<code>TS4104</code> — “The type 'readonly [...]' is 'readonly' and cannot be assigned to the mutable
+type”. É a mesma lógica de array readonly: quem só lê aceita tudo; quem escreve exige mutável.</p>
+<p>Na loja, o uso típico é a tabela de configuração: uma lista de pares <code>readonly [string, number]</code>
+com faixas de desconto. Fica impossível alguém reordenar os valores em tempo de execução, e o tipo garante
+que cada par tem texto e número na ordem certa.</p>
+
+<h2>8. Tupla ou objeto? o critério</h2>
+<p>Os dois guardam valores diferentes em um só lugar. A diferença é como você acessa: posição ou nome. Se
+quem lê o código precisa saber que a posição zero é a média, a tupla está pedindo decoreba. Se o nome do
+campo importa para a regra de negócio, objeto é melhor — e a evolução é mais fácil, porque acrescentar campo
+não quebra o comprimento.</p>
+<p>Use tupla quando a posição for a informação: coordenadas <code>[x, y]</code>, par chave-valor de
+<code>Object.entries</code>, retorno de <code>Promise.all</code>, faixa <code>[minimo, maximo]</code>,
+código e descrição de erro. Nesses casos, o objeto até existiria, mas a tupla é o formato que a biblioteca
+ou a convenção já usa, e converter só criaria trabalho.</p>
+<p>Use objeto quando os campos puderem crescer, quando houver valor opcional no meio, quando a ordem não for
+óbvia ou quando o tipo atravessar fronteira de módulo. Objeto também ganha em mensagem de erro: “Property
+'preco' is missing” é mais fácil de entender que “Source has 1 element(s) but target requires 2”.</p>
+<p>Existe um meio-termo honesto: objeto de duas propriedades com nomes curtos, desestruturado na chamada.
+Custa alguns caracteres a mais e economiza uma explicação no code review. Em código de time, clareza ganha
+de brevidade quase sempre.</p>
+
+<h2>9. as const e tuplas literais</h2>
+<p><code>as const</code> é o atalho para “não alargue nada”. Aplicado a um array literal, ele produz uma
+tupla <code>readonly</code> com os tipos literais de cada posição. Sem ele,
+<code>const par = ["Bolo", 12]</code> vira <code>(string | number)[]</code> e a posição se perde. Com ele,
+vira <code>readonly ["Bolo", 12]</code> e a posição volta, junto com o valor exato.</p>
+<p>O uso mais comum é em lista de constantes que você quer tratar como união de valores:
+<code>const STATUS = ["aberto", "pago", "cancelado"] as const</code> e, a partir dele,
+<code>type Status = typeof STATUS[number]</code>. Isso é um nível acima do que esta aula cobre, mas a base é
+a mesma: <code>as const</code> preserva literais, e <code>number</code> entre colchetes extrai o tipo dos
+itens.</p>
+<p>Atenção ao efeito colateral: com <code>as const</code> a tupla é <code>readonly</code>, então
+<code>push</code>, <code>sort</code> e atribuição por índice deixam de compilar. Se você queria mutabilidade,
+não use <code>as const</code>; anote a tupla normal e pronto. O erro aqui é quase sempre de expectativa, e a
+mensagem do compilador é clara sobre o que está congelado.</p>
+<p>Dá para combinar com objeto: <code>as const</code> em um objeto congela as propriedades e preserva os
+literais de cada valor. Em configuração, é o que se quer; em dado que vem de formulário, é o que não se
+quer.</p>
+
+<h2>10. Os erros das tuplas</h2>
+<p>Quatro códigos aparecem. <code>TS2322</code> é a incompatibilidade de comprimento ou de tipo em alguma
+posição. <code>TS2493</code>, “Tuple type '[string, number]' of length '2' has no element at index '2'”, é o
+acesso a índice que não existe — e costuma vir junto com <code>TS2532</code>, “Object is possibly
+'undefined'”. <code>TS2339</code> é o método que não existe no tipo da posição, quase sempre sinal de que o
+valor foi inferido como array em vez de tupla. E <code>TS2540</code> é a escrita em posição
+<code>readonly</code>.</p>
+<p>Há um comportamento que surpreende e não é erro de compilação: tuplas continuam tendo os métodos de array.
+<code>par.push("Pão")</code> numa <code>[string, number]</code> compila, porque <code>push</code> aceita a
+união dos tipos das posições — e em execução a tupla passa a ter três itens, quebrando a promessa de
+comprimento. Se você precisa de proteção, use <code>readonly</code>; se precisa de rigor, não use tupla como
+estrutura mutável.</p>
+
+<pre class="term">$ npx tsc --noEmit
+main.ts:3:13 - error TS2532: Object is possibly 'undefined'.
+main.ts:3:17 - error TS2493: Tuple type '[string, number]' of length '2' has no element at index '2'.
+
+main.ts:8:3 - error TS2322: Type '[number]' is not assignable to type '[number, number]'.
+  Source has 1 element(s) but target requires 2.
+
+Found 3 errors in main.ts.
+</pre>
+<p>Os dois primeiros erros falam da mesma linha: o índice inexistente é <code>undefined</code> para o
+compilador, e ele avisa nas duas linguagens — “pode ser indefinido” e “esta tupla não tem essa posição”. O
+terceiro é o retorno curto da função. Nos três, o conserto é ajustar o comprimento: índice que existe e
+<code>return</code> com todas as posições.</p>
+
+<div class="tryts" data-goal="ok:;;rodou:32.90">
+  <p class="try-task">A tupla tem duas posições e o código lê a terceira: o compilador responde
+  <code>TS2493</code> e o programa quebra em execução. Acesse a posição do preço para a caixa compilar e
+  imprimir <code>32.90</code>.</p>
+<pre class="ts">const par: [string, number] = ['Café', 32.9];
+
+console.log(par[2].toFixed(2));
+</pre>
+<pre class="out">
+diagnósticos
+  TS2532 · linha 3, coluna 13 · Object is possibly 'undefined'.
+  TS2493 · linha 3, coluna 17 · Tuple type '[string, number]' of length '2' has no element at index '2'.
+js emitido
+  "use strict";
+  const par = ['Café', 32.9];
+  console.log(par[2].toFixed(2));
+rodou
+  ⨯ Cannot read properties of undefined (reading 'toFixed')
+</pre>
+<pre class="solucao">const par: [string, number] = ['Café', 32.9];
+
+console.log(par[1].toFixed(2));
+</pre>
+</div>
+
+<div class="tryts" data-goal="ok:;;js:return [media, total % pessoas]">
+  <p class="try-task">A função promete uma tupla de dois números e devolve só a média. Complete o
+  <code>return</code> com o resto da divisão para compilar e imprimir <code>12.5 1</code> — e repare na seção
+  “js emitido” que a anotação da tupla não aparece no JavaScript.</p>
+<pre class="ts">function dividir(total: number, pessoas: number): [number, number] {
+  const media = total / pessoas;
+  return [media];
+}
+
+const [media, resto] = dividir(25, 2);
+
+console.log(media, resto);
+</pre>
+<pre class="out">
+diagnósticos
+  TS2322 · linha 3, coluna 3 · Type '[number]' is not assignable to type '[number, number]'. Source has 1 element(s) but target requires 2.
+js emitido
+  "use strict";
+  function dividir(total, pessoas) {
+      const media = total / pessoas;
+      return [media];
+  }
+  const [media, resto] = dividir(25, 2);
+  console.log(media, resto);
+rodou
+  12.5
+</pre>
+<pre class="solucao">function dividir(total: number, pessoas: number): [number, number] {
+  const media = total / pessoas;
+  return [media, total % pessoas];
+}
+
+const [media, resto] = dividir(25, 2);
+
+console.log(media, resto);
+</pre>
+</div>
+
+<div class="tryts" data-goal="nao:TS2339;;rodou:4.50">
+  <p class="try-task">O par foi criado como array comum, então <code>preco</code> é
+  <code>string | number</code> e o <code>toFixed</code> não compila. Anote a tupla para o diagnóstico sumir e
+  o console imprimir <code>4.50</code>.</p>
+<pre class="ts">const par = ['Café', 4.5];
+
+const [nome, preco] = par;
+
+console.log(preco.toFixed(2));
+</pre>
+<pre class="out">
+diagnósticos
+  TS2339 · linha 5, coluna 19 · Property 'toFixed' does not exist on type 'string | number'. Property 'toFixed' does not exist on type 'string'.
+js emitido
+  "use strict";
+  const par = ['Café', 4.5];
+  const [nome, preco] = par;
+  console.log(preco.toFixed(2));
+rodou
+  4.50
+</pre>
+<pre class="solucao">const par: [string, number] = ['Café', 4.5];
+
+const [nome, preco] = par;
+
+console.log(preco.toFixed(2));
+</pre>
+</div>
+
+<p>As três caixas mostram os três jeitos de errar com tupla: índice fora do comprimento, <code>return</code>
+com menos posições e array comum no lugar da tupla. Repare que a terceira é a mais silenciosa — o código roda
+e imprime <code>4.50</code> mesmo com o diagnóstico —, e é por isso que ela assusta: o programa “funciona”
+até o dia em que o item não é mais número.</p>
+
+<div class="table-wrap">
+<table class="ref">
+<thead><tr><th>Tipo escrito</th><th>Comprimento</th><th>O que cada posição aceita</th></tr></thead>
+<tbody>
+<tr><td><code>number[]</code></td><td>zero ou mais</td><td>só número, em qualquer posição</td></tr>
+<tr><td><code>[string, number]</code></td><td>exatamente 2</td><td>texto, depois número</td></tr>
+<tr><td><code>[string, number?]</code></td><td>1 ou 2</td><td>texto e, opcionalmente, número</td></tr>
+<tr><td><code>[string, ...number[]]</code></td><td>1 ou mais</td><td>texto e uma cauda de números</td></tr>
+<tr><td><code>readonly [string, number]</code></td><td>exatamente 2</td><td>os mesmos tipos, sem escrita</td></tr>
+<tr><td><code>(string | number)[]</code></td><td>zero ou mais</td><td>texto ou número em qualquer posição</td></tr>
+</tbody>
+</table>
+</div>
+
+<div class="cenario">
+<p class="cen-titulo">A função que passou a devolver um valor só</p>
+<p>Alguém simplificou <code>dividir</code> e deixou o <code>return</code> com um único item. Como o retorno
+era anotado como tupla, o compilador reclamou na linha do <code>return</code>, antes do código rodar. Sem a
+anotação, o retorno teria sido inferido como <code>number[]</code> e o chamador receberia
+<code>resto</code> igual a <code>undefined</code> — em produção, num recibo.</p>
+</div>
+
+<div class="cenario">
+<p class="cen-titulo">O Object.entries e a tupla que já vem pronta</p>
+<p>A Ana precisava percorrer o resumo de vendas por categoria. <code>Object.entries(resumo)</code> devolve
+<code>[string, number][]</code>, e a desestruturação <code>for (const [categoria, total] of
+Object.entries(resumo))</code> entrega os dois com tipo certo, sem anotação nenhuma. É a tupla mais comum do
+dia a dia, e vem da biblioteca, não de você.</p>
+</div>
+
+<div class="cenario">
+<p class="cen-titulo">O push que esticou a tupla</p>
+<p>Uma tupla <code>[string, number]</code> recebeu <code>par.push("Pão")</code>. O compilador aceitou, porque
+<code>push</code> de tupla recebe a união dos tipos das posições. Em execução, o array ficou com três itens e
+o código que lia <code>par[1]</code> passou a receber outra coisa. Tupla não é estrutura blindada; para isso
+existe <code>readonly</code>.</p>
+</div>
+
+<dl class="anatomy">
+<dt>[T, U]</dt>
+<dd>Tupla de dois elementos: primeiro <code>T</code>, segundo <code>U</code>. O comprimento faz parte do
+tipo.</dd>
+<dt>[nome: T, preco: U]</dt>
+<dd>Tupla com rótulos. Os nomes documentam as posições no editor e nas mensagens; não mudam a
+compatibilidade.</dd>
+<dt>[T, U?]</dt>
+<dd>Segundo elemento opcional. O comprimento passa a ser 1 ou 2, e o acesso ao índice opcional inclui
+<code>undefined</code>.</dd>
+<dt>[T, ...U[]]</dt>
+<dd>Um elemento obrigatório e uma cauda variável do tipo <code>U</code>.</dd>
+<dt>readonly [T, U]</dt>
+<dd>Tupla que não aceita escrita nem <code>push</code>. Erro de atribuição sai como <code>TS2540</code>.</dd>
+<dt>const [a, b] = tupla</dt>
+<dd>Desestruturação: cada variável recebe o tipo da sua posição, e não a união dos tipos.</dd>
+<dt>as const</dt>
+<dd>Produz tupla <code>readonly</code> com literais preservados: <code>readonly ["Bolo", 12]</code>.</dd>
+</dl>
+
+<div class="table-wrap">
+<table class="ref">
+<thead><tr><th>Situação</th><th>Tupla</th><th>Objeto</th></tr></thead>
+<tbody>
+<tr><td>retorno de dois valores de função interna</td><td>bom</td><td>também bom, mais verboso</td></tr>
+<tr><td>par chave-valor de <code>Object.entries</code></td><td>é o formato da biblioteca</td><td>exige conversão</td></tr>
+<tr><td>coordenada, faixa, par mínimo/máximo</td><td>bom: a ordem é a informação</td><td>aceitável</td></tr>
+<tr><td>dado que pode ganhar campo novo</td><td>ruim: muda o comprimento</td><td>bom: acrescenta propriedade</td></tr>
+<tr><td>campo opcional no meio</td><td>impossível</td><td>bom: <code>campo?: T</code></td></tr>
+<tr><td>tipo que atravessa módulos</td><td>frágil</td><td>bom: nomes documentam</td></tr>
+</tbody>
+</table>
+</div>
+
+<div class="exercise">
+<p class="ex-titulo">Complete as tuplas do pedido</p>
+<div class="ex-code">const par: [<input data-answer="string">, number] = ["Café", 4.5];
+const [nome, preco] = par;
+
+const soPreco: [<input data-answer="number">] = [4.5];
+
+type Cabecalho = [titulo: <input data-answer="string">, ...valores: number[]];
+
+const travado: <input data-answer="readonly"> [string, number] = ["Pão", 3];
+
+console.log(nome, preco, soPreco, travado);</div>
+<p class="ex-dica">Dica: a primeira posição guarda o nome do produto, então é texto; a tupla de um elemento
+guarda um número; no tipo <code>Cabecalho</code> o primeiro item é o título da coluna; e o modificador que
+impede escrita é <code>readonly</code>, escrito antes dos colchetes.</p>
+</div>
+
+<div class="mc" data-answer="3"><p class="mc-q">1. O que acontece com <code>const p: [string, number] = ["Café",
+4.5, 1]</code>?</p>
+<label><input type="radio" name="q1"> compila, e a terceira posição fica sem tipo</label>
+<label><input type="radio" name="q1"> compila, porque sobra espaço na tupla</label>
+<label><input type="radio" name="q1"> dá <code>TS2322</code>: a origem tem 3 itens e o destino aceita 2</label>
+</div>
+<div class="mc" data-answer="1"><p class="mc-q">2. Para que servem os rótulos em <code>[nome: string, preco:
+number]</code>?</p>
+<label><input type="radio" name="q2"> documentar as posições no editor e nas mensagens de erro</label>
+<label><input type="radio" name="q2"> permitir acesso por <code>par.nome</code> em execução</label>
+<label><input type="radio" name="q2"> mudar a compatibilidade do tipo com outras tuplas</label>
+</div>
+<div class="mc" data-answer="2"><p class="mc-q">3. Por que <code>const par = ["Café", 4.5]</code> atrapalha a
+desestruturação?</p>
+<label><input type="radio" name="q3"> porque arrays não podem ser desestruturados</label>
+<label><input type="radio" name="q3"> porque o tipo inferido é <code>(string | number)[]</code> e cada posição perde o seu tipo</label>
+<label><input type="radio" name="q3"> porque o segundo item vira <code>undefined</code></label>
+</div>
+
+<h2>Resumo</h2>
+<p>Tupla é o array com posições e tipos fixos, escrita como <code>[string, number]</code> — a ordem faz parte
+do tipo e o comprimento também. Rótulos como <code>[nome: string, preco: number]</code> não mudam a
+compatibilidade, só documentam. <code>T?</code> deixa uma posição opcional, sempre no fim, e
+<code>...T[]</code> abre a cauda para quantidade variável. A desestruturação é o uso principal: cada variável
+recebe o tipo da sua posição, ao contrário do array de união, que entrega a união dos dois lados. Função que
+devolve dois valores ganha muito com retorno anotado como tupla, porque o comprimento passa a ser conferido.
+<code>readonly</code> e <code>as const</code> congelam a tupla e preservam literais, com <code>TS2540</code>
+avisando quando alguém tenta escrever. Lembre que tupla continua tendo métodos de array — <code>push</code>
+compila e estica a estrutura —, então mutabilidade é decisão consciente. E quando a posição deixa de ser
+óbvia, troque por objeto: nomes envelhecem melhor que índices. Você fechou o bloco dos tipos básicos; a
+próxima parada natural é <a href="objetos.html">objetos</a>, onde a forma ganha nome e o índice deixa de ser
+o problema.</p>
+
+<div class="pager"></div>
+</div>
+</main>
+</div>
+
+<script src="assets/site.js"></script>
+</body>
+</html>

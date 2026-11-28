@@ -1,0 +1,453 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Conditional types | Guia TypeScript</title>
+<meta name="description" content="Conditional types no TypeScript: a forma T extends U ? X : Y, a distribuição sobre uniões, o papel de never e any, e como ler o erro quando o tipo é um conditional.">
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="assets/style.css">
+<script>(function(){try{var t=localStorage.getItem("tema");if(t)document.documentElement.setAttribute("data-theme",t);}catch(e){}})();</script>
+</head>
+<body>
+<div class="layout">
+<nav class="sidebar" id="sidebar" aria-label="Tópicos"></nav>
+<main class="main">
+<div class="content">
+<div class="pager"></div>
+
+<h1>Conditional <span class="hl">types</span></h1>
+<p class="intro">A Ana já sabe descrever o que entra e o que sai de uma função. O problema novo apareceu quando
+ela quis descrever uma <em>regra</em>: “se o valor for número, a etiqueta é <code>quantidade</code>; se for
+texto, é <code>descricao</code>”. Com união não dá — <code>string | number</code> perde a relação entre o que
+chega e o que sai. Um conditional type é justamente a ferramenta que permite escrever essa decisão no mundo
+dos tipos: um tipo que escolhe outro tipo, dependendo do que recebe. A aula monta os primeiros exemplos,
+explica por que eles se espalham sobre uniões sem você pedir e mostra o compilador decidindo na sua frente, com
+o <code>tsc</code> de verdade rodando nas caixas abaixo.</p>
+
+<div class="note">
+<strong>Você vai aprender</strong>
+<ul>
+  <li>A forma <code>T extends U ? X : Y</code> e como ler cada parte em voz alta.</li>
+  <li>O que significa “aplicar” um tipo genérico, e por que isso não é chamar uma função.</li>
+  <li>A distribuição automática sobre uniões e o truque da tupla <code>[T]</code> para desligá-la.</li>
+  <li>Como <code>never</code>, <code>any</code> e <code>boolean</code> se comportam dentro da conta.</li>
+  <li>Que <code>Exclude</code>, <code>Extract</code> e <code>NonNullable</code> são conditionals escritos pela equipe do TypeScript.</li>
+  <li>Por que a mensagem de erro as vezes mostra <code>never</code> e o que fazer para achar o ramo errado.</li>
+</ul>
+</div>
+
+<h2>1. O tipo que depende do tipo</h2>
+<p>Até agora os tipos da Ana eram fatos: um preço é <code>number</code>, um nome é <code>string</code>, um
+pedido tem itens. Só que existe uma categoria de tipo que não é fato e sim <em>regra de decisão</em>. Ela
+precisa descrever o formato de um cadastro em que o campo “valor” pode chegar como número — quando vem do
+próprio código — ou como texto, quando vem de um formulário. A etiqueta que o sistema mostra para o operador
+muda conforme o caso: número vira “quantidade”, texto vira “descrição”. Em JavaScript isso é um
+<code>if</code>. Em tipos, não existe <code>if</code>: existe o conditional type.</p>
+<p>Antes de aprender a forma, vale entender o buraco que ele tapa. A saída óbvia seria declarar dois aliases,
+<code>CampoNumero</code> e <code>CampoTexto</code>, e escolher na mão em cada função. Funciona para duas ou
+três funções e vira um problema no dia em que a regra muda: você edita dez arquivos e sempre esquece um. A
+outra saída é escrever <code>any</code> e seguir a vida, o que joga fora exatamente a informação que o
+TypeScript existia para carregar. O conditional type resolve o impasse porque permite dizer a regra uma vez,
+num alias genérico, e deixar o compilador aplicá-la em cada uso.</p>
+<p>Repare que a decisão acontece antes de o programa rodar. Nada é avaliado, nada é testado: o
+<code>tsc</code> olha o tipo que você passou entre os sinais de menor e maior e substitui o alias pela
+resposta. Essa substituição é chamada de <em>instanciação</em>, e é o mesmo mecanismo dos genéricos simples
+que você já viu em <code>Array&lt;number&gt;</code>. A diferença é que agora a resposta não é um parâmetro
+repetido, é uma escolha entre dois caminhos.</p>
+
+<h2>2. A forma <code>T extends U ? X : Y</code></h2>
+<p>A sintaxe tem quatro pedaços e é lida como uma pergunta. <code>T extends U</code> significa “o tipo
+<code>T</code> cabe em <code>U</code>?” — cabe no sentido de atribuição, o mesmo que faz
+<code>const a: number = 1</code> compilar. Se a resposta for sim, o tipo resultante é <code>X</code>; se for
+não, é <code>Y</code>. Escrevendo com a Ana: <code>type Etiqueta&lt;T&gt; = T extends number ? 'quantidade' :
+'descricao'</code>. A palavra <code>extends</code> aqui não tem nada a ver com herança de classe; é só a
+maneira que a linguagem escolheu de escrever “é atribuível a”.</p>
+<p>A comparação com o operador ternário de JavaScript ajuda e atrapalha ao mesmo tempo. Ajuda porque a
+estrutura é a mesma — condição, interrogação, dois pontos — e a leitura flui. Atrapalha porque nada ali é
+avaliado em tempo de execução: não existe “senão” que roda, não existe curto-circuito, e você não pode
+colocar um <code>console.log</code> dentro de um ramo. Os dois lados da decisão são tipos. Se você escrever
+<code>T extends U ? 1 : 0</code>, está escolhendo entre o tipo literal <code>1</code> e o tipo literal
+<code>0</code>, e não entre os números um e zero.</p>
+<p>Os três pedaços também têm nomes que você vai encontrar em documentação e em mensagem de erro. O lado
+esquerdo do <code>extends</code> é o <em>check</em>, o direito é o <em>alvo</em>, os dois ramos são as
+<em>alternativas</em>. Quando a mensagem do compilador fala em “type is not assignable to type”, ela está
+usando exatamente a mesma relação do <code>extends</code>. Guardar isso economiza muita leitura de
+documentação em inglês.</p>
+
+<dl class="anatomy">
+<dt>T extends U ? X : Y</dt>
+<dd>A forma completa. Leia “se T cabe em U, o resultado é X; senão é Y”. Sempre com os dois ramos; não existe
+conditional type de um ramo só.</dd>
+<dt>type Nome&lt;T&gt; = …</dt>
+<dd>O conditional mora dentro de um alias genérico. O <code>T</code> é o buraco que cada uso preenche:
+<code>Nome&lt;number&gt;</code>, <code>Nome&lt;string&gt;</code>.</dd>
+<dt>T extends U</dt>
+<dd>Teste de atribuição, igual ao que o compilador faz numa atribuição comum. Não é herança de classe e não
+olha para o nome do tipo, só para a forma.</dd>
+<dt>[T] extends [U]</dt>
+<dd>A mesma pergunta, com o parâmetro “preso” dentro de uma tupla. Serve para desligar a distribuição sobre
+uniões — a diferença está na seção 4.</dd>
+<dt>never</dt>
+<dd>A união vazia. Quando um ramo devolve <code>never</code>, ele simplesmente desaparece do resultado; quando
+a distribuição não acha nenhum membro que sirva, o resultado inteiro é <code>never</code>.</dd>
+<dt>X | Y</dt>
+<dd>Os ramos podem ser uniões, objetos, funções ou outros conditionals. Conditional dentro de conditional é
+normal em bibliotecas.</dd>
+</dl>
+
+<h2>3. Aplicar um conditional type</h2>
+<p>Um alias genérico com conditional type não é chamado: é aplicado. A diferença parece filosofia, mas muda o
+que você escreve. Você não passa argumentos entre parênteses, não guarda o resultado numa variável de execução
+e não recebe retorno. Escreve-se <code>Etiqueta&lt;number&gt;</code> e o compilador troca isso por
+<code>'quantidade'</code> antes de conferir o resto do arquivo. O JavaScript gerado não tem vestígio nenhum:
+a linha <code>type Etiqueta&lt;T&gt; = …</code> desaparece inteira, como toda declaração de tipo.</p>
+<p>Na prática você usa o alias em três lugares. No tipo de uma variável — <code>const e: Etiqueta&lt;typeof
+valor&gt; = …</code>. No retorno de uma função que depende do parâmetro genérico. E dentro de outro tipo, como
+uma propriedade de interface ou o item de um array. O que não dá é usar o alias como valor: escrever
+<code>const x = Etiqueta&lt;number&gt;;</code> é erro, porque do lado direito de uma atribuição o compilador
+espera um valor e encontrou um tipo.</p>
+<p>Um detalhe que costuma confundir: o <code>typeof</code> do TypeScript é diferente do <code>typeof</code> do
+JavaScript. No mundo dos tipos, <code>typeof valor</code> devolve o tipo daquela variável, e é assim que você
+alimenta um conditional com o tipo de algo que já existe, sem escrever o tipo na mão. É por isso que os
+exemplos abaixo têm <code>typeof</code> no meio: ele é a ponte entre o valor que a Ana escreveu e o tipo que
+o compilador inferiu.</p>
+
+<div class="tryts" data-goal="ok:;;rodou:nome preco">
+  <p class="try-task">O conditional type <code>Formato</code> escolhe <code>'preco'</code> para número e
+  <code>'nome'</code> para o resto. A segunda constante recebeu o rótulo errado. Troque o valor dela pelo
+  rótulo que o compilador escolhe para <code>number</code>.</p>
+<pre class="ts">type Formato&lt;T&gt; = T extends number ? 'preco' : 'nome';
+
+const a: Formato&lt;string&gt; = 'nome';
+const b: Formato&lt;number&gt; = 'nome';
+
+console.log(a, b);
+</pre>
+<pre class="out">
+diagnósticos
+  TS2322 · linha 4, coluna 7 · Type '"nome"' is not assignable to type '"preco"'.
+js emitido
+  "use strict";
+  const a = 'nome';
+  const b = 'nome';
+  console.log(a, b);
+rodou
+  nome nome
+</pre>
+<pre class="solucao">type Formato&lt;T&gt; = T extends number ? 'preco' : 'nome';
+
+const a: Formato&lt;string&gt; = 'nome';
+const b: Formato&lt;number&gt; = 'preco';
+
+console.log(a, b);
+</pre>
+</div>
+
+<h2>4. Distribuição sobre uniões</h2>
+<p>Aqui está o comportamento que mais surpreende quem está começando. Quando o parâmetro do conditional type é
+uma união e aparece <em>sozinho</em> do lado esquerdo do <code>extends</code>, o compilador aplica a regra
+membro por membro e junta os resultados numa união nova. Isso se chama distribuição. Se a Ana tem
+<code>'cafe' | 10 | 'pao'</code> e aplica <code>SomenteTexto&lt;T&gt; = T extends string ? T : never</code>, o
+resultado não é <code>never</code>: é <code>'cafe' | 'pao'</code>, porque cada membro é testado separado e os
+dois números viram <code>never</code>, que some da união.</p>
+<p>Essa é a engrenagem por trás de utilitários que você já usou sem pensar. <code>Exclude</code> funciona
+porque a distribuição testa um membro de cada vez. E é também a origem de metade dos bugs de tipo em
+biblioteca: alguém esperava que a união inteira fosse testada de uma vez. Se você quer o teste no conjunto —
+“esta união cabe em <code>string</code>?” — precisa prender o parâmetro numa tupla:
+<code>[T] extends [string] ? … : …</code>. A tupla deixa de ser um parâmetro nu, e aí não há distribuição.</p>
+<p>Há mais dois detalhes que valem a pena guardar. O primeiro: distribuição só acontece com parâmetro de tipo,
+não com um tipo escrito na mão. <code>('cafe' | 10) extends string ? …</code> é testado de uma vez e cai no
+ramo negativo. O segundo: quando o parâmetro recebe <code>boolean</code>, a distribuição acontece, porque
+<code>boolean</code> é por baixo a união <code>true | false</code>; a mesma pergunta escrita na mão —
+<code>boolean extends true ? 'sim' : 'nao'</code> — é testada de uma vez e cai no ramo negativo, porque a união
+inteira não cabe em <code>true</code>. Guardar essa diferença evita uma tarde de depuração.</p>
+
+<div class="tryts" data-goal="ok:;;js:const escolhido = 'cafe'">
+  <p class="try-task">O alias <code>SomenteTexto</code> devolve só os membros de texto da união, então o tipo
+  de <code>escolhido</code> é <code>'cafe' | 'pao'</code>. Troque o valor por um dos textos permitidos e
+  confira, na seção “js emitido” do painel, que o conditional desapareceu e sobrou só a constante.</p>
+<pre class="ts">type SomenteTexto&lt;T&gt; = T extends string ? T : never;
+type Resultado = SomenteTexto&lt;'cafe' | 10 | 'pao'&gt;;
+
+const escolhido: Resultado = 10;
+
+console.log(escolhido);
+</pre>
+<pre class="out">
+diagnósticos
+  TS2322 · linha 4, coluna 7 · Type '10' is not assignable to type 'Resultado'.
+js emitido
+  "use strict";
+  const escolhido = 10;
+  console.log(escolhido);
+rodou
+  10
+</pre>
+<pre class="solucao">type SomenteTexto&lt;T&gt; = T extends string ? T : never;
+type Resultado = SomenteTexto&lt;'cafe' | 10 | 'pao'&gt;;
+
+const escolhido: Resultado = 'cafe';
+
+console.log(escolhido);
+</pre>
+</div>
+
+<h2>5. <code>never</code>, <code>any</code> e <code>unknown</code> na conta</h2>
+<p>Os tipos especiais não se comportam como os outros dentro de um conditional, e o compilador não avisa.
+Comece pelo <code>never</code>: ele é a união sem membro nenhum. Distribuir sobre o vazio dá vazio, então
+<code>Etiqueta&lt;never&gt;</code> é <code>never</code>, quaisquer que sejam os ramos. Esse é o sintoma mais
+comum de “meu tipo virou <code>never</code> e agora tudo reclama”: a origem é um filtro que não deixou passar
+nenhum membro. A cura é aceitar <code>never</code> como sinal de diagnóstico, não como resultado desejado.</p>
+<p>O <code>any</code> faz o oposto e piora: como ele é compatível com tudo, o compilador responde com a
+<em>união dos dois ramos</em>. Se os ramos são <code>'quantidade'</code> e <code>'descricao'</code>, o
+resultado é a união dos dois, e você perde a decisão. Já o <code>unknown</code> não distribui — ele não é
+união — e, como nada cabe nele sem checagem, quase sempre cai no ramo negativo. São três respostas diferentes
+para a mesma pergunta, e é por isso que a tabela abaixo vale como consulta rápida.</p>
+
+<div class="table-wrap">
+<table class="ref">
+<thead><tr><th>Se <code>T</code> for…</th><th>Resultado de <code>T extends string ? 'sim' : 'nao'</code></th><th>Por quê</th></tr></thead>
+<tbody>
+<tr><td><code>'cafe'</code></td><td><code>'sim'</code></td><td>o literal cabe em <code>string</code></td></tr>
+<tr><td><code>'cafe' | 10</code></td><td><code>'sim' | 'nao'</code></td><td>distribui: um membro de cada lado</td></tr>
+<tr><td><code>never</code></td><td><code>never</code></td><td>não há membro para distribuir</td></tr>
+<tr><td><code>any</code></td><td><code>'sim' | 'nao'</code></td><td><code>any</code> vale nos dois ramos</td></tr>
+<tr><td><code>unknown</code></td><td><code>'nao'</code></td><td>não distribui e não cabe em <code>string</code></td></tr>
+<tr><td><code>boolean</code></td><td><code>'nao'</code></td><td><code>true | false</code>; nenhum dos dois é texto</td></tr>
+</tbody>
+</table>
+</div>
+
+<div class="tryts" data-goal="erro:TS2322;;nao:nenhum">
+  <p class="try-task">Aqui o alias está com <code>any</code>, e por isso o compilador aceita qualquer coisa.
+  Troque o <code>any</code> pelo conditional type que devolve <code>'preco'</code> para número e
+  <code>'nome'</code> para o resto. A missão só fecha quando o painel mostrar um <code>TS2322</code> e não
+  disser mais “nenhum”.</p>
+<pre class="ts">type Formato&lt;T&gt; = any; // troque pelo conditional type
+
+const b: Formato&lt;boolean&gt; = 'preco';
+
+console.log(b);
+</pre>
+<pre class="out">
+diagnósticos
+  nenhum — compila sem erro
+js emitido
+  "use strict";
+  const b = 'preco';
+  console.log(b);
+rodou
+  preco
+</pre>
+<pre class="solucao">type Formato&lt;T&gt; = T extends number ? 'preco' : 'nome';
+
+const b: Formato&lt;boolean&gt; = 'preco';
+
+console.log(b);
+</pre>
+</div>
+
+<h2>6. Os utilitários da biblioteca já são conditional types</h2>
+<p>Nada do que você viu até aqui é exótico: os utilitários que vêm com o TypeScript são feitos com essa mesma
+forma. Olhar a definição deles é o melhor exercício de leitura, porque são curtos e resolvem problemas que
+você reconhece. <code>Exclude&lt;T, U&gt;</code> é <code>T extends U ? never : T</code>. <code>Extract&lt;T,
+U&gt;</code> é <code>T extends U ? T : never</code>. <code>NonNullable&lt;T&gt;</code> é <code>T extends null
+| undefined ? never : T</code>. Três linhas, três ideias.</p>
+<p>Com essas peças a Ana limpa uma união de status de pedido. Ela tem <code>'novo' | 'pago' | null |
+undefined</code> e quer garantir que a função que fecha a conta só aceite status de verdade. Escreve
+<code>NonNullable&lt;Status&gt;</code> e o <code>null</code> some. Quer só os pagos? <code>Extract&lt;Status,
+'pago'&gt;</code>. Quer tudo menos cancelado? <code>Exclude&lt;Status, 'cancelado'&gt;</code>. Nenhum desses
+utilitários roda código; todos são substituídos por uma união menor antes da conferência.</p>
+<p>A tabela resume os cinco que aparecem com mais frequência no dia a dia. Repare que <code>ReturnType</code> e
+<code>Parameters</code> usam <code>infer</code>, que é o assunto da próxima aula — ali o conditional deixa de
+apenas escolher entre dois tipos e passa a <em>capturar</em> um pedaço do tipo de entrada. Por enquanto, basta
+saber que o mecanismo é o mesmo e que a leitura é da esquerda para a direita.</p>
+
+<div class="table-wrap">
+<table class="ref">
+<thead><tr><th>Utilitário</th><th>Definição</th><th>Para que serve</th></tr></thead>
+<tbody>
+<tr><td><code>Exclude&lt;T, U&gt;</code></td><td><code>T extends U ? never : T</code></td><td>tirar membros de uma união</td></tr>
+<tr><td><code>Extract&lt;T, U&gt;</code></td><td><code>T extends U ? T : never</code></td><td>deixar só os membros que casam</td></tr>
+<tr><td><code>NonNullable&lt;T&gt;</code></td><td><code>T extends null | undefined ? never : T</code></td><td>remover <code>null</code> e <code>undefined</code></td></tr>
+<tr><td><code>ReturnType&lt;T&gt;</code></td><td><code>T extends (...a: any) =&gt; infer R ? R : any</code></td><td>o tipo que a função devolve</td></tr>
+<tr><td><code>Parameters&lt;T&gt;</code></td><td><code>T extends (...a: infer P) =&gt; any ? P : never</code></td><td>a tupla dos parâmetros</td></tr>
+</tbody>
+</table>
+</div>
+
+<h2>7. Testando a forma de um objeto</h2>
+<p>Conditional type não serve só para escolher rótulos. O teste da esquerda aceita qualquer tipo, inclusive a
+forma de um objeto, e é aí que a ferramenta fica útil de verdade. <code>T extends { preco: number } ? T :
+never</code> pergunta “este tipo tem uma propriedade <code>preco</code> numérica?”. Como a checagem é
+estrutural, um objeto com <code>preco</code> e mais dez campos passa; um objeto sem <code>preco</code> cai no
+<code>never</code> e desaparece da união.</p>
+<p>É assim que se filtra uma lista heterogênea. A Ana tem uma união de itens de catálogo — café com preço,
+pão com preço, e um cupom que não tem preço — e quer uma função que só aceite o que tem preço. Ela escreve o
+filtro uma vez e o compilador recusa o cupom na chamada. O erro aponta a linha da chamada, com uma mensagem do
+tipo “Type 'Cupom' is not assignable to type 'never'”, que assusta na primeira vez e depois vira bússola.</p>
+<p>Cuidado com uma armadilha de leitura: o <code>extends</code> do conditional não é o mesmo <code>extends</code>
+de <code>interface B extends A</code>. Na herança, o nome do tipo importa e há uma relação declarada; no
+conditional, o compilador só olha se o valor de um tipo pode ser usado onde o outro é pedido. Propriedade
+opcional conta como “pode faltar”, então <code>{ preco?: number }</code> não cabe em <code>{ preco: number
+}</code>. E propriedade a mais não atrapalha, porque a checagem é frouxa no sentido contrário.</p>
+
+<div class="cenario">
+<p class="cen-titulo">O filtro devolveu <code>never</code> e a função parou de aceitar tudo</p>
+<p>A Ana escreveu <code>T extends { preco: number } ? T : never</code> e aplicou sobre uma união em que o preço
+era <code>number | null</code>, porque nem todo item tinha preço cadastrado. Nenhum membro casou, o resultado
+foi <code>never</code> e a função passou a recusar todos os itens. O caminho não é mexer no filtro às
+cegas: é olhar o tipo real que chega — <code>{ preco: number | null }</code> — e decidir se o filtro deve
+aceitar essa forma ou se o dado precisa ser corrigido na origem.</p>
+</div>
+
+<h2>8. Um caso da loja: a resposta muda com o argumento</h2>
+<p>O uso mais útil de conditional type no código da Ana é fazer o retorno de uma função depender do argumento.
+Ela tem dois meios de pagamento, <code>'pix'</code> e <code>'cartao'</code>, e cada um devolve um formato
+diferente: o pix devolve um código para o QR, o cartão devolve um link. Sem conditional type, o retorno seria
+a união dos dois e o código que chama teria que testar antes de usar. Com conditional type, quem passa
+<code>'pix'</code> recebe só o objeto do QR.</p>
+<p>A receita tem três partes: um alias que decide, uma função genérica cujo parâmetro está preso a uma união e
+um retorno declarado como <code>Resposta&lt;T&gt;</code>. Dentro do corpo, o compilador não consegue provar
+sozinho que cada ramo devolve a resposta certa — ele não estreita um conditional que depende de um parâmetro
+genérico. Por isso o corpo usa <code>as Resposta&lt;T&gt;</code>. Essa asserção fica escondida dentro da
+função, e quem chama continua protegido: a promessa está na assinatura, que é pública, e não no corpo.</p>
+<p>O padrão aparece em biblioteca grande o tempo todo, e reconhecê-lo evita achar que o tipo é mágica. React
+usa conditional types para props que mudam conforme a variante do componente; clientes de API usam para que a
+resposta dependa do endpoint; o próprio TypeScript usa em <code>Awaited</code> e <code>ReturnType</code>. O
+nome muda, a engrenagem é a mesma: um tipo que escolhe outro tipo a partir da entrada.</p>
+
+<h2>9. Erros comuns de quem está começando</h2>
+<p>O primeiro erro é de expectativa: achar que o conditional type decide em tempo de execução. Ele não decide
+nada quando o programa roda; se o dado que chega da rede vem com um campo diferente do combinado, o tipo não
+reclama. Tipo é conferência de compilação, e o conditional só deixa essa conferência mais precisa. O segundo
+erro é esquecer a distribuição: você testa <code>T extends 'pix'</code> esperando que uma união inteira caia
+no ramo negativo e recebe um resultado misturado. Se o objetivo é comparar a união toda, use
+<code>[T] extends [U]</code>.</p>
+<p>O terceiro é escrever o conditional sem ver o que ele devolve. Quando a mensagem de erro aponta para o alias
+e não para a linha, você fica sem saber qual ramo foi escolhido. A saída é materializar o resultado num alias
+intermediário — <code>type Teste = Etiqueta&lt;typeof valor&gt;</code> — e passar o mouse em cima: o editor
+mostra a expansão. No terminal, dá para forçar o compilador a imprimir o tipo cometendo um erro de propósito
+numa linha descartável. É feio, é rápido e resolve.</p>
+<p>O quarto erro é abusar. Conditional type encadeado, com quatro níveis e distribuição, gera mensagem de erro
+de dez linhas que ninguém lê, e o ganho é economizar uma anotação. A regra da Ana: se o conditional cabe em
+duas linhas e o nome dele diz o que faz, vale; se precisa de comentário para explicar o próprio tipo, o custo
+passou do benefício. O quinto erro, mais bobo, é esquecer os dois pontos: <code>T extends U ? X</code> sem o
+ramo <code>Y</code> não compila, e a mensagem fala em “':' expected”, que não ajuda em nada.</p>
+
+<h2>10. Lendo a mensagem do compilador</h2>
+<p>Quando um conditional type é a causa do erro, a mensagem costuma ser maior do que o normal, porque o
+compilador expande o alias antes de reclamar. Em vez de dizer “<code>Formato</code> não serve”, ele mostra
+<code>'"nome"' is not assignable to type '"preco"'</code> — o resultado da substituição, não o nome que você
+escreveu. Saber disso muda a leitura: você não precisa procurar a linha do alias, precisa comparar o tipo que
+chegou com o tipo que o ramo escolhido exige.</p>
+<p>Há um segundo formato de mensagem, quando o resultado é <code>never</code>: o compilador diz que nada é
+atribuível a <code>never</code>. Isso quase sempre significa que o filtro não deixou passar nenhum membro, e
+não que o valor atribuído esteja errado. Ler “not assignable to type 'never'” como “meu filtro está
+impossível” economiza meia hora de depuração. O terminal abaixo mostra os dois casos como o
+<code>tsc</code> imprime no computador da Ana.</p>
+
+<pre class="term">$ npx tsc --noEmit
+
+main.ts:4:7 - error TS2322: Type '"nome"' is not assignable to type '"preco"'.
+
+4 const b: Formato&lt;number&gt; = 'nome';
+        ~
+
+Found 1 error in the same file.
+</pre>
+<p>O comando <code>--noEmit</code> compila e não escreve arquivo, que é o modo certo para investigar tipo. A
+linha apontada é a da atribuição, e não a do alias: o compilador já substituiu <code>Formato&lt;number&gt;</code>
+por <code>'preco'</code> quando chegou ali. Repare que a mensagem entre aspas duplas é o tipo literal, e que o
+nome do tipo que você escreveu não aparece — o que aparece é o resultado.</p>
+
+<pre class="term">$ npx tsc --noEmit
+
+main.ts:9:15 - error TS2345: Argument of type 'string' is not assignable
+to parameter of type 'never'.
+
+9   registrar(item);
+                ~~~~
+
+Found 1 error in the same file.
+</pre>
+<p>No segundo caso o filtro devolveu <code>never</code> e a função passou a não aceitar nada. A pergunta certa
+não é “por que string não cabe em never?” — <em>nada</em> cabe em <code>never</code>, é a definição. A
+pergunta é “por que o item não passou no filtro?”. Volte ao conditional, escreva o teste com
+<code>[T] extends [U]</code> se a intenção era testar a união inteira, e confira se o tipo de origem não tem
+<code>null</code> onde você esperava número.</p>
+
+<div class="cenario">
+<p class="cen-titulo">O ramo escolhido não era o que o código mostrava</p>
+<p>A Ana escreveu <code>Etiqueta&lt;string&gt;</code> esperando cair no ramo negativo, mas o tipo que ela
+passou era <code>'cafe'</code>, um literal. Literal é subtipo de <code>string</code>, então caiu no positivo.
+O detalhe parece pequeno e muda o resultado: <code>T extends string</code> é verdadeiro para qualquer literal
+de texto. Quando a intenção é “exatamente esta string”, o teste tem que ser <code>T extends 'cafe'</code>, ou
+melhor, uma comparação de igualdade com o truque do par de generics.</p>
+</div>
+
+<div class="cenario">
+<p class="cen-titulo">A união virou uma bagunça de resultados</p>
+<p>Ela aplicou o conditional sobre <code>'cafe' | 10</code> e recebeu <code>'quantidade' | 'descricao'</code>.
+Não é bug: é distribuição. O tipo resposta virou uma união e qualquer uso precisa tratar os dois lados. Se a
+intenção era uma decisão só para o conjunto, o teste correto é <code>[T] extends [number]</code>, que devolve
+um ramo único. Escolher entre distribuir e não distribuir é decisão de projeto, e agora você sabe onde ela se
+toma.</p>
+</div>
+
+<div class="exercise">
+<p class="ex-titulo">Complete os conditional types</p>
+<div class="ex-code">type Etiqueta&lt;T&gt; = T extends number ? <input data-answer="'quantidade'"> : 'descricao';
+
+type SemNulo&lt;T&gt; = T extends null | undefined ? <input data-answer="never"> : T;
+
+type SoLista&lt;T&gt; = T extends (infer U)[] ? <input data-answer="U"> : never;
+
+type Resultado = Etiqueta&lt;<input data-answer="boolean">&gt;;</div>
+<p class="ex-dica">Dica: no primeiro buraco o valor é um literal de texto, então precisa das aspas simples. No
+segundo, o ramo que “não serve” devolve o tipo vazio. No terceiro, o nome capturado pelo <code>infer</code> é
+usado sozinho, sem colchetes. No último, qualquer tipo que não seja número serve — use um primitivo.</p>
+</div>
+
+<div class="mc" data-answer="2"><p class="mc-q">1. O que <code>T extends U ? X : Y</code> pergunta ao
+compilador?</p>
+<label><input type="radio" name="q1"> se o valor em tempo de execução é do tipo <code>U</code></label>
+<label><input type="radio" name="q1"> se o tipo <code>T</code> pode ser usado onde <code>U</code> é pedido</label>
+<label><input type="radio" name="q1"> se <code>T</code> herda de uma classe chamada <code>U</code></label>
+</div>
+<div class="mc" data-answer="3"><p class="mc-q">2. Por que <code>Filtro&lt;'cafe' | 10&gt;</code> devolveu uma
+união de dois resultados?</p>
+<label><input type="radio" name="q2"> porque o alias é genérico e genérico sempre devolve união</label>
+<label><input type="radio" name="q2"> porque <code>10</code> é um literal numérico inválido</label>
+<label><input type="radio" name="q2"> porque o parâmetro nu distribui sobre os membros da união</label>
+</div>
+<div class="mc" data-answer="1"><p class="mc-q">3. O que costuma significar “not assignable to type
+'never'”?</p>
+<label><input type="radio" name="q3"> que nenhum membro passou no filtro do conditional</label>
+<label><input type="radio" name="q3"> que o arquivo tem um erro de sintaxe antes dessa linha</label>
+<label><input type="radio" name="q3"> que o valor é <code>undefined</code> em tempo de execução</label>
+</div>
+
+<h2>Resumo</h2>
+<p>Conditional type é a forma de escrever uma decisão no mundo dos tipos: <code>T extends U ? X : Y</code>,
+lido como “se <code>T</code> cabe em <code>U</code>, o tipo é <code>X</code>; senão é <code>Y</code>”. Ele vive
+dentro de um alias genérico, é aplicado com <code>Nome&lt;Tipo&gt;</code> e desaparece do JavaScript emitido. O
+comportamento que mais pega é a distribuição: parâmetro nu sobre uma união testa membro por membro e junta os
+resultados; para testar o conjunto, prenda o parâmetro numa tupla com <code>[T] extends [U]</code>.
+<code>never</code> distribui para nada e vira o resultado inteiro, <code>any</code> devolve a união dos dois
+ramos e <code>boolean</code> se comporta como <code>true | false</code>. Os utilitários <code>Exclude</code>,
+<code>Extract</code> e <code>NonNullable</code> são conditionals prontos, e ler a definição deles é a melhor
+forma de aprender a forma. Quando o erro aparecer, compare o tipo que chegou com o tipo do ramo escolhido —
+não o nome do alias — e desconfie de <code>never</code>: quase sempre é filtro impossível, não valor errado.
+Na próxima aula vem a peça que falta: o <code>infer</code>, que transforma o conditional numa máquina de
+extrair pedaços de tipo.</p>
+
+<div class="pager"></div>
+</div>
+</main>
+</div>
+
+<script src="assets/site.js"></script>
+</body>
+</html>

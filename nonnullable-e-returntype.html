@@ -1,0 +1,488 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>NonNullable e ReturnType | Guia TypeScript</title>
+<meta name="description" content="NonNullable e ReturnType no TypeScript: remover null e undefined de um tipo, descobrir o retorno de uma função com typeof e evitar duplicar a forma do resultado à mão.">
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="assets/style.css">
+<script>(function(){try{var t=localStorage.getItem("tema");if(t)document.documentElement.setAttribute("data-theme",t);}catch(e){}})();</script>
+</head>
+<body>
+<div class="layout">
+<nav class="sidebar" id="sidebar" aria-label="Tópicos"></nav>
+<main class="main">
+<div class="content">
+<div class="pager"></div>
+
+<h1>NonNullable e <span class="hl">ReturnType</span></h1>
+<p class="intro">Duas perguntas atormentam o código da loja da Ana. A primeira: “este valor pode ser nulo?” — o
+responsável pelo pedido, o produto que a busca achou, o desconto que o cupom devolveu. A segunda: “que tipo essa
+função devolve mesmo?” — porque a Ana já escreveu a interface do pedido à mão três vezes e nas três vezes ela
+divergiu do que a função realmente retorna. O TypeScript tem uma resposta curta para cada pergunta:
+<code>NonNullable</code> tira <code>null</code> e <code>undefined</code> de um tipo, e <code>ReturnType</code>
+lê o tipo de retorno direto da função. Nesta aula você usa os dois, e aprende onde eles mentem.</p>
+
+<div class="note">
+<strong>Você vai aprender</strong>
+<ul>
+  <li>Como <code>NonNullable&lt;T&gt;</code> remove <code>null</code> e <code>undefined</code> de uma união.</li>
+  <li>Por que ele não substitui a verificação em tempo de execução.</li>
+  <li>Como <code>ReturnType&lt;typeof f&gt;</code> descobre o retorno sem repetir a forma.</li>
+  <li>O que o <code>typeof</code> faz nessa expressão e por que ele é obrigatório.</li>
+  <li>Os limites: funções genéricas, sobrecargas e o que o <code>any</code> contamina.</li>
+  <li>Como compor os dois e por que uma função <code>async</code> pede <code>Awaited</code>.</li>
+</ul>
+</div>
+
+<h2>1. O nulo que atravessa o sistema</h2>
+<p>A busca de produto na loja devolve o produto ou <code>null</code>. É honesto: o identificador pode não existir.
+O problema começa quando esse <code>null</code> entra em uma função que só sabe trabalhar com produto. A calculadora
+de desconto recebe <code>{ nome, preco } | null</code>, faz <code>preco * 0.9</code> e o programa quebra em tempo
+de execução com “cannot read property of null”. O compilador avisou? Só se o tipo dizia que podia ser nulo e
+alguém leu o aviso.</p>
+<p>O caminho que a Ana tomou no começo foi o <code>as any</code>, e ele funciona até o dia em que não funciona. O
+caminho seguinte foi repetir a checagem em cada função, o que é correto e verboso. O caminho que ela quer é
+declarar a intenção no tipo: “esta função recebe o produto já garantido, sem nulo” — e deixar o compilador cobrar
+de quem chama. É exatamente o que o <code>NonNullable</code> escreve, em uma palavra.</p>
+<p>A segunda dor é mais sutil e mais comum do que parece. Uma função devolve um objeto com quatro campos, e
+alguém escreve uma interface com os mesmos quatro campos para poder anotar a variável. No mês seguinte a função
+ganha um campo e a interface não; ou o campo muda de <code>string</code> para <code>Date</code>. O compilador
+reclama na atribuição, e o conserto é sempre o mesmo: atualizar a cópia. O <code>ReturnType</code> elimina a
+cópia, lendo a forma do retorno direto do corpo da função.</p>
+
+<h2>2. NonNullable: o tipo sem nulo</h2>
+<p><code>NonNullable&lt;T&gt;</code> devolve T sem <code>null</code> e sem <code>undefined</code>. A definição é
+<code>type NonNullable&lt;T&gt; = T &amp; {}</code>, que parece estranha e na prática é o mesmo que
+<code>Exclude&lt;T, null | undefined&gt;</code>: cada membro da união que seja atribuível a <code>null</code> ou a
+<code>undefined</code> é descartado. A forma <code>T &amp; {}</code> funciona porque cruzar com o objeto vazio
+elimina os dois valores que não são objeto — é um truque de implementação, não algo que você precise escrever.</p>
+<p>O resultado é uma união menor. <code>NonNullable&lt;string | null&gt;</code> é <code>string</code>;
+<code>NonNullable&lt;Produto | null | undefined&gt;</code> é <code>Produto</code>;
+<code>NonNullable&lt;string&gt;</code> é <code>string</code>, sem mudança. Se o tipo for só <code>null</code>, o
+resultado é <code>never</code> — o tipo vazio que você já viu na aula de Exclude.</p>
+<p>O uso típico é em assinatura de função que exige o valor presente. A função <code>calcularDesconto</code> da
+loja não sabe o que fazer com nulo, então declara o parâmetro como
+<code>NonNullable&lt;RetornoDaBusca&gt;</code>. Quem chama precisa resolver o nulo antes — com um <code>if</code>,
+um <code>throw</code> ou um valor padrão — e a decisão fica no lugar em que o dado entra, não espalhada por
+dentro.</p>
+
+<p>Um efeito prático que vale conhecer: <code>NonNullable</code> é seguro de aplicar em qualquer tipo, inclusive
+nos que não têm nulo. Se o tipo já era <code>string</code>, o resultado é <code>string</code>; se era
+<code>string | null</code>, vira <code>string</code>. Isso permite usar o derivado em uma camada só e não ter de
+mudar a assinatura quando a origem muda. O preço é que o leitor do tipo não vê mais que o valor podia faltar — a
+informação de que houve um tratamento fica só no nome que você escolheu dar ao alias.</p>
+
+<h2>3. ReturnType: o tipo que a função devolve</h2>
+<p><code>ReturnType&lt;T&gt;</code> recebe o tipo de uma função e devolve o tipo do retorno dela. A definição é um
+tipo condicional com <code>infer</code>: <code>type ReturnType&lt;T extends (...args: any) =&gt; any&gt; = T
+extends (...args: any) =&gt; infer R ? R : any</code>. Leia como “se T é uma função, guarde o retorno em R”. O
+<code>infer</code> tem aula própria mais adiante; aqui basta saber que é ele que extrai a parte que interessa.</p>
+<p>O detalhe que trava todo mundo na primeira tentativa é o <code>typeof</code>. O parâmetro do
+<code>ReturnType</code> é um <em>tipo</em> de função, e o nome <code>criarPedido</code>, sozinho, é um valor. Em
+posição de tipo, <code>criarPedido</code> não existe — o que existe é <code>typeof criarPedido</code>, que é o
+tipo daquela função. Por isso a expressão completa é <code>ReturnType&lt;typeof criarPedido&gt;</code>, e não
+<code>ReturnType&lt;criarPedido&gt;</code>. Você já viu esse <code>typeof</code> na aula de <code>keyof</code>:
+ele pega o tipo de uma coisa que existe no valor.</p>
+<p>Com ele, a interface manual desaparece. O tipo <code>Pedido</code> passa a ser o retorno real da função, e
+qualquer mudança no corpo se propaga para todo mundo que usa o tipo. O efeito colateral é que o tipo deixa de ser
+um contrato independente: se a função mudar sem querer, os consumidores mudam junto, calados. Por isso o
+<code>ReturnType</code> brilha em funções pequenas e estáveis, e a interface escrita à mão continua fazendo
+sentido no contrato público de uma biblioteca.</p>
+
+<dl class="anatomy">
+<dt>NonNullable&lt;string | null&gt;</dt>
+<dd><code>string</code>. Remove <code>null</code> e <code>undefined</code> da união, sem tocar no resto.</dd>
+<dt>NonNullable&lt;Produto | null | undefined&gt;</dt>
+<dd><code>Produto</code>. É o tipo que a função interna usa quando o nulo já foi tratado na fronteira.</dd>
+<dt>ReturnType&lt;typeof criarPedido&gt;</dt>
+<dd>O tipo do retorno da função. Não repete a forma do objeto e acompanha qualquer mudança no corpo.</dd>
+<dt>typeof criarPedido</dt>
+<dd>O tipo da função em si — parâmetros e retorno. É o que o ReturnType precisa receber; sem ele, o compilador
+não sabe que você está falando de tipo.</dd>
+<dt>(...args: any) =&gt; any</dt>
+<dd>A restrição do ReturnType: o argumento tem de ser uma função. Passar um objeto dá
+<code>TS2344</code>.</dd>
+<dt>infer R</dt>
+<dd>O mecanismo que captura o retorno dentro do tipo condicional. O <code>R</code> é o que o ReturnType devolve.</dd>
+</dl>
+
+<h2>4. NonNullable na prática</h2>
+<p>A caixa abaixo tem um status que pode ser nulo — é o que o banco devolve quando o pedido ainda não foi pago.
+O tipo <code>StatusCobravel</code> é o status sem o nulo, e a variável tenta receber <code>null</code>. O erro é
+<code>TS2322</code>, com a mensagem “type 'null' is not assignable to type 'StatusCobravel'”. Não há mistério: o
+tipo derivado não inclui nulo, e o compilador está dizendo isso com o nome que você deu.</p>
+
+<div class="tryts" data-goal="rodou:pago">
+  <p class="try-task">O tipo <code>StatusCobravel</code> removeu o <code>null</code> do status, mas a variável
+  recebe <code>null</code>. Use um status que pertença ao tipo: a caixa tem de terminar imprimindo
+  <code>pago</code>.</p>
+<pre class="ts">type Status = 'novo' | 'pago' | null;
+
+type StatusCobravel = NonNullable&lt;Status&gt;;
+
+const s: StatusCobravel = null;
+
+console.log(s);
+</pre>
+<pre class="out">
+diagnósticos
+  TS2322 · linha 5, coluna 7 · Type 'null' is not assignable to type 'StatusCobravel'.
+js emitido
+  "use strict";
+  const s = null;
+  console.log(s);
+rodou
+  null
+</pre>
+<pre class="solucao">type Status = 'novo' | 'pago' | null;
+
+type StatusCobravel = NonNullable&lt;Status&gt;;
+
+const s: StatusCobravel = 'pago';
+
+console.log(s);
+</pre>
+</div>
+
+<p>O console do código inicial imprime <code>null</code>, e o programa segue. Essa é a diferença entre um erro de
+tipo e um erro de execução: o tipo diz que aquele valor não devia estar ali, e o JavaScript entrega o valor de
+qualquer jeito. Se a variável alimenta a tela de cobrança, o operador vê um pedido sem status e não sabe o que
+fazer. O diagnóstico chegou na hora de escrever, que é o momento mais barato de todos.</p>
+
+<pre class="term">$ npx tsc --noEmit
+
+main.ts:5:7 - error TS2322: Type 'null' is not assignable to type 'StatusCobravel'.
+
+5 const s: StatusCobravel = null;
+        ~
+
+Found 1 error in the same file.
+</pre>
+<p>Uma leitura útil: quando a mensagem diz que <code>null</code> não é atribuível, e você tinha certeza de que o
+tipo aceitava nulo, procure um <code>NonNullable</code> ou um <code>Exclude</code> na cadeia de derivação. Esses
+dois são os suspeitos habituais quando um nulo some do tipo sem explicação aparente.</p>
+
+<h2>5. ReturnType na prática</h2>
+<p>O segundo erro é de duplicação. A função <code>criarPedido</code> devolve um objeto com três campos, e a
+interface <code>Pedido</code> escrita à mão diz que <code>criadoEm</code> é <code>Date</code>. Só que a função
+devolve <code>string</code>, porque veio de <code>toISOString()</code>. O compilador compara os dois e reclama
+com <code>TS2322</code>, explicando que os tipos de <code>criadoEm</code> são incompatíveis. A interface estava
+desatualizada, e nada no código avisava até alguém tentar atribuir.</p>
+<p>A troca da interface por <code>ReturnType&lt;typeof criarPedido&gt;</code> resolve na raiz: o tipo passa a ser
+lido do corpo. Se a função mudar amanhã, o tipo muda junto, e os erros aparecem em quem consome, não em uma cópia
+esquecida. É o mesmo princípio do <code>Pick</code> e do <code>Record</code>: derivar em vez de repetir.</p>
+
+<div class="tryts" data-goal="ok:;;js:const p = criarPedido">
+  <p class="try-task">A interface <code>Pedido</code> foi escrita à mão e não bate com o que a função devolve.
+  Troque a interface por <code>ReturnType&lt;typeof criarPedido&gt;</code> para compilar e emitir o JavaScript
+  com <code>const p = criarPedido</code>.</p>
+<pre class="ts">function criarPedido(itens: string[]) {
+  return { itens, total: itens.length * 10, criadoEm: '2024-01-01' };
+}
+
+interface Pedido {
+  itens: string[];
+  total: number;
+  criadoEm: Date;
+}
+
+const p: Pedido = criarPedido(['café', 'pão']);
+
+console.log(p.total);
+</pre>
+<pre class="out">
+diagnósticos
+  TS2322 · linha 11, coluna 7 · Type '{ itens: string[]; total: number; criadoEm: string; }' is not assignable to type 'Pedido'. Types of property 'criadoEm' are incompatible. Type 'string' is not assignable to type 'Date'.
+js emitido
+  "use strict";
+  function criarPedido(itens) {
+      return { itens, total: itens.length * 10, criadoEm: '2024-01-01' };
+  }
+  const p = criarPedido(['café', 'pão']);
+  console.log(p.total);
+rodou
+  20
+</pre>
+<pre class="solucao">function criarPedido(itens: string[]) {
+  return { itens, total: itens.length * 10, criadoEm: '2024-01-01' };
+}
+
+type Pedido = ReturnType&lt;typeof criarPedido&gt;;
+
+const p: Pedido = criarPedido(['café', 'pão']);
+
+console.log(p.total);
+</pre>
+</div>
+
+<p>Repare que o JavaScript emitido é o mesmo dos dois lados: <code>const p = criarPedido(['café', 'pão']);</code>.
+A diferença está no tipo, e o tipo some. O valor de rodar as duas versões é comparar os diagnósticos: na primeira,
+o compilador aponta uma incompatibilidade que existia só entre a função e a cópia; na segunda, não há o que
+apontar, porque não há cópia.</p>
+<p>Um cuidado com o <code>ReturnType</code> que a caixa não mostra: se a função devolver um objeto literal sem
+anotação, o tipo inferido é a forma exata daquele objeto, com string literal e tudo. Isso é ótimo para derivar e
+ruim para quem espera poder atribuir qualquer texto ao campo. Quando precisar de um campo mais aberto, anote a
+função — o tipo do retorno deve ser decisão, não acidente.</p>
+
+<h2>6. O que o ReturnType não vê</h2>
+<p>Três casos merecem atenção. O primeiro é a função genérica: <code>ReturnType</code> de uma função
+<code>&lt;T&gt;(x: T) =&gt; T[]</code> devolve <code>unknown[]</code> ou <code>any[]</code>, porque sem saber qual
+é o T o compilador não pode dizer o que sai. Você viu que genérico é resolvido na chamada, e a chamada não está
+no tipo. Para isso existem os utility types de instanciação, que ficam para depois.</p>
+<p>O segundo é a sobrecarga. Quando uma função tem várias assinaturas, <code>ReturnType</code> pega a
+<em>última</em>, que é a assinatura de implementação ou a última declarada. Se a função é
+<code>somar(a: number, b: number): number</code> mais <code>somar(a: string, b: string): string</code>,
+<code>ReturnType&lt;typeof somar&gt;</code> pode ser <code>string</code>, e você descobre isso quando tenta guardar
+um número. Sobrecarga é um assunto que o guia trata à parte, e a lição aqui é simples: onde há sobrecarga, prefira
+anotar o tipo que precisa.</p>
+<p>O terceiro é o <code>any</code>. Se a função não tem anotação de retorno e o corpo devolve <code>any</code>
+— por exemplo, porque chamou <code>JSON.parse</code> —, o ReturnType também é <code>any</code>, e você perde
+toda a proteção achando que ganhou. Derivar não melhora um tipo ruim; só propaga.</p>
+
+<p>Existe ainda o caso da função que devolve uma união de dois objetos: <code>ReturnType</code> devolve a união
+inteira, e não a variante que aquela chamada produziu. Se você precisa da variante, o caminho é derivar com
+condicional ou declarar o tipo na chamada — o <code>ReturnType</code> sozinho não tem informação sobre o argumento,
+porque ele olha a função, e não a chamada.</p>
+
+<h2>7. NonNullable é tipo, não checagem</h2>
+<p>Este é o ponto em que mais gente escorrega. <code>NonNullable</code> muda o tipo; não muda o valor. Se a
+função devolve <code>Produto | null</code> e você anota a variável com <code>NonNullable&lt;...&gt;</code>, o
+compilador aceita a atribuição se você fizer uma asserção, e o nulo continua lá em tempo de execução. O tipo
+não remove nada do programa.</p>
+<p>O caminho correto é usar o tipo derivado onde o nulo já foi tratado. Isto é, primeiro você estreita — com
+<code>if (p === null) throw</code>, com <code>?? padrão</code>, com <code>if (!p) return</code> —, e só depois usa
+o valor. Depois do <code>if</code>, o próprio compilador já sabe que ali não há nulo, e o tipo derivado passa a
+ser só documentação da intenção. Ele serve para nomear a garantia: “daqui para baixo, o responsável existe”.</p>
+<p>Uma consequência: não anote o parâmetro de uma função como <code>NonNullable</code> se o dado de entrada pode
+vir nulo. Você estaria mentindo na fronteira, e o erro que você evitou ali vai aparecer três chamadas depois,
+mais difícil de rastrear. A regra prática é: o tipo aberto fica em quem recebe o dado do mundo; o tipo derivado
+sem nulo fica em quem já resolveu o caso.</p>
+
+<div class="tryts" data-goal="ok:;;rodou:32.9">
+  <p class="try-task">O tipo <code>Produto</code> é o retorno da busca sem o nulo, mas a variável recebe o
+  retorno cru. Trate o nulo antes de usar — com <code>if</code> e <code>throw</code> — para a caixa compilar e
+  imprimir <code>32.9</code>.</p>
+<pre class="ts">function buscarProduto(id: number): { nome: string; preco: number } | null {
+  return id === 1 ? { nome: 'Café', preco: 32.9 } : null;
+}
+
+type Produto = NonNullable&lt;ReturnType&lt;typeof buscarProduto&gt;&gt;;
+
+function precoOuErro(id: number): number {
+  const p: Produto = buscarProduto(id);
+  return p.preco;
+}
+
+console.log(precoOuErro(1));
+</pre>
+<pre class="out">
+diagnósticos
+  TS2322 · linha 8, coluna 9 · Type '{ nome: string; preco: number; } | null' is not assignable to type '{ nome: string; preco: number; }'. Type 'null' is not assignable to type '{ nome: string; preco: number; }'.
+js emitido
+  "use strict";
+  function buscarProduto(id) {
+      return id === 1 ? { nome: 'Café', preco: 32.9 } : null;
+  }
+  function precoOuErro(id) {
+      const p = buscarProduto(id);
+      return p.preco;
+  }
+  console.log(precoOuErro(1));
+rodou
+  32.9
+</pre>
+<pre class="solucao">function buscarProduto(id: number): { nome: string; preco: number } | null {
+  return id === 1 ? { nome: 'Café', preco: 32.9 } : null;
+}
+
+type Produto = NonNullable&lt;ReturnType&lt;typeof buscarProduto&gt;&gt;;
+
+function precoOuErro(id: number): number {
+  const p = buscarProduto(id);
+  if (p === null) throw new Error('produto não encontrado');
+  return p.preco;
+}
+
+console.log(precoOuErro(1));
+</pre>
+</div>
+
+<p>Note como o tipo derivado aparece na solução: ele ficou declarado, mas quem faz o trabalho é o
+<code>if</code>. O compilador só aceita <code>p.preco</code> depois que o nulo é afastado; o
+<code>NonNullable</code> não afasta nada sozinho. Quem aprende essa distinção para de escrever <code>as</code> por
+reflexo, e o código passa a ter as verificações no lugar em que o dado entra.</p>
+
+<h2>8. Os dois juntos</h2>
+<p><code>NonNullable&lt;ReturnType&lt;typeof f&gt;&gt;</code> é a composição mais comum do par: “o que a função
+devolve, sem o nulo”. Lê-se de dentro para fora — primeiro o tipo da função, depois o retorno, depois a remoção do
+nulo. Quando você usa essa expressão mais de duas vezes no mesmo arquivo, dê um nome a ela. Um alias chamado
+<code>Produto</code> comunica a intenção; a expressão crua comunica a implementação.</p>
+<p>A ordem importa na leitura e não no resultado, neste caso: <code>ReturnType</code> primeiro, porque não existe
+retorno de um tipo que ainda não é função. Já <code>ReturnType</code> de uma função que devolve
+<code>Promise&lt;Produto&gt;</code> devolve a própria <code>Promise</code>, e não o produto. É uma pegadinha
+frequente com funções <code>async</code>: quem espera receber o produto recebe uma promessa. Para desembrulhar, o
+utility type é <code>Awaited</code>, assunto da próxima aula.</p>
+<p>Vale saber que <code>ReturnType</code> também funciona com métodos, escrevendo
+<code>ReturnType&lt;typeof estoque.listar&gt;</code>. E que ele não funciona com <code>this</code> nem com
+métodos sobrecarregados de biblioteca — nesses casos, leia a documentação e anote. Nenhuma ferramenta de tipo
+substitui a leitura da assinatura quando o caso é exótico.</p>
+
+<p>Um cuidado ao compor: <code>NonNullable</code> em um tipo que é só <code>null</code> dá <code>never</code>,
+e aí qualquer atribuição falha. Aninhar duas vezes — <code>NonNullable&lt;NonNullable&lt;T&gt;&gt;</code> — não
+melhora nada, porque a segunda aplicação não tem o que remover. Composto é útil quando cada camada remove uma coisa
+diferente; repetido, é só ruído.</p>
+
+<h2>9. Onde esses tipos economizam código</h2>
+<p>O ReturnType brilha em três lugares. No cliente de API, para derivar o tipo do payload de uma função que já
+monta a resposta. Nas fábricas, quando você tem <code>criarProduto</code> e quer o tipo do produto criado sem
+declarar de novo. E nos testes, para montar um objeto falso com a forma exata do retorno — se a função ganhar um
+campo, o teste passa a reclamar, o que é uma feature.</p>
+<p>O NonNullable brilha em dois. Na borda do sistema, ao transformar “pode ser nulo” em “não é nulo” depois da
+validação. E nos parâmetros de funções internas que não sabem lidar com ausência — como a que formata preço. O
+ganho é documental e de ferramenta: a assinatura passa a dizer o que a função realmente exige, e o editor para de
+sugerir <code>?.</code> em um valor que não é mais opcional.</p>
+<p>Um alerta de projeto: derivar tipo é barato, mas o erro fica opaco. Quando um erro citar
+<code>NonNullable&lt;ReturnType&lt;typeof buscarProduto&gt;&gt;</code>, ninguém vai entender de primeira. Dê nome
+ao derivado, e o erro fala a sua língua. O compilador não se importa; a pessoa que vai manter o código, sim.</p>
+
+<pre class="term">$ node dist/main.js
+
+pedido criado em 2024-01-01
+total: 20
+responsável: Ana
+</pre>
+<p>As três linhas vêm de um código em que <code>Pedido</code> é <code>ReturnType</code> da função de criação e
+<code>responsavel</code> é <code>NonNullable</code> do tipo do campo. Nenhuma anotação manual da forma do objeto,
+nenhum <code>as</code>. O programa imprime o que foi montado; a garantia de forma ficou toda do lado do
+compilador.</p>
+
+<h2>10. Erros comuns e o que eles querem dizer</h2>
+<p><code>TS2322</code> é o mais frequente: o valor tem um tipo que não serve ao alvo. Nas caixas desta aula ele
+apareceu por dois motivos diferentes — um nulo que não devia estar ali e uma interface desatualizada — e nos dois
+casos a leitura é a mesma: compare o tipo do valor com o tipo do alvo. O alvo é o que está à esquerda dos dois
+pontos; o valor é o que está à direita do igual.</p>
+<p><code>TS2344</code> aparece quando você passa algo que não é função para o <code>ReturnType</code>, ou quando
+esquece o <code>typeof</code>. A mensagem fala de restrição não satisfeita e cita
+<code>(...args: any) =&gt; any</code>. Se você escreveu <code>ReturnType&lt;criarPedido&gt;</code>, o conserto é
+uma palavra: <code>typeof</code>. E <code>TS2345</code> aparece quando o argumento não serve, quase sempre porque
+o nulo não foi tratado antes da chamada.</p>
+
+<div class="table-wrap">
+<table class="ref">
+<thead><tr><th>Tipo</th><th>Recebe</th><th>Devolve</th><th>Use quando</th></tr></thead>
+<tbody>
+<tr><td><code>NonNullable&lt;T&gt;</code></td><td>uma união que pode ter nulo</td><td>a mesma união sem nulo</td><td>o nulo já foi tratado e você quer nomear isso</td></tr>
+<tr><td><code>ReturnType&lt;F&gt;</code></td><td>o tipo de uma função</td><td>o tipo do retorno</td><td>a forma já existe no corpo e não vale repetir</td></tr>
+<tr><td><code>typeof f</code></td><td>um valor que é função</td><td>o tipo daquela função</td><td>sempre que precisar falar de <code>f</code> em posição de tipo</td></tr>
+<tr><td><code>NonNullable&lt;ReturnType&lt;typeof f&gt;&gt;</code></td><td>a função</td><td>o retorno sem nulo</td><td>busca que devolve objeto ou nada</td></tr>
+<tr><td><code>ReturnType&lt;typeof f&gt;</code> com <code>async</code></td><td>a função</td><td><code>Promise&lt;T&gt;</code></td><td>quando você quer a promessa, não o valor</td></tr>
+<tr><td><code>ReturnType</code> de função genérica</td><td>a função</td><td><code>unknown</code> ou <code>any</code></td><td>evite: o T não está resolvido</td></tr>
+</tbody>
+</table>
+</div>
+<p>A tabela tem uma linha que é um convite: a penúltima mostra que <code>async</code> muda o resultado. Você vai
+ver na próxima aula que a resposta é <code>Awaited</code>, e que ele desembrulha promessas em qualquer
+profundidade. Por ora, guarde a regra: se a função tem <code>async</code>, o <code>ReturnType</code> devolve a
+promessa, e quem consome precisa de <code>await</code> ou de um tipo que desembrulhe.</p>
+
+<div class="table-wrap">
+<table class="ref">
+<thead><tr><th>Diagnóstico</th><th>O que quer dizer</th><th>Conserto</th></tr></thead>
+<tbody>
+<tr><td><code>TS2322</code> com <code>null</code></td><td>o alvo não aceita nulo</td><td>trate o nulo antes de atribuir</td></tr>
+<tr><td><code>TS2322</code> com dois objetos</td><td>a forma do valor não bate com o alvo</td><td>derive com <code>ReturnType</code> em vez de copiar</td></tr>
+<tr><td><code>TS2344</code> em <code>ReturnType</code></td><td>o argumento não é uma função</td><td>escreva <code>typeof f</code></td></tr>
+<tr><td><code>TS18048</code> / <code>TS18047</code></td><td>o valor pode ser <code>undefined</code> / <code>null</code></td><td>estreite com <code>if</code>, ou use <code>??</code></td></tr>
+<tr><td><code>TS2339</code> após derivar</td><td>a propriedade não existe no tipo derivado</td><td>confira se derivou do retorno certo</td></tr>
+<tr><td><code>TS2532</code></td><td>o objeto pode ser <code>undefined</code></td><td>o derivado não removeu o que você achava</td></tr>
+</tbody>
+</table>
+</div>
+<p>Duas tabelas resumem a aula: uma sobre o que cada tipo faz, outra sobre o que o compilador diz quando algo não
+bate. Nenhuma das duas precisa ser decorada; as duas precisam ser entendidas. O código do erro é só o endereço da
+conversa.</p>
+
+<div class="cenario">
+<p class="cen-titulo">O cupom que devolveu nulo</p>
+<p>A função de cupom devolvia <code>{ desconto: number } | null</code> e a tela aplicava o desconto sem checar. Em
+um pedido sem cupom, o total virou nulo no banco. Depois de <code>NonNullable</code> na função que aplica e uma
+checagem na borda, o compilador passou a exigir o tratamento antes da conta. O bug não era do TypeScript: era do
+código que confiava em um valor que podia não vir.</p>
+</div>
+
+<div class="cenario">
+<p class="cen-titulo">A interface do pedido que envelheceu</p>
+<p>A função <code>criarPedido</code> devolvia <code>criadoEm</code> como texto; a interface dizia
+<code>Date</code>. A tela chamava <code>getTime()</code> e quebrava em produção. O <code>ReturnType</code> teria
+mantido os dois em sincronia desde o começo, e a chamada errada nem teria compilado. Três cópias da mesma forma
+foram substituídas por uma linha.</p>
+</div>
+
+<div class="cenario">
+<p class="cen-titulo">O NonNullable que mentiu</p>
+<p>Alguém anotou o parâmetro como <code>NonNullable&lt;Produto | null&gt;</code>, sem checar o valor, e a função
+passou a receber nulo em produção. O compilador tinha sido convencido por uma asserção; o runtime não. O tipo
+derivado só vale depois que o nulo foi tratado de verdade — a ordem importa.</p>
+</div>
+
+<div class="exercise">
+<p class="ex-titulo">Complete os tipos</p>
+<div class="ex-code">function buscar(id: number): { nome: string } | null {
+  return id === 1 ? { nome: 'Ana' } : null;
+}
+
+// o retorno da busca, sem nulo
+type Cliente = <input data-answer="NonNullable&lt;ReturnType&lt;typeof buscar&gt;&gt;">;
+
+// o tipo do retorno da função, com o nulo
+type Cru = <input data-answer="ReturnType&lt;typeof buscar&gt;">;
+
+// só a remoção do nulo, em qualquer tipo
+type Limpo = <input data-answer="NonNullable">;</div>
+<p class="ex-dica">Dica: o ReturnType recebe o <em>tipo</em> da função, então o nome do valor precisa do
+<code>typeof</code> na frente. O NonNullable recebe a união e devolve sem <code>null</code> e sem
+<code>undefined</code>.</p>
+</div>
+
+<div class="mc" data-answer="2"><p class="mc-q">1. Qual é o resultado de
+<code>NonNullable&lt;string | null | undefined&gt;</code>?</p>
+<label><input type="radio" name="q1"> <code>string | null</code></label>
+<label><input type="radio" name="q1"> <code>string</code></label>
+<label><input type="radio" name="q1"> <code>never</code></label>
+</div>
+<div class="mc" data-answer="3"><p class="mc-q">2. Por que <code>ReturnType&lt;criarPedido&gt;</code> não
+compila?</p>
+<label><input type="radio" name="q2"> porque ReturnType só aceita funções anônimas</label>
+<label><input type="radio" name="q2"> porque falta declarar o retorno na função</label>
+<label><input type="radio" name="q2"> porque em posição de tipo é preciso
+<code>typeof criarPedido</code></label>
+</div>
+<div class="mc" data-answer="1"><p class="mc-q">3. O que o <code>NonNullable</code> garante em tempo de
+execução?</p>
+<label><input type="radio" name="q3"> nada: ele só muda o tipo, o valor continua como está</label>
+<label><input type="radio" name="q3"> que o valor nunca é nulo, porque o compilador apaga o nulo</label>
+<label><input type="radio" name="q3"> que a função devolve <code>undefined</code> no lugar do nulo</label>
+</div>
+
+<h2>Resumo</h2>
+<p><code>NonNullable&lt;T&gt;</code> remove <code>null</code> e <code>undefined</code> de uma união — é o mesmo que
+<code>Exclude&lt;T, null | undefined&gt;</code> — e existe para nomear a garantia depois que o caso foi tratado;
+ele não faz verificação nenhuma. <code>ReturnType&lt;F&gt;</code> lê o tipo de retorno de uma função e exige o
+tipo da função, não o valor, por isso <code>typeof</code> na frente: <code>ReturnType&lt;typeof f&gt;</code>. Ele
+elimina as cópias manuais da forma do retorno, mas cobra o preço de acoplar o tipo ao corpo, e não funciona bem
+com funções genéricas nem com sobrecargas, onde pega a última assinatura. Compostos,
+<code>NonNullable&lt;ReturnType&lt;typeof f&gt;&gt;</code> descrevem “o que a função devolve, sem nulo”, e em
+funções <code>async</code> o retorno ainda é uma promessa — o que pede <code>Awaited</code>. Na próxima aula você
+vê <code>Parameters</code>, que lê os parâmetros em vez do retorno, e <code>Awaited</code>, que desembrulha a
+promessa.</p>
+
+<div class="pager"></div>
+</div>
+</main>
+</div>
+
+<script src="assets/site.js"></script>
+</body>
+</html>

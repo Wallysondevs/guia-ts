@@ -1,0 +1,459 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Valores padrão: o que entra quando o argumento falta | Guia TypeScript</title>
+<meta name="description" content="Valores padrão em parâmetros no TypeScript: como declarar, quando o padrão entra (só no undefined), como o ES5 emite o if e por que não usar || no lugar do sinal de igual.">
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="assets/style.css">
+<script>(function(){try{var t=localStorage.getItem("tema");if(t)document.documentElement.setAttribute("data-theme",t);}catch(e){}})();</script>
+</head>
+<body>
+<div class="layout">
+<nav class="sidebar" id="sidebar" aria-label="Tópicos"></nav>
+<main class="main">
+<div class="content">
+<div class="pager"></div>
+
+<h1>Valores <span class="hl">padrão</span>: o que entra quando o argumento falta</h1>
+<p class="intro">A Ana tem uma função que fecha o pedido e aplica desconto. Nem todo pedido tem desconto, e
+nem todo cliente é sócio. Em vez de obrigar cada chamada a informar o desconto da loja, ela escreve a regra
+uma vez na assinatura: <code>desconto = 0.1</code>. Quem não passa nada recebe os dez por cento; quem passa
+outro valor recebe o que passou. Nesta aula ela vê como o padrão funciona por dentro, quando ele entra e
+quando não entra, como o compilador transforma essa sintaxe em JavaScript antigo e por que o
+<code>||</code> não é o mesmo que o sinal de igual.</p>
+
+<div class="note">
+<strong>Você vai aprender</strong>
+<ul>
+  <li>Como declarar valor padrão num parâmetro e o que o compilador infere dali.</li>
+  <li>Quando o padrão entra — e a única situação em que ele entra.</li>
+  <li>Como o JavaScript emitido carrega o padrão, no alvo moderno e no alvo antigo.</li>
+  <li>A diferença entre <code>=</code> na assinatura e <code>??</code> dentro do corpo.</li>
+  <li>Por que <code>||</code> troca zero por padrão e estraga conta.</li>
+  <li>Como o padrão é avaliado em cada chamada, e o que isso significa para listas e objetos.</li>
+</ul>
+</div>
+
+<h2>1. O parâmetro que já tem valor de reserva</h2>
+<p>Valor padrão é o que a função usa quando a chamada não manda o argumento. A sintaxe é o sinal de igual
+depois do nome, no lugar do tipo: <code>function total(preco: number, quantidade: number, desconto =
+0.1)</code>. Quem chama com dois argumentos recebe o desconto de dez por cento; quem chama com três recebe o
+que passou. Na loja da Ana, isso resolve o caso mais comum do dia: o pedido normal, sem promoção, que não
+precisa dizer nada sobre desconto.</p>
+<p>A diferença para o parâmetro opcional da aula anterior é grande, e vale repetir de outro jeito. Opcional é
+"pode faltar, e eu vou lidar com a falta". Padrão é "pode faltar, e o valor já está decidido". No primeiro
+caso, o tipo dentro do corpo inclui <code>undefined</code> e você precisa tratar; no segundo, o valor nunca é
+<code>undefined</code> ali dentro, porque o padrão preencheu antes de a primeira linha rodar. Por isso
+<code>desconto = 0.1</code> é mais confortável de usar: a função não precisa de <code>if</code> nenhum, e o
+compilador não reclama de nada.</p>
+<p>Escolher entre um e outro é escolher onde a regra mora. Se o padrão é regra de negócio — o desconto da
+casa, a quantidade mínima, a moeda do país —, ele pertence à assinatura, visível para quem chama. Se o
+tratamento da falta depende do contexto, o opcional com <code>??</code> no corpo é mais honesto. As duas
+formas compilam; a diferença é de clareza para quem lê a chamada daqui a seis meses.</p>
+
+<h2>2. A forma: nome igual a valor</h2>
+<p>A forma canônica é <code>nome = valor</code>, com o valor do tipo que o parâmetro deve ter. O tipo pode ser
+anotado — <code>desconto: number = 0.1</code> — ou deixado para a inferência, que usa o tipo do próprio valor
+padrão. O time da Ana anota quando o valor é ambíguo (um número inteiro que poderia ser outro tipo) e deixa
+inferir quando é óbvio. Em <code>desconto = 0.1</code>, ninguém tem dúvida de que é número.</p>
+<p>O padrão pode ser qualquer expressão, não só literal: <code>moeda = "R$"</code>,
+<code>criadoEm = new Date()</code>, <code>itens = []</code>, <code>taxa = descontoPadrao()</code>. Só que
+expressão é avaliada, e avaliada na hora da chamada — a seção 5 volta nisso, porque é a origem de um
+mal-entendido comum entre quem vem de outras linguagens. Para começar, use literais simples: são previsíveis,
+fáceis de ler e não dependem de nada.</p>
+<p>Do lado do compilador, o parâmetro com padrão é opcional para quem chama e obrigatório para quem lê o
+corpo. Ele aceita a chamada sem o argumento e, ao mesmo tempo, garante que dentro da função o valor existe.
+É o melhor dos dois mundos, e é por isso que a maioria dos parâmetros "quase obrigatórios" da loja virou
+parâmetro com padrão.</p>
+
+<dl class="anatomy">
+<dt>desconto = 0.1</dt>
+<dd>O padrão sem anotação. O tipo do parâmetro é inferido do valor — aqui, <code>number</code>. É a forma
+mais curta e a mais usada quando o valor é um literal óbvio.</dd>
+<dt>desconto: number = 0.1</dt>
+<dd>O padrão com anotação. Serve quando o tipo do parâmetro é mais largo que o do valor: aceita
+<code>0.15</code> na chamada mesmo que o padrão seja <code>0</code>.</dd>
+<dt>itens = []</dt>
+<dd>Padrão de lista. A lista é criada de novo a cada chamada, então uma chamada nunca vê o que a outra
+acrescentou.</dd>
+<dt>criadoEm = new Date()</dt>
+<dd>Padrão que é expressão: roda na hora da chamada, não na hora em que o arquivo carrega. Cuidado com
+consulta de rede ou cálculo caro aqui dentro.</dd>
+<dt>desconto?: number = 0.1</dt>
+<dd>Combinação proibida. A interrogação e o padrão dizem coisas opostas, e o compilador recusa com
+<code>TS1015</code>. Escolha o padrão.</dd>
+<dt>desconto = undefined</dt>
+<dd>Padrão inútil: <code>undefined</code> é exatamente a ausência que o padrão deveria cobrir. O tipo do
+parâmetro continua incluindo <code>undefined</code> e o corpo precisa tratar.</dd>
+</dl>
+
+<h2>3. O que o compilador emite</h2>
+<p>No alvo moderno, o valor padrão continua na assinatura do JavaScript gerado:
+<code>function total(preco, quantidade, desconto = 0.1)</code>. As anotações de tipo desaparecem, o padrão
+fica. Isso é útil de ver com os próprios olhos, porque muita gente acredita que o TypeScript "transforma
+tudo" — ele não transforma a sintaxe que o alvo já suporta. O painel da caixa mostra as três seções:
+diagnósticos, JavaScript emitido e o que o console imprimiu.</p>
+<p>Isso também explica por que o padrão é uma decisão de JavaScript, não de TypeScript. A linguagem já tinha
+esse recurso desde 2015, e o TypeScript só acrescenta a checagem de tipo em cima. Quando você escreve
+<code>desconto = 0.1</code>, o compilador confere que <code>0.1</code> é compatível com o tipo do parâmetro;
+se você anotou <code>desconto: number</code> e deu <code>"10%"</code> como padrão, o erro é
+<code>TS2322</code> na assinatura, antes de qualquer chamada.</p>
+<p>Uma consequência pouco lembrada: o padrão não protege contra argumento de tipo errado. Se a função espera
+número e você passa texto, o padrão não entra, porque o argumento veio. O erro aparece na chamada com
+<code>TS2345</code>. Padrão resolve ausência, não resolve entrada errada. São dois problemas diferentes, com
+dois diagnósticos diferentes, e vale não confundi-los na hora de procurar o conserto.</p>
+
+<pre class="term">$ npx tsc --noEmit
+
+main.ts:1:53 - error TS2322: Type 'string' is not assignable to type 'number'.
+
+1 function total(preco: number, desconto: number = "10%") {
+                                                      ~~~~~
+
+Found 1 error.
+</pre>
+<p>O erro está no valor padrão, não na chamada, e a mensagem aponta o texto entre aspas. É a mesma checagem
+de atribuição de sempre: o padrão é um valor que entra num parâmetro anotado, e precisa ser do tipo que o
+parâmetro aceita. Quando a anotação não existe, o tipo do parâmetro passa a ser o do padrão, e aí um padrão
+de texto faz a função aceitar texto em toda chamada — motivo suficiente para anotar em caso de dúvida.</p>
+
+<div class="tryts" data-goal="js:desconto = 0.1;;rodou:R$ 59.22">
+  <p class="try-task">O desconto da loja é de dez por cento, mas o padrão está em zero e o pedido sai sem
+  desconto. Troque o padrão para <code>0.1</code> e confira no JavaScript emitido que ele continua na
+  assinatura — a meta exige o trecho no JS e o total de R$ 59.22 na saída do console.</p>
+<pre class="ts">function total(preco: number, quantidade: number, desconto = 0): number {
+  return preco * quantidade * (1 - desconto);
+}
+
+console.log('Total: R$ ' + total(32.9, 2).toFixed(2));
+</pre>
+<pre class="out">
+diagnósticos
+  nenhum — compila sem erro
+js emitido
+  "use strict";
+  function total(preco, quantidade, desconto = 0) {
+      return preco * quantidade * (1 - desconto);
+  }
+  console.log('Total: R$ ' + total(32.9, 2).toFixed(2));
+rodou
+  Total: R$ 65.80
+</pre>
+<pre class="solucao">function total(preco: number, quantidade: number, desconto = 0.1): number {
+  return preco * quantidade * (1 - desconto);
+}
+
+console.log('Total: R$ ' + total(32.9, 2).toFixed(2));
+</pre>
+</div>
+
+<h2>4. O padrão entra só na ausência</h2>
+<p>Aqui está a regra que mais confunde: o padrão entra quando o argumento é <code>undefined</code>, e só
+nisso. Não entra quando o argumento é <code>null</code>, não entra quando é <code>0</code>, não entra quando é
+<code>""</code>, não entra quando é <code>false</code>. Se a chamada passa alguma coisa, essa coisa vale —
+mesmo que seja o "vazio" de outro tipo.</p>
+<p>Na prática, chamar sem o argumento e chamar com <code>undefined</code> dão o mesmo resultado:
+<code>total(32.9, 2)</code> e <code>total(32.9, 2, undefined)</code> aplicam o padrão. Já
+<code>total(32.9, 2, null)</code> não aplica, e em modo estrito nem compila, porque <code>null</code> não é
+<code>number</code>. Essa é uma diferença importante em relação ao <code>??</code>, que trata
+<code>null</code> e <code>undefined</code> do mesmo jeito. O padrão da assinatura é mais estreito: só
+<code>undefined</code>.</p>
+<p>O motivo é histórico e simples: o padrão foi definido junto com o <code>undefined</code>, que é o valor que
+o JavaScript coloca em argumento não passado. O <code>null</code> é um valor que alguém escolheu mandar, e a
+linguagem respeita a escolha. Para a loja, isso significa uma coisa prática: se a chamada pode mandar
+<code>null</code> — vindo de um banco, de um JSON, de um campo vazio —, o padrão não vai salvar. Nesse caso,
+trate com <code>??</code> dentro do corpo e deixe o padrão só para a ausência de verdade.</p>
+
+<div class="table-wrap">
+<table class="ref">
+<thead><tr><th>Chamada</th><th>Valor recebido</th><th>Por quê</th></tr></thead>
+<tbody>
+<tr><td><code>total(32.9, 2)</code></td><td><code>0.1</code></td><td>argumento ausente, padrão entra</td></tr>
+<tr><td><code>total(32.9, 2, undefined)</code></td><td><code>0.1</code></td><td><code>undefined</code> é a ausência</td></tr>
+<tr><td><code>total(32.9, 2, 0)</code></td><td><code>0</code></td><td>zero é valor, não ausência</td></tr>
+<tr><td><code>total(32.9, 2, 0.05)</code></td><td><code>0.05</code></td><td>o argumento manda sempre</td></tr>
+<tr><td><code>total(32.9, 2, null)</code></td><td>erro <code>TS2345</code></td><td><code>null</code> não é <code>number</code></td></tr>
+</tbody>
+</table>
+</div>
+
+<div class="tryts" data-goal="js:total(32.9, 2, 0);;rodou:65.8">
+  <p class="try-task">O desconto é opcional e o padrão é dez por cento. Troque o argumento
+  <code>undefined</code> por <code>0</code> na primeira chamada e veja que o padrão não entra: o pedido sai
+  pelo preço cheio. A meta quer a chamada com zero no JavaScript e o total <code>65.8</code> na saída.</p>
+<pre class="ts">function total(preco: number, quantidade: number, desconto = 0.1): number {
+  return preco * quantidade * (1 - desconto);
+}
+
+console.log(total(32.9, 2, undefined));
+console.log(total(32.9, 2));
+</pre>
+<pre class="out">
+diagnósticos
+  nenhum — compila sem erro
+js emitido
+  "use strict";
+  function total(preco, quantidade, desconto = 0.1) {
+      return preco * quantidade * (1 - desconto);
+  }
+  console.log(total(32.9, 2, undefined));
+  console.log(total(32.9, 2));
+rodou
+  59.22
+  59.22
+</pre>
+<pre class="solucao">function total(preco: number, quantidade: number, desconto = 0.1): number {
+  return preco * quantidade * (1 - desconto);
+}
+
+console.log(total(32.9, 2, 0));
+console.log(total(32.9, 2));
+</pre>
+</div>
+
+<h2>5. Quando o padrão é avaliado</h2>
+<p>O padrão é avaliado a cada chamada, na ordem em que os parâmetros aparecem. Isso tem duas consequências
+boas. A primeira: um padrão de lista (<code>itens = []</code>) cria uma lista nova em cada chamada, e não uma
+lista compartilhada entre todas — o problema clássico de outras linguagens não existe aqui. A segunda: um
+padrão pode usar os parâmetros anteriores, porque eles já foram resolvidos. <code>function total(preco:
+number, quantidade = 1, desconto = preco &gt; 50 ? 0.05 : 0)</code> é legal, embora pouco legível.</p>
+<p>A consequência ruim é que expressão no padrão roda de verdade, e pode ter efeito colateral.
+<code>criadoEm = new Date()</code> cria a data da chamada, não a data em que o código foi carregado — o que
+quase sempre é o que você quer, mas assusta quem imaginava um valor congelado.
+<code>taxa = buscarTaxaDoDia()</code> faz uma consulta a cada chamada sem argumento, e isso pode ser caro ou
+inesperado. Se o valor é fixo, calcule uma vez fora da função e use a constante no padrão.</p>
+<p>Na loja, isso tem uma consequência prática. Se o padrão do desconto muda todo dia, calcular dentro da
+assinatura faz a conta rodar em cada chamada sem argumento — e se a conta consultar o servidor, a tela
+engasga. O certo é ler a configuração uma vez, guardar numa constante e usar a constante no padrão. A regra
+vale para qualquer expressão: no padrão, prefira o que é barato e previsível.</p>
+<p>Também vale saber que o padrão é uma expressão como outra qualquer, e o compilador confere se o tipo dela
+bate com o do parâmetro. Devolveu <code>string</code> onde se espera <code>number</code>? O erro aparece na
+assinatura, com o número da linha e a coluna apontando o valor.</p>
+
+<h2>6. Com anotação e sem anotação</h2>
+<p>Há duas formas de escrever o mesmo parâmetro: <code>desconto = 0.1</code> e
+<code>desconto: number = 0.1</code>. A primeira deixa o compilador inferir o tipo do valor; a segunda diz
+explicitamente. As duas funcionam, e a escolha é de estilo. A anotação ajuda quando o valor inicial não
+representa tudo o que o parâmetro pode receber: se o padrão é <code>0</code> mas a chamada pode passar
+<code>0.15</code>, o tipo inferido já é <code>number</code>, então tanto faz; mas se o padrão é
+<code>"R$"</code> e a chamada pode passar qualquer moeda, o tipo inferido também é <code>string</code>.</p>
+<p>O caso em que a anotação é necessária aparece com uniões. Se o parâmetro aceita
+<code>number | null</code> e o padrão é <code>0</code>, a inferência pode ficar mais estreita do que você
+quer, e aí anotar resolve. Regra prática do guia: anote quando o tipo do parâmetro for mais largo que o tipo
+do padrão. Fora isso, <code>desconto = 0.1</code> é mais curto e igualmente seguro.</p>
+<p>Há uma consequência de leitura que vale conhecer. Com <code>desconto = 0.1</code>, o editor mostra
+<code>(property) desconto?: number</code> no <em>hover</em>, porque para quem chama o parâmetro é mesmo
+opcional. Já dentro do corpo, o tipo é <code>number</code>. São duas visões do mesmo parâmetro, e nenhuma
+delas inclui <code>undefined</code> em lugar onde você precise tratar.</p>
+<p>Atenção a uma mistura que não compila: anotar como opcional e dar padrão —
+<code>desconto?: number = 0.1</code>. A interrogação diz "pode ser <code>undefined</code>" e o padrão diz
+"nunca é <code>undefined</code>". O compilador recusa com <code>TS1015</code>, "Parameter cannot have
+question mark and initializer". Escolha um dos dois; o padrão é quase sempre a escolha melhor, porque
+elimina o <code>undefined</code> do corpo.</p>
+
+<h2>7. Como isso vira JavaScript antigo</h2>
+<p>Quando o alvo da compilação é anterior a 2015, o compilador reescreve o padrão. Em vez de deixá-lo na
+assinatura, ele gera um <code>if</code> no começo do corpo comparando com <code>void 0</code>, que é o jeito
+antigo de escrever <code>undefined</code> sem risco de alguém ter criado uma variável com esse nome. O
+resultado é feio e funcional: <code>if (desconto === void 0) { desconto = 0.1; }</code>.</p>
+<p>Vale conhecer esse código por dois motivos. O primeiro é que ele explica o comportamento: o teste é
+igualdade estrita com <code>undefined</code>, e é por isso que <code>null</code> não entra no padrão. O
+segundo é que você vai encontrar esse <code>if</code> em código compilado por aí e precisa reconhecer que é
+um valor padrão, e não uma verificação de negócio. A caixa abaixo compila com alvo ES5 de propósito, para
+você ver a transformação acontecendo.</p>
+<p>O alvo é uma configuração de projeto, e o guia usa ES2022 no dia a dia. Mas bibliotecas publicadas no npm
+costumam compilar para alvos antigos por compatibilidade, então ler JavaScript com <code>void 0</code> é
+habilidade de leitura, não arqueologia. O mesmo vale para <code>var</code> no lugar de <code>const</code>:
+sintoma de alvo antigo, não de código mal escrito.</p>
+
+<pre class="term">$ npx tsc --target es5 main.ts
+
+$ cat main.js
+"use strict";
+function precoFinal(preco, acrescimo) {
+    if (acrescimo === void 0) { acrescimo = 0.1; }
+    return preco + preco * acrescimo;
+}
+console.log(precoFinal(10));
+</pre>
+<p>Repare que o compilador não muda a conta nem o <code>console.log</code>: só reescreve a parte que o alvo
+antigo não entende. Essa é a promessa do TypeScript — o JavaScript gerado faz a mesma coisa que o seu código
+faria, com a sintaxe que o ambiente aceita. Se você comparar com a saída do alvo moderno, a conta é
+idêntica; a diferença é só a forma.</p>
+
+<div class="tryts" data-target="ES5" data-goal="js:=== void 0;;rodou:11">
+  <p class="try-task">Esta caixa compila com alvo ES5. Transforme o acréscimo num valor padrão de
+  <code>0.1</code>, apague o segundo argumento da chamada e veja o compilador reescrever a assinatura como um
+  <code>if</code> com <code>void 0</code> — a meta exige esse trecho no JavaScript emitido.</p>
+<pre class="ts">function precoFinal(preco: number, acrescimo: number): number {
+  return preco + preco * acrescimo;
+}
+
+console.log(precoFinal(10, 0.1));
+</pre>
+<pre class="out">
+diagnósticos
+  nenhum — compila sem erro
+js emitido
+  "use strict";
+  function precoFinal(preco, acrescimo) {
+      return preco + preco * acrescimo;
+  }
+  console.log(precoFinal(10, 0.1));
+rodou
+  11
+</pre>
+<pre class="solucao">function precoFinal(preco: number, acrescimo = 0.1): number {
+  return preco + preco * acrescimo;
+}
+
+console.log(precoFinal(10));
+</pre>
+</div>
+
+<h2>8. Ordem e parâmetros obrigatórios depois do padrão</h2>
+<p>Parâmetro com padrão é opcional para quem chama, mas — diferente da interrogação — pode vir antes de um
+obrigatório. <code>function etiqueta(peso = 0, produto: string)</code> compila. Isso parece contrariar a
+regra da aula anterior, e contraria mesmo: a interrogação não pode vir antes de obrigatório porque a chamada
+não teria como pular o meio, e o padrão pode porque <code>undefined</code> explícito resolve. Só que a
+chamada fica esquisita: <code>etiqueta(undefined, "Pão")</code>. Funciona, e ninguém quer escrever isso.</p>
+<p>Por isso o conselho prático continua o mesmo: padrão no fim, junto com os opcionais. A exceção existe para
+casos em que o primeiro parâmetro é uma configuração global — o "contexto" da função — e os seguintes são o
+dado. Mesmo aí, um objeto de opções costuma ser mais legível. A gramática permite; a legibilidade
+desaconselha.</p>
+<p>Se você precisar mesmo de obrigatório depois de padrão, lembre que quem chama precisa passar
+<code>undefined</code> no lugar do primeiro. O compilador aceita e o leitor do código sofre. Um comentário
+curto explicando o motivo vale mais do que a economia de um parâmetro — e, se a função é pública, prefira
+mudar a assinatura.</p>
+<p>Vale comparar com a interrogação: <code>(peso?: number, produto: string)</code> nem compila, porque a
+linguagem não tem como pular o meio, enquanto <code>(peso = 0, produto: string)</code> compila porque
+<code>undefined</code> explícito resolve. A diferença parece arbitrária e é histórica: o padrão veio do
+JavaScript e a interrogação veio da checagem de tipos. Na prática, as duas regras levam ao mesmo conselho:
+deixe o que pode faltar no fim, ou receba um objeto.</p>
+
+<h2>9. Padrão que esconde erro</h2>
+<p>Existe um uso de padrão que parece economia e é armadilha: colocar padrão em tudo para "nunca dar
+erro". Se a função precisa do preço para calcular e o preço tem padrão <code>0</code>, toda chamada
+esquecida vira pedido grátis. O compilador não reclama, porque o argumento passou a ser opcional; o cliente
+leva o café de graça. Padrão em dado essencial não é proteção, é porta dos fundos.</p>
+<p>A pergunta certa antes de dar padrão é: existe valor razoável para a ausência? Desconto tem — zero é
+razoável. Quantidade tem — um é razoável. Preço não tem; cliente não tem; identificador de pedido não tem.
+Nesses casos, deixe obrigatório e resolva a falta antes da chamada, com validação e mensagem. O erro de
+compilação é a sua rede de proteção, e tirá-la para "facilitar" costuma custar caro.</p>
+<p>Há também o padrão que mente sobre o tipo. <code>function buscar(id = "")</code> aceita chamada sem
+argumento, e a busca por identificador vazio devolve a lista inteira — comportamento que ninguém pediu e que
+vira bug de performance. Padrão deve ser um valor que faça sentido semântico, não só um valor que compila.</p>
+<p>O terceiro exemplo é o padrão que esconde mudança de regra. A loja decidiu que pedido sem desconto passaria
+a pagar taxa de serviço. Se o desconto tem padrão zero, a função não tem como distinguir "não veio desconto"
+de "desconto zero", e a taxa nunca entra. Nesse caso o correto é <code>desconto?: number</code> e um
+<code>if</code> que trate a ausência como "sem desconto, aplica taxa" — a interrogação preserva a informação
+que o padrão apaga.</p>
+
+<h2>10. Erros comuns com valores padrão</h2>
+<p>O primeiro é trocar <code>=</code> por <code>||</code> dentro do corpo. <code>desconto = desconto || 0.1</code>
+troca <code>0</code> por <code>0.1</code> e estraga a conta de quem pediu preço cheio. O padrão na assinatura
+já resolve a ausência sem tocar nos valores "falsos", e o <code>??</code> resolve quando o padrão depende de
+outra coisa. Use um dos dois e deixe o <code>||</code> para booleano.</p>
+<p>O segundo é achar que o padrão cobre <code>null</code>. Não cobre, como a seção 4 mostrou. Se o dado vem
+de banco ou de JSON, trate com <code>??</code> na fronteira e só então chame a função. O terceiro é anotar o
+tipo errado no parâmetro e brigar com o padrão: <code>desconto: string = 0.1</code> dá
+<code>TS2322</code>, e a mensagem aponta o valor, não a chamada.</p>
+
+<div class="table-wrap">
+<table class="ref">
+<thead><tr><th>Escrita</th><th>Quando o padrão entra</th><th>Risco</th></tr></thead>
+<tbody>
+<tr><td><code>desconto = 0.1</code></td><td>argumento ausente ou <code>undefined</code></td><td>nenhum, é o caso normal</td></tr>
+<tr><td><code>desconto = desconto || 0.1</code></td><td><code>0</code>, <code>""</code>, <code>null</code></td><td>troca zero por padrão</td></tr>
+<tr><td><code>desconto = desconto ?? 0.1</code></td><td><code>null</code> e <code>undefined</code></td><td>não cobre <code>0</code>, que é o certo</td></tr>
+<tr><td><code>desconto?: number = 0.1</code></td><td>não compila</td><td><code>TS1015</code> mistura as duas marcas</td></tr>
+<tr><td><code>desconto: number = "0.1"</code></td><td>não compila</td><td><code>TS2322</code> no valor padrão</td></tr>
+</tbody>
+</table>
+</div>
+
+<div class="cenario">
+<p class="cen-titulo">O cliente sócio recebeu desconto duas vezes</p>
+<p>A função aplicava <code>desconto = desconto || 0.1</code> e o caixa passava o desconto já calculado. Quando o
+desconto era legítimo de zero por cento, o <code>||</code> trocava por dez, e o pedido saía mais barato do
+que devia. O conserto foi apagar o <code>||</code> e deixar o padrão na assinatura, que só age na ausência.
+Uma linha removida devolveu a margem do mês.</p>
+</div>
+
+<div class="cenario">
+<p class="cen-titulo">O padrão não entrou porque o banco mandou null</p>
+<p>A função tinha <code>quantidade = 1</code> e a chamada vinha de um registro antigo com
+<code>quantidade: null</code>. O padrão não entrou, a conta virou <code>null * 32.9 = 0</code>, e o pedido foi
+registrado com total zero. O conserto foi normalizar na leitura do registro, com
+<code>?? 1</code>, antes de chamar a função. Padrão de assinatura não é validação de dado externo.</p>
+</div>
+
+<div class="cenario">
+<p class="cen-titulo">A taxa do dia ficou congelada no código</p>
+<p>Alguém escreveu <code>taxa = buscarTaxaDoDia()</code> no padrão e depois moveu a chamada para dentro de um
+laço. A taxa passou a ser consultada uma vez por pedido, com uma chamada de rede a cada iteração, e a tela
+travou. A lição: padrão é expressão avaliada na chamada. Se o valor é fixo no dia, calcule fora e passe como
+argumento.</p>
+</div>
+
+<h2>Resumo</h2>
+<p>Valor padrão é <code>nome = valor</code> na assinatura, e ele resolve a ausência de um jeito mais direto
+que a interrogação: dentro do corpo o valor nunca é <code>undefined</code>, e a função não precisa de
+tratamento nenhum. O padrão entra quando o argumento falta ou é <code>undefined</code> — não entra para
+<code>null</code>, <code>0</code>, <code>""</code> ou <code>false</code>. Isso explica por que
+<code>||</code> não substitui o sinal de igual: ele confunde ausência com valor falso. No JavaScript emitido,
+o alvo moderno mantém o padrão na assinatura e o alvo antigo gera um <code>if</code> com
+<code>void 0</code>; a conta é a mesma nos dois. O padrão é avaliado a cada chamada, então lista e objeto
+ganham instância nova, e chamada de função dentro do padrão pode custar caro. Anote o tipo quando ele for
+mais largo que o padrão, nunca combine interrogação com padrão e não use padrão em dado essencial: ali o
+certo é deixar obrigatório e validar antes. Na próxima aula, o outro lado do retorno: funções que não
+devolvem nada e funções que nunca devolvem.</p>
+
+<div class="exercise">
+<p class="ex-titulo">Complete os valores padrão</p>
+<div class="ex-code">function total(preco: number, quantidade: number, desconto = <input data-answer="0.1">): number {
+  return preco * quantidade * (1 - desconto);
+}
+
+function etiqueta(produto: string, moeda = <input data-answer="'R$'|&quot;R$&quot;">): string {
+  return moeda + ' ' + produto;
+}
+
+console.log(total(32.9, 2));
+console.log(etiqueta('Café'));</div>
+<p class="ex-dica">Dica: o primeiro padrão é o desconto de dez por cento, escrito como número decimal. O
+segundo é texto, então precisa das aspas. Nenhum dos dois leva anotação de tipo, porque o valor já diz o
+tipo.</p>
+</div>
+
+<div class="mc" data-answer="2"><p class="mc-q">1. Você chama <code>total(32.9, 2, 0)</code> numa função
+com <code>desconto = 0.1</code>. Qual desconto vale?</p>
+<label><input type="radio" name="q1"> o padrão, 0.1, porque zero é vazio</label>
+<label><input type="radio" name="q1"> o argumento, 0, porque o padrão só age na ausência</label>
+<label><input type="radio" name="q1"> dá erro, porque zero não é um desconto válido</label>
+</div>
+<div class="mc" data-answer="3"><p class="mc-q">2. Qual é o tipo de <code>desconto</code> dentro de
+<code>function total(preco: number, desconto = 0.1)</code>?</p>
+<label><input type="radio" name="q2"> <code>number | undefined</code>, como num opcional</label>
+<label><input type="radio" name="q2"> <code>any</code>, porque veio de um padrão</label>
+<label><input type="radio" name="q2"> <code>number</code>, porque o padrão elimina o
+<code>undefined</code></label>
+</div>
+<div class="mc" data-answer="1"><p class="mc-q">3. No alvo ES5, como o valor padrão aparece no JavaScript
+emitido?</p>
+<label><input type="radio" name="q3"> como um <code>if</code> com <code>=== void 0</code> no começo do
+corpo</label>
+<label><input type="radio" name="q3"> como um comentário que o motor ignora</label>
+<label><input type="radio" name="q3"> como uma chamada a <code>defaults()</code></label>
+</div>
+
+<div class="pager"></div>
+</div>
+</main>
+</div>
+
+<script src="assets/site.js"></script>
+</body>
+</html>

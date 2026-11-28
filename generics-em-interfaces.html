@@ -1,0 +1,474 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Generics em interfaces | Guia TypeScript</title>
+<meta name="description" content="Interfaces genéricas no TypeScript: um molde de objeto com um buraco de tipo, como preencher Caixa&lt;Produto&gt;, herança com extends e o erro TS2314 explicado.">
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="assets/style.css">
+<script>(function(){try{var t=localStorage.getItem("tema");if(t)document.documentElement.setAttribute("data-theme",t);}catch(e){}})();</script>
+</head>
+<body>
+<div class="layout">
+<nav class="sidebar" id="sidebar" aria-label="Tópicos"></nav>
+<main class="main">
+<div class="content">
+<div class="pager"></div>
+
+<h1>Generics em <span class="hl">interfaces</span></h1>
+<p class="intro">A Ana percebeu que repetia a mesma interface em seis arquivos. Uma resposta da API com
+<code>dados: Produto</code>, outra com <code>dados: Cliente</code>, outra com <code>dados: Pedido[]</code> — e
+as três com o mesmo campo de erro, o mesmo status, a mesma data. O que muda é um único campo. Nesta aula ela
+aprende a deixar esse campo em aberto: a interface genérica é um molde de objeto com um buraco, e quem usa
+diz o que entra no buraco. Você vai ver o compilador cobrando esse preenchimento com um erro próprio,
+<code>TS2314</code>, e vai olhar dentro das bibliotecas que já fazem isso há anos.</p>
+
+<div class="note">
+<strong>Você vai aprender</strong>
+<ul>
+  <li>O que uma interface genérica tem de diferente de uma interface comum.</li>
+  <li>Como declarar <code>interface Caixa&lt;T&gt;</code> e como usá-la como <code>Caixa&lt;Produto&gt;</code>.</li>
+  <li>Os lugares onde o argumento de tipo aparece — variável, parâmetro, retorno, aninhado.</li>
+  <li>Interfaces com dois parâmetros, como o <code>Map&lt;K, V&gt;</code> que você já usa.</li>
+  <li>Composição: <code>Caixa&lt;Produto[]&gt;</code> e <code>Pagina&lt;Caixa&lt;Produto&gt;&gt;</code>.</li>
+  <li>Por que esquecer o argumento dá <code>TS2314</code> e por que o compilador não adivinha.</li>
+  <li>Herança com <code>extends</code> e a diferença entre estender e restringir um genérico.</li>
+  <li>Interface genérica ou type alias genérico: qual escolher em cada caso.</li>
+</ul>
+</div>
+
+<h2>1. Uma interface com um buraco no meio</h2>
+<p>Interface comum descreve uma forma fixa: <code>interface Produto { nome: string; preco: number }</code>
+diz que todo produto tem exatamente esses campos, com esses tipos. Interface genérica descreve uma forma com
+um campo cujo tipo ainda não foi decidido. É a mesma ideia de molde, com um espaço em branco que será
+preenchido no uso. O modelo clássico é a caixa: <code>interface Caixa&lt;T&gt; { valor: T }</code> — uma
+coisa que guarda um valor de algum tipo.</p>
+<p>O ganho aparece quando você tem várias formas iguais em tudo menos num ponto. A resposta da API da loja é
+o caso: sempre tem <code>dados</code>, <code>status</code> e <code>mensagem</code>; só o
+<code>dados</code> muda conforme a chamada. Sem genérico, a Ana escreve três interfaces e três funções de
+leitura; com genérico, escreve uma interface e uma função, e o tipo do <code>dados</code> entra como
+argumento. Quando ela adicionar um campo novo — um <code>recebidoEm</code>, digamos —, muda um lugar só.</p>
+<p>A diferença em relação a usar <code>any</code> no campo é a mesma da aula de conceito, e aqui ela é ainda
+mais visível: com <code>dados: any</code>, a interface compila e a informação morre no campo mais importante
+do objeto. Com <code>dados: T</code>, cada uso declara o que espera e o compilador cobra. A interface
+genérica é, na prática, a forma de dizer “este campo é do tipo que quem me usar decidir”.</p>
+
+<h2>2. Declarar e preencher</h2>
+<p>A declaração parece com a de uma função genérica, só que o parâmetro de tipo vem depois do nome da
+interface: <code>interface Caixa&lt;T&gt; { valor: T }</code>. Dentro do corpo da interface, <code>T</code> é
+um tipo normal — pode ser o tipo de uma propriedade, de um array, de um parâmetro de método. Fora dali, ele
+não existe.</p>
+<p>O uso é onde o buraco é tapado: <code>const c: Caixa&lt;Produto&gt; = { valor: { nome: 'Café', preco: 32.9 } }</code>.
+Não existe inferência automática aqui, e é o ponto que mais confunde quem vem da aula de funções: em uma
+chamada de função, o compilador vê os argumentos e deduz o <code>T</code>; em uma anotação de tipo, não há
+argumento nenhum para olhar. O <code>&lt;Produto&gt;</code> é obrigatório — e, se você esquecer, recebe
+<code>TS2314</code>, com a mensagem dizendo quantos argumentos faltam.</p>
+<p>Essa obrigatoriedade é uma feature, não um incômodo. Ela quer dizer que a interface genérica nunca “escolhe
+sozinha” um tipo frouxo: ou você diz o que tem dentro, ou o compilador reclama. É o oposto do que acontece
+com <code>any</code>, que aceita o silêncio.</p>
+
+<dl class="anatomy">
+<dt>interface Caixa&lt;T&gt;</dt>
+<dd>A declaração: nome da interface e, entre sinais de menor e maior, a lista de parâmetros de tipo. Vale
+para o corpo inteiro da interface.</dd>
+<dt>valor: T</dt>
+<dd>O buraco em uso. O campo existe sempre; o tipo dele é decidido no momento em que alguém usa a
+interface.</dd>
+<dt>Caixa&lt;Produto&gt;</dt>
+<dd>O preenchimento, na anotação de uma variável, de um parâmetro ou de um retorno. É aqui que o
+<code>T</code> vira um tipo concreto.</dd>
+<dt>Caixa&lt;T&gt; extends Outra&lt;T&gt;</dt>
+<dd>Herança que preserva o parâmetro: a interface filha recebe o mesmo <code>T</code> e repassa para a
+mãe.</dd>
+<dt>Caixa&lt;Produto[]&gt;</dt>
+<dd>Argumento que é, ele mesmo, composto. Não há limite de complexidade: o buraco aceita qualquer tipo,
+inclusive outro genérico preenchido.</dd>
+<dt>Pagina&lt;Caixa&lt;Produto&gt;&gt;</dt>
+<dd>Genérico dentro de genérico. Leia de dentro para fora: primeiro a caixa de produto, depois a página que
+guarda caixas.</dd>
+</dl>
+
+<h2>3. Onde o argumento de tipo aparece</h2>
+<p>O <code>&lt;Produto&gt;</code> não é exclusividade de variável. Ele aparece em qualquer lugar onde um tipo
+é escrito: no parâmetro de uma função, no retorno, na propriedade de outra interface, dentro de um array, como
+argumento de outro genérico. Reconhecer isso é o que permite ler uma assinatura grande sem se perder — e a
+maior parte das assinaturas assustadoras é só um genérico preenchido dentro de outro.</p>
+<p>Um exemplo da loja: <code>function listar(): Caixa&lt;Produto[]&gt;</code> devolve uma caixa cujo valor é
+uma lista de produtos. Se a Ana quiser uma lista de caixas, escreve <code>Caixa&lt;Produto&gt;[]</code>. As
+duas formas parecem iguais na leitura rápida e não são: na primeira, um objeto com uma lista dentro; na
+segunda, uma lista de objetos. Quem já se confundiu com <code>Promise&lt;Produto[]&gt;</code> contra
+<code>Promise&lt;Produto&gt;[]</code> conhece bem o problema.</p>
+<p>O outro lugar comum é o parâmetro de função. <code>function abrir&lt;T&gt;(caixa: Caixa&lt;T&gt;):
+T</code> recebe uma caixa de qualquer coisa e devolve o conteúdo, com o tipo preservado. É a mesma amarração
+da aula de funções, agora com uma interface no meio: o <code>T</code> entra pelo argumento
+<code>Caixa&lt;T&gt;</code> e sai pelo retorno <code>T</code>.</p>
+
+<div class="table-wrap">
+<table class="ref">
+<thead><tr><th>Onde</th><th>Como fica</th><th>O que significa</th></tr></thead>
+<tbody>
+<tr><td>variável</td><td><code>const c: Caixa&lt;Produto&gt;</code></td><td>uma caixa com um produto</td></tr>
+<tr><td>parâmetro</td><td><code>function abrir&lt;T&gt;(c: Caixa&lt;T&gt;)</code></td><td>aceita qualquer caixa</td></tr>
+<tr><td>retorno</td><td><code>function listar(): Caixa&lt;Produto[]&gt;</code></td><td>caixa com lista dentro</td></tr>
+<tr><td>array</td><td><code>Caixa&lt;Produto&gt;[]</code></td><td>lista de caixas</td></tr>
+<tr><td>propriedade</td><td><code>interface Pedido { caixa: Caixa&lt;Produto&gt; }</code></td><td>caixa aninhada</td></tr>
+<tr><td>dois níveis</td><td><code>Pagina&lt;Caixa&lt;Produto&gt;&gt;</code></td><td>genérico dentro de genérico</td></tr>
+</tbody>
+</table>
+</div>
+
+<h2>4. Duas variáveis de tipo na mesma interface</h2>
+<p>Quando a forma tem duas partes independentes, a interface tem dois parâmetros: <code>interface
+Par&lt;C, V&gt; { chave: C; valor: V }</code>. A ordem é a ordem dos parâmetros, como em função. O modelo que
+você já conhece é o <code>Map&lt;K, V&gt;</code>: chave e valor, tipos independentes, e a ordem importa —
+trocar <code>Map&lt;string, number&gt;</code> por <code>Map&lt;number, string&gt;</code> muda o contrato
+inteiro.</p>
+<p>Uma resposta de API com metadados é outro exemplo natural: <code>interface Resposta&lt;T&gt; { dados: T;
+status: number; mensagem: string }</code> cobre todos os tipos de dado com um parâmetro só. Se a loja tiver
+respostas paginadas, a interface ganha um segundo: <code>interface Pagina&lt;T, M&gt; { itens: T[]; meta: M
+}</code>, onde <code>M</code> é o formato dos metadados (total de páginas, próxima URL). O segundo parâmetro
+existe porque os metadados variam de endpoint para endpoint.</p>
+<p>Uma prática que deixa o código mais legível: dar nome a um preenchimento frequente com um type alias.
+<code>type PaginaDeProdutos = Pagina&lt;Produto, Meta&gt;</code> custa uma linha e evita repetir os dois
+argumentos em dez assinaturas — além de dar ao leitor a palavra certa para o conceito. Se amanhã os metadados
+mudarem, você muda o alias e todos os usos acompanham.</p>
+<p>Não exagere no número de parâmetros. Uma interface com quatro buracos é sinal de que você está tentando
+descrever coisas diferentes com um molde só. Na prática, dois resolvem quase tudo; três é limite; depois disso,
+vale quebrar em interfaces menores e compor com propriedades.</p>
+
+<h2>5. Composição: genérico dentro de genérico</h2>
+<p>Aprender a ler tipos compostos é metade do trabalho com generics. <code>Pagina&lt;Caixa&lt;Produto&gt;&gt;</code>
+se lê de dentro para fora: primeiro <code>Caixa&lt;Produto&gt;</code>, um objeto com um produto; depois
+<code>Pagina&lt;…&gt;</code>, um objeto com uma lista dessas caixas e metadados. O compilador não se confunde
+com aninhamento; quem se confunde é o leitor apressado.</p>
+<p>O caso mais comum no dia a dia da loja é a caixa com lista dentro: <code>Caixa&lt;Produto[]&gt;</code>.
+Aqui, o valor é uma lista; acessar o primeiro item exige <code>caixa.valor[0]</code>, e o tipo desse item é
+<code>Produto</code>. Se a Ana tivesse escrito <code>{ valor: { nome: 'Café' } }</code>, o compilador
+reclamaria com <code>TS2353</code> — “propriedade <code>nome</code> não existe no tipo <code>Produto[]</code>”
+—, porque ele levou a sério o <code>[]</code> que ela mesma escreveu.</p>
+<p>O hábito que evita bug: quando um tipo aninhado não bate, desça um nível por vez. Pergunte “o que é
+<code>valor</code>?”; depois “o que é <code>valor[0]</code>?”. O erro sempre aponta uma dessas duas
+respostas, e a mensagem nomeia o tipo daquele nível. Com prática, essa leitura leva segundos — e substitui
+o <code>console.log</code> de exploração que se fazia em JavaScript.</p>
+
+<div class="tryts" data-goal="ok:;;rodou:32.90">
+  <p class="try-task">A interface <code>Resposta</code> nasceu com o campo <code>dados</code> fixo em texto,
+  e a loja precisa devolver o preço como número. Transforme a interface em genérica e use
+  <code>Resposta&lt;number&gt;</code> na anotação.</p>
+<pre class="ts">interface Resposta {
+  dados: string;
+}
+
+const r: Resposta = { dados: 32.9 };
+
+console.log(r.dados.toFixed(2));
+</pre>
+<pre class="out">
+diagnósticos
+  TS2322 · linha 5, coluna 23 · Type 'number' is not assignable to type 'string'.
+  TS2551 · linha 7, coluna 21 · Property 'toFixed' does not exist on type 'string'. Did you mean 'fixed'?
+js emitido
+  "use strict";
+  const r = { dados: 32.9 };
+  console.log(r.dados.toFixed(2));
+rodou
+  32.90
+</pre>
+<pre class="solucao">interface Resposta&lt;T&gt; {
+  dados: T;
+}
+
+const r: Resposta&lt;number&gt; = { dados: 32.9 };
+
+console.log(r.dados.toFixed(2));
+</pre>
+</div>
+
+<h2>6. O erro de esquecer o argumento: TS2314</h2>
+<p>Este é o erro mais comum de interface genérica, e ele é quase simpático:
+<code>TS2314: Generic type 'Caixa&lt;T&gt;' requires 1 type argument(s)</code>. A mensagem diz o nome, mostra
+o parâmetro entre sinais de menor e maior e informa quantos argumentos faltam. Não há mistério a decifrar — há
+uma anotação incompleta.</p>
+<p>Por que o compilador não adivinha? Porque uma anotação de tipo não tem valor associado no momento em que
+ele lê o nome. Em <code>const c: Caixa = { valor: 'café' }</code>, o valor está do lado direito, mas o
+contrato do lado esquerdo foi escrito sem o buraco preenchido; o TypeScript decide o tipo pela anotação e não
+volta atrás. É o oposto do que acontece na chamada de função genérica, em que os argumentos dão a pista.</p>
+<p>Existem três consertos, e todos aparecem na vida real. O primeiro é escrever o argumento:
+<code>Caixa&lt;string&gt;</code>. O segundo é não anotar a variável e deixar a inferência do objeto literal
+cuidar do tipo — mas aí você perde o contrato. O terceiro é dar um valor padrão ao parâmetro, o que a aula
+de parâmetros padrão cobre: <code>interface Caixa&lt;T = string&gt;</code> permite escrever
+<code>Caixa</code> sem argumento. Este guia recomenda o primeiro: explícito, legível e sem surpresa para quem
+lê depois.</p>
+
+<pre class="term">$ npx tsc --noEmit
+main.ts:5:14 - error TS2314: Generic type 'Caixa&lt;T&gt;' requires 1 type argument(s).
+
+5 const caixa: Caixa = { valor: 'café' };
+               ~~~~~
+</pre>
+<p>O sublinhado cobre só o nome da interface, o que é uma dica boa: o problema está ali, não no objeto. Quando
+o <code>tsc</code> aponta um nome de tipo e fala em “type argument”, você já sabe que falta
+<code>&lt;…&gt;</code>.</p>
+
+<div class="tryts" data-goal="erro:TS2314;;texto:requires 1 type argument">
+  <p class="try-task">Missão ao contrário: use a interface genérica <em>sem</em> dizer de que tipo ela é, de
+  propósito. A meta é o painel mostrar <code>TS2314</code> e a frase que informa quantos argumentos faltam.</p>
+<pre class="ts">interface Caixa&lt;T&gt; {
+  valor: T;
+}
+
+const caixa: Caixa&lt;string&gt; = { valor: 'café' };
+
+console.log(caixa.valor);
+</pre>
+<pre class="out">
+diagnósticos
+  nenhum — compila sem erro
+js emitido
+  "use strict";
+  const caixa = { valor: 'café' };
+  console.log(caixa.valor);
+rodou
+  café
+</pre>
+<pre class="solucao">interface Caixa&lt;T&gt; {
+  valor: T;
+}
+
+const caixa: Caixa = { valor: 'café' };
+
+console.log(caixa.valor);
+</pre>
+</div>
+
+<h2>7. Interface genérica que estende outra</h2>
+<p>Interfaces genéricas herdam como as comuns, com uma novidade: o parâmetro pode ser repassado.
+<code>interface CaixaComNome&lt;T&gt; extends Caixa&lt;T&gt; { nome: string }</code> diz “sou uma caixa de
+alguma coisa, e ainda tenho um nome”. Quem usa escreve <code>CaixaComNome&lt;Produto&gt;</code> e ganha as
+duas propriedades, com o <code>T</code> ligado nos dois níveis.</p>
+<p>Há também a herança com argumento fixo: <code>interface CaixaLote extends Caixa&lt;Produto[]&gt; {
+lote: number }</code>. Aqui a filha não é genérica: ela já decidiu que a mãe guarda uma lista de produtos. É
+uma boa forma de dar nome a um uso específico, e é o que bibliotecas fazem quando querem oferecer um tipo
+pronto em cima de um molde genérico.</p>
+<p>Uma filha pode acrescentar comportamento, não só campo:
+<code>interface CaixaRotulada&lt;T&gt; extends Caixa&lt;T&gt; { rotulo: string; descrever(): string }</code>.
+Quem recebe <code>CaixaRotulada&lt;Produto&gt;</code> pode chamar <code>descrever()</code> e ler
+<code>valor.nome</code>, tudo tipado. E o erro de esquecer o argumento aparece aqui também: estender
+<code>Caixa</code> sem dizer de que tipo dá <code>TS2314</code>, porque a interface mãe continua genérica e a
+filha não preencheu o buraco.</p>
+<p>Cuidado com uma confusão que a sintaxe provoca: <code>interface Caixa&lt;T&gt; extends Caixa&lt;T&gt;</code>
+é herança; <code>function f&lt;T extends Produto&gt;</code> é restrição. As duas usam a mesma palavra e fazem
+coisas diferentes — a restrição limita o que pode entrar no buraco, a herança acrescenta campos. A aula de
+constraints entra nesse segundo significado com calma. Por ora, guarde: depois do nome da interface,
+a palavra <code>extends</code> significa herança; quando ela aparece na lista de parâmetros de tipo, o
+significado muda para restrição.</p>
+
+<h2>8. Interface genérica ou type alias genérico</h2>
+<p>As duas formas existem e as duas funcionam: <code>interface Caixa&lt;T&gt; { valor: T }</code> e
+<code>type Caixa&lt;T&gt; = { valor: T }</code> criam praticamente o mesmo tipo. A diferença que importa no
+começou é que a interface pode ser <em>reaberta</em>: dois arquivos podem declarar
+<code>interface Caixa&lt;T&gt;</code> e o compilador junta as declarações, coisa que o type alias não
+permite. É assim que bibliotecas deixam você acrescentar campos a tipos delas.</p>
+<p>Em compensação, o type alias aceita coisas que a interface não aceita: união, tupla, tipo condicional.
+<code>type Resultado&lt;T&gt; = T | Error</code> não tem equivalente em interface, porque uma interface
+descreve forma de objeto. Para tipos que descrevem objetos, a escolha é de gosto e de time; para o resto, só
+o alias serve.</p>
+<p>O caso em que a interface simplesmente não serve é o resultado que pode ser sucesso ou erro:
+<code>type Resultado&lt;T&gt; = { ok: true; dados: T } | { ok: false; erro: string }</code>. Isso é uma
+união de dois formatos, e união não cabe em interface. Com esse tipo, o <code>if (r.ok)</code> estreita para o
+lado certo e o <code>dados</code> aparece tipado; é a união discriminada da aula de narrowing, agora com um
+buraco para o dado.</p>
+<p>A recomendação que este guia segue: interface para objeto com nome próprio, porque a mensagem de erro fica
+mais legível e a reabertura é útil; type alias para união, tupla e transformação. Se você trocar uma pela
+outra no meio do projeto, nada quebra — mas mantenha a consistência do arquivo, que é o que o leitor nota.</p>
+
+<h2>9. As interfaces genéricas que já vêm prontas</h2>
+<p>Você já usa interface genérica desde o primeiro dia de TypeScript e talvez não tenha reparado. Os arrays
+são uma: <code>interface Array&lt;T&gt;</code>, com <code>push(valor: T)</code>, <code>map&lt;U&gt;</code>,
+<code>filter</code> e companhia. O <code>T</code> é o tipo do elemento, e todo método herda dele. A versão
+que não deixa alterar é <code>ReadonlyArray&lt;T&gt;</code>, equivalente a <code>readonly T[]</code>.</p>
+<p>Fora dos arrays, a lista é curta e vale reconhecer: <code>Promise&lt;T&gt;</code> promete um valor de
+algum tipo; <code>Map&lt;K, V&gt;</code> e <code>Set&lt;T&gt;</code> guardam coleções; <code>Iterable&lt;T&gt;</code>
+descreve o que pode ser percorrido; <code>Record&lt;K, V&gt;</code>, apesar do nome, é um tipo mapeado e não
+uma interface — mas o uso é o mesmo. Ler essas declarações no arquivo <code>.d.ts</code> da biblioteca é um
+exercício que muda a forma como você enxerga o editor: tudo aquilo é TypeScript comum, escrito com as mesmas
+peças que você está aprendendo.</p>
+
+<pre class="term">$ sed -n '/interface Map&lt;K, V&gt;/,+3p' node_modules/typescript/lib/lib.es2015.collection.d.ts
+interface Map&lt;K, V&gt; {
+    clear(): void;
+    delete(key: K): boolean;
+    forEach(callbackfn: (value: V, key: K, map: Map&lt;K, V&gt;) =&gt; void, ...): void;
+</pre>
+<p>Repare no <code>forEach</code>: o callback recebe <code>V</code> e <code>K</code>, na ordem valor e chave,
+diferente do que a intuição sugere. Essa assinatura é a razão pela qual, num <code>Map&lt;string,
+number&gt;</code>, o primeiro parâmetro do callback já vem tipado como <code>number</code>. Você não anota
+nada e ganha tudo, porque alguém declarou um genérico uma vez.</p>
+
+<div class="table-wrap">
+<table class="ref">
+<thead><tr><th>Tipo pronto</th><th>Parâmetros</th><th>Para que serve</th></tr></thead>
+<tbody>
+<tr><td><code>Array&lt;T&gt;</code></td><td>1</td><td>lista com métodos; igual a <code>T[]</code></td></tr>
+<tr><td><code>ReadonlyArray&lt;T&gt;</code></td><td>1</td><td>lista que não aceita alteração</td></tr>
+<tr><td><code>Promise&lt;T&gt;</code></td><td>1</td><td>valor que chega depois</td></tr>
+<tr><td><code>Map&lt;K, V&gt;</code></td><td>2</td><td>chave e valor independentes</td></tr>
+<tr><td><code>Set&lt;T&gt;</code></td><td>1</td><td>coleção sem repetição</td></tr>
+<tr><td><code>Iterable&lt;T&gt;</code></td><td>1</td><td>o que o <code>for…of</code> percorre</td></tr>
+</tbody>
+</table>
+</div>
+
+<h2>10. Erros comuns e como ler cada um</h2>
+<p>O primeiro já apareceu: esquecer o argumento e receber <code>TS2314</code>, que mostra o nome, o parâmetro
+e quantos argumentos faltam. O segundo é preencher com o tipo errado —
+<code>const c: Caixa&lt;number&gt; = { valor: 'café' }</code> dá <code>TS2322</code>, e a mensagem fala do
+campo, não da interface. O terceiro é tentar passar <code>Caixa&lt;string&gt;</code> onde se espera
+<code>Caixa&lt;number&gt;</code>: cada preenchimento é um tipo distinto, e o compilador não converte.</p>
+<p>Há o erro silencioso: usar <code>Caixa&lt;any&gt;</code> “para simplificar”. Compila, passa em qualquer
+lugar e devolve o buraco ao estado inicial. Se o tipo não é conhecido no ponto de escrita, use
+<code>Caixa&lt;unknown&gt;</code>: ele obriga quem lê o campo a estreitar antes de usar. E há o erro
+estrutural: parâmetro de tipo que não aparece no corpo, como em
+<code>interface Resposta&lt;T&gt; { status: number }</code> — o tipo é o mesmo para todos os <code>T</code>,
+e o parâmetro é ruído puro.</p>
+<p>Por fim, o erro de leitura: confundir <code>Caixa&lt;Produto&gt;[]</code> com
+<code>Caixa&lt;Produto[]&gt;</code>. O primeiro é lista de caixas; o segundo é uma caixa com lista. Quando o
+acesso a <code>[0]</code> não compila, quase sempre o aninhamento está invertido — e o
+<code>TS2353</code>, que aponta uma propriedade inexistente no tipo esperado, é o sintoma clássico.</p>
+<p>Três mensagens cobrem quase tudo nesta aula, e cada uma aponta um lugar diferente: <code>TS2314</code> no
+nome do tipo, <code>TS2322</code> na atribuição, <code>TS2353</code> na propriedade. A leitura útil é sempre a
+mesma: descubra o tipo do lado esquerdo com o buraco já preenchido e compare com o que você escreveu do lado
+direito. Como a interface genérica não tem inferência, a resposta está sempre no que está escrito — nada é
+deduzido, tudo está à vista.</p>
+<div class="tryts" data-goal="js:const caixa = { valor: [{ nome: 'Café', preco: 32.9 }] };;rodou:32.90">
+  <p class="try-task">O buraco da caixa foi preenchido com <code>Produto[]</code>, mas o valor é um objeto
+  solto. Ponha o produto dentro de uma lista para o <code>[0]</code> existir e o preço ser formatado.</p>
+<pre class="ts">interface Produto {
+  nome: string;
+  preco: number;
+}
+
+interface Caixa&lt;T&gt; {
+  valor: T;
+}
+
+const caixa: Caixa&lt;Produto[]&gt; = { valor: { nome: 'Café', preco: 32.9 } };
+
+console.log(caixa.valor[0].preco.toFixed(2));
+</pre>
+<pre class="out">
+diagnósticos
+  TS2353 · linha 10, coluna 44 · Object literal may only specify known properties, and 'nome' does not exist in type 'Produto[]'.
+js emitido
+  "use strict";
+  const caixa = { valor: { nome: 'Café', preco: 32.9 } };
+  console.log(caixa.valor[0].preco.toFixed(2));
+rodou
+  ⨯ Cannot read properties of undefined (reading 'preco')
+</pre>
+<pre class="solucao">interface Produto {
+  nome: string;
+  preco: number;
+}
+
+interface Caixa&lt;T&gt; {
+  valor: T;
+}
+
+const caixa: Caixa&lt;Produto[]&gt; = { valor: [{ nome: 'Café', preco: 32.9 }] };
+
+console.log(caixa.valor[0].preco.toFixed(2));
+</pre>
+</div>
+
+<div class="cenario">
+<p class="cen-titulo">A API mudou o formato e a interface não acompanhou</p>
+<p>A resposta trazia <code>dados: Produto</code> e passou a trazer <code>dados: Produto[]</code>. Com a
+interface genérica, o conserto foi trocar <code>Resposta&lt;Produto&gt;</code> por
+<code>Resposta&lt;Produto[]&gt;</code> e ajustar os dois lugares que liam o campo. Sem genérico, seriam três
+interfaces duplicadas para editar — e uma delas sempre fica para trás.</p>
+</div>
+
+<div class="cenario">
+<p class="cen-titulo">A caixa que aceitou o tipo errado</p>
+<p>Ela declarou <code>const caixa: Caixa&lt;number&gt; = { valor: '32.90' }</code> e o compilador reclamou na
+hora. É o comportamento desejado: o preço chegou como texto da API, e a interface não deixou passar. O
+conserto é converter na fronteira — <code>Number(dados.valor)</code> — ou declarar
+<code>Caixa&lt;string&gt;</code> e converter na leitura. O que não se faz é trocar por
+<code>Caixa&lt;any&gt;</code> e seguir.</p>
+</div>
+
+<div class="cenario">
+<p class="cen-titulo">A página que perdeu o total</p>
+<p><code>interface Pagina&lt;T&gt; { itens: T[]; total: number }</code> exige os dois campos. Quando a Ana
+montou <code>{ itens: produtos }</code> sem o total, recebeu <code>TS2741</code> falando da propriedade
+faltante. Não era erro de genérico: era o contrato da página dizendo que total é obrigatório. Ela podia
+acrescentar o número ou declarar <code>total?: number</code> — as duas são decisões de produto, não de
+sintaxe.</p>
+</div>
+
+<div class="exercise">
+<p class="ex-titulo">Complete a interface e o uso</p>
+<div class="ex-code">interface Caixa&lt;<input data-answer="T">&gt; {
+  valor: <input data-answer="T">;
+}
+
+interface Resposta&lt;T&gt; {
+  dados: <input data-answer="T">;
+  status: number;
+}
+
+const r: Resposta&lt;<input data-answer="Produto">> = {
+  dados: { nome: 'Café', preco: 32.9 },
+  status: 200
+};</div>
+<p class="ex-dica">Dica: o nome do parâmetro é uma letra; o campo <code>valor</code> usa esse mesmo nome; na
+resposta, o campo <code>dados</code> é do tipo T. No uso, o buraco recebe o nome da interface do produto, que
+é o que a variável <code>r</code> guarda dentro de <code>dados</code>.</p>
+</div>
+
+<div class="mc" data-answer="2"><p class="mc-q">1. O que a interface <code>Caixa&lt;T&gt;</code> diz que a
+comum não diz?</p>
+<label><input type="radio" name="q1"> que o objeto pode ter qualquer propriedade</label>
+<label><input type="radio" name="q1"> que um campo tem o tipo decidido no momento do uso</label>
+<label><input type="radio" name="q1"> que o campo <code>valor</code> aceita <code>any</code></label>
+</div>
+<div class="mc" data-answer="3"><p class="mc-q">2. Por que <code>const c: Caixa = { valor: 'café' }</code>
+não compila?</p>
+<label><input type="radio" name="q2"> porque <code>café</code> não é um tipo válido</label>
+<label><input type="radio" name="q2"> porque falta o <code>readonly</code> no campo</label>
+<label><input type="radio" name="q2"> porque a interface é genérica e o argumento de tipo não foi
+informado</label>
+</div>
+<div class="mc" data-answer="1"><p class="mc-q">3. Qual é a diferença entre <code>Caixa&lt;Produto&gt;[]</code>
+e <code>Caixa&lt;Produto[]&gt;</code>?</p>
+<label><input type="radio" name="q3"> a primeira é uma lista de caixas; a segunda, uma caixa com
+lista</label>
+<label><input type="radio" name="q3"> as duas são idênticas, só muda a escrita</label>
+<label><input type="radio" name="q3"> a segunda não compila porque array não pode ser argumento</label>
+</div>
+
+<h2>Resumo</h2>
+<p>Interface genérica é um molde de objeto com um buraco de tipo: <code>interface Caixa&lt;T&gt; { valor: T
+}</code> descreve a forma uma vez, e cada uso diz o que entra no buraco com <code>Caixa&lt;Produto&gt;</code>.
+Diferente das funções, aqui não existe inferência — a anotação não tem valor associado, então o argumento é
+obrigatório, e esquecê-lo dá <code>TS2314</code>. O argumento pode aparecer em variável, parâmetro, retorno,
+propriedade, array e dentro de outro genérico; <code>Caixa&lt;Produto[]&gt;</code> e
+<code>Caixa&lt;Produto&gt;[]</code> são tipos diferentes, e ler de dentro para fora evita a troca. Duas
+variáveis de tipo resolvem pares independentes, como chave e valor. Na herança, o parâmetro pode ser
+repassado (<code>extends Caixa&lt;T&gt;</code>) ou fixado (<code>extends Caixa&lt;Produto[]&gt;</code>), e
+vale lembrar que <code>extends</code> depois do nome é herança, enquanto dentro dos sinais de menor e maior é
+restrição. Interface ou type alias genérico fazem quase o mesmo; a interface pode ser reaberta, o alias aceita
+união e tupla. E tudo o que você usa — <code>Array&lt;T&gt;</code>, <code>Promise&lt;T&gt;</code>,
+<code>Map&lt;K, V&gt;</code> — é interface genérica escrita com essas mesmas peças. Na próxima aula você
+restringe o que pode entrar no buraco.</p>
+
+<div class="pager"></div>
+</div>
+</main>
+</div>
+
+<script src="assets/site.js"></script>
+</body>
+</html>

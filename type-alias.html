@@ -1,0 +1,442 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>type alias | Guia TypeScript</title>
+<meta name="description" content="type alias no TypeScript: a sintaxe type Nome = Tipo, apelidos de união, objeto, função e tupla, por que o alias não cria tipo novo e como ler TS2300 e TS2820.">
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="assets/style.css">
+<script>(function(){try{var t=localStorage.getItem("tema");if(t)document.documentElement.setAttribute("data-theme",t);}catch(e){}})();</script>
+</head>
+<body>
+<div class="layout">
+<nav class="sidebar" id="sidebar" aria-label="Tópicos"></nav>
+<main class="main">
+<div class="content">
+<div class="pager"></div>
+
+<h1>type <span class="hl">alias</span></h1>
+<p class="intro">A Ana tinha um problema de vocabulário. No código dela, <code>number</code> queria dizer
+quatro coisas diferentes: preço em reais, preço em centavos, quantidade no estoque e desconto em porcentagem.
+Todas as quatro cabiam no mesmo tipo, então o compilador aceitava trocar uma pela outra sem pestanejar — e a
+loja cobrou 3.290 reais num café de 32,90. O <code>type</code> existe para dar nome a essas ideias, e também
+para juntar uniões, funções e tuplas num único apelido. Nesta aula você aprende a escrever cada forma, a
+entender o que o apelido faz e — o mais importante — o que ele <em>não</em> faz. As caixas compilam com o
+compilador de verdade e mostram o JavaScript que sobra depois que os tipos somem.</p>
+
+<div class="note">
+<strong>Você vai aprender</strong>
+<ul>
+  <li>A sintaxe <code>type Nome = Tipo;</code> e a diferença para a interface.</li>
+  <li>Os cinco apelidos que você escreve toda semana: primitivo, literal, união, objeto e função.</li>
+  <li>Por que <code>type Preco = number</code> não impede passar centavos — e como o compilador vê isso.</li>
+  <li>Como usar um alias para resolver o <code>TS7006</code> de um parâmetro sem tipo.</li>
+  <li>O que acontece com o alias no JavaScript gerado e por que <code>TS2693</code> aparece.</li>
+  <li>Como ler <code>TS2300</code> e <code>TS2820</code> quando o alias é o culpado.</li>
+</ul>
+</div>
+
+<h2>1. Um apelido para um tipo</h2>
+<p><code>type</code> é a palavra que cria um apelido. A linha <code>type Preco = number;</code> diz ao
+compilador: “daqui para baixo, quando eu escrever <code>Preco</code>, leia <code>number</code>”. Não há
+objeto novo, não há classe, não há valor. É um atalho de escrita, e um lugar único onde a ideia “preço é um
+número” fica registrada. Toda vez que você precisa repetir um tipo comprido — uma união de quatro textos, uma
+função de dois parâmetros, uma tupla de três posições —, o apelido economiza e, mais importante, dá nome ao
+conceito.</p>
+<p>Esse negócio de dar nome é subestimado. Em código de loja, <code>string</code> pode ser código de produto,
+nome de cliente ou mensagem de erro; o compilador não sabe distinguir, e você também não, três meses depois.
+Um apelido não resolve a distinção de verdade — voltamos nisso na seção 4 —, mas documenta a intenção e faz a
+mensagem de erro citar o nome certo em vez de “string”. Em times, é a diferença entre discutir o que a
+variável significa e simplesmente ler o tipo.</p>
+<p>Compare com a interface, que você viu na aula anterior: as duas dão nome a tipos e as duas somem na
+compilação. A diferença é o alcance. A interface só descreve objetos; o <code>type</code> descreve qualquer
+coisa, inclusive uniões e tuplas, que a interface não consegue expressar. Por isso o <code>type</code>
+costuma aparecer primeiro em código que lida com estados e formatos variados.</p>
+
+<h2>2. A sintaxe tem sinal de igual</h2>
+<p>A forma é <code>type Nome = Tipo;</code>. Três coisas para reparar. Primeiro, o sinal de igual: a
+interface não tem, o <code>type</code> tem. Segundo, o ponto e vírgula no fim — opcional para o compilador,
+obrigatório na convenção do guia, porque sem ele a linha seguinte cola na anterior quando você encurta o
+código. Terceiro, o nome em PascalCase, como <code>Situacao</code> ou <code>Desconto</code>, para não
+confundir com variável, que é camelCase.</p>
+<p>O alias vive no escopo onde foi declarado. No topo do arquivo, vale para o arquivo todo; dentro de uma
+função, vale só ali. Ele pode se referir a outro alias, e isso é comum em código organizado:
+<code>type Centavos = number</code> e depois <code>type Preco = Centavos</code>. O compilador resolve a
+cadeia até o tipo de verdade, sem custo em execução, porque nada disso existe depois da compilação.</p>
+<p>Uma limitação que vale conhecer agora: <code>type</code> não pode ser reaberto. Declarar o mesmo nome duas
+vezes no mesmo escopo é erro <code>TS2300</code> — <code>Duplicate identifier</code>. A interface permite a
+fusão; o alias, não. É por isso que bibliotecas que precisam ser estendidas por terceiros preferem interface,
+e é o primeiro critério de decisão quando as duas opções parecem equivalentes.</p>
+
+<dl class="anatomy">
+<dt>type Preco = number;</dt>
+<dd>Apelido de primitivo. O ganho é de vocabulário, não de segurança: <code>Preco</code> e
+<code>number</code> são o mesmo tipo, e o compilador aceita qualquer número nos dois.</dd>
+<dt>type Situacao = 'novo' | 'pago';</dt>
+<dd>Apelido de união de literais. Aqui o ganho é real: só esses dois textos passam, e o editor completa os
+valores. É a forma mais usada no dia a dia.</dd>
+<dt>type Cliente = { nome: string };</dt>
+<dd>Apelido de objeto. Equivale a uma interface para efeito de checagem, e a mensagem de erro cita o nome
+<code>Cliente</code>.</dd>
+<dt>type Desconto = (preco: number) =&gt; number;</dt>
+<dd>Apelido de função. Serve para nomear o contrato de um callback e para anotar parâmetro de função que
+recebe outra função.</dd>
+<dt>type Ponto = [x: number, y: number];</dt>
+<dd>Apelido de tupla. Posições fixas, com nome em cada uma para leitura. A interface não expressa isso.</dd>
+<dt>type Codigo = 'CAF-001' | 'CAF-002';</dt>
+<dd>Apelido de literal fechado. Bom para códigos conhecidos; obriga a atualizar o tipo quando a loja ganha
+um produto novo.</dd>
+</dl>
+
+<h2>3. O que cada apelido resolve</h2>
+<p>Nem todo apelido vale a pena, e a tabela abaixo separa os úteis dos decorativos. A coluna do meio é o que
+você ganha; a da direita é o que acontece na prática. Se o ganho for só “o código parece mais bonito”, o
+apelido vai atrapalhar na leitura, porque obriga o leitor a abrir a declaração para descobrir que é só um
+número.</p>
+
+<div class="table-wrap">
+<table class="ref">
+<thead><tr><th>Forma</th><th>Ganho</th><th>Na prática</th></tr></thead>
+<tbody>
+<tr><td><code>type Desconto = number;</code></td><td>dar nome a uma ideia</td><td>não impede passar quantidade no lugar</td></tr>
+<tr><td><code>type Situacao = 'novo' | 'pago';</code></td><td>fechar os valores possíveis</td><td>texto fora da lista vira erro <code>TS2322</code></td></tr>
+<tr><td><code>type Cliente = { nome: string };</code></td><td>não repetir a forma</td><td>mensagem cita <code>Cliente</code> em vez da forma crua</td></tr>
+<tr><td><code>type Desconto = (p: number) =&gt; number;</code></td><td>nomear o contrato do callback</td><td>função com assinatura errada vira <code>TS2322</code></td></tr>
+<tr><td><code>type Ponto = [x: number, y: number];</code></td><td>fixar posições e nomes</td><td>array com tamanho errado vira <code>TS2322</code></td></tr>
+<tr><td><code>type Dados = any;</code></td><td>nenhum</td><td>apaga a checagem de tudo que passar por ele</td></tr>
+</tbody>
+</table>
+</div>
+<p>A última linha é um aviso e não um estilo. Um alias para <code>any</code> parece inofensivo — é “só um
+nome” —, mas ele espalha a ausência de checagem por todos os pontos que usam o nome, e a origem fica
+escondida em uma linha no topo do arquivo. Se você precisa de um tipo para dado ainda desconhecido, use
+<code>unknown</code>, que obriga a conferir antes de usar.</p>
+<p>Os quatro primeiros, por outro lado, pagam o investimento rápido. O de união é o campeão: substitui
+constantes de texto soltas por um conjunto fechado, e o editor passa a sugerir os valores. O de função é o
+que resolve o erro de parâmetro implícito que você vê na caixa mais adiante.</p>
+
+<h2>4. O apelido não cria um tipo novo</h2>
+<p>Este é o conceito que separa quem entende TypeScript de quem acha que entendeu. O TypeScript é
+<em>estrutural</em>: ele compara formas, não nomes. <code>type Preco = number</code> e
+<code>type Centavos = number</code> são dois nomes para exatamente o mesmo conjunto de valores. O compilador
+não vê “preço” e “centavos”; vê <code>number</code> nos dois lados e deixa a atribuição passar.</p>
+<p>A consequência é direta: o apelido não impede o bug de unidade. Se a função do banco devolve centavos e a
+do cupom espera reais, o <code>type</code> não vai salvar ninguém — as duas são <code>number</code>. O que
+salva é converter na fronteira, com uma divisão por 100 e uma função com nome claro, ou usar uma estrutura
+diferente para cada unidade, como um objeto com campo <code>centavos</code>. É por isso que a seção anterior
+chamou o alias de primitivo de “ganho de vocabulário”: ele documenta, não protege.</p>
+<p>Existe um recurso de tipo que cria distinção de verdade — o tipo de marca, feito com interseção e um campo
+único —, mas ele é assunto de nível intermediário. Por enquanto, guarde a regra: se você precisa que o
+compilador recuse a troca entre dois números, o apelido não basta. Se precisa só documentar e evitar
+repetição, ele serve bem.</p>
+
+<div class="tryts" data-goal="rodou:32.9">
+  <p class="try-task">A caixa compila sem erro nenhum, e é justamente esse o problema: o valor do banco está
+  em centavos e a variável espera reais. Corrija a conta para o console imprimir <code>32.9</code>.</p>
+<pre class="ts">type Preco = number;
+type Centavos = number;
+
+const doBanco: Centavos = 3290;
+const preco: Preco = doBanco;
+
+console.log(preco);
+</pre>
+<pre class="out">
+diagnósticos
+  nenhum — compila sem erro
+js emitido
+  "use strict";
+  const doBanco = 3290;
+  const preco = doBanco;
+  console.log(preco);
+rodou
+  3290
+</pre>
+<pre class="solucao">type Preco = number;
+type Centavos = number;
+
+const doBanco: Centavos = 3290;
+const preco: Preco = doBanco / 100;
+
+console.log(preco);
+</pre>
+</div>
+
+<h2>5. Alias de união: onde o <code>type</code> brilha</h2>
+<p>A união de literais é o caso em que o apelido muda o jogo. Em vez de aceitar qualquer texto e viver com
+erro de digitação, você fecha o conjunto: <code>type Situacao = 'novo' | 'pago' | 'cancelado'</code>. A
+partir daí, <code>'pendente'</code> não compila, e a mensagem é clara: “Type '"pendente"' is not assignable to
+type 'Situacao'”. Repare que a mensagem usa o nome do apelido — é aí que o nome vira comunicação.</p>
+<p>Quando o valor errado é parecido com um valor válido, o compilador até sugere. O erro <code>TS2820</code>
+aparece com “Did you mean…” e a lista de candidatos, o que resolve o problema em uma leitura. Isso acontece
+porque a união de literais é um conjunto pequeno e comparável; com <code>string</code> solta, não haveria o
+que sugerir.</p>
+<p>O ganho seguinte é no <code>switch</code>: com o conjunto fechado, cada <code>case</code> é conferido
+contra os valores válidos e um <code>case</code> com erro de digitação vira <code>TS2678</code> em vez de
+código morto. Se você quiser ir além, o <code>never</code> no <code>default</code> fecha o ciclo — assunto da
+aula de unions discriminadas, que usa exatamente esse apelido.</p>
+
+<div class="tryts" data-goal="ok:">
+  <p class="try-task">A situação do pedido foi digitada como <code>'pendente'</code>, valor que não existe no
+  conjunto. Troque por um dos valores válidos, mantendo o tipo <code>Situacao</code>, até a caixa compilar sem
+  diagnóstico.</p>
+<pre class="ts">type Situacao = 'novo' | 'pago' | 'cancelado';
+
+const situacao: Situacao = 'pendente';
+
+console.log(situacao);
+</pre>
+<pre class="out">
+diagnósticos
+  TS2322 · linha 3, coluna 7 · Type '"pendente"' is not assignable to type 'Situacao'.
+js emitido
+  "use strict";
+  const situacao = 'pendente';
+  console.log(situacao);
+rodou
+  pendente
+</pre>
+<pre class="solucao">type Situacao = 'novo' | 'pago' | 'cancelado';
+
+const situacao: Situacao = 'novo';
+
+console.log(situacao);
+</pre>
+</div>
+
+<h2>6. Alias de objeto e de função</h2>
+<p>Para descrever a forma de um objeto, o <code>type</code> e a interface são equivalentes: mesma checagem,
+mesmas mensagens, mesmo desaparecimento no JavaScript. A diferença é de estilo e de recursos — a interface se
+funde e se estende com <code>extends</code>; o alias compõe com <code>&amp;</code> e não se funde. Em projeto
+pequeno, escolher um e manter a consistência vale mais do que acertar a teoria.</p>
+<p>O alias de função é o que mais rende fora do mundo dos objetos. <code>type Desconto = (preco: number) =&gt;
+number</code> nomeia o contrato de um callback. Quando você anota um parâmetro com esse alias, o compilador
+confere a assinatura inteira: quantos parâmetros, de que tipo, e o que a função devolve. Sem o alias, você
+repetiria a assinatura em cada função que recebe um desconto, e a repetição é onde o erro mora.</p>
+<p>É também a solução elegante para o <code>TS7006</code>. Quando você escreve uma arrow function sem anotar
+o parâmetro, o modo estrito reclama que ele é implicitamente <code>any</code>. Anotar com o alias resolve e
+documenta: <code>const rotulo = (s: Situacao): string =&gt; …</code>. O leitor sabe que <code>s</code> é a
+situação do pedido, não um texto qualquer, e o editor passa a completar os valores válidos.</p>
+
+<div class="tryts" data-goal="nao:TS7006">
+  <p class="try-task">A arrow function <code>rotulo</code> recebe o parâmetro <code>s</code> sem tipo, e o
+  modo estrito recusa com <code>TS7006</code>. Anote o parâmetro com o alias <code>Situacao</code> e o
+  retorno com <code>string</code>, para o código do erro desaparecer do painel.</p>
+<pre class="ts">type Situacao = 'novo' | 'pago' | 'cancelado';
+
+const pedido: Situacao = 'novo';
+
+const rotulo = (s) =&gt; (s === 'pago' ? 'Pago' : 'Em aberto');
+
+console.log(rotulo(pedido));
+</pre>
+<pre class="out">
+diagnósticos
+  TS7006 · linha 5, coluna 17 · Parameter 's' implicitly has an 'any' type.
+js emitido
+  "use strict";
+  const pedido = 'novo';
+  const rotulo = (s) =&gt; (s === 'pago' ? 'Pago' : 'Em aberto');
+  console.log(rotulo(pedido));
+rodou
+  Em aberto
+</pre>
+<pre class="solucao">type Situacao = 'novo' | 'pago' | 'cancelado';
+
+const pedido: Situacao = 'novo';
+
+const rotulo = (s: Situacao): string =&gt; (s === 'pago' ? 'Pago' : 'Em aberto');
+
+console.log(rotulo(pedido));
+</pre>
+</div>
+
+<h2>7. Alias de tupla: posições com nome</h2>
+<p>Tupla é um array com tamanho e posições definidos. O <code>type</code> é a única forma de nomear uma
+tupla com clareza: <code>type Ponto = [x: number, y: number]</code>. Os nomes <code>x</code> e <code>y</code>
+não mudam nada em execução, mas aparecem no editor e na documentação, e evitam a dúvida de “é latitude ou
+longitude?”. Uma tupla de duas posições não é a mesma coisa que <code>number[]</code>: o array aceita
+quantos números você quiser, a tupla exige exatamente dois.</p>
+<p>Na loja, tuplas aparecem em coordenadas, em pares de medida (quantidade, unidade) e no retorno de funções
+que devolvem duas coisas sem querer criar um objeto. A mensagem de erro é generosa: “Source has 1 element(s)
+but target requires 2” diz exatamente o que faltou. Ela é mais fácil de ler do que a mensagem de um objeto
+com campo faltando, porque fala em posição e não em nome.</p>
+<p>Um uso que aparece cedo no projeto da Ana é a função que devolve duas coisas. Em vez de criar um objeto
+com dois campos para uma conta de três linhas, o retorno é <code>[total: number, desconto: number]</code>, e
+quem chama desestrutura: <code>const [total, desconto] = fechar(pedido)</code>. Os nomes das posições não
+existem em execução, mas aparecem no editor e na mensagem de erro, e isso já resolve a dúvida de quem lê.
+</p>
+<p>O limite aparece rápido: a partir de quatro posições, ninguém lembra a ordem, e o objeto com nomes passa a
+ser melhor. Tupla com nome é boa para duas, três posições no máximo. Além disso, tuplas opcionais e tuplas
+com resto (<code>...rest</code>) existem e são poderosas, mas entram no nível intermediário, junto com os
+genéricos.</p>
+
+<h2>8. O alias não vira código</h2>
+<p>Como a interface, o <code>type</code> é apagado inteiro na compilação. Nenhuma linha de
+<code>type Situacao = …</code> chega ao navegador, e nenhuma verificação roda em tempo de execução. O que
+sobra é o objeto, o array, a função — com os valores que você escreveu. A consequência prática é que usar o
+alias como valor dá erro: <code>const x = Situacao</code> é <code>TS2693</code>, porque não existe nada
+chamado <code>Situacao</code> no JavaScript gerado.</p>
+<p>Esse erro costuma aparecer em quem tenta criar uma lista de valores válidos a partir do tipo. Se você
+precisa iterar sobre <code>'novo'</code>, <code>'pago'</code> e <code>'cancelado'</code> — para montar um
+<code>&lt;select&gt;</code>, por exemplo —, o tipo não ajuda: precisa de um array de verdade,
+<code>const SITUACOES = ['novo', 'pago', 'cancelado'] as const</code>, e o tipo derivado dele. Guardar os dois
+em sincronia é um cuidado de quem escreve; a linguagem não faz isso por você.</p>
+<p>Vale lembrar que o apelido também não converte nem valida. Escrever <code>const preco: Preco = '32,90'</code>
+dá <code>TS2322</code> e o valor continua texto; escrever <code>as Preco</code> só diz ao compilador para
+acreditar em você. Quem transforma texto em número é <code>Number</code>, e quem confere dado de fora é
+validação — a mesma conclusão da aula de anotações.</p>
+
+<pre class="term">$ npx tsc main.ts
+$ cat main.js
+"use strict";
+const situacao = 'novo';
+console.log(situacao);
+</pre>
+<p>No fonte havia duas declarações <code>type</code> e três anotações. No arquivo final, uma constante e um
+<code>console.log</code>. Se o seu objetivo é reduzir o tamanho do arquivo, os tipos não atrapalham: eles já
+não existem quando o navegador recebe o código.</p>
+
+<h2>9. Os erros que o alias produz</h2>
+<p>O mais comum é <code>TS2300</code>, <code>Duplicate identifier</code>, quando o mesmo nome de
+<code>type</code> aparece duas vezes no mesmo escopo. Diferente da interface, o alias não se funde: o
+compilador não sabe qual das duas declarações vale e recusa as duas. A saída é renomear uma delas, mover para
+outro escopo ou converter as duas em uma interface, se a intenção era somar campos.</p>
+<p>O segundo é o alias com <code>any</code>. Compila, parece um atalho, e contamina tudo que passa por ele.
+Se a intenção era “não sei ainda”, o tipo certo é <code>unknown</code>; se a intenção era “isto é um objeto
+qualquer”, declare os campos que você realmente usa.</p>
+<p>O terceiro é o alias cosmético. <code>type Nome = string</code> não protege nada, não impede vazio, não
+impede espaços. Um apelido só vale quando fecha valores (união de literais), junta forma (objeto, tupla) ou
+nomeia contrato (função). Fora desses casos, ele só aumenta o número de linhas que o leitor precisa abrir.</p>
+<p>O quarto é usar o alias em um lugar onde a interface seria melhor: contrato público que outra equipe vai
+estender. Como <code>type</code> não se funde e não aceita <code>extends</code>, quem consome precisa
+reescrever o tipo em vez de acrescentar campos. Se a forma vai crescer por fora, comece com interface.</p>
+
+<div class="table-wrap">
+<table class="ref">
+<thead><tr><th>Código</th><th>Quando aparece com alias</th><th>O que fazer</th></tr></thead>
+<tbody>
+<tr><td><code>TS2300</code></td><td>o mesmo nome de <code>type</code> declarado duas vezes no escopo</td><td>renomeie, mova de escopo ou reaproveite o tipo existente</td></tr>
+<tr><td><code>TS2693</code></td><td>o alias usado como valor: <code>const x = Situacao</code></td><td>crie um array de valores válidos em vez de usar o tipo</td></tr>
+<tr><td><code>TS2322</code></td><td>valor fora do conjunto da união</td><td>use um dos literais do conjunto</td></tr>
+<tr><td><code>TS2820</code></td><td>literal parecido com um válido, com sugestão na mensagem</td><td>leia a sugestão e corrija o valor, não o tipo</td></tr>
+<tr><td><code>TS2322</code> em função</td><td>assinatura do callback diferente do alias</td><td>alinhe parâmetros e retorno com a assinatura</td></tr>
+</tbody>
+</table>
+</div>
+
+<pre class="term">$ npx tsc --noEmit
+
+main.ts:3:7 - error TS2322: Type '"pendente"' is not assignable to type 'Situacao'.
+
+main.ts:9:7 - error TS2820: Type '"CAF-003"' is not assignable to type 'Codigo'.
+  Did you mean '"CAF-001"'?
+
+Found 2 errors.
+</pre>
+<p>Os dois erros do terminal são a mesma ideia: o valor não pertence ao conjunto do alias. O segundo traz
+sugestão porque o conjunto é pequeno e o valor digitado é parecido com um válido. Quando você vir
+<code>TS2820</code>, leia a sugestão antes de mexer no tipo: quase sempre o código é que está errado, não o
+conjunto.</p>
+
+<div class="cenario">
+<p class="cen-titulo">O café de três mil reais</p>
+<p>A função do banco devolvia <code>3290</code> e o cupom esperava <code>32.9</code>. Os dois eram
+<code>number</code>, e os apelidos <code>Centavos</code> e <code>Preco</code> não impediram nada: o
+compilador é estrutural e viu o mesmo tipo dos dois lados. O conserto foi dividir por 100 na fronteira, com
+uma função chamada <code>reais</code>, e escrever o teste que compara o valor impresso.</p>
+</div>
+
+<div class="cenario">
+<p class="cen-titulo">O alias que apagou a checagem</p>
+<p>Alguém declarou <code>type Dados = any</code> para “destravar” uma integração. Três meses depois, seis
+funções recebiam <code>Dados</code> e nenhuma delas era conferida; o erro só aparecia no console do
+navegador. Trocar por <code>unknown</code> obrigou a conferir campo por campo, e os bugs pararam de chegar
+em produção.</p>
+</div>
+
+<div class="cenario">
+<p class="cen-titulo">O type colado duas vezes</p>
+<p>Um arquivo novo repetiu <code>type Situacao</code> que já existia no projeto. O compilador respondeu com
+<code>TS2300</code> nas duas linhas, e a mensagem não diz qual é a “certa”. A correção foi importar o tipo
+existente em vez de redeclarar. Vale saber que a interface, no mesmo cenário, teria se fundido em silêncio e
+o bug apareceria mais tarde.</p>
+</div>
+
+<h2>10. Quando o alias é a ferramenta certa</h2>
+<p>Use <code>type</code> quando o que você quer nomear não é uma forma de objeto. União de literais, tupla,
+função, tipo condicional, mapa — nada disso cabe em interface. Use também quando quer um nome curto para uma
+combinação que apareceria repetida em vários lugares, como <code>type Id = string | number</code>. E use
+quando a intenção é fechar um conjunto de valores, que é o caso mais comum em código de loja.</p>
+<p>Prefira interface quando o tipo é a forma de um objeto que outras pessoas vão estender, quando você
+depende de fusão de declarações ou quando o time já padronizou assim. Para objeto simples e fechado, os dois
+funcionam, e trocar um pelo outro é mecânico: <code>type X = { … }</code> vira
+<code>interface X { … }</code>, e a checagem continua igual.</p>
+<p>O que não fazer é misturar os dois estilos sem critério no mesmo arquivo, criando <code>type Produto</code>
+em um lugar e <code>interface Produto</code> em outro, ou dando nomes diferentes para a mesma forma. O
+compilador aceita; o leitor, não.</p>
+<p>Na próxima aula a comparação vira o assunto principal: os cinco pontos em que interface e
+<code>type</code> divergem de verdade, com exemplo de cada um, para você decidir com argumento em vez de
+gosto.</p>
+
+<div class="exercise">
+<p class="ex-titulo">Complete os apelidos da loja</p>
+<div class="ex-code">type Situacao = <input data-answer="'novo' \| 'pago'">;
+
+type Desconto = (preco: <input data-answer="number">) =&gt; number;
+
+type Medida = [<input data-answer="quantidade">: number, unidade: string];
+
+const s: Situacao = 'pago';
+const dez: Desconto = (p) =&gt; p * 0.9;
+const saco: Medida = [5, 'kg'];</div>
+<p class="ex-dica">Dica: a união usa a barra vertical entre os literais, cada um entre aspas. O alias de
+função repete a forma <code>(param: Tipo) =&gt; Retorno</code>, e o nome da posição da tupla é só um rótulo
+para quem lê.</p>
+</div>
+
+<div class="mc" data-answer="2"><p class="mc-q">1. <code>type Preco = number</code> e
+<code>type Centavos = number</code>. O compilador recusa passar um <code>Centavos</code> onde se espera
+<code>Preco</code>?</p>
+<label><input type="radio" name="q1"> sim, porque são dois tipos diferentes</label>
+<label><input type="radio" name="q1"> não, porque os dois são o mesmo <code>number</code></label>
+<label><input type="radio" name="q1"> sim, mas só em modo estrito</label>
+</div>
+<div class="mc" data-answer="3"><p class="mc-q">2. Você declarou <code>type Situacao</code> duas vezes no
+mesmo arquivo. O que acontece?</p>
+<label><input type="radio" name="q2"> as duas se fundem, como nas interfaces</label>
+<label><input type="radio" name="q2"> a segunda vence e a primeira é descartada</label>
+<label><input type="radio" name="q2"> erro <code>TS2300</code>: <code>Duplicate identifier</code></label>
+</div>
+<div class="mc" data-answer="1"><p class="mc-q">3. Para que serve <code>type Desconto = (preco: number) =&gt;
+number</code> em um callback?</p>
+<label><input type="radio" name="q3"> nomeia o contrato, e a função passada precisa ter essa assinatura</label>
+<label><input type="radio" name="q3"> converte o valor recebido em número na chamada</label>
+<label><input type="radio" name="q3"> cria uma função em tempo de execução com esse nome</label>
+</div>
+
+<h2>Resumo</h2>
+<p><code>type</code> cria um apelido com sinal de igual: <code>type Nome = Tipo;</code>. Ele serve para
+qualquer tipo — primitivo, literal, união, objeto, função, tupla — e a interface só cobre forma de objeto. O
+alias é apagado na compilação e não existe em tempo de execução, o que explica o <code>TS2693</code> quando
+você tenta usá-lo como valor.</p>
+<p>O ponto que mais importa: apelido não cria tipo novo. O compilador compara formas, então
+<code>Preco</code> e <code>Centavos</code> são o mesmo <code>number</code>, e o bug de unidade continua
+possível. O ganho real está em fechar conjuntos de literais, nomear contratos de função e documentar tuplas —
+e em mensagens de erro que citam o nome certo. Aliases duplicados dão <code>TS2300</code>, alias de
+<code>any</code> apaga a checagem e alias cosmético só atrapalha a leitura.</p>
+<p>Sobre nomes, duas convenções economizam discussão: sempre PascalCase e sempre singular. O alias descreve
+um valor, não uma coleção. Quando a intenção for plural, o nome vai no array (<code>Produto[]</code>) e não
+no tipo.</p>
+<p>Na próxima aula, a comparação direta: quando a interface ganha, quando o <code>type</code> ganha e como
+decidir sem brigar no código review.</p>
+
+<div class="pager"></div>
+</div>
+</main>
+</div>
+
+<script src="assets/site.js"></script>
+</body>
+</html>

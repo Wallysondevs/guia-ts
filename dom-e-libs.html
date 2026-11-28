@@ -1,0 +1,497 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>DOM e bibliotecas | Guia TypeScript</title>
+<meta name="description" content="DOM e bibliotecas no TypeScript: de onde vêm os tipos do navegador, a opção lib, os tipos que vêm no pacote, @types e os conflitos TS2584, TS7016 e TS2403.">
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="assets/style.css">
+<script>(function(){try{var t=localStorage.getItem("tema");if(t)document.documentElement.setAttribute("data-theme",t);}catch(e){}})();</script>
+</head>
+<body>
+<div class="layout">
+<nav class="sidebar" id="sidebar" aria-label="Tópicos"></nav>
+<main class="main">
+<div class="content">
+<div class="pager"></div>
+
+<h1>DOM e <span class="hl">bibliotecas</span></h1>
+<p class="intro">A Ana passou a semana consertando o site da loja de café, pão e bolo e chega com três
+arquivos que não compilam: um usa <code>document</code> numa pasta que roda no servidor, outro reclama de
+<code>NodeListOf</code> e um terceiro nem sabe que a biblioteca de gráficos existe. Os três problemas têm
+a mesma origem: o programa do TypeScript é feito de arquivos de declaração — a biblioteca padrão da
+linguagem, os tipos do navegador e os tipos de cada pacote que ela instalou. Nesta aula a Ana aprende de
+onde vem cada tipo, como dizer ao compilador quais carregar e o que fazer quando duas bibliotecas
+discordam. É o tipo de assunto que parece de configuração, mas decide se o seu código tem proteção ou
+não.</p>
+
+<div class="note">
+<strong>Você vai aprender</strong>
+<ul>
+  <li>Quais arquivos trazem os tipos do DOM e como o <code>tsc</code> os encontra.</li>
+  <li>O que a opção <code>lib</code> liga e desliga, e o que aparece quando falta DOM.</li>
+  <li>Como uma biblioteca publica os próprios tipos e como o compilador os acha.</li>
+  <li>O que fazer quando a biblioteca não traz tipos.</li>
+  <li>Por que DOM e <code>@types/node</code> brigam, e o que significam <code>TS2403</code> e <code>TS2717</code>.</li>
+  <li>Como aumentar o tipo de uma biblioteca sem editar o pacote dela.</li>
+</ul>
+</div>
+
+<h2>1. Quem fornece os tipos do DOM</h2>
+<p>Quando a Ana escreve <code>document.querySelector("#total")</code> e o editor mostra o retorno como
+<code>Element | null</code>, esse conhecimento vem de um arquivo que ela nunca abriu:
+<code>node_modules/typescript/lib/lib.dom.d.ts</code>. Ele é publicado junto com o compilador e descreve o
+navegador inteiro — <code>document</code>, <code>window</code>, <code>HTMLElement</code>,
+<code>fetch</code>, <code>localStorage</code>, e até o <code>console</code>. A linguagem em si fica em
+<code>lib.es2022.d.ts</code>, e há um terceiro arquivo, <code>lib.dom.iterable.d.ts</code>, que ensina o
+<code>for…of</code> a percorrer listas do DOM.</p>
+<p>A pergunta que decide tudo é: quem manda carregar esses arquivos? A resposta é a opção
+<code>lib</code> do <code>tsconfig.json</code>, quando existe, e o <code>target</code> quando ela não
+existe. Para <code>target: "ES2022"</code> sem <code>lib</code>, o compilador usa a variante
+<code>.full</code> do arquivo de biblioteca, que inclui DOM. É por isso que a maioria dos projetos vê
+<code>document</code> funcionando sem ter configurado nada — e é por isso também que o primeiro susto
+acontece quando alguém escreve <code>"lib": ["ES2022"]</code> e o projeto inteiro começa a reclamar de
+nomes que existiam.</p>
+<p>Vale saber o que a mensagem diz nesse caso, porque ela é específica e quase didática:
+<code>TS2584</code>, “Cannot find name 'document'. Do you need to change your target library? Try changing
+the 'lib' compiler option to include 'dom'”. O compilador está dizendo exatamente qual opção mudar. Se o
+nome reclamado for <code>console</code>, o espanto é ainda maior, mas o motivo é o mesmo: o
+<code>console</code> que usamos no navegador também é declarado em <code>lib.dom.d.ts</code>. Num projeto
+sem DOM e sem <code>@types/node</code>, nem <code>console.log</code> existe para o compilador.</p>
+
+<dl class="anatomy">
+<dt>lib.es2022.d.ts</dt>
+<dd>A linguagem: <code>Array</code>, <code>Promise</code>, <code>Map</code>, <code>JSON</code>,
+<code>Math</code>. Vem sempre, escolhida pelo <code>target</code>.</dd>
+<dt>lib.dom.d.ts</dt>
+<dd>O navegador: <code>document</code>, <code>window</code>, <code>HTMLElement</code>, <code>fetch</code>,
+<code>console</code>, <code>localStorage</code>.</dd>
+<dt>lib.dom.iterable.d.ts</dt>
+<dd>O que faz <code>for…of</code> funcionar em <code>NodeList</code> e <code>HTMLCollection</code>.
+Sem ele, <code>TS2488</code>.</dd>
+<dt>node_modules/@types/…</dt>
+<dd>Tipos mantidos pela comunidade no repositório DefinitelyTyped, instalados à parte do pacote
+original.</dd>
+<dt>node_modules/pacote/dist/index.d.ts</dt>
+<dd>Tipos que vêm dentro do próprio pacote, apontados pelo campo <code>types</code> do
+<code>package.json</code>.</dd>
+<dt>tipos.d.ts</dt>
+<dd>Um arquivo seu, no projeto, declarando o que ninguém declarou. Entra na compilação como qualquer
+outro <code>.ts</code>.</dd>
+</dl>
+
+<h2>2. O que muda quando você declara lib</h2>
+<p>A lista <code>lib</code> não é um ajuste cosmético: ela define o vocabulário do programa. Num projeto
+que roda nos dois lados — o site da loja tem um front em HTML e um serviço de pedidos em Node —, o
+caminho comum é ter dois <code>tsconfig</code>: o do front com DOM, o do serviço sem DOM. Assim o
+compilador impede que alguém use <code>localStorage</code> dentro do serviço, e impede que o serviço
+dependa de uma variável global que o Node não tem. O erro aparece no build, não no plantão de
+madrugada.</p>
+<p>Para o front, a lista que o time da Ana usa é <code>["ES2022", "DOM", "DOM.Iterable"]</code>. A
+terceira entrada resolve um erro que confunde muita gente porque o código funciona no Chrome:
+<code>for (const item of document.querySelectorAll(".produto"))</code> compila no editor do colega e
+reclama no CI com <code>TS2488</code>, “Type 'NodeListOf&lt;Element&gt;' must have a
+'[Symbol.iterator]()' method”. O <code>NodeList</code> só ganha o método de iteração no arquivo
+<code>iterable</code>. Se você não quer mexer na configuração, o conserto local é
+<code>Array.from(...)</code>, que devolve um array de verdade e funciona em qualquer configuração.</p>
+<p>Há ainda uma armadilha de nome: o que vem de <code>querySelectorAll</code> é
+<code>NodeListOf&lt;Element&gt;</code>, e cada item é <code>Element</code>, não <code>HTMLElement</code>.
+Acessar <code>el.dataset</code> num laço desses dá <code>TS2339</code>, porque <code>Element</code> não
+tem <code>dataset</code>. O conserto é estreitar na hora de usar — <code>el instanceof HTMLElement</code>
+— ou buscar com um seletor tipado pela própria função. É o mesmo raciocínio da aula de eventos, agora
+aplicado ao que vem de uma lista.</p>
+
+<pre class="term">// tsconfig.json — o front da loja
+{
+  "compilerOptions": {
+    "target": "ES2022",
+    "lib": ["ES2022", "DOM", "DOM.Iterable"],
+    "strict": true
+  }
+}
+
+$ npx tsc --noEmit
+src/carrinho.ts:12:15 - error TS2584: Cannot find name 'document'.
+  Do you need to change your target library? Try changing the 'lib'
+  compiler option to include 'dom'.
+
+Found 1 error.
+</pre>
+<p>O terminal acima é a versão sem <code>DOM</code>: o arquivo <code>carrinho.ts</code> foi escrito para
+o navegador, mas o <code>tsconfig</code> usado naquele build não carrega o navegador. Repare que a
+mensagem não fala de import nem de instalação — fala de configuração. Antes de sair instalando pacote,
+leia o nome da opção que o compilador sugeriu.</p>
+
+<div class="cenario">
+<p class="cen-titulo">O código passou no notebook e falhou no CI</p>
+<p>O <code>tsconfig</code> do repositório tinha <code>lib</code> explícito com DOM. O script de CI do
+serviço de pedidos reaproveitava o mesmo arquivo base e sobrescrevia o <code>lib</code> sem DOM. Resultado:
+o build do site passava e o do serviço quebrava com <code>TS2584</code> em um arquivo compartilhado. O
+conserto foi ter dois arquivos de configuração, um estendendo o outro, em vez de um só ajustado no meio do
+caminho.</p>
+</div>
+
+<h2>3. A lib descreve a especificação, não o navegador do cliente</h2>
+<p>Este é o mal-entendido mais caro da lista. O arquivo <code>lib.dom.d.ts</code> descreve o que a
+especificação prevê, não o que o celular do cliente suporta. Quando o TypeScript 5.9 declara
+<code>structuredClone</code>, <code>Array.prototype.at</code> ou <code>Object.groupBy</code>, ele está
+dizendo “isto existe na linguagem que você escolheu”; quem garante que o navegador do cliente tem é o
+suporte real, e disso o compilador não sabe nada. Anotar e compilar não é testar.</p>
+<p>Há dois sintomas opostos, e ambos aparecem na loja. O primeiro: o código usa <code>at(-1)</code> para
+pegar o último pão da lista, compila lindamente porque a lib é ES2022, e o navegador antigo do caixa
+eletrônico devolve erro em tempo de execução. A defesa é o <code>target</code> e o <code>lib</code>
+refletirem o ambiente real — se o parque de máquinas é antigo, baixe a lib e o compilador passa a recusar
+o que não existe. O segundo: a lib é antiga, o código é novo, e o erro é de propriedade inexistente
+(<code>TS2339</code>) numa função que existe. Aí o caminho é subir a lib, não escrever <code>as any</code>.</p>
+<p>Um detalhe prático: dá para puxar uma biblioteca específica dentro de um arquivo, com
+<code>/// &lt;reference lib="dom" /&gt;</code> no topo. É útil em script solto, e é uma péssima ideia no
+projeto inteiro, porque cada arquivo passa a ter um vocabulário diferente e o build fica imprevisível. O
+lugar de decidir isso é o <code>tsconfig</code>, uma vez.</p>
+
+<h2>4. Bibliotecas que já trazem os tipos</h2>
+<p>Quando a Ana instala a biblioteca de gráficos que desenha o faturamento do mês, ela quer duas coisas:
+o código que roda e a descrição do código. Bibliotecas modernas entregam as duas no mesmo pacote, e o
+combinado é o campo <code>types</code> (ou o antigo <code>typings</code>) no <code>package.json</code>
+apontar para um <code>.d.ts</code>. Com <code>exports</code>, o campo aparece dentro da condição
+<code>"types"</code>, e a ordem das condições importa: o TypeScript procura <code>types</code> primeiro
+justamente para não precisar interpretar o JavaScript.</p>
+<p>Como saber, sem abrir o pacote? Três comandos resolvem. <code>npm view nome types</code> mostra o
+campo, se existir. <code>ls node_modules/nome</code> mostra o <code>index.d.ts</code> na raiz. E o mais
+direto: escreva <code>import { x } from "nome"</code> no editor e passe o mouse em <code>x</code>. Se
+aparecer o tipo, os tipos estão lá; se aparecer <code>any</code>, não estão. O editor é o mesmo
+compilador, então o que ele mostra é a resposta final.</p>
+<p>O ponto que confunde é que “trazer tipos” não significa “trazer tipos completos”. Há pacote que
+publica um <code>.d.ts</code> mínimo, com metade da API em <code>any</code>, e há pacote cujo
+<code>.d.ts</code> está desatualizado em relação ao JavaScript. Nesses casos a proteção é parcial, e
+saber disso muda como você revisa código: a chamada compila, mas ninguém conferiu nada. A seção 9 volta
+nesse assunto com o que fazer.</p>
+
+<h2>5. Bibliotecas sem tipos: @types e declaração própria</h2>
+<p>O caso clássico: o pacote é JavaScript puro, sem nenhum <code>.d.ts</code>. Com
+<code>strict: true</code>, a importação dá <code>TS7016</code>, “Could not find a declaration file for
+module 'relatorio-pdf'. … implicitly has an 'any' type. Try <code>npm i --save-dev @types/relatorio-pdf</code>
+if it exists or add a new declaration (.d.ts) file containing <code>declare module 'relatorio-pdf';</code>”.
+As duas saídas estão na mensagem, e elas são muito diferentes.</p>
+<p>A primeira é instalar os tipos que a comunidade mantém no DefinitelyTyped: os pacotes
+<code>@types/*</code>. Eles ficam em <code>devDependencies</code>, porque ninguém precisa deles em
+produção, e o TypeScript os carrega sozinho de <code>node_modules/@types</code>. A versão importa: o
+<code>@types/x</code> acompanha a versão do <code>x</code>, e um <code>@types</code> adiantado descreve
+uma API que o pacote instalado ainda não tem.</p>
+<p>A segunda saída é escrever a declaração você mesmo, num <code>tipos.d.ts</code>, e é a que a caixa
+abaixo representa. Em vez de <code>declare module "x";</code> — que transforma o pacote inteiro em
+<code>any</code> e desliga a conferência —, você descreve o pedaço que usa. O ganho é imediato: o
+compilador volta a conferir os argumentos e o retorno. O custo é que a descrição é sua, então ela pode
+estar errada; a diferença é que agora o erro tem um lugar para morar.</p>
+
+<div class="tryts" data-goal="ok:;;rodou:9">
+  <p class="try-task">A interface faz o papel do <code>.d.ts</code> que a biblioteca de gráficos deveria
+  publicar, mas o tipo de retorno não bate com o corpo da função. Ajuste o contrato da interface para
+  descrever o objeto que a função devolve e imprima o maior valor.</p>
+<pre class="ts">
+interface GraficoDaBiblioteca {
+  (dados: number[]): number;
+}
+
+const grafico: GraficoDaBiblioteca = (dados) =&gt; ({ maior: Math.max(...dados) });
+</pre>
+<pre class="out">
+diagnósticos
+  TS2322 · linha 5, coluna 49 · Type '{ maior: number; }' is not assignable to type 'number'.
+js emitido
+  "use strict";
+  const grafico = (dados) =&gt; ({ maior: Math.max(...dados) });
+rodou
+  (sem saída no console)
+</pre>
+<pre class="solucao">
+interface GraficoDaBiblioteca {
+  (dados: number[]): { maior: number };
+}
+
+const grafico: GraficoDaBiblioteca = (dados) =&gt; ({ maior: Math.max(...dados) });
+
+console.log(grafico([3, 9, 4]).maior);
+</pre>
+</div>
+
+<div class="cenario">
+<p class="cen-titulo">O declare module calou o compilador por seis meses</p>
+<p>Sem tempo de escrever tipos, a Ana pôs <code>declare module "relatorio-pdf";</code> no projeto. Tudo
+compilou, e o pacote virou <code>any</code>: nenhuma chamada conferida. Seis meses depois, uma versão nova
+mudou a opção <code>formato</code> de <code>"pdf"</code> para <code>"PDF"</code> e os relatórios saíram em
+branco, sem nenhum aviso do build. O conserto foi trocar o <code>declare module</code> vazio por uma
+interface com os três campos que a loja usa.</p>
+</div>
+
+<h2>6. DOM e @types/node no mesmo programa</h2>
+<p>Aqui está a briga mais famosa do ecossistema. O <code>@types/node</code> declara
+<code>setTimeout</code> devolvendo <code>NodeJS.Timeout</code>; o <code>lib.dom.d.ts</code> declara
+<code>setTimeout</code> devolvendo <code>number</code>. São duas declarações da mesma função global, com
+tipos diferentes. Enquanto as duas bibliotecas estão carregadas, o compilador escolhe uma e reclama da
+outra — <code>TS2403</code>, “Subsequent variable declarations must have the same type”, ou
+<code>TS2717</code> para propriedades de interface com tipos divergentes.</p>
+<p>A explicação vale a pena porque ela reaparece em qualquer colisão de globais. Declarar duas vezes a
+mesma <code>var</code> no escopo global não é proibido — é assim que as bibliotecas estendem o ambiente.
+O que é proibido é declarar duas vezes com tipos incompatíveis: o compilador não tem como escolher. O
+conserto nunca é “escolher um dos dois no arquivo”; é arrumar a fronteira: no front, só DOM; no servidor,
+só <code>@types/node</code>; e, em código compartilhado, nada de global — receba o valor como parâmetro.</p>
+<p>O código da loja que sofre com isso é o que usa <code>setTimeout</code> guardando o identificador. Num
+arquivo que compila para o navegador, <code>let timer: number</code> está certo; no mesmo arquivo
+compilado com <code>@types/node</code>, o tipo é outro. A solução limpa é não nomear o tipo:
+<code>let timer = setTimeout(...)</code> deixa a inferência decidir, e
+<code>clearTimeout(timer)</code> aceita o que veio. Quando você precisa nomear, o tipo correto é
+<code>ReturnType&lt;typeof setTimeout&gt;</code> — a pergunta “que tipo isso devolve” feita ao
+compilador.</p>
+
+<div class="tryts" data-goal="ok:;;nao:TS2451">
+  <p class="try-task">Duas bibliotecas da loja declaram uma global com o mesmo nome e tipos diferentes:
+  o painel mostra <code>TS2451</code> duas vezes. Renomeie as duas declarações, mantendo as duas
+  disponíveis para a função, até o erro sumir.</p>
+<pre class="ts">
+declare const versao: string;
+declare const versao: number;
+
+function combinar(): string {
+  return versao;
+}
+</pre>
+<pre class="out">
+diagnósticos
+  TS2451 · linha 1, coluna 15 · Cannot redeclare block-scoped variable 'versao'.
+  TS2451 · linha 2, coluna 15 · Cannot redeclare block-scoped variable 'versao'.
+js emitido
+  "use strict";
+  function combinar() {
+      return versao;
+  }
+rodou
+  (sem saída no console)
+</pre>
+<pre class="solucao">
+declare const versaoDoCore: string;
+declare const versaoDoRelatorio: string;
+
+function combinar(): string {
+  return versaoDoCore + " + " + versaoDoRelatorio;
+}
+</pre>
+</div>
+
+<pre class="term">$ npx tsc --noEmit
+
+node_modules/@types/node/globals.d.ts:72:13 - error TS2403: Subsequent variable
+  declarations must have the same type. Variable 'timer' must be of type
+  'number', but here has type 'Timeout'.
+
+72 declare var timer: Timeout;
+               ~~~~~
+
+Found 1 error.
+</pre>
+<p>Leia com atenção o caminho do arquivo: o erro “está” dentro de <code>node_modules</code>, mas a causa
+está no seu <code>tsconfig</code>, que carregou as duas bibliotecas. Por isso a correção é de
+configuração. E por isso existe a opção <code>skipLibCheck</code>, que a próxima seção explica — ela
+esconde a mensagem sem resolver a raiz, o que às vezes é exatamente o que você quer num sábado.</p>
+
+<h2>7. Aumentar o tipo de uma biblioteca sem editar o pacote</h2>
+<p>A biblioteca da loja pendura um objeto <code>loja</code> no <code>window</code> para o widget de
+carrinho. O compilador não sabe disso e recusa: <code>TS2339</code>, “Property 'loja' does not exist on
+type 'Window &amp; typeof globalThis'”. A saída elegante é a mesclagem de declarações: em TypeScript,
+declarar uma interface duas vezes <em>soma</em> os membros. Então basta declarar de novo a
+<code>Window</code> com o campo que falta, num arquivo seu, e o tipo global passa a incluí-lo.</p>
+<p>Funciona com <code>Window</code>, com <code>Document</code>, com <code>HTMLElement</code> e com
+qualquer interface de biblioteca. Se o seu arquivo é um módulo (tem <code>import</code> ou
+<code>export</code>), a declaração precisa ficar dentro de <code>declare global { … }</code>, senão ela
+vale só para o módulo. E se você quer aumentar um módulo importado, a forma é
+<code>declare module "nome-do-pacote" { interface Opcoes { … } }</code>, que o TypeScript chama de
+aumento de módulo.</p>
+<p>Duas regras evitam dor de cabeça. Primeira: o campo que você acrescenta tem de ter o mesmo tipo em
+todos os lugares; duas declarações com tipos diferentes dão <code>TS2717</code>, como na seção anterior.
+Segunda: prefira descrever o mínimo. Um <code>{ total: number }</code> resolve o acesso do carrinho; um
+objeto gigante de trinta campos vira manutenção eterna e provavelmente está errado.</p>
+
+<div class="tryts" data-goal="texto:compila sem erro">
+  <p class="try-task">A função usa <code>window.loja</code>, que a biblioteca do carrinho cria em tempo de
+  execução e o compilador não conhece. Declare a <code>Window</code> de novo com o campo que falta — sem
+  tocar na função — até o painel dizer que compila sem erro.</p>
+<pre class="ts">
+function totalDoCarrinho(): number {
+  const alvo = document.querySelector("#total");
+
+  return alvo ? window.loja.total : 0;
+}
+</pre>
+<pre class="out">
+diagnósticos
+  TS2339 · linha 4, coluna 24 · Property 'loja' does not exist on type 'Window &amp; typeof globalThis'.
+js emitido
+  "use strict";
+  function totalDoCarrinho() {
+      const alvo = document.querySelector("#total");
+      return alvo ? window.loja.total : 0;
+  }
+rodou
+  (sem saída no console)
+</pre>
+<pre class="solucao">
+interface Window {
+  loja: { total: number };
+}
+
+function totalDoCarrinho(): number {
+  const alvo = document.querySelector("#total");
+
+  return alvo ? window.loja.total : 0;
+}
+</pre>
+</div>
+
+<div class="cenario">
+<p class="cen-titulo">O for…of que funcionava no Chrome</p>
+<p>O carrinho percorria <code>document.querySelectorAll(".item")</code> com <code>for…of</code>, e no
+navegador da Ana funcionava. No CI apareceu <code>TS2488</code>, porque o <code>tsconfig</code> do
+repositório listava só <code>["ES2022", "DOM"]</code>. O conserto foi acrescentar
+<code>"DOM.Iterable"</code> — e a lição ficou: o editor de cada pessoa usa a configuração do projeto, mas
+o build usa a que está versionada.</p>
+</div>
+
+<h2>8. skipLibCheck, types e typeRoots</h2>
+<p>Três opções resolvem 90% das brigas desta aula, e vale entender o que cada uma faz antes de copiar.
+<code>skipLibCheck: true</code> manda o compilador não conferir os arquivos <code>.d.ts</code> — não só os
+de <code>node_modules</code>: todos. Ele continua usando os tipos; só não audita o interior deles. Isso
+corta o tempo de build em projeto grande e silencia conflitos entre bibliotecas que você não pode
+consertar. O custo é que um <code>.d.ts</code> com erro interno deixa de ser avisado.</p>
+<p><code>types</code> limita quais pacotes de <code>@types</code> são carregados automaticamente. Sem
+ela, o TypeScript inclui tudo que encontra em <code>node_modules/@types</code> — inclusive o
+<code>@types/node</code> que entrou como dependência de uma ferramenta de build e contamina o front.
+Escrever <code>"types": []</code> é o jeito mais rápido de provar que um erro vem de lá. E
+<code>typeRoots</code> muda as pastas onde essa busca acontece, usado em monorepo com tipos internos.</p>
+<p>A ordem de diagnóstico que o time da Ana adotou é sempre a mesma: primeiro tire o
+<code>skipLibCheck</code> para ver o que ele estava escondendo; depois restrinja <code>types</code>; e só
+então mexa no <code>lib</code>. Nessa ordem você descobre a causa em vez de empilhar opções até o erro
+sumir. E registre no <code>tsconfig</code> com comentário por quê — o próximo a ler o arquivo vai
+agradecer.</p>
+
+<h2>9. Quando o tipo da biblioteca está errado</h2>
+<p>Acontece, e não é raro: o <code>.d.ts</code> do pacote descreve uma versão anterior da API, ou esquece
+uma opção que existe no JavaScript. A Ana encontrou isso na biblioteca de impressão, que aceita
+<code>paisagem: true</code> em tempo de execução e não declara o campo. O compilador recusa uma chamada
+que funciona, e o instinto é escrever <code>as any</code> e seguir. Há caminhos melhores.</p>
+<p>O primeiro é isolar a biblioteca atrás de uma função sua. Você escreve
+<code>function imprimir(opcoes: MinhasOpcoes)</code> com o tipo que a loja usa, e dentro dela, num único
+ponto, converte para o tipo da biblioteca — com <code>as</code> se preciso. O resto do projeto fala com o
+seu tipo, que você controla, e a gambiarra fica em uma linha só. Se a biblioteca corrigir o
+<code>.d.ts</code>, você apaga a função. O segundo caminho, para o caso realmente errado, é
+<code>// @ts-expect-error</code> com um comentário dizendo por quê: ele falha se o erro desaparecer, o
+que transforma o silêncio em aviso quando a correção chegar. O que não vale é <code>// @ts-ignore</code>,
+que cala para sempre e não avisa quando deixa de ser necessário.</p>
+<p>O terceiro caminho é o mais trabalhoso e o mais correto: escrever o <code>d.ts</code> que falta no seu
+projeto, com o mesmo nome do módulo, e mandar um pull request para o repositório. Enquanto o pull request
+não entra, o arquivo local resolve.</p>
+
+<h2>10. Um mapa para decidir onde cada tipo mora</h2>
+<p>Depois de tanta configuração, vale um resumo operacional. Antes de escrever qualquer tipo novo,
+pergunte: isso já existe na linguagem? Então vem de graça, pelo <code>target</code>. É do navegador? Então
+precisa de <code>DOM</code> no <code>lib</code>. É de uma API do Node? Então é <code>@types/node</code>,
+e o arquivo não deve ver DOM. É de um pacote npm? Veja se ele traz <code>types</code>; se não, procure
+<code>@types/nome</code>; se não houver, escreva o mínimo você mesmo. É de um campo que a sua empresa
+pendurou no <code>window</code>? Mesclagem de interface. Só depois disso tudo é que se escreve um tipo
+novo — e, quando se escreve, ele mora num arquivo com nome previsível, perto do código que o usa.</p>
+<p>Esse mapa evita o erro mais comum de quem começa: declarar de novo o que a biblioteca já declara. Não
+existe diferença entre o <code>Produto</code> da sua interface e o <code>Produto</code> da biblioteca se
+os dois descrevem a mesma coisa — existe duplicação, e uma das duas vai envelhecer. Na dúvida, importe o
+tipo da origem; e, se a origem for <code>any</code>, aí sim escreva.</p>
+
+<div class="table-wrap">
+<table class="ref">
+<thead><tr><th>Onde o tipo mora</th><th>Exemplo</th><th>Quem carrega</th></tr></thead>
+<tbody>
+<tr><td>biblioteca da linguagem</td><td><code>Promise&lt;T&gt;</code>, <code>Array&lt;T&gt;</code></td><td>o <code>target</code></td></tr>
+<tr><td>biblioteca do navegador</td><td><code>Document</code>, <code>HTMLElement</code></td><td><code>lib</code> com <code>DOM</code></td></tr>
+<tr><td>iteração do DOM</td><td><code>NodeList</code> em <code>for…of</code></td><td><code>lib</code> com <code>DOM.Iterable</code></td></tr>
+<tr><td>tipos da comunidade</td><td><code>@types/express</code></td><td>automático, salvo <code>types</code></td></tr>
+<tr><td>tipos dentro do pacote</td><td><code>campos "types"</code></td><td>o próprio <code>import</code></td></tr>
+<tr><td>declaração sua</td><td><code>tipos.d.ts</code> ou <code>interface Window</code></td><td>o projeto</td></tr>
+</tbody>
+</table>
+</div>
+
+<div class="table-wrap">
+<table class="ref">
+<thead><tr><th>Código</th><th>O que ele diz</th><th>Primeiro conserto a tentar</th></tr></thead>
+<tbody>
+<tr><td><code>TS2584</code></td><td>nome do DOM não existe na lib</td><td>acrescente <code>DOM</code> no <code>lib</code></td></tr>
+<tr><td><code>TS2488</code></td><td><code>NodeList</code> não é iterável</td><td><code>DOM.Iterable</code> ou <code>Array.from</code></td></tr>
+<tr><td><code>TS7016</code></td><td>módulo sem declaração de tipos</td><td>instale <code>@types/nome</code></td></tr>
+<tr><td><code>TS2403</code></td><td>duas declarações da mesma variável</td><td>separe DOM e Node em dois projetos</td></tr>
+<tr><td><code>TS2717</code></td><td>duas declarações da mesma propriedade</td><td>um tipo só, igual nos dois lados</td></tr>
+</tbody>
+</table>
+</div>
+
+<div class="exercise">
+<p class="ex-titulo">Complete a configuração e a declaração</p>
+<div class="ex-code">// tsconfig.json do front da loja
+"target": "ES2022",
+"lib": ["ES2022", "DOM", <input data-answer="DOM.Iterable">],
+"skipLibCheck": <input data-answer="true">,
+
+// tipos/relatorio.d.ts — a biblioteca nao publica tipos
+declare module "<input data-answer="relatorio-pdf">" {
+  export function gerar(opcoes: { formato: string }): string;
+}
+
+// a global que a biblioteca do carrinho pendura na janela
+interface <input data-answer="Window"> {
+  loja: { total: number };
+}</div>
+<p class="ex-dica">Dica: a entrada do <code>lib</code> é a que libera <code>for…of</code> em
+<code>NodeList</code>. O <code>skipLibCheck</code> espera um booleano, não texto. O nome do módulo é o
+nome que você digita no <code>import</code>, sem aspas extras. E a interface global da janela chama-se
+<code>Window</code>, com maiúscula.</p>
+</div>
+
+<div class="mc" data-answer="2"><p class="mc-q">1. Você tira <code>"DOM"</code> do <code>lib</code> e o
+código para de reconhecer <code>document</code>. O erro esperado é:</p>
+<label><input type="radio" name="q1"> <code>TS7016</code>, porque falta instalar um pacote</label>
+<label><input type="radio" name="q1"> <code>TS2322</code>, porque o tipo do documento é outro</label>
+<label><input type="radio" name="q1"> <code>TS2584</code>, sugerindo incluir <code>dom</code> no <code>lib</code></label>
+</div>
+<div class="mc" data-answer="1"><p class="mc-q">2. O que o campo <code>types</code> do
+<code>package.json</code> de uma biblioteca faz?</p>
+<label><input type="radio" name="q2"> aponta o arquivo <code>.d.ts</code> que descreve a biblioteca</label>
+<label><input type="radio" name="q2"> lista as versões do TypeScript compatíveis</label>
+<label><input type="radio" name="q2"> desliga a checagem de tipos do pacote</label>
+</div>
+<div class="mc" data-answer="3"><p class="mc-q">3. Qual é o jeito recomendado de acrescentar um campo do
+seu widget ao <code>window</code>?</p>
+<label><input type="radio" name="q3"> editar o <code>lib.dom.d.ts</code> do <code>node_modules</code></label>
+<label><input type="radio" name="q3"> trocar <code>window</code> por <code>any</code> no arquivo</label>
+<label><input type="radio" name="q3"> declarar de novo a interface <code>Window</code> com o campo novo</label>
+</div>
+
+<h2>Resumo</h2>
+<p>Todo tipo que o compilador conhece mora em algum arquivo de declaração: a linguagem em
+<code>lib.es2022.d.ts</code>, o navegador em <code>lib.dom.d.ts</code> (com a parte de iteração em
+<code>lib.dom.iterable.d.ts</code>), as bibliotecas no próprio pacote ou em <code>@types/*</code>, e o
+resto num <code>.d.ts</code> seu. A opção <code>lib</code> escolhe o vocabulário: sem <code>DOM</code>,
+<code>document</code> e até <code>console</code> desaparecem, e a mensagem é <code>TS2584</code>; sem
+<code>DOM.Iterable</code>, <code>for…of</code> em <code>NodeList</code> dá <code>TS2488</code>. A lib
+descreve a especificação, não o navegador do cliente — quem garante suporte é o <code>target</code> que
+você escolhe. Biblioteca sem tipos dá <code>TS7016</code>: instale o <code>@types</code> correspondente ou
+escreva a declaração mínima você mesmo, nunca um <code>declare module</code> vazio, que transforma tudo em
+<code>any</code>. Quando DOM e <code>@types/node</code> convivem, aparecem <code>TS2403</code> e
+<code>TS2717</code>, e o conserto é separar os ambientes, não escolher um lado no meio do arquivo. Para
+estender um tipo de biblioteca, mescle a interface — <code>Window</code>, <code>Document</code> ou o
+módulo — e mantenha o campo com um tipo só. Com esse mapa, a próxima aula faz sentido sozinha: os tipos do
+Node, que são outro arquivo de declaração com as suas próprias pegadinhas.</p>
+
+<div class="pager"></div>
+</div>
+</main>
+</div>
+
+<script src="assets/site.js"></script>
+</body>
+</html>

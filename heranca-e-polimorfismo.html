@@ -1,0 +1,683 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Herança e polimorfismo | Guia TypeScript</title>
+<meta name="description" content="Herança e polimorfismo no TypeScript: extends e super, sobrescrita de método, despacho pelo objeto, instanceof, override, protected e os erros TS2416 e TS4113.">
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="assets/style.css">
+<script>(function(){try{var t=localStorage.getItem("tema");if(t)document.documentElement.setAttribute("data-theme",t);}catch(e){}})();</script>
+</head>
+<body>
+<div class="layout">
+<nav class="sidebar" id="sidebar" aria-label="Tópicos"></nav>
+<main class="main">
+<div class="content">
+<div class="pager"></div>
+
+<h1>Herança e <span class="hl">polimorfismo</span></h1>
+<p class="intro">A primeira versão do caixa da Ana era uma função com um <code>if</code>: se é café, soma 4,50;
+se é pão, soma 0,50; se é bolo, soma 5,00. Funcionou até o dia em que entrou o pão de queijo — e o
+<code>else</code> final passou a cobrar zero por ele. O problema não era o <code>if</code>: era a função
+precisar saber o tipo de cada produto. Herança e polimorfismo existem para tirar esse conhecimento da conta:
+cada produto responde pelo seu preço, e o caixa só pergunta. Nesta aula você vê <code>extends</code> e
+<code>super</code>, sobrescrita, o papel do tipo declarado, <code>instanceof</code>, a palavra
+<code>override</code> e os erros que aparecem quando a filha quebra o contrato da mãe.</p>
+
+<div class="note">
+<strong>Você vai aprender</strong>
+<ul>
+  <li>Como a filha herda da mãe com <code>extends</code> e chama o construtor com <code>super(…)</code>.</li>
+  <li>O que é sobrescrita de método e o que o compilador confere nela.</li>
+  <li>Como o polimorfismo decide o método pelo objeto, e não pelo <code>if</code>.</li>
+  <li>Por que o tipo declarado da variável limita o que aparece no autocompletar.</li>
+  <li>Quando usar <code>instanceof</code> para tratar um caso específico.</li>
+  <li>O que significam <code>TS2416</code>, <code>TS4113</code>, <code>TS2341</code> e <code>TS2445</code>.</li>
+</ul>
+</div>
+
+<h2>1. A conta que precisava saber o tipo de cada produto</h2>
+<p>Toda vez que uma função pergunta “que tipo é este objeto?”, ela acumula uma dívida. A conta da Ana tinha
+três ramos e funcionava. Com o pão de queijo, virou quatro, e o ramo esquecido caiu no <code>else</code>. Com
+a promoção de inverno, apareceu a regra de que bolo tem desconto e café não, e o <code>if</code> ganhou
+condição dentro de condição. Nenhuma dessas mudanças era sobre a conta: eram sobre o catálogo.</p>
+<p>A virada é inverter a pergunta. Em vez de a conta perguntar “que produto é este?”, cada produto responde
+“qual é o meu preço?”. A conta passa a ser uma soma de chamadas iguais, sem <code>if</code>, e um produto novo
+não muda a conta — muda só o produto. Isso é polimorfismo: mesma chamada, comportamentos diferentes, escolhidos
+pelo objeto que recebe a chamada.</p>
+<p>A herança é o mecanismo que permite escrever isso sem repetir código. Uma classe mãe descreve o que é comum
+— nome, etiqueta, formatação — e cada filha diz o que é específico do seu preço. O compilador garante que a
+filha não mude a assinatura por acidente, e o tempo de execução escolhe o método certo em cada chamada. As
+duas coisas juntas são o assunto desta aula.</p>
+
+<p>Uma vantagem prática da herança sobre copiar e colar: quando a mãe muda, todas as filhas mudam junto.
+Quando a cópia muda, você tem duas versões e nenhum aviso — na formatação do cupom, no cálculo de imposto e em
+qualquer regra que nasce igual para todo produto.</p>
+
+<h2>2. <code>extends</code> e <code>super</code>: a anatomia</h2>
+<p><code>class Cafe extends Item</code> diz três coisas: <code>Cafe</code> tem todos os membros públicos e
+protegidos de <code>Item</code>, pode sobrescrever métodos e, no JavaScript, tem o protótipo ligado ao de
+<code>Item</code>. É uma herança simples — uma mãe por classe. Quem quer mais de um comportamento usa mixins ou
+composição, que o guia vê em outra aula.</p>
+<p>Construtor de filha tem uma regra dura: chamar <code>super(…)</code> antes de qualquer <code>this</code>.
+Sem a chamada, o compilador responde <code>TS2377</code>, “construtores de classes derivadas precisam conter
+uma chamada a <code>super</code>”. Com a chamada depois do primeiro <code>this</code>, o erro é
+<code>TS17009</code>. E se você passar a quantidade errada de argumentos, é <code>TS2554</code>, com a
+contagem certa na mensagem. Se a filha não declara construtor, o JavaScript chama o da mãe com os argumentos
+que recebeu — e você não precisa escrever nada.</p>
+<p>Uma confusão clássica é achar que <code>super</code> é opcional quando a mãe não tem construtor explícito.
+Não é: a classe sempre tem um construtor, e a filha que declara o seu precisa chamá-lo. A exceção é justamente
+não declarar construtor na filha.</p>
+
+<p>Um detalhe de herança que confunde no começo: o JavaScript liga o protótipo da filha ao da mãe, mas
+não copia nada. Métodos herdados são encontrados pela cadeia de protótipos, e por isso mudar o protótipo da mãe
+em tempo de execução muda também as filhas. Já os campos de instância são criados em cada objeto, na ordem que
+a seção 9 descreve. Guardar essa diferença na cabeça resolve a maior parte das dúvidas de “por que a filha não
+tem esse valor”.</p>
+
+<dl class="anatomy">
+<dt>class Cafe extends Item</dt>
+<dd>Declara a herança. A filha recebe os membros da mãe e pode sobrescrever métodos. Uma mãe por vez.</dd>
+<dt>super('Café')</dt>
+<dd>Chama o construtor da mãe. Obrigatório na filha que tem construtor próprio, sempre antes de
+<code>this</code>.</dd>
+<dt>override preco(): number</dt>
+<dd>Marca a sobrescrita. Sem <code>override</code> o código compila, mas a palavra deixa claro para o leitor
+que existe um método igual na mãe.</dd>
+<dt>super.etiqueta()</dt>
+<dd>Chama a versão da mãe de dentro da sobrescrita. É a forma de acrescentar comportamento sem jogar o
+original fora.</dd>
+<dt>protected nome</dt>
+<dd>Visível na mãe e nas filhas, invisível para quem instancia. <code>private</code> já não é visível na
+filha.</dd>
+<dt>instanceof Cafe</dt>
+<dd>Testa se o objeto foi criado por aquela classe ou por uma filha. Ajuda o compilador a estreitar o tipo
+dentro do <code>if</code>.</dd>
+</dl>
+
+<h2>3. Sobrescrita: a filha assume o método</h2>
+<p>Sobrescrever é declarar na filha um método com o mesmo nome e a mesma assinatura da mãe. A partir daí, quem
+chama pelo objeto recebe a versão da filha. A mãe continua existindo com a implementação original, e a filha
+pode chamá-la com <code>super.metodo()</code> quando quiser acrescentar algo em vez de substituir.</p>
+<p>O compilador confere a assinatura. Se a mãe devolve <code>string</code> e a filha devolve
+<code>number</code>, o erro é <code>TS2416</code>: “a propriedade <code>etiqueta</code> no tipo
+<code>Cafe</code> não é atribuível à mesma propriedade no tipo <code>Item</code>”. A mensagem é longa porque
+descreve os dois lados, mas a leitura é direta: o nome bate, o tipo não. Isso não é preciosismo — quem tem uma
+variável do tipo <code>Item</code> espera <code>string</code> de <code>etiqueta()</code>, e receberia
+<code>number</code> em tempo de execução.</p>
+<p>Há uma diferença importante entre sobrescrever e esconder. Sobrescrever é a filha dar nova implementação ao
+mesmo método. Esconder seria declarar um campo com o mesmo nome do campo da mãe, o que o JavaScript permite de
+formas confusas e o TypeScript costuma acusar com <code>TS2416</code> ou com erro de modificador. A regra
+prática: método pode ser sobrescrito, campo deve nascer em uma classe só.</p>
+
+<div class="cenario">
+<p class="cen-titulo">O método digitado errado virou um método novo</p>
+<p>A ideia era que o bolo tivesse desconto. A filha escreveu <code>comDesconto()</code> e a mãe tinha
+<code>desconto()</code>: uma letra de diferença. Sem <code>override</code>, o compilador não tinha por que
+reclamar, e a conta continuou chamando <code>desconto()</code> — o da mãe, que devolvia zero. Duas semanas
+depois, o desconto do bolo “não funcionava”. Ligar <code>override</code> transforma esse erro em
+<code>TS4113</code> na hora de salvar o arquivo.</p>
+</div>
+
+<div class="tryts" data-goal="erro:TS4113">
+  <p class="try-task">A classe compila com <code>preco()</code> sobrescrito corretamente. Agora crie na filha
+  um método <code>override desconto(): number</code>, que não existe na mãe, e confira no painel o
+  <code>TS4113</code> avisando que não há o que sobrescrever.</p>
+<pre class="ts">class Item {
+  constructor(public readonly nome: string) {}
+
+  preco(): number {
+    return 0;
+  }
+}
+
+class Cafe extends Item {
+  override preco(): number {
+    return 4.5;
+  }
+}
+
+console.log(new Cafe('Café').preco());
+</pre>
+<pre class="out">
+diagnósticos
+  nenhum — compila sem erro
+js emitido
+  "use strict";
+  class Item {
+      nome;
+      constructor(nome) {
+          this.nome = nome;
+      }
+      preco() {
+          return 0;
+      }
+  }
+  class Cafe extends Item {
+      preco() {
+          return 4.5;
+      }
+  }
+  console.log(new Cafe('Café').preco());
+rodou
+  4.5
+</pre>
+<pre class="solucao">class Item {
+  constructor(public readonly nome: string) {}
+
+  preco(): number {
+    return 0;
+  }
+}
+
+class Cafe extends Item {
+  override preco(): number {
+    return 4.5;
+  }
+
+  override desconto(): number {
+    return 0.1;
+  }
+}
+
+console.log(new Cafe('Café').preco());
+</pre>
+</div>
+
+<h2>4. Polimorfismo: quem escolhe o método é o objeto</h2>
+<p>Aqui está a peça que resolve o caixa. Você tem <code>const itens: Item[] = [new Cafe('Café'), new
+Pao('Pão')]</code>. O array é homogêneo do ponto de vista do tipo: todos são <code>Item</code>. Mas cada
+elemento, em execução, é um <code>Cafe</code> ou um <code>Pao</code>. Quando o laço chama
+<code>item.etiqueta()</code>, a versão executada é a da classe real do objeto — e não a da classe declarada no
+tipo.</p>
+<p>Isso é o despacho dinâmico. O compilador só confere que <code>etiqueta()</code> existe em
+<code>Item</code> e devolve <code>string</code>; quem decide qual código roda é a cadeia de protótipos, em
+tempo de execução. O resultado é que a conta fica com três linhas, não cresce quando entra produto novo e não
+tem <code>else</code> para esquecer.</p>
+<p>A consequência de desenho é forte: se o comportamento depende do tipo, o lugar dele é a classe do tipo, não
+a função que consome. Cada vez que você sentir vontade de escrever <code>if (item instanceof Cafe)</code> na
+conta, pergunte se aquele <code>if</code> não pertence a um método da própria classe. Na maioria das vezes,
+pertence — e a seção 6 mostra quando o <code>instanceof</code> ainda é a resposta certa.</p>
+
+<p>Há uma consequência menos óbvia: o polimorfismo vale também para chamadas feitas <em>dentro</em> da mãe.
+Se <code>Item.etiqueta()</code> chama <code>this.preco()</code>, e <code>this</code> é um <code>Cafe</code>,
+quem roda é o <code>preco()</code> do café. É esse detalhe que permite a mãe escrever código genérico sem
+conhecer as filhas.</p>
+
+<div class="tryts" data-goal="rodou:total 5">
+  <p class="try-task">A conta adivinha o preço com <code>instanceof</code> e esquece o pão, somando zero por
+  ele. Troque a adivinhação por uma chamada a <code>item.preco()</code>, deixando o próprio objeto responder:
+  o painel tem de imprimir <code>total 5</code>.</p>
+<pre class="ts">class Item {
+  constructor(public readonly nome: string) {}
+
+  preco(): number {
+    return 0;
+  }
+}
+
+class Cafe extends Item {
+  override preco(): number {
+    return 4.5;
+  }
+}
+
+class Pao extends Item {
+  override preco(): number {
+    return 0.5;
+  }
+}
+
+const itens: Item[] = [new Cafe('Café'), new Pao('Pão')];
+
+let total = 0;
+for (const item of itens) {
+  if (item instanceof Cafe) {
+    total += 4.5;
+  } else {
+    total += 0;
+  }
+}
+
+console.log('total', total);
+</pre>
+<pre class="out">
+diagnósticos
+  nenhum — compila sem erro
+js emitido
+  "use strict";
+  class Item {
+      nome;
+      constructor(nome) {
+          this.nome = nome;
+      }
+      preco() {
+          return 0;
+      }
+  }
+  class Cafe extends Item {
+      preco() {
+          return 4.5;
+      }
+  }
+  class Pao extends Item {
+      preco() {
+          return 0.5;
+      }
+  }
+  const itens = [new Cafe('Café'), new Pao('Pão')];
+  let total = 0;
+  for (const item of itens) {
+      if (item instanceof Cafe) {
+          total += 4.5;
+      }
+      else {
+          total += 0;
+      }
+  }
+  console.log('total', total);
+rodou
+  total 4.5
+</pre>
+<pre class="solucao">class Item {
+  constructor(public readonly nome: string) {}
+
+  preco(): number {
+    return 0;
+  }
+}
+
+class Cafe extends Item {
+  override preco(): number {
+    return 4.5;
+  }
+}
+
+class Pao extends Item {
+  override preco(): number {
+    return 0.5;
+  }
+}
+
+const itens: Item[] = [new Cafe('Café'), new Pao('Pão')];
+
+let total = 0;
+for (const item of itens) {
+  total += item.preco();
+}
+
+console.log('total', total);
+</pre>
+</div>
+
+<h2>5. O tipo declarado manda no que aparece</h2>
+<p>Uma das surpresas de quem começa é o autocompletar “sumir”. Você criou um <code>Cafe</code>, guardou numa
+variável anotada como <code>Item</code> e agora não consegue acessar <code>torra</code>. Não é bug: o tipo
+declarado é <code>Item</code>, e <code>Item</code> não tem <code>torra</code>. O compilador olha a declaração,
+não o valor.</p>
+<p>Isso é proposital e é o que permite arrays heterogêneos. <code>Item[]</code> aceita café, pão e bolo porque
+todos são <code>Item</code>. Em troca, dentro do laço você só pode usar o que <code>Item</code> promete —
+<code>nome</code>, <code>preco()</code>, <code>etiqueta()</code>. Se a variável fosse
+<code>Cafe[]</code>, você teria <code>torra</code> à vontade, mas não poderia colocar pão na lista.</p>
+<p>A escolha é de quem declara. Para a conta, <code>Item[]</code> é o tipo certo: ela só precisa de
+<code>preco()</code>. Para a tela de preparo do café, <code>Cafe[]</code> é melhor, porque ela precisa da
+torra. Anotar demais como <code>Item</code> empurra <code>instanceof</code> e <code>as</code> para todo lado;
+anotar de menos como <code>any</code> desliga a conferência. O caminho é declarar o tipo mais estreito que
+atende quem consome.</p>
+
+<p>O tipo declarado também limita o que você pode devolver. Uma função anotada como
+<code>function buscar(): Item</code> pode devolver <code>Cafe</code>, mas quem recebe só enxerga
+<code>Item</code>. Isso é bom: a função pode trocar de filha sem quebrar o consumidor.
+Se quem consome precisa de <code>Cafe</code>, o tipo de retorno tem de dizer <code>Cafe</code> — e aí a função
+perde a liberdade. Escolher o tipo de retorno é escolher quanta informação você entrega.</p>
+
+<h2>6. <code>instanceof</code>: quando tratar o caso específico</h2>
+<p>O <code>instanceof</code> não é proibido — é ferramenta para o caso em que a diferença <em>não</em> pertence
+ao objeto. Exemplo: o cupom precisa imprimir “torra média” só para café, mas o conceito de torra não faz
+sentido para pão. Colocar <code>torra()</code> em <code>Item</code> obrigaria o pão a responder algo que não
+existe, e é aí que o <code>if (item instanceof Cafe)</code> na função de impressão fica legítimo.</p>
+<p>O TypeScript acompanha o teste e estreita o tipo dentro do bloco. Em <code>if (item instanceof Cafe)</code>,
+dentro das chaves <code>item</code> é <code>Cafe</code>, com <code>torra</code> disponível. No
+<code>else</code>, é <code>Item</code> sem <code>Cafe</code>. Esse estreitamento é a mesma ideia de
+<code>typeof</code> e <code>in</code> das aulas de narrowing, só que com classe.</p>
+<p>Duas ressalvas. Primeira: <code>instanceof</code> atravessa herança — <code>cafe instanceof Item</code> é
+<code>true</code>. Segunda: ele depende do protótipo, então não funciona para objetos que vieram de JSON nem
+para tipos que não existem em execução, como interface. Para esses casos, cheque uma propriedade com
+<code>in</code> ou valide o dado antes.</p>
+
+<p>Dois cuidados com <code>instanceof</code>. O primeiro: ele é verdadeiro para subclasses, então
+<code>cafe instanceof Item</code> também é <code>true</code>, e a ordem dos <code>if</code> importa — teste
+primeiro o tipo mais específico. O segundo: ele não funciona com tipos que não existem no JavaScript, como
+interface e type alias, porque não há construtor para comparar. Para esses, cheque uma propriedade com
+<code>in</code> ou valide o dado na entrada.</p>
+
+<h2>7. <code>override</code>, <code>TS2416</code> e <code>TS4113</code></h2>
+<p>A palavra <code>override</code> é opcional, e é uma boa ideia. Ela diz ao compilador “este método existe na
+mãe, e eu estou substituindo de propósito”. Se o método não existir na mãe — por erro de digitação no nome,
+por exemplo —, o compilador responde <code>TS4113</code>: “este membro não pode ter o modificador
+<code>override</code> porque não está declarado na classe base <code>Item</code>”. Sem a palavra, o mesmo erro
+de digitação viraria um método novo, silencioso, e o comportamento antigo continuaria rodando.</p>
+<p>Quando o nome bate e a assinatura não, o erro é <code>TS2416</code>. A mensagem descreve os dois lados e
+termina dizendo o que falta: “o tipo <code>() =&gt; number</code> não é atribuível ao tipo
+<code>() =&gt; string</code>”. Ler de trás para frente resolve. Quando a diferença é de quantidade de
+parâmetros, a mensagem é outra e igualmente específica.</p>
+<p>Existe um terceiro caso, mais sutil: a filha acrescenta um parâmetro opcional. O TypeScript aceita, porque
+uma função com parâmetro opcional ainda pode ser chamada como a da mãe. Já remover um parâmetro obrigatório
+quebra a substituição e dá erro. A regra é a de sempre em orientação a objetos: a filha pode prometer mais,
+nunca menos.</p>
+
+<p>Há também o caso oposto, igualmente comum: a filha <em>esconde</em> em vez de sobrescrever. Acontece
+quando o nome do método muda uma letra e ninguém percebe, ou quando se declara um campo com o mesmo nome do
+campo da mãe. O sintoma é sempre o mesmo — a versão da mãe continua rodando — e a cura é a mesma: use
+<code>override</code> e deixe o compilador conferir a existência do membro.</p>
+
+<div class="tryts" data-goal="ok:;;rodou:Item: Café (quente)">
+  <p class="try-task">A filha sobrescreveu <code>etiqueta()</code> devolvendo número, e o compilador acusa
+  <code>TS2416</code>. Devolva texto, aproveitando a versão da mãe com <code>super.etiqueta()</code>: o painel
+  tem de compilar e imprimir <code>Item: Café (quente)</code>.</p>
+<pre class="ts">class Item {
+  constructor(public readonly nome: string) {}
+
+  etiqueta(): string {
+    return 'Item: ' + this.nome;
+  }
+}
+
+class Cafe extends Item {
+  override etiqueta(): number {
+    return 1;
+  }
+}
+
+const c = new Cafe('Café');
+console.log(c.etiqueta());
+</pre>
+<pre class="out">
+diagnósticos
+  TS2416 · linha 10, coluna 12 · Property 'etiqueta' in type 'Cafe' is not assignable to the same property in base type 'Item'. Type '() =&gt; number' is not assignable to type '() =&gt; string'. Type 'number' is not assignable to type 'string'.
+js emitido
+  "use strict";
+  class Item {
+      nome;
+      constructor(nome) {
+          this.nome = nome;
+      }
+      etiqueta() {
+          return 'Item: ' + this.nome;
+      }
+  }
+  class Cafe extends Item {
+      etiqueta() {
+          return 1;
+      }
+  }
+  const c = new Cafe('Café');
+  console.log(c.etiqueta());
+rodou
+  1
+</pre>
+<pre class="solucao">class Item {
+  constructor(public readonly nome: string) {}
+
+  etiqueta(): string {
+    return 'Item: ' + this.nome;
+  }
+}
+
+class Cafe extends Item {
+  override etiqueta(): string {
+    return super.etiqueta() + ' (quente)';
+  }
+}
+
+const c = new Cafe('Café');
+console.log(c.etiqueta());
+</pre>
+</div>
+
+<h2>8. <code>private</code> e <code>protected</code>: quem enxerga o quê</h2>
+<p>Aqui está a distinção que mais gera erro de compilação em código herdado. <code>private</code> é da classe
+que declarou e de mais ninguém — nem da filha. <code>protected</code> é da classe e das filhas, mas não de quem
+instancia. <code>public</code> é de todos. Essas três palavras valem só em tempo de compilação; no JavaScript
+emitido, tudo é propriedade comum.</p>
+<p>Na prática, a filha que tenta ler um campo <code>private</code> da mãe recebe <code>TS2341</code>: “a
+propriedade é privada e só acessível dentro da classe <code>Item</code>”. E quem tenta ler um
+<code>protected</code> de fora recebe <code>TS2445</code>: “a propriedade é protegida e só acessível dentro da
+classe <code>Item</code> e das suas subclasses”. As duas mensagens são literais e dizem exatamente o que
+aconteceu.</p>
+<p>A escolha entre os dois é de desenho. Campo que é detalhe interno da mãe fica <code>private</code>, e a
+filha conversa com a mãe por métodos públicos. Campo que a filha precisa para se especializar fica
+<code>protected</code>, e aí você assume que a filha conhece a estrutura interna — o que é um acoplamento real,
+não um detalhe de sintaxe. Em código de time, prefira <code>private</code> e exponha um método; o dia em que a
+mãe mudar por dentro, ninguém quebra.</p>
+
+<div class="table-wrap">
+<table class="ref">
+<thead><tr><th>Quem acessa</th><th><code>public</code></th><th><code>protected</code></th><th><code>private</code></th></tr></thead>
+<tbody>
+<tr><td>a própria classe</td><td>sim</td><td>sim</td><td>sim</td></tr>
+<tr><td>a classe filha</td><td>sim</td><td>sim</td><td>não (<code>TS2341</code>)</td></tr>
+<tr><td>quem instancia</td><td>sim</td><td>não (<code>TS2445</code>)</td><td>não (<code>TS2341</code>)</td></tr>
+<tr><td>teste fora da classe</td><td>sim</td><td>não</td><td>não</td></tr>
+<tr><td>JavaScript em execução</td><td>sim</td><td>sim</td><td>sim, se não for <code>#</code></td></tr>
+</tbody>
+</table>
+</div>
+
+<div class="tryts" data-goal="erro:TS2341">
+  <p class="try-task">A mãe guarda <code>custo</code> como <code>private</code> e a filha ainda não mexe nele.
+  Acrescente na filha um método <code>margem()</code> que devolve <code>this.custo * 3</code> e veja o
+  <code>TS2341</code> explicando que privado é só da classe que declarou.</p>
+<pre class="ts">class Item {
+  constructor(private custo: number) {}
+
+  preco(): number {
+    return this.custo * 2;
+  }
+}
+
+class Cafe extends Item {}
+
+console.log(new Cafe(2).preco());
+</pre>
+<pre class="out">
+diagnósticos
+  nenhum — compila sem erro
+js emitido
+  "use strict";
+  class Item {
+      custo;
+      constructor(custo) {
+          this.custo = custo;
+      }
+      preco() {
+          return this.custo * 2;
+      }
+  }
+  class Cafe extends Item {
+  }
+  console.log(new Cafe(2).preco());
+rodou
+  4
+</pre>
+<pre class="solucao">class Item {
+  constructor(private custo: number) {}
+
+  preco(): number {
+    return this.custo * 2;
+  }
+}
+
+class Cafe extends Item {
+  margem(): number {
+    return this.custo * 3;
+  }
+}
+
+console.log(new Cafe(2).preco());
+</pre>
+</div>
+
+<div class="cenario">
+<p class="cen-titulo">O <code>if</code> da conta cresceu até quebrar</p>
+<p>Em oito meses, a conta da Ana passou de três para onze ramos: pão de queijo, promoção de bolo, café em
+grão com desconto, entrega grátis. O bug mais caro foi um produto novo que caiu no <code>else</code> e saiu de
+graça por duas semanas. A reescrita trocou o <code>if</code> por <code>item.preco()</code> e cada produto
+passou a responder por si. A função de conta ficou com quatro linhas e nunca mais cresceu.</p>
+</div>
+
+<h2>9. Construtor em cadeia: a ordem de execução</h2>
+<p>Entender a ordem evita metade dos bugs estranhos com herança. Quando você cria um <code>Cafe</code>, a
+sequência é: construtor da mãe (<code>super</code>), campos da filha na ordem de declaração, corpo do
+construtor da filha. Se a mãe é filha de outra classe, a cadeia sobe até a primeira e desce de novo. Cada
+<code>super</code> é um elo.</p>
+<p>Consequência prática: dentro do construtor da mãe, os campos da filha ainda não existem. Se a mãe chamar um
+método sobrescrito no construtor, a versão da filha roda com os campos dela em <code>undefined</code>. É o
+famoso “não chame método sobrescrito no construtor” — em TypeScript o compilador não impede, e o bug aparece
+em produção com um <code>undefined</code> no meio de uma string.</p>
+<p>Outra consequência: validação no construtor da filha deve acontecer depois do <code>super</code>, porque é
+ali que os campos herdados passam a existir. Se a validação precisa dos dois lados, ela mora no fim do
+construtor, ou em um método de inicialização chamado de fora quando a criação termina.</p>
+
+<div class="cenario">
+<p class="cen-titulo">A etiqueta saiu com “undefined” no meio</p>
+<p>A mãe <code>Item</code> chamava <code>this.etiqueta()</code> no próprio construtor para registrar o produto
+no log. A filha sobrescrevia <code>etiqueta()</code> usando <code>this.torra</code>, que ainda não existia
+naquele momento. O log saiu “Café — torra undefined” em todos os cafés, e o bug só apareceu porque alguém leu
+o arquivo de log com atenção. A correção foi mover o registro para depois da criação.</p>
+</div>
+
+<pre class="term">$ npx tsc --noEmit
+
+main.ts:9:3 - error TS2416: Property 'etiqueta' in type 'Cafe' is not assignable
+to the same property in base type 'Item'.
+  Type '() =&gt; number' is not assignable to type '() =&gt; string'.
+    Type 'number' is not assignable to type 'string'.
+
+9   etiqueta(): number {
+    ~~~~~~~~
+
+Found 1 error in main.ts
+</pre>
+
+<h2>10. Herança com critério</h2>
+<p>Herança é a ferramenta certa quando existe uma relação “é um” de verdade e a filha pode substituir a mãe em
+qualquer lugar. Essa é a ideia que a literatura chama de substituição de Liskov: se uma função aceita
+<code>Item</code>, ela tem de funcionar com <code>Cafe</code>, <code>Pao</code> e qualquer filha futura, sem
+surpresa. Quando a filha lança exceção num método que a mãe prometia, ou precisa de um
+<code>if</code> para saber se pode chamar, o desenho está errado.</p>
+<p>Os sinais de que herança não é a resposta: a filha não usa quase nada da mãe; a relação é “tem um” e não “é
+um”; você quer só reaproveitar três métodos; a hierarquia já tem três níveis e cada mudança mexe em todos.
+Nesses casos, composição e mixins resolvem com menos acoplamento.</p>
+<p>Na loja da Ana, o desenho que ficou: <code>Item</code> com nome e <code>preco()</code>, filhas
+<code>Cafe</code>, <code>Pao</code> e <code>Bolo</code>, e a conta somando <code>Item[]</code>. Quando entrou o
+pão de queijo, ninguém tocou na conta. É esse o teste de um polimorfismo bem feito: produto novo custa uma
+classe nova, e não uma alteração na função que soma.</p>
+
+<pre class="term">$ npx tsc main.ts &amp;&amp; sed -n '1,16p' main.js
+
+class Item {
+    nome;
+    constructor(nome) { this.nome = nome; }
+    preco() { return 0; }
+    etiqueta() { return this.nome + ': R$ ' + this.preco().toFixed(2); }
+}
+class Cafe extends Item {
+    preco() { return 4.5; }
+}
+class Pao extends Item {
+    preco() { return 0.5; }
+}
+</pre>
+<p>O arquivo emitido mostra que <code>extends</code> é do JavaScript: a filha tem o protótipo ligado ao da mãe,
+<code>preco()</code> sobrescreve de verdade e <code>instanceof</code> funciona. O TypeScript apagou as
+anotações e a palavra <code>override</code>, e não sobrou nada de especial. Quem chama
+<code>item.preco()</code> no laço não sabe qual das três funções vai rodar — e é exatamente isso que se
+espera.</p>
+
+<div class="table-wrap">
+<table class="ref">
+<thead><tr><th>O compilador diz</th><th>Em português</th><th>Conserto</th></tr></thead>
+<tbody>
+<tr><td><code>TS2416</code></td><td>a sobrescrita mudou a assinatura</td><td>alinhe o tipo de retorno com o da mãe</td></tr>
+<tr><td><code>TS4113</code></td><td><code>override</code> sem membro na mãe</td><td>confira o nome ou tire a palavra</td></tr>
+<tr><td><code>TS2377</code></td><td>falta <code>super(…)</code></td><td>chame o construtor da mãe</td></tr>
+<tr><td><code>TS17009</code></td><td><code>this</code> antes de <code>super</code></td><td>mova o <code>super</code> para cima</td></tr>
+<tr><td><code>TS2554</code></td><td><code>super</code> com argumentos errados</td><td>confira a assinatura da mãe</td></tr>
+<tr><td><code>TS2341</code> / <code>TS2445</code></td><td><code>private</code> / <code>protected</code> fora do lugar</td><td>use método público ou troque o modificador</td></tr>
+</tbody>
+</table>
+</div>
+
+<div class="exercise">
+<p class="ex-titulo">Complete a família de produtos</p>
+<div class="ex-code">class Item {
+  constructor(public readonly nome: string) {}
+
+  preco(): number {
+    return 0;
+  }
+}
+
+class Cafe <input data-answer="extends"> Item {
+  <input data-answer="override"> preco(): number {
+    return 4.5;
+  }
+}
+
+class Pao extends Item {
+  override preco(): number {
+    return <input data-answer="0.5">;
+  }
+}
+
+const itens: Item[] = [new Cafe('Café'), new Pao('Pão')];
+console.log(itens.reduce((s, i) =&gt; s + i.preco(), 0));</div>
+<p class="ex-dica">Dica: a primeira palavra liga a filha à mãe. A segunda marca a sobrescrita explícita. No
+último espaço, o preço do pão como número — e repare que sem os parênteses em <code>preco()</code> a soma
+viraria concatenação.</p>
+</div>
+
+<div class="mc" data-answer="3"><p class="mc-q">1. Num laço sobre <code>Item[]</code>, qual versão de
+<code>preco()</code> é executada?</p>
+<label><input type="radio" name="q1"> a de <code>Item</code>, porque o tipo declarado é <code>Item</code></label>
+<label><input type="radio" name="q1"> a primeira que foi declarada no arquivo</label>
+<label><input type="radio" name="q1"> a da classe real do objeto, escolhida em execução</label>
+</div>
+<div class="mc" data-answer="1"><p class="mc-q">2. A filha declarou um construtor e não chamou
+<code>super()</code>. Qual é o diagnóstico?</p>
+<label><input type="radio" name="q2"> <code>TS2377</code>: construtor de derivada precisa de
+  <code>super</code></label>
+<label><input type="radio" name="q2"> nenhum: o JavaScript chama sozinho</label>
+<label><input type="radio" name="q2"> <code>TS2341</code>, porque o construtor é privado</label>
+</div>
+<div class="mc" data-answer="2"><p class="mc-q">3. A filha tenta ler um campo <code>private</code> da mãe. O
+que acontece?</p>
+<label><input type="radio" name="q3"> funciona, porque a filha herda o campo</label>
+<label><input type="radio" name="q3"> dá <code>TS2341</code>: privado é só da classe que declarou</label>
+<label><input type="radio" name="q3"> o campo é convertido em <code>protected</code></label>
+</div>
+
+<h2>Resumo</h2>
+<p>Herança é <code>class Cafe extends Item</code>, com <code>super(…)</code> obrigatório na filha que declara
+construtor — sem ele, <code>TS2377</code>; fora de ordem, <code>TS17009</code>; com argumentos errados,
+<code>TS2554</code>. Sobrescrever é repetir o método na filha com a mesma assinatura, e a palavra
+<code>override</code> deixa isso explícito: usá-la sem membro na mãe dá <code>TS4113</code>, e mudar o tipo de
+retorno dá <code>TS2416</code>. O polimorfismo está em quem escolhe a versão: o objeto real, em execução, e não
+o tipo declarado. Por isso a conta da Ana ficou com um laço de quatro linhas sobre <code>Item[]</code> e nunca
+mais cresceu com produto novo. O tipo declarado limita o que aparece no autocompletar — <code>Item[]</code>
+aceita todos e mostra só o comum; use <code>instanceof</code> quando a diferença não pertence ao objeto, e o
+compilador estreita o tipo dentro do <code>if</code>. <code>private</code> não chega à filha
+(<code>TS2341</code>) e <code>protected</code> não chega a quem instancia (<code>TS2445</code>). No JavaScript
+emitido, <code>extends</code> e <code>super</code> continuam reais; só as anotações e o <code>override</code>
+somem. Herança só vale quando a filha pode substituir a mãe em qualquer lugar.</p>
+
+<div class="pager"></div>
+</div>
+</main>
+</div>
+
+<script src="assets/site.js"></script>
+</body>
+</html>

@@ -1,0 +1,443 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>TS2322: tipos incompatíveis | Guia TypeScript</title>
+<meta name="description" content="TS2322 no TypeScript: o que significa que um tipo não é atribuível a outro, onde o erro aparece, os três consertos honestos e por que as any só esconde o problema.">
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="assets/style.css">
+<script>(function(){try{var t=localStorage.getItem("tema");if(t)document.documentElement.setAttribute("data-theme",t);}catch(e){}})();</script>
+</head>
+<body>
+<div class="layout">
+<nav class="sidebar" id="sidebar" aria-label="Tópicos"></nav>
+<main class="main">
+<div class="content">
+<div class="pager"></div>
+
+<h1>TS2322: tipos <span class="hl">incompatíveis</span></h1>
+<p class="intro">A Ana vende café, pão e bolo numa loja de bairro e, desde a semana passada, o projeto dela é
+TypeScript. Na terça, ao trocar o preço do café no <code>main.ts</code>, o terminal respondeu uma linha que
+ela não tinha pedido: <code>TS2322 · Type 'string' is not assignable to type 'number'</code>. Ela não mudou
+tipo nenhum, só escreveu o preço entre aspas, do jeito que a planilha da fornecedora entrega. Esta aula é
+sobre esse desencontro, o mais comum de todos os erros do compilador: o valor que chegou e o tipo que a
+variável promete. Você vai ver de onde vem o número, como ler a mensagem em inglês sem decorar nada, os
+consertos que resolvem de verdade e os paliativos que fazem o erro sumir deixando o bug no caixa.</p>
+
+<div class="note">
+<strong>Você vai aprender</strong>
+<ul>
+  <li>O que quer dizer “não atribuível” e por que o compilador compara dois tipos.</li>
+  <li>Os cinco lugares em que o TS2322 aparece: inicialização, atribuição, retorno, item de array e propriedade.</li>
+  <li>Os três consertos: converter na fronteira, alargar o tipo e corrigir o valor.</li>
+  <li>Como distinguir TS2322 de TS2353, TS2352 e TS2588.</li>
+  <li>Por que <code>as any</code>, <code>as unknown as</code> e <code>@ts-ignore</code> calam o erro sem consertar.</li>
+  <li>Um roteiro de trinta segundos para ler qualquer TS2322 que aparecer.</li>
+</ul>
+</div>
+
+<h2>1. O que o número 2322 está dizendo</h2>
+<p>O TS2322 é o diagnóstico de atribuição incompatível. Toda vez que você escreve um valor à direita de um
+sinal de igual, o compilador faz uma pergunta só: esse valor cabe no tipo da variável da esquerda? Se caber,
+silêncio. Se não caber, ele responde com o código 2322 e a frase <em>“not assignable”</em>. Atribuível é
+isso, nada mais: o valor pode ser guardado ali sem quebrar a promessa do tipo. Quando a Ana escreve
+<code>const preco: number = '4.50'</code>, ela promete um número e entrega um texto — e o compilador, que
+leva promessas a sério, recusa a linha antes de o programa rodar.</p>
+<p>Vale separar dois tipos de erro que costumam se misturar na cabeça de quem está começando. Erro de
+sintaxe é quando o compilador nem entende o que você escreveu, tipo uma chave sem par. O TS2322 não é nada
+disso: a linha é perfeitamente válida em JavaScript e o programa até rodaria. O problema é de contrato,
+não de escrita. É por isso que a mensagem sempre cita dois tipos — o que chegou e o que era esperado — em
+vez de apontar uma palavra estranha.</p>
+<p>Outro detalhe importante: o TS2322 não impede o JavaScript de ser gerado. Rode uma caixa desta página e
+olhe a seção “js emitido” do painel: o compilador reclamou e, ainda assim, produziu o arquivo. O
+<code>tsc</code> por padrão emite mesmo com erro, a não ser que você peça o contrário com
+<code>--noEmitOnError</code>. Isso explica a cena mais comum de todas: o erro vermelho no editor, o programa
+rodando e o total do caixa somando <code>"4.504.50"</code> em vez de <code>9.00</code>. O TypeScript avisou;
+ninguém estava olhando.</p>
+
+<h2>2. A mensagem, palavra por palavra</h2>
+<p>O formato é sempre o mesmo, e são cinco pedaços. Primeiro o caminho do arquivo, a linha e a coluna, como
+em <code>main.ts:2:16</code>. Depois o código do erro, <code>TS2322</code>, que é o número que você vai
+buscar na documentação quando quiser o caso geral. Depois a frase, dividida em duas metades: <code>Type
+'string'</code> é o que chegou; <code>is not assignable to type 'number'</code> é o que se esperava. A
+ordem importa muito — o primeiro tipo é o intruso, o segundo é o dono da casa. Por último vêm as linhas do
+código com os acentos circunflexos embaixo do trecho exato, e o resumo final com a contagem de erros.</p>
+<p>Traduzir a frase é o passo que destrava tudo: “o tipo texto não é atribuível ao tipo número” quer dizer
+“você pôs texto onde o contrato pede número”. Não é o TypeScript sendo chato, e não é o texto virando
+número por mágica. Quando a Ana lê a mensagem assim, ela para de tentar consertar a anotação e vai atrás de
+onde o texto entrou no programa — que quase sempre é uma fronteira: um campo de formulário, uma linha de
+planilha, uma resposta de servidor.</p>
+
+<dl class="anatomy">
+<dt>main.ts:2:16</dt>
+<dd>Arquivo, linha e coluna do ponto exato em que a conferência falhou. No VS Code você clica e cai na
+posição; no terminal, é o número que você passa para o editor abrir.</dd>
+<dt>error TS2322:</dt>
+<dd>O código do diagnóstico. É por ele que você pesquisa: buscar “TS2322” devolve o caso geral; buscar a
+frase em inglês devolve conversa de fórum.</dd>
+<dt>Type 'string'</dt>
+<dd>O tipo do valor que chegou. Nem sempre é o tipo que você imaginava: <code>'4.50'</code> é
+<code>string</code>, <code>4.50</code> é <code>number</code>, e a aspa simples é a diferença inteira.</dd>
+<dt>is not assignable to type 'number'</dt>
+<dd>O tipo que o contrato exige — a anotação da variável, o campo da interface, o retorno declarado da
+função. É o “dono da casa” da frase.</dd>
+<dt>~~~ (circunflexos)</dt>
+<dd>A sublinha embaixo do trecho culpado. Em atribuição simples ela cobre o valor; em atribuição a
+propriedade, cobre o alvo inteiro.</dd>
+<dt>Found 1 error</dt>
+<dd>A contagem. Um arquivo com vinte erros parecidos costuma ter uma causa só: um tipo errado que se
+espalhou.</dd>
+</dl>
+
+<pre class="term">$ npx tsc --noEmit
+
+main.ts:2:16 - error TS2322: Type 'string' is not assignable to type 'number'.
+
+2 const preco: number = '4.50';
+                   ~~~~~~
+
+Found 1 error in main.ts:2
+</pre>
+<p>O <code>--noEmit</code> é o jeito de conferir sem sujar a pasta com <code>.js</code> gerado. Quando a
+Ana rodou sem essa opção, o <code>tsc</code> escreveu o <code>main.js</code> do lado, com a linha do preço
+já sem a anotação — porque anotação não existe em tempo de execução. O erro é do compilador, o arquivo
+gerado é do JavaScript, e os dois convivem. Entender essa separação é metade do caminho para não se
+desesperar com o TS2322.</p>
+
+<h2>3. Onde o TS2322 aparece</h2>
+<p>O código é sempre o mesmo, mas o lugar muda a leitura. São cinco lugares — e um sexto caso especial, o
+<code>null</code> em modo estrito, que a tabela mostra no fim. Na <strong>inicialização</strong>, o compilador
+compara a anotação com o valor da mesma linha: <code>const preco: number = '4.50'</code>. Na
+<strong>atribuição</strong>, compara o tipo da variável já existente com o valor novo, e aponta a coluna para
+o alvo, não para o valor: <code>produto.preco = 'caro'</code> reclama em <code>produto.preco</code>. No
+<strong>retorno</strong>, compara cada <code>return</code> com o tipo que você prometeu depois dos
+parênteses.</p>
+<p>Nos <strong>itens de array</strong>, a conferência é elemento por elemento: em <code>const precos:
+number[] = [4.5, 'pão']</code>, o erro sai na posição do <code>'pão'</code>, não na do array. E nas
+<strong>propriedades de objeto literal</strong>, o compilador desce até a folha e aponta o valor errado, como
+em <code>{ nome: 'Café', preco: 'caro' }</code> — a coluna é a do <code>'caro'</code>. Repare que ele não
+reclama do objeto inteiro: reclama do campo. Essa precisão é uma dádiva; use-a.</p>
+
+<div class="table-wrap">
+<table class="ref">
+<thead><tr><th>Onde</th><th>Exemplo que dá TS2322</th><th>O que é comparado</th></tr></thead>
+<tbody>
+<tr><td>inicialização</td><td><code>const preco: number = '4.50';</code></td><td>a anotação × o valor da linha</td></tr>
+<tr><td>atribuição</td><td><code>produto.preco = 'caro';</code></td><td>o tipo da propriedade × o valor novo</td></tr>
+<tr><td>retorno</td><td><code>function f(): number { return 'x'; }</code></td><td>o retorno anotado × cada <code>return</code></td></tr>
+<tr><td>item de array</td><td><code>const p: number[] = [4.5, 'pão'];</code></td><td>o tipo do item × cada elemento</td></tr>
+<tr><td>propriedade</td><td><code>const c: Produto = { preco: 'caro' };</code></td><td>o campo da interface × o valor</td></tr>
+<tr><td><code>null</code> estrito</td><td><code>let total: number = null;</code></td><td>o tipo × <code>null</code> com <code>strictNullChecks</code></td></tr>
+</tbody>
+</table>
+</div>
+
+<div class="cenario">
+<p class="cen-titulo">A planilha da fornecedora chegou com vírgula</p>
+<p>A Ana exportou os preços da distribuidora em CSV e colou no código: <code>const preco: number =
+"32,90"</code>. O compilador respondeu TS2322, e com razão. O conserto não é tirar a anotação: é converter
+de verdade, trocando a vírgula por ponto e chamando <code>Number</code>. Sem isso, o total do dia vira
+<code>NaN</code> e a loja fecha sem saber quanto vendeu.</p>
+</div>
+
+<h2>4. O primeiro conserto: converter na fronteira</h2>
+<p>Quando o valor vem de fora do programa, ele vem como texto e sempre vai vir. Campo de formulário entrega
+<code>string</code>; <code>localStorage</code> entrega <code>string</code>; CSV entrega <code>string</code>;
+o <code>value</code> de um <code>&lt;input type="number"&gt;</code> também entrega <code>string</code>. A
+anotação <code>number</code> não converte nada — ela só declara o que deve sair dali. Quem converte é o seu
+código, e o lugar certo é a fronteira: a linha em que o dado entra no programa.</p>
+<p>As ferramentas são três e é bom saber a diferença. <code>Number('4.50')</code> devolve <code>4.5</code> e
+vira <code>NaN</code> se o texto não for numérico. <code>Number.parseInt('4.50', 10)</code> devolve
+<code>4</code>, porque corta na parte inteira. <code>Number.parseFloat('4.50')</code> devolve
+<code>4.5</code> e aceita <code>'4.50kg'</code> devolvendo <code>4.5</code>, o que às vezes é conveniência
+e às vezes é bug. Para preço em real, o normal é <code>Number</code> depois de trocar vírgula por ponto, e
+uma checagem de <code>Number.isNaN</code> logo em seguida.</p>
+<p>A regra que evita a maioria dos TS2322 de dado externo: converta <em>na entrada</em>, não no meio da
+conta. Se a Ana converte no <code>Number(campo.value)</code>, dali para baixo tudo é número e o compilador
+confere as somas. Se ela deixa o texto circular e converte na hora de imprimir, cada conta vira uma
+oportunidade de esquecer a conversão.</p>
+
+<div class="tryts" data-goal="ok:;;js:const preco = Number(precoNoCampo)">
+  <p class="try-task">O preço chegou do formulário como texto e a variável promete número. Converta na
+  fronteira e confira no painel que a conversão aparece no JavaScript emitido, enquanto a anotação
+  desapareceu.</p>
+<pre class="ts">const precoNoCampo = '4.50';
+
+const preco: number = precoNoCampo;
+
+console.log(preco * 2);
+</pre>
+<pre class="out">
+diagnósticos
+  TS2322 · linha 3, coluna 7 · Type 'string' is not assignable to type 'number'.
+js emitido
+  "use strict";
+  const precoNoCampo = '4.50';
+  const preco = precoNoCampo;
+  console.log(preco * 2);
+rodou
+  9
+</pre>
+<pre class="solucao">const precoNoCampo = '4.50';
+
+const preco: number = Number(precoNoCampo);
+
+console.log(preco * 2);
+</pre>
+</div>
+
+<h2>5. O segundo conserto: alargar o tipo</h2>
+<p>Nem todo TS2322 é valor errado. Às vezes o valor está certo e o tipo é que foi escrito pequeno demais.
+Se o preço de um produto pode ser número quando já está cadastrado e texto quando vem de uma promoção
+descritiva, o tipo honesto é <code>string | number</code>, e não <code>number</code>. Trocar a anotação
+para a união faz o erro desaparecer, mas cobra o preço na hora de usar: a partir dali o compilador exige que
+você separe os dois casos antes de chamar <code>toFixed</code> ou <code>toUpperCase</code>.</p>
+<p>O caso mais frequente na loja da Ana é o <code>null</code>. Com <code>strictNullChecks</code> ligado —
+e o modo <code>strict</code> liga —, escrever <code>let desconto: number = null</code> dá TS2322 com a
+mensagem <code>Type 'null' is not assignable to type 'number'</code>. O conserto não é desligar o strict: é
+escrever <code>number | null</code> e tratar o caso “sem desconto” em algum lugar. Alargar o tipo é assumir
+que o dado pode faltar; é informação, não desleixo.</p>
+<p>O que não vale é alargar para <code>any</code>. <code>any</code> não é um tipo maior que os outros: é o
+desligamento da conferência naquela variável. Você troca um erro visível por um erro invisível, e o segundo
+só aparece quando um cliente reclama do total. Nos últimos anos o time do TypeScript tem empurrado
+<code>unknown</code> no lugar de <code>any</code> exatamente por isso: <code>unknown</code> aceita qualquer
+valor, mas obriga você a provar o tipo antes de usar.</p>
+
+<h2>6. O terceiro conserto: corrigir o valor</h2>
+<p>Tem um caso em que o tipo está certo e o valor é que está errado, e o TS2322 é o único que percebe.
+Exemplo da loja: a função <code>totalDaCompra</code> promete devolver <code>number</code>, mas em algum
+ponto do corpo ela faz <code>return preco.toFixed(2)</code>. <code>toFixed</code> devolve texto, sempre — a
+formatação é o contrário da conta. O compilador acusa no <code>return</code>, e a resposta certa é formatar
+só na hora de imprimir, deixando o número inteiro circular por dentro.</p>
+<p>A mesma história com objeto: um pedido com <code>total: '120.00'</code> passa a vida funcionando, porque
+concatenação aceita qualquer coisa. O erro só aparece quando alguém soma dois pedidos e ganha
+<code>'120.00' + '80.00' = '120.0080.00'</code>. Quando o compilador reclama de um campo numérico recebendo
+texto, quase sempre o texto entrou para ficar bonito — e bonito é trabalho da camada que desenha a tela.</p>
+
+<div class="tryts" data-goal="erro:TS2322;;js:const taxa = '10%'">
+  <p class="try-task">Este código compila limpo. Agora faça o compilador reclamar de propósito: acrescente,
+  depois da etiqueta, uma variável <code>taxa</code> anotada como <code>number</code> recebendo o texto
+  <code>'10%'</code>. A meta exige o diagnóstico TS2322 no painel — e o valor no JavaScript emitido.</p>
+<pre class="ts">const preco: number = 32.9;
+const etiqueta: string = 'R$ ' + preco.toFixed(2);
+
+console.log(etiqueta);
+</pre>
+<pre class="out">
+diagnósticos
+  nenhum — compila sem erro
+js emitido
+  "use strict";
+  const preco = 32.9;
+  const etiqueta = 'R$ ' + preco.toFixed(2);
+  console.log(etiqueta);
+rodou
+  R$ 32.90
+</pre>
+<pre class="solucao">const preco: number = 32.9;
+const etiqueta: string = 'R$ ' + preco.toFixed(2);
+const taxa: number = '10%';
+
+console.log(etiqueta);
+</pre>
+</div>
+
+<div class="cenario">
+<p class="cen-titulo">O total do dia saiu como texto</p>
+<p>A Ana formatou o total dentro do cálculo <code>return total.toFixed(2)</code> e o compilador acusou
+TS2322 no retorno. Ela tirou o <code>toFixed</code>, guardou o número e formatou só no <code>console.log</code>.
+Resultado: a conta voltou a fechar e a etiqueta continuou bonita. Formatar cedo demais é o jeito mais
+comum de transformar número em string sem querer.</p>
+</div>
+
+<h2>7. <code>String</code> não é <code>string</code></h2>
+<p>Existe um TS2322 que parece piada e não é: <code>const nome: string = new String('Café')</code>. A
+mensagem é <code>Type 'String' is not assignable to type 'string'</code> e vem com uma explicação embutida:
+<code>'string' is a primitive, but 'String' is a wrapper object</code>. Em JavaScript, <code>String</code>
+com maiúscula é o construtor do objeto caixa, e <code>string</code> com minúscula é o texto primitivo.
+Praticamente ninguém precisa de <code>new String</code>, <code>new Number</code> ou <code>new Boolean</code>
+— e o TypeScript trata os dois mundos como tipos diferentes de propósito.</p>
+<p>A regra de bolso: em anotação de tipo, tudo minúsculo. <code>string</code>, <code>number</code>,
+<code>boolean</code>, <code>object</code>, <code>symbol</code>, <code>bigint</code>. As versões maiúsculas
+são construtores; se aparecerem no seu código de loja, é sinal de que veio de um exemplo antigo. O mesmo
+vale para <code>Array&lt;number&gt;</code> versus <code>number[]</code>: aqui os dois são o mesmo tipo, só
+escritos de formas diferentes, e nenhum dos dois dá TS2322.</p>
+
+<div class="cenario">
+<p class="cen-titulo">O objeto caixa entrou na conta</p>
+<p>Um tutorial antigo mandou a Ana usar <code>new Number(preco)</code> para “garantir” o tipo. O preço virou
+objeto, a soma virou concatenação e o compilador acusou TS2322 na atribuição seguinte. Nenhuma conversão
+de tipo é feita com <code>new</code>: para texto e número, use <code>String(...)</code> e
+<code>Number(...)</code>, que devolvem primitivos e não caixas.</p>
+</div>
+
+<h2>8. Tipos literais: quando o tipo aceita só dois textos</h2>
+<p>Uma variação do TS2322 que confunde bastante é a mensagem com aspas dentro das aspas:
+<code>Type '"pago"' is not assignable to type '"aberto" | "fechado"'</code>. Isso acontece quando o tipo não
+é <code>string</code>, e sim uma união de textos literais — um contrato do tipo “a situação do pedido só
+pode ser uma destas duas palavras”. É o jeito tipado de fazer enum sem enum, e é muito usado em status de
+pedido, forma de pagamento e tamanho de produto.</p>
+<p>O erro aqui não é de digitação menor: é de vocabulário. O tipo não aceita <code>'pago'</code> porque
+<code>'pago'</code> não está na lista. O conserto é acrescentar o valor à união — <code>'aberto' |
+'fechado' | 'pago'</code> — ou usar a palavra que já existe. Nos dois casos, quem manda é a lista, e a
+mensagem está certa.</p>
+<p>Tem um detalhe que pega todo mundo: <code>let</code> e <code>const</code> inferem tipos diferentes.
+<code>let situacao = 'aberto'</code> infere <code>string</code>, e a troca por <code>'fechado'</code> funciona.
+Já <code>const situacao = 'aberto'</code> infere o literal <code>'aberto'</code> — mas aí trocar o valor nem
+chega a dar TS2322: dá <strong>TS2588</strong>, “cannot assign to 'situacao' because it is a constant”, porque
+constante não se reatribui. O TS2322 de literal aparece quando o tipo é declarado na mão:
+<code>let s: 'aberto' | 'fechado' = 'pago'</code>.</p>
+
+<h2>9. O que não resolve: <code>any</code>, <code>as</code> e <code>@ts-ignore</code></h2>
+<p>Todo mundo que passa uma tarde com TS2322 pensa a mesma coisa: “e se eu mandar o compilador calar a
+boca?”. Dá. <code>const preco = campo as any</code> compila sem uma palavra. <code>campo as unknown as
+number</code> também — a asserção dupla engana o compilador duas vezes. E <code>// @ts-ignore</code> na linha
+de cima apaga o diagnóstico daquela linha. As três coisas têm o mesmo efeito prático: o erro sai da tela e
+continua no programa, agora sem nenhuma pista de onde está.</p>
+<p>Há uma quarta opção que parece igual e não é: <code>campo as number</code> direto, sem
+<code>unknown</code> no meio, não compila quando os tipos não se sobrepõem. O compilador responde TS2352,
+“conversion of type 'string' to type 'number' may be a mistake”, justamente para impedir a mentira
+descuidada. Ou seja: uma asserção honesta é aquela em que você provou que sabe algo que ele não sabe; uma
+asserção desonesta é uma promessa vazia que ele aceita porque foi feita com <code>unknown</code> no meio.</p>
+<p>Existe um uso legítimo e ele é específico: <code>@ts-expect-error</code> é para <em>teste</em>. Se você
+escreve um teste de tipo que espera o erro acontecer, essa diretiva é a forma de afirmar “aqui tem de dar
+erro”. É diferente de <code>@ts-ignore</code>, que aceita qualquer coisa, inclusive o silêncio. O guia usa
+essa ideia na página de testes de tipos, no nível 3.</p>
+
+<div class="table-wrap">
+<table class="ref">
+<thead><tr><th>Saída para o erro</th><th>Diagnósticos</th><th>O bug continua?</th></tr></thead>
+<tbody>
+<tr><td><code>Number(valor)</code></td><td>nenhum, se o texto for numérico</td><td>não: o valor virou número</td></tr>
+<tr><td><code>valor as any</code></td><td>nenhum</td><td>sim — e sem endereço</td></tr>
+<tr><td><code>valor as unknown as number</code></td><td>nenhum</td><td>sim, com uma mentira a mais</td></tr>
+<tr><td><code>// @ts-ignore</code></td><td>nenhum</td><td>sim, e o próximo erro da linha some junto</td></tr>
+<tr><td><code>valor as number</code></td><td>TS2352</td><td>o compilador recusa a mentira óbvia</td></tr>
+<tr><td>mudar a anotação para o tipo real</td><td>nenhum</td><td>não: o contrato passou a ser verdadeiro</td></tr>
+</tbody>
+</table>
+</div>
+
+<h2>10. Um roteiro de trinta segundos</h2>
+<p>Com a prática, todo TS2322 se responde com três perguntas na ordem certa. Primeira: qual é o tipo
+esperado? Está na segunda metade da mensagem e é a anotação, o campo ou o retorno. Segunda: qual é o tipo que
+chegou? Está na primeira metade. Terceira: onde os dois se encontram na vida real — numa variável local, numa
+propriedade de objeto, num retorno? A resposta da terceira pergunta diz qual dos três consertos usar:
+converter (dado de fora), alargar (o tipo era pequeno) ou corrigir o valor (o valor entrou para ficar
+bonito).</p>
+<p>Se as duas primeiras respostas forem “<code>any</code>” em algum lado, pare e conserte a origem antes de
+seguir. Um TS2322 que aparece do nada quase sempre tem uma variável <code>any</code> acima, mandando valor de
+qualquer tipo para um lugar que prometia outra coisa. Ache o <code>any</code>, tipa ele de verdade, e uma
+família de erros costuma desaparecer de uma vez.</p>
+
+<div class="tryts" data-goal="ok:;;rodou:Ana 125">
+  <p class="try-task">O <code>as any</code> calou o compilador e deixou um texto num campo que promete
+  número: o pedido imprime <code>Ana 120.005</code>, porque o <code>+ 5</code> colou em vez de somar. Troque
+  o paliativo por uma conversão de verdade para o painel mostrar <code>Ana 125</code>, sem diagnóstico.</p>
+<pre class="ts">interface Pedido {
+  cliente: string;
+  total: number;
+}
+
+const pedido: Pedido = {
+  cliente: 'Ana',
+  total: '120.00' as any
+};
+
+console.log(pedido.cliente, pedido.total + 5);
+</pre>
+<pre class="out">
+diagnósticos
+  nenhum — compila sem erro
+js emitido
+  "use strict";
+  const pedido = {
+      cliente: 'Ana',
+      total: '120.00'
+  };
+  console.log(pedido.cliente, pedido.total + 5);
+rodou
+  Ana 120.005
+</pre>
+<pre class="solucao">interface Pedido {
+  cliente: string;
+  total: number;
+}
+
+const pedido: Pedido = {
+  cliente: 'Ana',
+  total: Number('120.00')
+};
+
+console.log(pedido.cliente, pedido.total + 5);
+</pre>
+</div>
+
+<pre class="term">$ npx tsc --noEmit && node main.js
+Ana 120
+
+$ echo $?
+0
+</pre>
+<p>Repare que o terminal bem-sucedido não imprime nada na compilação: silêncio é sucesso. Quem vem do
+JavaScript estranha no começo, mas é exatamente essa ausência de texto que você quer ver no CI antes de
+publicar. A Ana aprendeu a rodar <code>npx tsc --noEmit</code> antes de abrir a loja; o barulho do TS2322
+virou rotina de abertura de caixa, não susto.</p>
+
+<div class="exercise">
+<p class="ex-titulo">Conserte cada TS2322</p>
+<div class="ex-code">const preco: <input data-answer="number"> = Number('4.50');
+const etiqueta: <input data-answer="string"> = 'R$ ' + preco.toFixed(2);
+let desconto: <input data-answer="number | null"> = null;
+
+function totalDaCompra(preco: number, qtd: number): <input data-answer="number"> {
+  return preco * qtd;
+}</div>
+<p class="ex-dica">Dica: <code>Number(...)</code> já devolve número, então a primeira anotação é o primitivo.
+A concatenação com <code>'R$ '</code> sempre devolve texto. O desconto pode não existir, e com o modo
+estrito isso se escreve com a união. A conta de dois números devolve número — se você devolvesse
+<code>toFixed</code> ali, voltaria o TS2322.</p>
+</div>
+
+<div class="mc" data-answer="2"><p class="mc-q">1. A mensagem diz <code>Type 'string' is not assignable to
+type 'number'</code>. Qual é o conserto que resolve a causa?</p>
+<label><input type="radio" name="q1"> trocar a anotação para <code>any</code></label>
+<label><input type="radio" name="q1"> converter o valor com <code>Number(...)</code> na entrada</label>
+<label><input type="radio" name="q1"> apagar a anotação e deixar o compilador inferir</label>
+</div>
+<div class="mc" data-answer="3"><p class="mc-q">2. <code>const nome: string = new String('Café')</code> dá
+TS2322. Por quê?</p>
+<label><input type="radio" name="q2"> porque o texto tem acento</label>
+<label><input type="radio" name="q2"> porque <code>new String</code> não existe em JavaScript</label>
+<label><input type="radio" name="q2"> porque <code>String</code> é o objeto caixa e <code>string</code> é o primitivo</label>
+</div>
+<div class="mc" data-answer="1"><p class="mc-q">3. Onde o compilador aponta quando o TS2322 vem de uma
+atribuição a propriedade, como <code>produto.preco = 'caro'</code>?</p>
+<label><input type="radio" name="q3"> na coluna do alvo, <code>produto.preco</code></label>
+<label><input type="radio" name="q3"> na coluna do valor, <code>'caro'</code></label>
+<label><input type="radio" name="q3"> na primeira linha do arquivo, sempre</label>
+</div>
+
+<h2>Resumo</h2>
+<p>TS2322 é “tipo não atribuível”: o valor que chegou não cabe no tipo que o contrato promete. A mensagem
+sempre cita os dois lados — primeiro o intruso, depois o dono da casa — e aponta a linha e a coluna onde eles
+se encontraram. Ele aparece em inicialização, atribuição, retorno, item de array e propriedade de objeto
+literal, e é o mesmo código nos cinco casos. Os consertos honestos são três: converter na fronteira quando o
+dado vem de fora (<code>Number</code>, com cuidado no <code>NaN</code>), alargar o tipo quando o valor
+legítimo é mais de um (<code>string | number</code>, <code>number | null</code>) e corrigir o valor quando o
+texto entrou para ficar bonito (formatar só na saída). Fique de olho nos irmãos: TS2353 é propriedade a mais
+em objeto literal, TS2352 é asserção mentirosa que o compilador recusa, TS2588 é atribuição a
+<code>const</code>. E lembre que <code>as any</code>, <code>as unknown as</code> e <code>@ts-ignore</code>
+fazem o erro sumir da tela sem consertar nada — o painel da caixa fica limpo e o caixa da loja, errado. Na
+próxima aula você vê o TS2345, que é o irmão deste: o mesmo desencontro, só que do lado de dentro de uma
+chamada de função.</p>
+
+<div class="pager"></div>
+</div>
+</main>
+</div>
+
+<script src="assets/site.js"></script>
+</body>
+</html>

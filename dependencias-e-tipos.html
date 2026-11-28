@@ -1,0 +1,480 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Dependências de tipos | Guia TypeScript</title>
+<meta name="description" content="Dependências de tipos no TypeScript: @types em devDependencies, versões desalinhadas, duas cópias do mesmo pacote, @ts-expect-error e como ler TS2719, TS2578 e TS2741.">
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="assets/style.css">
+<script>(function(){try{var t=localStorage.getItem("tema");if(t)document.documentElement.setAttribute("data-theme",t);}catch(e){}})();</script>
+</head>
+<body>
+<div class="layout">
+<nav class="sidebar" id="sidebar" aria-label="Tópicos"></nav>
+<main class="main">
+<div class="content">
+<div class="pager"></div>
+
+<h1>Dependências de <span class="hl">tipos</span></h1>
+<p class="intro">A loja da Ana tem trinta e duas dependências no <code>package.json</code>, e nem todas
+entregam código: algumas entregam só a descrição do código. São as dependências de tipos, e elas têm vida
+própria — versão própria, calendário próprio e um jeito próprio de quebrar o build sem ninguém mexer numa
+linha sequer do projeto. Nesta aula a Ana aprende de onde vêm os tipos de cada pacote, por que duas cópias
+do mesmo <code>@types</code> produzem o erro mais confuso do ecossistema, o que fazer quando não existe
+<code>@types</code> nenhum e como usar <code>@ts-expect-error</code> sem transformar o silêncio em dívida.
+É a aula mais “de manutenção” do guia, e provavelmente a que mais economiza tempo no trabalho.</p>
+
+<div class="note">
+<strong>Você vai aprender</strong>
+<ul>
+  <li>O que é uma dependência de tipos e por que ela fica em <code>devDependencies</code>.</li>
+  <li>As três formas de um pacote entregar declarações, e como descobrir qual é a dele.</li>
+  <li>Por que a versão do <code>@types</code> não acompanha sozinha a versão do pacote.</li>
+  <li>O que acontece quando duas cópias do mesmo <code>@types</code> convivem no <code>node_modules</code>.</li>
+  <li>Como escrever a declaração de uma biblioteca que não publica tipos.</li>
+  <li>A diferença entre <code>@ts-expect-error</code> e <code>@ts-ignore</code>, e o que é <code>TS2578</code>.</li>
+</ul>
+</div>
+
+<h2>1. O que é uma dependência de tipos</h2>
+<p>Toda biblioteca tem dois produtos. O primeiro é o código que roda: funções, classes, o JavaScript que o
+Node ou o navegador executam. O segundo é a descrição desse código para o TypeScript, que vive em arquivos
+<code>.d.ts</code> e não executa nada. O primeiro é uma dependência de verdade, precisa estar em produção e
+ocupa espaço no pacote final. O segundo é uma dependência de desenvolvimento: só serve enquanto alguém
+escreve ou compila o projeto.</p>
+<p>Por isso o combinado é instalar tipos com <code>-D</code>, em <code>devDependencies</code>. Se você
+colocar <code>@types/express</code> em <code>dependencies</code>, o pacote vai junto para o servidor de
+produção, ocupa espaço e não serve para nada lá — o código em execução não lê <code>.d.ts</code>. Em
+projeto com imagem Docker de produção, isso é diferença de dezenas de megabytes.</p>
+<p>A separação tem uma consequência que confunde: o código e a descrição podem sair de sincronia, porque
+são pacotes diferentes, publicados por pessoas diferentes, em dias diferentes. O <code>express</code> está
+na versão 5 e o <code>@types/express</code> na 5.0.3; o <code>react</code> na 19 e o
+<code>@types/react</code> na 19.1; o <code>lodash</code> na 4.17 e o <code>@types/lodash</code> na 4.17.13.
+Nenhum desses pares está errado, e é justamente por parecer alinhado que o desalinhamento passa
+despercebido.</p>
+
+<dl class="anatomy">
+<dt>dependencies</dt>
+<dd>O que roda em produção. Biblioteca de verdade entra aqui.</dd>
+<dt>devDependencies</dt>
+<dd>O que só serve para construir e conferir. Todo <code>@types</code> mora aqui.</dd>
+<dt>peerDependencies</dt>
+<dd>O que a biblioteca espera que o projeto já tenha, como <code>react</code> num componente. Não é
+instalado por ela.</dd>
+<dt>"types"</dt>
+<dd>Campo do <code>package.json</code> que aponta o <code>.d.ts</code> principal do pacote.</dd>
+<dt>exports</dt>
+<dd>Mapa de entrada do pacote; dentro dele a condição <code>"types"</code> diz qual declaração
+corresponde a cada caminho.</dd>
+<dt>@types/nome</dt>
+<dd>Pacote separado, mantido pela comunidade, com a descrição de uma biblioteca que não traz tipos.</dd>
+<dt>overrides</dt>
+<dd>Campo do <code>package.json</code> que força uma versão única na árvore inteira, usado quando duas
+cópias de <code>@types</code> brigam.</dd>
+</dl>
+
+<h2>2. As três formas de um pacote entregar tipos</h2>
+<p>A primeira forma é a boa: os tipos vêm dentro do próprio pacote. Quem publica escreve o
+<code>.d.ts</code> junto com o JavaScript, aponta o caminho no campo <code>types</code> do
+<code>package.json</code> (ou na condição <code>"types"</code> dentro de <code>exports</code>) e mantém os
+dois na mesma versão. Quando isso existe, não há nada para você instalar: o <code>import</code> já vem
+tipado.</p>
+<p>A segunda forma é o pacote <code>@types/nome</code>, mantido pela comunidade no repositório
+DefinitelyTyped. A biblioteca é JavaScript puro e alguém escreveu a descrição por fora. É o caso do
+<code>lodash</code>, do <code>express</code> e de milhares de pacotes antigos. Precisa ser instalado, e a
+versão é escolhida por você, não pelo <code>npm</code>.</p>
+<p>A terceira forma é nenhuma. O pacote não traz tipos, não existe <code>@types</code> e o TypeScript
+reclama com <code>TS7016</code> na importação. Aqui você tem três saídas — escrever a declaração, isolar o
+pacote numa função sua, ou aceitar <code>any</code> com <code>declare module</code> vazio — e a escolha
+muda o quanto o seu código fica protegido. A seção 5 trata da primeira, que é a que vale a pena.</p>
+
+<div class="table-wrap">
+<table class="ref">
+<thead><tr><th>Forma</th><th>Onde ficam os tipos</th><th>Como conferir</th></tr></thead>
+<tbody>
+<tr><td>tipos no pacote</td><td><code>node_modules/x/dist/index.d.ts</code></td><td>campo <code>types</code> no <code>package.json</code></td></tr>
+<tr><td>tipos da comunidade</td><td><code>node_modules/@types/x/index.d.ts</code></td><td><code>npm view x types</code> vazio</td></tr>
+<tr><td>sem tipos</td><td>não existem</td><td><code>npm view x types</code> e <code>npm view @types/x</code> vazios</td></tr>
+<tr><td>declaração sua</td><td><code>src/tipos/x.d.ts</code></td><td>você escreveu e versionou</td></tr>
+</tbody>
+</table>
+</div>
+
+<h2>3. A versão do @types não é a versão do pacote</h2>
+<p>Este é o ponto que mais gera confusão em revisão de código. O <code>@types/react</code> segue um
+semver próprio, e uma atualização de <em>patch</em> nele pode acrescentar um campo obrigatório ou mudar o
+tipo de um retorno — coisas que, no pacote original, seriam <em>major</em>. A consequência prática é que
+<code>npm update</code> num <code>@types</code> não é uma operação inofensiva: ela pode acordar o build
+inteiro num sábado.</p>
+<p>O time da Ana adotou três regras. Primeira: a versão do <code>@types</code> é fixa, sem
+<code>^</code>, para tipos de bibliotecas centrais (React, Express, Node). Segunda: a atualização entra em
+um commit só de dependências, nunca junto com funcionalidade, para o culpado ficar óbvio no histórico.
+Terceira: o <code>package-lock.json</code> é versionado e o CI usa <code>npm ci</code>, que instala
+exatamente o que está travado — com <code>npm install</code>, um build verde na máquina de alguém pode
+falhar no servidor porque o <code>lock</code> não foi respeitado do mesmo jeito.</p>
+<p>Para descobrir o que está instalado de fato, o comando é <code>npm ls @types/react</code>. Ele mostra a
+árvore e, mais importante, mostra quando existem duas versões. E para saber por que um arquivo
+<code>.d.ts</code> entrou na compilação, o <code>tsc</code> tem uma opção pouco conhecida e muito útil:
+<code>--explainFiles</code>, que lista cada arquivo carregado e o motivo. É o detetive oficial para
+“de onde veio esse tipo?”.</p>
+
+<pre class="term">$ npm ls @types/react
+
+loja-web@1.4.0 /home/ana/loja
+├─┬ @types/react-dom@19.0.2
+│ └── @types/react@19.0.8
+└── @types/react@18.3.12
+
+$ npm dedupe &amp;&amp; npm ls @types/react
+
+loja-web@1.4.0 /home/ana/loja
+└── @types/react@19.0.8
+</pre>
+<p>O terminal mostra o problema e o conserto. O <code>@types/react-dom</code> puxou a versão 19, e o
+projeto declarava a 18: duas cópias convivem, cada uma com a sua definição de <code>ReactNode</code>. A
+partir daí, qualquer valor de uma cópia é “tipo diferente” da outra, e o erro que aparece fala de dois
+tipos com o mesmo nome que não se relacionam. O <code>npm dedupe</code> resolve quando as faixas são
+compatíveis; quando não são, o caminho é alinhar as versões no <code>package.json</code> ou forçar com
+<code>overrides</code>.</p>
+
+<h2>4. Duas cópias do mesmo @types no node_modules</h2>
+<p>Entenda o mecanismo e o erro deixa de ser assustador. O <code>npm</code> instala a versão que cada
+dependente pede; se duas faixas não se sobrepõem, ele mantém duas cópias, uma aninhada dentro da outra.
+Para o JavaScript isso é indiferente. Para o TypeScript, não: se as duas cópias declaram uma interface com
+o mesmo nome no escopo global ou no mesmo módulo, as declarações <em>se somam</em> — é a mesclagem que você
+usou de propósito na aula de DOM. Só que aqui a soma é acidental, e o resultado é uma interface que exige
+campos das duas versões.</p>
+<p>É isso que a caixa abaixo mostra, em miniatura: a segunda declaração de <code>OpcoesDaImpressora</code>
+acrescenta <code>margem</code>, e o objeto que só tinha <code>copias</code> passa a estar incompleto. O
+erro é <code>TS2741</code>, “Property 'margem' is missing in type '{ copias: number; }' but required in
+type 'OpcoesDaImpressora'”. Traduzindo para a vida real: uma das cópias do <code>@types</code> é mais nova
+e pediu um campo que o seu código não preenche — e o seu código não está errado, a duplicação está.</p>
+<p>O outro erro clássico da mesma situação é o <code>TS2719</code>, “Type 'X' is not assignable to type
+'X'. Two different types with this name exist, but they are unrelated”. Quando você vê um tipo reclamando
+de si mesmo, não perca tempo com o código: rode <code>npm ls</code> do pacote suspeito. É duplicação,
+quase sempre.</p>
+
+<div class="tryts" data-goal="erro:TS2741">
+  <p class="try-task">A primeira declaração compila sozinha. Acrescente a segunda, como se fosse a outra
+  cópia do mesmo <code>@types</code> no <code>node_modules</code>, e veja o compilador passar a exigir o
+  campo novo — o exercício é entender de onde vem esse <code>TS2741</code>.</p>
+<pre class="ts">
+interface OpcoesDaImpressora {
+  copias: number;
+}
+
+const opcoes: OpcoesDaImpressora = { copias: 2 };
+</pre>
+<pre class="out">
+diagnósticos
+  nenhum — compila sem erro
+js emitido
+  "use strict";
+  const opcoes = { copias: 2 };
+rodou
+  (sem saída no console)
+</pre>
+<pre class="solucao">
+interface OpcoesDaImpressora {
+  copias: number;
+}
+
+interface OpcoesDaImpressora {
+  margem: number;
+}
+
+const opcoes: OpcoesDaImpressora = { copias: 2 };
+</pre>
+</div>
+
+<div class="cenario">
+<p class="cen-titulo">O erro falava de dois tipos ReactNode</p>
+<p>Depois de instalar uma biblioteca de gráfico, o build começou a recusar um componente que passava
+<code>children</code>. A mensagem dizia que <code>ReactNode</code> não era atribuível a
+<code>ReactNode</code>. Não havia nada de errado no componente: o gráfico puxou
+<code>@types/react@18</code> e o projeto usava a 19, então duas definições conviviam. O conserto foi um
+<code>overrides</code> de duas linhas no <code>package.json</code>.</p>
+</div>
+
+<h2>5. Quando não existe @types: escrever a declaração</h2>
+<p>A biblioteca de notas fiscais da loja não publica tipos e ninguém escreveu <code>@types</code> para ela.
+A saída honesta é descrever o pedaço que você usa. O lugar combinado é uma pasta <code>src/tipos/</code>,
+com um arquivo por biblioteca, incluído pelo <code>tsconfig</code> como qualquer outro fonte — não é pasta
+mágica, é pasta do projeto.</p>
+<p>A declaração mínima de um módulo fica assim: <code>declare module "nota-fiscal"</code> com as funções
+que você chama, os tipos de entrada e o retorno. Se a biblioteca pendura algo global, o
+<code>declare</code> fica no nível do arquivo. A regra é descrever o que você usa, não a biblioteca
+inteira: dez linhas bem feitas valem mais que trezentas desatualizadas. E deixe um comentário com a versão
+do pacote que você descreveu, para quem atualizar saber que o arquivo precisa de revisão.</p>
+<p>A caixa abaixo mostra o efeito no nível do tipo, sem módulo: uma interface é o contrato, e o corpo tem
+de cumpri-lo. É a mesma relação que existe entre o <code>.d.ts</code> que você escreveu e a biblioteca de
+verdade. Quando os dois discordam, o compilador aponta, e você decide qual está certo — o que é muito
+melhor do que descobrir em produção.</p>
+
+<div class="tryts" data-goal="ok:;;js:function totalDaFatura(fatura)">
+  <p class="try-task">A função usa o tipo <code>Fatura</code>, que viria da declaração da biblioteca que
+  não publica tipos. Escreva a interface mínima com o campo que a função lê, até a caixa compilar.</p>
+<pre class="ts">
+function totalDaFatura(fatura: Fatura): number {
+  return fatura.total;
+}
+</pre>
+<pre class="out">
+diagnósticos
+  TS2304 · linha 1, coluna 32 · Cannot find name 'Fatura'.
+js emitido
+  "use strict";
+  function totalDaFatura(fatura) {
+      return fatura.total;
+  }
+rodou
+  (sem saída no console)
+</pre>
+<pre class="solucao">
+// o pacote nao publica tipos: descrevemos aqui o minimo que usamos
+interface Fatura {
+  total: number;
+}
+
+function totalDaFatura(fatura: Fatura): number {
+  return fatura.total;
+}
+</pre>
+</div>
+
+<h2>6. @ts-expect-error e @ts-ignore</h2>
+<p>Quando o tipo publicado está errado e você não pode consertar o pacote, existe o comentário de
+supressão. <code>// @ts-ignore</code> cala qualquer erro na linha seguinte, para sempre, sem avisar
+quando deixa de ser necessário. <code>// @ts-expect-error</code> cala o erro e, se não houver erro
+nenhum na linha seguinte, o compilador reclama com <code>TS2578</code>, “Unused '@ts-expect-error'
+directive”. A segunda forma é um contrato de mão dupla: continua valendo só enquanto o erro existir.</p>
+<p>É por isso que a política do time da Ana é simples: <code>@ts-ignore</code> proibido em revisão de
+código; <code>@ts-expect-error</code> permitido com um comentário na mesma linha explicando o motivo e,
+de preferência, um link para a issue no repositório dos tipos. Quando o pacote é corrigido, o build quebra
+com <code>TS2578</code> e alguém remove o comentário — que é exatamente o comportamento desejado.</p>
+<p>A caixa abaixo é o caso do comentário posto no lugar errado. O tipo local já declara
+<code>paisagem</code>, então a chamada é válida e o <code>@ts-expect-error</code> fica sem erro para
+suprimir. O painel mostra <code>TS2578</code>, e a missão é tirar o comentário. Guarde a lição: diretiva de
+supressão só faz sentido onde existe erro de verdade.</p>
+
+<div class="tryts" data-goal="nao:TS2578;;rodou:relatorio-pdf">
+  <p class="try-task">O comentário de supressão está sobre uma chamada que compila — o tipo local conhece
+  <code>paisagem</code>. Remova a diretiva, deixe a caixa sem <code>TS2578</code> e confira que o relatório
+  ainda é gerado.</p>
+<pre class="ts">
+type OpcoesDoRelatorio = { formato: "pdf" | "csv"; paisagem?: boolean };
+
+function gerarRelatorio(opcoes: OpcoesDoRelatorio): string {
+  return "relatorio-" + opcoes.formato;
+}
+
+// @ts-expect-error o @types publicado nao conhece "paisagem"
+console.log(gerarRelatorio({ formato: "pdf", paisagem: true }));
+</pre>
+<pre class="out">
+diagnósticos
+  TS2578 · linha 7, coluna 1 · Unused '@ts-expect-error' directive.
+js emitido
+  "use strict";
+  function gerarRelatorio(opcoes) {
+      return "relatorio-" + opcoes.formato;
+  }
+  // @ts-expect-error o @types publicado nao conhece "paisagem"
+  console.log(gerarRelatorio({ formato: "pdf", paisagem: true }));
+rodou
+  relatorio-pdf
+</pre>
+<pre class="solucao">
+type OpcoesDoRelatorio = { formato: "pdf" | "csv"; paisagem?: boolean };
+
+function gerarRelatorio(opcoes: OpcoesDoRelatorio): string {
+  return "relatorio-" + opcoes.formato;
+}
+
+console.log(gerarRelatorio({ formato: "pdf", paisagem: true }));
+</pre>
+</div>
+
+<div class="cenario">
+<p class="cen-titulo">O ts-ignore que escondeu o bug depois</p>
+<p>A biblioteca de notas tinha o tipo errado, e a Ana pôs <code>@ts-ignore</code> na chamada. Dois anos
+depois a biblioteca corrigiu o tipo e, junto, mudou a assinatura: o segundo argumento passou a ser um
+objeto de opções. O <code>@ts-ignore</code> continuou ali, calando o novo erro, e a nota saiu sem o
+desconto. Com <code>@ts-expect-error</code>, o build teria falhado no dia da correção, apontando a
+diretiva para remoção.</p>
+</div>
+
+<h2>7. A biblioteca mudou de versão e o build quebrou</h2>
+<p>Três mudanças de tipos aparecem em quase toda atualização. A primeira é um parâmetro que virou
+obrigatório: <code>TS2554</code>, “Expected 2 arguments, but got 1”. A segunda é um campo que virou
+requerido: <code>TS2741</code>, o mesmo da seção 4. A terceira é a mais chata e a mais moderna: o pacote
+passou a ser ESM puro, e o seu projeto CommonJS não consegue importá-lo —
+<code>TS1479</code>, “The current file is a CommonJS module whose imports will produce 'require' calls;
+however, the referenced file is an ECMAScript module and cannot be imported with 'require'”.</p>
+<p>Nenhuma delas é bug do TypeScript. São mudanças reais na API, ou na forma de empacotamento, que os
+tipos passaram a descrever corretamente. A leitura útil é sempre a mesma: o que o tipo espera agora, o que
+o meu código passa, e qual dos dois está desatualizado. Quando o erro vem de um campo que “nunca foi
+obrigatório”, quase sempre o pacote mudou de comportamento e os tipos só contaram primeiro.</p>
+<p>Para o caso ESM, o conserto costuma ser de configuração e não de código:
+<code>"module": "nodenext"</code> e <code>"moduleResolution": "nodenext"</code> no projeto, ou trocar o
+<code>import</code> por <code>import()</code> dinâmico. Vale ler o changelog do pacote antes de sair
+mexendo: pacote que vira ESM puro normalmente diz como migrar.</p>
+
+<pre class="term">$ npx tsc --noEmit
+
+src/nota.ts:8:26 - error TS2554: Expected 2 arguments, but got 1.
+
+8   const nota = emitir({ total });
+
+src/nota.ts:14:7 - error TS2719: Type 'Pedido' is not assignable to type 'Pedido'.
+  Two different types with this name exist, but they are unrelated.
+  One is from 'node_modules/@types/loja-core/index.d.ts'.
+  The other is from 'node_modules/loja-relatorio/node_modules/@types/loja-core/index.d.ts'.
+
+Found 2 errors.
+</pre>
+<p>Repare na segunda mensagem: o compilador aponta o caminho das duas cópias. Isso não é cortesia, é a
+pista do conserto — o <code>loja-relatorio</code> trouxe a própria versão do <code>@types/loja-core</code>.
+Rodar <code>npm dedupe</code>, alinhar as faixas ou usar <code>overrides</code> resolve. A primeira
+mensagem, <code>TS2554</code>, pede uma leitura do changelog e um segundo argumento no código.</p>
+
+<h2>8. Travar, atualizar e conferir no CI</h2>
+<p>A rotina que evita susto tem quatro peças. A primeira é o <code>package-lock.json</code> versionado e o
+<code>npm ci</code> no CI — sem isso, cada build pega uma combinação diferente de versões e o “funciona na
+minha máquina” vira regra. A segunda é <code>tsc --noEmit</code> como passo obrigatório, porque teste
+verde com 40 erros de tipo é build vermelho disfarçado. A terceira é atualizar dependências em commit
+isolado, com o CI mostrando exatamente o que mudou. A quarta é desconfiar de <em>patch</em> em
+<code>@types</code> de biblioteca central, como na seção 3.</p>
+<p>Ferramentas de atualização automática ajudam se configuradas com juízo: agrupar todas as atualizações
+de <code>@types</code> num único pull request, marcar as centrais como revisão manual e deixar as demais
+automáticas. O que você não quer é um pull request por dia, cada um com um <code>.d.ts</code> diferente,
+todos parecendo inofensivos.</p>
+<p>Para investigar, <code>npm ls pacote</code> mostra a árvore, <code>npm dedupe</code> achata o que é
+compatível, <code>overrides</code> força uma versão única e <code>tsc --explainFiles</code> diz por que
+cada declaração entrou na compilação. Quatro comandos, nenhum exótico, e a maior parte dos mistérios de
+tipos se resolve com eles.</p>
+
+<div class="cenario">
+<p class="cen-titulo">O patch do @types que derrubou o build</p>
+<p>Um <code>npm install</code> na sexta à tarde subiu <code>@types/loja-core</code> de 19.0.3 para 19.0.8.
+O changelog falava de “melhorias na descrição do campo <code>entrega</code>”, que passou a ser obrigatório.
+O build do CI quebrou em quarenta e três arquivos. Como o <code>package-lock.json</code> estava versionado
+e o commit era só de dependência, o <code>git revert</code> foi imediato — e a atualização voltou na segunda,
+com os campos preenchidos.</p>
+</div>
+
+<h2>9. Os erros típicos de dependência de tipos</h2>
+<p>São poucos códigos, e reconhecer o padrão poupa a leitura de mensagens enormes. <code>TS7016</code> é
+falta de declaração: o módulo existe, os tipos não. <code>TS2719</code> é duplicação: dois tipos com o
+mesmo nome, de cópias diferentes. <code>TS2741</code> e <code>TS2554</code> são mudanças de API: campo ou
+argumento que passou a ser exigido. <code>TS2578</code> é diretiva de supressão sem erro para suprimir.
+<code>TS2307</code> é módulo não encontrado, e em projeto com tipos costuma ser resolução de módulo
+errada, não pacote faltando.</p>
+<p>Um cuidado que vale ouro: quando o erro citar <code>node_modules</code>, não tente consertar o
+<code>node_modules</code>. A causa está no <code>package.json</code> ou no <code>tsconfig</code>. Editar
+arquivo dentro de <code>node_modules</code> funciona até o próximo <code>npm install</code>, e ninguém
+fica sabendo — nem você, três meses depois.</p>
+<p>E, se a mensagem for longa demais para ler, vá para o fim. O TypeScript costuma terminar com a lista do
+que falta (“Property 'margem' is missing…”) ou com o caminho dos arquivos envolvidos, que é onde está a
+informação de que você precisa.</p>
+
+<div class="table-wrap">
+<table class="ref">
+<thead><tr><th>Código</th><th>Mensagem</th><th>Conserto</th></tr></thead>
+<tbody>
+<tr><td><code>TS7016</code></td><td>Could not find a declaration file for module 'x'</td><td>instale <code>@types/x</code> ou declare</td></tr>
+<tr><td><code>TS2719</code></td><td>Two different types with this name exist, but they are unrelated</td><td><code>npm dedupe</code> ou <code>overrides</code></td></tr>
+<tr><td><code>TS2741</code></td><td>Property 'x' is missing … but required</td><td>preencha o campo ou baixe a versão</td></tr>
+<tr><td><code>TS2554</code></td><td>Expected 2 arguments, but got 1</td><td>leia o changelog e ajuste a chamada</td></tr>
+<tr><td><code>TS2578</code></td><td>Unused '@ts-expect-error' directive</td><td>remova a diretiva</td></tr>
+</tbody>
+</table>
+</div>
+
+<h2>10. Uma política de dependências de tipos</h2>
+<p>Fechando a parte prática, a política que o time da Ana escreveu num arquivo de seis linhas no
+repositório. Um: todo <code>@types</code> fica em <code>devDependencies</code>. Dois: tipo de biblioteca
+central tem versão fixa, sem <code>^</code>. Três: uma declaração escrita à mão por biblioteca, em
+<code>src/tipos/</code>, com um comentário dizendo a versão descrita. Quatro: <code>@ts-ignore</code>
+proibido; <code>@ts-expect-error</code> só com motivo. Cinco: atualização de tipos em commit isolado.
+Seis: <code>tsc --noEmit</code> no CI, sempre.</p>
+<p>Essa política parece burocracia até o primeiro incidente. O que ela compra é previsibilidade: quando o
+build quebrar, você sabe que foi dependência e sabe onde olhar. Sem ela, cada quebra vira uma tarde de
+investigação e a tentação de resolver com <code>any</code>.</p>
+<p>E lembre do outro lado: dependência de tipos é uma descrição, e descrição pode estar errada. Quando a
+biblioteca erra, o seu código paga. Por isso o hábito de isolar bibliotecas atrás de funções suas — o
+mesmo que a aula de Node recomendou para a borda — funciona aqui também: se toda chamada ao pacote passa
+por três funções do projeto, trocar o pacote ou corrigir os tipos deixa de ser um projeto e passa a ser
+uma tarde.</p>
+
+<div class="exercise">
+<p class="ex-titulo">Complete o <code>package.json</code> e a supressão</p>
+<div class="ex-code">// package.json da loja
+"scripts": { "typecheck": "tsc --noEmit" },
+"<input data-answer="devDependencies">": {
+  "@types/loja-core": "19.0.8"
+},
+"<input data-answer="overrides">": {
+  "@types/react": "19.0.8"
+},
+
+// console
+$ npm <input data-answer="dedupe">      // achata versões compatíveis
+$ npm ls @types/react         // mostra a árvore instalada
+
+// src/nota.ts — o @types publicado nao conhece "paisagem"
+// <input data-answer="ts-expect-error"> o pacote ainda nao declara paisagem
+gerarRelatorio({ paisagem: true });
+
+function conferir(): <input data-answer="never"> {
+  throw new Error("nunca retorna");
+}</div>
+<p class="ex-dica">Dica: tipos vão para a seção onde ficam as ferramentas de desenvolvimento. O campo que
+força uma versão única no npm é o mesmo que significa “sobreposição”. O comando que achata a árvore é
+curto. A diretiva de supressão que falha quando não há erro escreve-se com hífen. E a função que só lança
+tem o tipo de retorno que significa “nunca termina”.</p>
+</div>
+
+<div class="mc" data-answer="2"><p class="mc-q">1. Onde um pacote <code>@types/express</code> deve ficar?</p>
+<label><input type="radio" name="q1"> em <code>dependencies</code>, junto do <code>express</code></label>
+<label><input type="radio" name="q1"> em <code>peerDependencies</code>, para o consumidor escolher</label>
+<label><input type="radio" name="q1"> em <code>devDependencies</code>, porque só serve para compilar</label>
+</div>
+<div class="mc" data-answer="3"><p class="mc-q">2. O que <code>TS2719</code>, “two different types with
+this name exist”, indica?</p>
+<label><input type="radio" name="q2"> que a interface está declarada duas vezes no mesmo arquivo</label>
+<label><input type="radio" name="q2"> que o <code>strict</code> está desligado</label>
+<label><input type="radio" name="q2"> que existem duas cópias do mesmo pacote de tipos no <code>node_modules</code></label>
+</div>
+<div class="mc" data-answer="1"><p class="mc-q">3. O que acontece com um <code>@ts-expect-error</code>
+sobre uma linha que compila?</p>
+<label><input type="radio" name="q3"> o build falha com <code>TS2578</code>, diretiva sem uso</label>
+<label><input type="radio" name="q3"> nada: a diretiva é ignorada em silêncio</label>
+<label><input type="radio" name="q3"> o arquivo inteiro perde a checagem de tipos</label>
+</div>
+
+<h2>Resumo</h2>
+<p>Dependência de tipos é a descrição de uma biblioteca, e não o código dela: por isso fica em
+<code>devDependencies</code> e tem versão e calendário próprios. Um pacote pode trazer os tipos dentro
+(campo <code>types</code> ou condição <code>"types"</code> no <code>exports</code>), depender de um
+<code>@types/nome</code> da comunidade, ou não trazer nada — caso em que você escreve a declaração mínima
+em <code>src/tipos/</code> ou isola a biblioteca atrás de uma função sua. Versão de <code>@types</code> não
+acompanha automaticamente a do pacote, e um <em>patch</em> pode mudar tipos: trave as centrais, atualize em
+commit isolado e use <code>npm ci</code> no CI. Duas cópias do mesmo <code>@types</code> se somam e
+produzem erros aparentemente impossíveis — <code>TS2741</code> pedindo um campo que você nunca ouviu falar,
+ou <code>TS2719</code> dizendo que um tipo não é atribuível a ele mesmo; o conserto é
+<code>npm dedupe</code>, alinhar faixas ou <code>overrides</code>. Para silenciar um tipo errado de
+biblioteca, use <code>@ts-expect-error</code> com motivo, nunca <code>@ts-ignore</code>: a diretiva que
+exige erro na linha seguinte se autodestrói quando o pacote é corrigido, e o <code>TS2578</code> é o
+lembrete. A próxima aula usa tudo isso de um jeito mais leve: generics em APIs, onde o tipo é escrito uma
+vez e serve para todos os formatos de resposta.</p>
+
+<div class="pager"></div>
+</div>
+</main>
+</div>
+
+<script src="assets/site.js"></script>
+</body>
+</html>

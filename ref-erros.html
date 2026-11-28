@@ -1,0 +1,406 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Erros do compilador | Guia TypeScript</title>
+<meta name="description" content="Os erros do compilador TypeScript explicados: TS2322, TS2345, TS7006, TS2339, TS18047 e companhia, com o que cada mensagem quer dizer e como consertar sem calar o erro.">
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="assets/style.css">
+<script>(function(){try{var t=localStorage.getItem("tema");if(t)document.documentElement.setAttribute("data-theme",t);}catch(e){}})();</script>
+</head>
+<body>
+<div class="layout">
+<nav class="sidebar" id="sidebar" aria-label="Tópicos"></nav>
+<main class="main">
+<div class="content">
+<div class="pager"></div>
+
+<h1>Erros do <span class="hl">compilador</span></h1>
+<p class="intro">Numa terça-feira a Ana rodou <code>npx tsc --noEmit</code> e levou catorze linhas de erro em
+inglês na cara. Três dias depois ela descobriu que eram quatro problemas, e que dois deles eram a mesma coisa
+escrita em lugares diferentes. Esta página é a referência que ela queria ter tido naquele dia: o que cada código
+significa, qual é o tipo esperado e o tipo que chegou, e o que fazer antes de pensar em
+<code>@ts-ignore</code>. Os códigos aqui são os que saem do compilador de verdade — nenhum é inventado e nenhum
+número foi arredondado.</p>
+
+<h2>1. Como ler uma mensagem do compilador</h2>
+<p>Toda mensagem tem a mesma anatomia: o arquivo, a linha, a coluna, a palavra <code>error</code>, o código e a
+frase. A linha e a coluna apontam para o <em>token</em> onde a conferência falhou, e isso quase nunca é onde está
+a causa. Se a mensagem diz “Type ‘string’ is not assignable to type ‘number’” na linha 12, o erro pode ter nascido
+na linha 3, onde você declarou a variável; o compilador só descobriu na 12, quando os dois tipos se encontraram.</p>
+<p>A frase tem sempre a mesma estrutura, mesmo quando parece falar grego: um tipo esperado, um tipo recebido e uma
+relação entre eles. “Type X is not assignable to type Y” quer dizer “chegou X, esperava Y”. “Argument of type X is
+not assignable to parameter of type Y” é o mesmo, com a diferença de que o encontro foi numa chamada de função.
+“Property X does not exist on type Y” troca os papéis: o que chegou foi um nome de campo, e o Y é o tipo que não o
+conhece. Ler assim, separando os dois lados, resolve a maior parte da leitura.</p>
+<p>Duas dicas que economizam tempo. A primeira: o código <code>TS</code> de quatro dígitos é estável entre versões,
+e a frase não é — busque pelo código, não pela frase, e você cai em explicação que ainda vale. A segunda: a
+última linha, “Found N errors in the same file”, é só um contador; se ele diz três, resolva um de cada vez e rode
+de novo, porque um erro de tipo costuma esconder o próximo. E lembre que sucesso é silêncio: quando compila, o
+<code>tsc</code> não imprime nada.</p>
+
+<dl class="anatomy">
+<dt>main.ts</dt>
+<dd>O arquivo onde a conferência parou. Caminho relativo à pasta de onde o <code>tsc</code> rodou, igual ao que
+aparece em <code>ls</code>.</dd>
+<dt>:12:5</dt>
+<dd>Linha e coluna, contando a partir de um. A coluna aponta o token, não o motivo; em atribuição costuma ser o
+começo do lado esquerdo.</dd>
+<dt>- error</dt>
+<dd>A gravidade. O compilador também emite <code>warning</code> em casos raros, mas o que você vê no dia a dia é
+<code>error</code>, e qualquer erro impede o comando de sair com código zero.</dd>
+<dt>TS2322</dt>
+<dd>O código. É a chave da busca na internet e o que o painel da caixa mostra; dois códigos diferentes nunca
+significam a mesma coisa.</dd>
+<dt>Type 'string' is not assignable to type 'number'</dt>
+<dd>A frase, em inglês: chegou <code>string</code>, esperava <code>number</code>. A ordem importa, e quase todo
+mundo lê ao contrário na primeira vez.</dd>
+<dt>~~~~~~~~</dt>
+<dd>O sublinhado, quando você usa o terminal com cor ligada: ele cobre exatamente o trecho que o compilador
+conferiu, e costuma ser mais útil que a coluna.</dd>
+</dl>
+
+<pre class="term">ana@notebook:~/loja$ npx tsc --noEmit
+main.ts:2:1 - error TS2322: Type 'string' is not assignable to type 'number'.
+
+2 produto.preco = '32.90';
+  ~~~~~~~~~~~~~~
+
+main.ts:4:9 - error TS2339: Property 'estoqi' does not exist on type 'Produto'.
+
+4 const qtd = produto.estoqi;
+          ~~~~~~~~~~~~~~
+
+main.ts:6:25 - error TS18048: 'desconto' is possibly 'undefined'.
+
+6 console.log(100 - 100 * desconto);
+                          ~~~~~~~
+
+Found 3 errors in the same file.
+</pre>
+<p>Leia o terminal acima de baixo para cima e você vê a história da Ana: ela digitou o preço como texto, escreveu
+<code>estoqi</code> com <code>i</code> e esqueceu de tratar o desconto que pode não vir. Três erros, três causas
+diferentes, todos descobertos antes de o primeiro cliente abrir o site. É por isso que a mensagem longa incomoda
+menos do que o bug em produção que ela evita.</p>
+
+<h2>2. TS2322: tipo não atribuível</h2>
+<p>É o mais comum de todos. Aparece quando o valor e o contrato se encontram numa atribuição: variável anotada,
+campo de objeto, retorno de função, elemento de array. A mensagem sempre cita os dois lados, e o conserto é uma de
+três coisas: converter o valor (<code>Number(texto)</code>), mudar o tipo para refletir a realidade
+(<code>string | number</code>) ou corrigir o valor, quando ele é que está errado. A escolha depende de qual dos
+dois lados está mentindo, e essa é a única pergunta que você precisa responder.</p>
+<p>No código de loja, as três causas são quase sempre as mesmas. A primeira é o formulário: todo
+<code>input</code> entrega <code>string</code>, então <code>produto.preco = campo.value</code> dá
+<code>TS2322</code> em qualquer campo numérico. A segunda é o número que virou texto no caminho, porque alguém
+concatenou com <code>"R$ "</code> cedo demais. A terceira é a interface que ficou para trás: o campo agora aceita
+<code>null</code> e a anotação ainda diz <code>number</code>.</p>
+<p>Quando o compilador aponta a linha inteira e a mensagem cita uma forma de objeto enorme, o problema costuma ser
+um campo só. Nesse caso, leia até o fim: as versões recentes dizem “Property ‘preco’ is missing in type … but
+required in type …” ou “Types of property ‘preco’ are incompatible”, e essa segunda metade é a informação útil. A
+primeira metade só repete o nome do objeto.</p>
+<p>Um detalhe que salva tempo: <code>TS2322</code> em objeto literal geralmente é excesso de propriedade, não
+falta. Se a interface não tem o campo, o compilador recusa o objeto inteiro e o código do erro pode ser
+<code>TS2353</code>, “Object literal may only specify known properties”. Aqui o conserto é acrescentar o campo ao
+tipo — nunca escrever <code>as any</code> no fim da linha.</p>
+
+<p>Vale guardar essa divisão de trabalho em forma de tabela, porque ela explica de onde vem cada código:</p>
+
+<div class="table-wrap">
+<table class="ref">
+<thead><tr><th>Camada</th><th>O que pega</th><th>Quando avisa</th><th>Código típico</th></tr></thead>
+<tbody>
+<tr><td>sintaxe</td><td>vírgula, chave e parêntese fora de lugar</td><td>antes de qualquer tipo</td><td><code>TS1005</code></td></tr>
+<tr><td>tipo</td><td>valor que não combina com o contrato</td><td>ao salvar e no <code>tsc</code></td><td><code>TS2322</code></td></tr>
+<tr><td>nulo</td><td>leitura de algo que pode faltar</td><td>só com <code>strictNullChecks</code></td><td><code>TS18048</code></td></tr>
+<tr><td>configuração</td><td><code>tsconfig</code> sem arquivos de entrada</td><td>ao rodar o comando</td><td><code>TS18003</code></td></tr>
+<tr><td>execução</td><td>dado real veio diferente do prometido</td><td>só em produção, no navegador</td><td>sem código TS</td></tr>
+</tbody>
+</table>
+</div>
+
+<h2>3. TS2345 e TS2769: argumento incompatível</h2>
+<p><code>TS2345</code> é o <code>TS2322</code> da chamada de função: o valor passado não serve para o parâmetro. A
+mensagem segue o mesmo desenho — “Argument of type ‘{ preco: number; }’ is not assignable to parameter of type
+‘Produto’” — e muitas vezes continua na linha seguinte, listando os campos que faltaram. É o erro clássico de
+<code>Partial</code> esquecido: a função de atualização quer o produto inteiro, o formulário manda um campo só.</p>
+<p><code>TS2769</code> é o primo verboso: “No overload matches this call”. Ele aparece quando a função tem
+sobrecargas — várias assinaturas com o mesmo nome — e nenhuma delas aceita os argumentos. A mensagem repete todas
+as tentativas, uma por uma, e fica com vinte linhas. A leitura útil é a última tentativa antes do “Overload 2 of
+3”: ali estão os parâmetros reais, e comparar com o que você passou costuma revelar o problema. Em código de
+biblioteca, o caso mais comum é passar um objeto com campos a mais, o que o compilador aceita em alguns casos e
+recusa em outros.</p>
+<p>Vale conhecer também <code>TS2554</code>, “Expected 2 arguments, but got 1”. É o mesmo assunto, contagem em
+vez de tipo: faltou (ou sobrou) argumento. E <code>TS2739</code>, “Type ‘X’ is missing the following properties
+from type ‘Y’”, que aparece quando o objeto está incompleto mas os campos são todos conhecidos — no fundo é o
+mesmo <code>TS2322</code> com uma frase mais prestativa.</p>
+
+<p>Um caso de <code>TS2345</code> que pega todo mundo é o callback de evento. Você tem
+<code>function aoClicar(evento: MouseEvent)</code> e registra <code>botao.addEventListener("click", aoClicar)</code>:
+o compilador aceita, porque o parâmetro do manipulador é compatível. Agora troque a função por
+<code>(evento: KeyboardEvent) =&gt; …</code> e vem o erro, porque o evento de clique não tem
+<code>key</code>. A mensagem cita as duas assinaturas, e o conserto é tipar o parâmetro com o tipo de evento que o
+elemento realmente dispara — <code>PointerEvent</code>, <code>SubmitEvent</code>, <code>KeyboardEvent</code>.</p>
+
+<h2>4. TS7006 e TS7031: any implícito</h2>
+<p>Estes dois só existem porque o modo estrito está ligado, e são a razão número um de o iniciante achar que o
+TypeScript “reclama de tudo”. <code>TS7006</code> significa “Parameter ‘preco’ implicitly has an ‘any’ type”: o
+compilador olhou o parâmetro, não achou anotação nem contexto para inferir e recusou chutar. Não é que o
+<code>any</code> seja proibido; é que ele apareceu sem você ter escolhido. <code>TS7031</code> é o irmão da
+desestruturação: “Binding element ‘nome’ implicitly has an ‘any’ type”, quando você escreve
+<code>itens.map(({ nome }) =&gt; nome)</code> e o array não tem tipo.</p>
+<p>O conserto é sempre anotar a origem, não o parâmetro solto. Se o array é <code>Produto[]</code>, o
+<code>map</code> infere o parâmetro e o <code>TS7031</code> desaparece sozinho; anotar
+<code>({ nome }: { nome: string })</code> funciona e não resolve nada, porque a lista continua sem tipo. Essa
+distinção é a diferença entre tratar o sintoma e tratar a causa, e ela aparece toda semana em revisão de código.</p>
+<p>Se você está migrando um projeto antigo e precisa desligar a regra por um tempo, a opção é
+<code>noImplicitAny: false</code> no <code>tsconfig</code> — e não <code>any</code> escrito à mão em cada
+parâmetro. A flag desliga só o implícito, mantendo o explícito sob seu controle, e sai do lugar quando a migração
+termina. O modo <code>strict</code> liga as duas coisas junto, o que é o padrão recomendado para projeto novo.</p>
+
+<div class="tryts" data-goal="ok:;;js:function aplicarDesconto(preco, percentual)">
+  <p class="try-task">A função de desconto está sem anotação em dois parâmetros e o modo estrito recusa com
+  <code>TS7006</code>. Anote os dois como <code>number</code> (e o retorno também) e confira no painel que o
+  JavaScript emitido continua igual, sem os tipos.</p>
+<pre class="ts">function aplicarDesconto(preco, percentual) {
+  return preco - preco * percentual;
+}
+
+console.log(aplicarDesconto(100, 0.1));
+</pre>
+<pre class="out">
+diagnósticos
+  TS7006 · linha 1, coluna 26 · Parameter 'preco' implicitly has an 'any' type.
+  TS7006 · linha 1, coluna 33 · Parameter 'percentual' implicitly has an 'any' type.
+js emitido
+  "use strict";
+  function aplicarDesconto(preco, percentual) {
+      return preco - preco * percentual;
+  }
+  console.log(aplicarDesconto(100, 0.1));
+rodou
+  90
+</pre>
+<pre class="solucao">function aplicarDesconto(preco: number, percentual: number): number {
+  return preco - preco * percentual;
+}
+
+console.log(aplicarDesconto(100, 0.1));
+</pre>
+</div>
+
+<h2>5. TS2339 e TS2551: propriedade que não existe</h2>
+<p><code>TS2339</code>, “Property ‘estoqi’ does not exist on type ‘Produto’”, é o erro de digitação mais caro que
+existe, porque em JavaScript ele só apareceria em execução, como <code>undefined</code> no meio da conta.
+<code>TS2551</code> é a versão com ajuda: “Property ‘estoqi’ does not exist on type ‘Produto’. Did you mean
+‘estoque’?” — quando a distância entre os dois nomes é pequena, o compilador sugere o certo, e vale a pena ler a
+sugestão em vez de reescrever o campo.</p>
+<p>As causas são três. A primeira é o erro de digitação puro, e o conserto é óbvio. A segunda é o campo que
+existe no objeto mas não na interface: você criou <code>{ nome, preco, estoque }</code> e anotou como
+<code>Produto</code>, que só tem nome e preço — o compilador esquece o resto porque o tipo manda. A terceira é o
+acesso dinâmico: <code>produto[campo]</code> com <code>campo: string</code> não compila, porque o compilador não
+sabe qual propriedade é. Para o acesso dinâmico, o tipo do índice precisa ser <code>keyof Produto</code>.</p>
+<p>Há ainda o caso do objeto que pode estar vazio. Se a função devolve <code>Produto | undefined</code>, acessar
+<code>.nome</code> direto dá <code>TS2339</code>? Não: dá <code>TS18048</code>, porque o problema é o
+<code>undefined</code>, não o campo. Confundir os dois códigos leva a procurar erro de digitação onde falta uma
+checagem de nulo — e é por isso que a próxima seção existe.</p>
+
+<p>Quando o acesso precisa mesmo ser dinâmico, o tipo do índice é <code>keyof Produto</code>:
+<code>function ler(campo: keyof Produto) { return produto[campo]; }</code> compila, e o retorno vira a união dos
+tipos daqueles campos. Existe ainda o <code>TS2339</code> que aparece fora do objeto: <code>window.minhaLoja</code>
+não existe no tipo <code>Window</code>, e a solução não é <code>as any</code> e sim declarar a extensão com
+<code>declare global { interface Window { minhaLoja: Loja } }</code>. É o mesmo tipo de erro com um conserto de
+outra natureza: você está descrevendo o ambiente, não corrigindo um campo.</p>
+
+<h2>6. TS2531, TS18047 e TS18048: possivelmente nulo</h2>
+<p>Esta família só aparece com <code>strictNullChecks</code> ligado, e é a que mais protege de verdade.
+<code>TS2531</code> é “Object is possibly ‘null’”: você tentou ler uma propriedade de algo que pode ser nulo.
+<code>TS18047</code> é a versão com nome — “‘desconto’ is possibly ‘null’” — e <code>TS18048</code> é a mesma
+coisa com <code>undefined</code>. A diferença entre os três é só o valor que falta e se o compilador conhece o
+nome da variável; o conserto é sempre o mesmo.</p>
+<p>E o conserto não é o ponto de exclamação. <code>desconto!</code> diz “eu garanto que não é nulo”, e o
+compilador acredita — inclusive no dia em que for. Três saídas honestas: valor padrão (<code>desconto ??
+0</code>), checagem explícita (<code>if (desconto === undefined) return 0;</code>) ou reestruturar para que o
+valor não possa faltar. A caixa abaixo mostra a terceira via na prática: o cupom não existe, a busca devolve
+<code>undefined</code> e a conta imprime <code>NaN</code> até você tratar o caso.</p>
+<p>Uma nota sobre <code>TS2532</code> e <code>TS18046</code>: o primeiro é “Object is possibly ‘undefined’”, irmão
+do <code>TS2531</code>; o segundo é “‘erro’ is of type ‘unknown’”, que aparece no <code>catch</code> do modo
+estrito. Os dois se resolvem com o mesmo hábito — checar antes de usar — e não com asserção de tipo.</p>
+
+<div class="tryts" data-goal="nao:TS18048;;rodou:100">
+  <p class="try-task">O cupom digitado não existe, então <code>desconto</code> pode ser <code>undefined</code> e o
+  painel imprime <code>null</code>. Trate o caso com <code>desconto ?? 0</code> para a caixa não ter
+  <code>TS18048</code> e imprimir <code>100</code>.</p>
+<pre class="ts">function buscarDesconto(cupom: string): number | undefined {
+  if (cupom === 'CAFE10') return 0.1;
+  return undefined;
+}
+
+const desconto = buscarDesconto('CAFE20');
+
+console.log(100 - 100 * desconto);
+</pre>
+<pre class="out">
+diagnósticos
+  TS18048 · linha 8, coluna 25 · 'desconto' is possibly 'undefined'.
+js emitido
+  "use strict";
+  function buscarDesconto(cupom) {
+      if (cupom === 'CAFE10')
+          return 0.1;
+      return undefined;
+  }
+  const desconto = buscarDesconto('CAFE20');
+  console.log(100 - 100 * desconto);
+rodou
+  null
+</pre>
+<pre class="solucao">function buscarDesconto(cupom: string): number | undefined {
+  if (cupom === 'CAFE10') return 0.1;
+  return undefined;
+}
+
+const desconto = buscarDesconto('CAFE20');
+
+console.log(100 - 100 * (desconto ?? 0));
+</pre>
+</div>
+
+<h2>7. TS2307, TS1484 e TS1259: módulo e import</h2>
+<p>Os erros de módulo têm cara própria porque acontecem antes da conferência de tipo, na hora de resolver o
+caminho. <code>TS2307</code>, “Cannot find module ‘./produtos’ or its corresponding type declarations”, quase
+sempre é caminho errado, arquivo que não existe ou pacote que ninguém instalou. No começo, a causa mais comum é
+esquecer a extensão em projeto ESM ou apontar para uma pasta cujo <code>index.ts</code> não existe.</p>
+<p><code>TS1484</code> é o erro que aparece quando você liga <code>verbatimModuleSyntax</code>: “‘Produto’ is a
+type and must be imported using a type-only import when ‘verbatimModuleSyntax’ is enabled”. O conserto é
+<code>import type { Produto } from './produtos'</code>, e o motivo é prático — tipo não existe em execução, então
+o import tem de ser marcado para o compilador apagar sem deixar resíduo. É o mesmo raciocínio do
+<code>importsNotUsedAsValues</code> antigo, com nome novo.</p>
+<p><code>TS1259</code>, “Module ‘x’ can only be default-imported using the ‘esModuleInterop’ flag”, é o clássico
+de quem importa pacote CommonJS com <code>import x from</code>. A saída recomendada é ligar
+<code>esModuleInterop: true</code> no <code>tsconfig</code>, que é o padrão dos geradores modernos; a alternativa
+é <code>import * as x from</code>. Existe ainda <code>TS7016</code>, “Could not find a declaration file for module
+‘x’”, que se resolve instalando <code>@types/x</code> ou escrevendo um <code>.d.ts</code> mínimo.</p>
+
+<p>Em repositório com atalho de caminho, o <code>TS2307</code> costuma vir do <code>tsconfig</code> e não do
+<code>import</code>: o alias <code>@/produtos</code> precisa de <code>"baseUrl"</code> e de
+<code>"paths": { "@/*": ["src/*"] }</code> para o compilador resolver, e o empacotador precisa da configuração
+equivalente dele. Se o editor acha e o <code>tsc</code> não acha, é sinal de que as duas configurações
+divergiram — e o <code>--traceResolution</code> mostra exatamente isso, pasta por pasta.</p>
+
+<h2>8. TS1005, TS1109 e TS18003: sintaxe e configuração</h2>
+<p>Nem todo código de erro é sobre tipo. <code>TS1005</code> (“‘;’ expected”) e <code>TS1109</code> (“Expression
+expected”) vêm do analisador sintático e apontam para um caractere que quebrou a estrutura: vírgula faltando num
+objeto, chave a mais, parêntese não fechado. Quando você vê um desses em uma linha que parece perfeita, olhe a
+linha de cima — o erro de sintaxe é reportado onde o parser desistiu, não onde ele começou.</p>
+<p><code>TS18003</code>, “No inputs were found in config file”, não é sobre o seu código: é sobre o
+<code>tsconfig.json</code>. Ele aparece quando <code>include</code> e <code>exclude</code> não deixam nenhum
+<code>.ts</code> de fora do filtro, quando o arquivo está na pasta errada ou quando o projeto só tem
+<code>.tsx</code> e o <code>include</code> fala só <code>.ts</code>. A investigação começa com
+<code>npx tsc --showConfig</code>, que imprime o que o compilador entendeu, inclusive os caminhos resolvidos. E
+<code>TS5083</code>, “Cannot read file ‘tsconfig.json’”, é o irmão de pasta: o comando rodou de um lugar onde não
+há configuração.</p>
+<p>Sobre calar erro, a regra da Ana é curta: resolver, não silenciar. <code>@ts-ignore</code> esconde o erro e
+todos os que vierem depois naquela linha; <code>as any</code> desliga a conferência dali para baixo;
+<code>!</code> afirma algo que você não verificou. Existe um uso legítimo para cada um, e ele sempre vem com
+comentário explicando por quê — nunca como primeira resposta. A tabela abaixo é a lista do que cada atalho custa,
+para a escolha ser consciente.</p>
+
+<div class="table-wrap">
+<table class="ref">
+<thead><tr><th>Atalho</th><th>O que ele faz</th><th>O que ele custa</th><th>Uso legítimo</th></tr></thead>
+<tbody>
+<tr><td><code>@ts-ignore</code></td><td>apaga o erro da linha seguinte</td><td>esconde também os erros que vierem depois</td><td>biblioteca com tipo errado, com comentário</td></tr>
+<tr><td><code>@ts-expect-error</code></td><td>exige que o erro exista</td><td>nada: se o erro sumir, ele avisa</td><td>teste que prova a recusa do compilador</td></tr>
+<tr><td><code>as any</code></td><td>desliga a conferência dali em diante</td><td>o <code>any</code> se espalha pela expressão</td><td>migração com tarefa para voltar</td></tr>
+<tr><td><code>!</code></td><td>afirma que não é nulo</td><td>a promessa não é verificada em lugar nenhum</td><td>quando você acabou de checar de outra forma</td></tr>
+<tr><td><code>as unknown as T</code></td><td>força qualquer tipo em qualquer tipo</td><td>duas mentiras em vez de uma</td><td>quase nunca: prefira validar</td></tr>
+</tbody>
+</table>
+</div>
+
+<p>Para consulta rápida, a tabela de bolso com os códigos que esta página explicou, na ordem em que costumam
+aparecer num projeto novo:</p>
+
+<div class="table-wrap">
+<table class="ref">
+<thead><tr><th>Código</th><th>O que significa</th><th>Conserto em uma linha</th></tr></thead>
+<tbody>
+<tr><td><code>TS2322</code></td><td>tipo não atribuível</td><td>converter o valor ou corrigir a anotação</td></tr>
+<tr><td><code>TS2345</code></td><td>argumento incompatível</td><td>ajustar o argumento ou o parâmetro</td></tr>
+<tr><td><code>TS2339</code></td><td>propriedade não existe</td><td>corrigir o nome ou acrescentar ao tipo</td></tr>
+<tr><td><code>TS7006</code></td><td>parâmetro com any implícito</td><td>anotar o parâmetro</td></tr>
+<tr><td><code>TS7031</code></td><td>desestruturação com any implícito</td><td>anotar a origem, não o campo</td></tr>
+<tr><td><code>TS18048</code></td><td>possivelmente <code>undefined</code></td><td><code>??</code> ou checagem</td></tr>
+<tr><td><code>TS18047</code></td><td>possivelmente <code>null</code></td><td>checar antes de usar</td></tr>
+<tr><td><code>TS2531</code></td><td>objeto possivelmente nulo</td><td>narrowing com <code>if</code></td></tr>
+<tr><td><code>TS2741</code></td><td>faltam campos no objeto</td><td>completar os campos ou <code>Partial</code></td></tr>
+<tr><td><code>TS2353</code></td><td>objeto com campo desconhecido</td><td>acrescentar o campo à interface</td></tr>
+<tr><td><code>TS2554</code></td><td>número de argumentos errado</td><td>ajustar a chamada</td></tr>
+<tr><td><code>TS2307</code></td><td>módulo não encontrado</td><td>corrigir o caminho ou instalar o pacote</td></tr>
+</tbody>
+</table>
+</div>
+
+<p>E a tabela de tradução, para o dia em que a frase em inglês embolar: ela diz o que a mensagem quer dizer e
+onde olhar primeiro, antes de qualquer busca na internet.</p>
+
+<div class="table-wrap">
+<table class="ref">
+<thead><tr><th>A mensagem diz</th><th>Leia assim</th><th>Primeiro lugar de olhar</th></tr></thead>
+<tbody>
+<tr><td>is not assignable to</td><td>chegou X, esperava Y</td><td>a anotação do lado esquerdo</td></tr>
+<tr><td>implicitly has an 'any' type</td><td>falta anotação</td><td>o parâmetro ou a lista que o alimenta</td></tr>
+<tr><td>does not exist on type</td><td>o tipo não conhece esse nome</td><td>a interface, não a linha do erro</td></tr>
+<tr><td>is possibly 'undefined'</td><td>pode não vir</td><td>a função que devolve o valor</td></tr>
+<tr><td>No overload matches this call</td><td>nenhuma assinatura aceita</td><td>a última sobrecarga listada</td></tr>
+<tr><td>is missing the following properties</td><td>faltam campos</td><td>o objeto literal</td></tr>
+<tr><td>Cannot find module</td><td>o caminho não resolve</td><td>o <code>import</code></td></tr>
+</tbody>
+</table>
+</div>
+
+<pre class="term">ana@notebook:~/loja$ npx tsc --noEmit
+main.ts:6:25 - error TS18048: 'desconto' is possibly 'undefined'.
+
+6 console.log(100 - 100 * desconto);
+                          ~~~~~~~
+
+Found 1 error in main.ts:6.
+
+ana@notebook:~/loja$ npx tsc --noEmit --pretty false
+main.ts(6,25): error TS18048: 'desconto' is possibly 'undefined'.
+
+ana@notebook:~/loja$ echo $?
+2
+
+ana@notebook:~/loja$ npx tsc --noEmit --pretty false
+ana@notebook:~/loja$ echo $?
+0
+</pre>
+<p>Repare no último bloco: depois do conserto, o comando não imprime nada e devolve <code>0</code>. É assim que
+o <code>tsc</code> comunica sucesso — pelo código de saída, não por mensagem. Em script de CI, é o
+<code>echo $?</code> que decide se o build passa, e é por isso que rodar o comando “só para ver” sem olhar o
+código de retorno engana tanta gente. O <code>--pretty false</code> no meio serve para quem precisa da saída em
+uma linha só, do jeito que ferramenta de log entende.</p>
+
+<h2>Resumo</h2>
+<p>Mensagem de compilador tem anatomia fixa: arquivo, linha, coluna, <code>error</code>, código e frase, e a frase
+sempre compara um tipo esperado com um tipo que chegou. Os quatro códigos que você vai ver toda semana são
+<code>TS2322</code> (atribuição), <code>TS2345</code> (argumento), <code>TS2339</code> (propriedade) e
+<code>TS7006</code> (parâmetro sem tipo); os de nulo — <code>TS2531</code>, <code>TS18047</code>,
+<code>TS18048</code> — só aparecem com <code>strictNullChecks</code> e se resolvem com <code>??</code> ou com
+checagem, nunca com <code>!</code>. Os de módulo (<code>TS2307</code>, <code>TS1484</code>,
+<code>TS1259</code>) são de caminho e de configuração, e os de sintaxe (<code>TS1005</code>,
+<code>TS1109</code>) apontam para o ponto onde o parser desistiu, que costuma ser uma linha depois da causa. Antes
+de calar qualquer erro, responda qual dos dois lados está errado — o valor ou o contrato — e conserte esse lado.
+Sucesso é silêncio: quando o <code>tsc</code> não imprime nada, ele conferiu tudo.</p>
+
+<div class="pager"></div>
+</div>
+</main>
+</div>
+
+<script src="assets/site.js"></script>
+</body>
+</html>

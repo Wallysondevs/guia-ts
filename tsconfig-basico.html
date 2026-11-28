@@ -1,0 +1,452 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>O tsconfig.json | Guia TypeScript</title>
+<meta name="description" content="O tsconfig.json explicado: criar com tsc --init, target, module, strict, outDir, include e extends, ler a configuração com --showConfig e evitar os erros clássicos.">
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="assets/style.css">
+<script>(function(){try{var t=localStorage.getItem("tema");if(t)document.documentElement.setAttribute("data-theme",t);}catch(e){}})();</script>
+</head>
+<body>
+<div class="layout">
+<nav class="sidebar" id="sidebar" aria-label="Tópicos"></nav>
+<main class="main">
+<div class="content">
+<div class="pager"></div>
+
+<h1>O <span class="hl">tsconfig.json</span></h1>
+<p class="intro">Na aula anterior todas as decisões iam na linha de comando: o alvo, a pasta de saída, o rigor.
+Digitar isso toda vez é inviável, e é aí que entra o <code>tsconfig.json</code>: um arquivo só, na raiz do
+projeto da Ana, que diz ao compilador o que compilar, como compilar e com quanto rigor. Ele também governa o
+que o editor mostra em vermelho — o mesmo arquivo, os mesmos avisos. Nesta aula você cria o da loja do zero,
+entende as cinco opções que decidem quase tudo e aprende a descobrir o que o compilador realmente leu.</p>
+
+<div class="note">
+<strong>Você vai aprender</strong>
+<ul>
+  <li>O que é o <code>tsconfig.json</code> e por que ele aceita comentários.</li>
+  <li>Como criar um com <code>tsc --init</code> e o que ele escreve por padrão.</li>
+  <li>As opções que decidem o build: <code>target</code>, <code>module</code>, <code>strict</code>, <code>outDir</code>, <code>rootDir</code>.</li>
+  <li>Como dizer quais arquivos entram com <code>include</code>, <code>exclude</code> e <code>files</code>.</li>
+  <li>Como compartilhar configuração com <code>extends</code>.</li>
+  <li>Como descobrir a configuração resolvida com <code>tsc --showConfig</code>.</li>
+</ul>
+</div>
+
+<h2>1. O que é o tsconfig.json, e por que ele aceita comentários</h2>
+<p>O <code>tsconfig.json</code> é a configuração do projeto TypeScript. Ele fica na raiz da pasta e responde a
+três perguntas: quais arquivos fazem parte do projeto, com quais opções eles são compilados e onde o
+resultado é gravado. Quando você roda <code>npx tsc</code> sem argumentos, é ele que o compilador procura,
+subindo a árvore de pastas até encontrar um.</p>
+<p>Apesar do nome, ele não é JSON puro: aceita comentários <code>//</code> e <code>/* */</code> e vírgula
+sobrando no último item. Essa licença é proposital, porque configuração sem comentário envelhece mal: daqui a
+seis meses ninguém lembra por que o <code>esModuleInterop</code> está ligado. O arquivo gerado pelo
+<code>tsc --init</code> vem cheio de comentários explicando cada opção — é a melhor documentação que existe
+sobre ele.</p>
+<p>Se o arquivo não existir, o <code>tsc</code> não sabe o que compilar e imprime a ajuda. Se existir mas
+tiver erro de sintaxe, ele reclama do arquivo antes de qualquer coisa. Vale saber que existe também o
+<code>jsconfig.json</code>, com o mesmo formato, usado em projetos só de JavaScript para dar ao editor a mesma
+inteligência.</p>
+
+<h2>2. Criando com tsc --init</h2>
+<p>O comando <code>npx tsc --init</code> cria o arquivo com um conjunto de opções razoáveis e todo o resto
+comentado. É melhor que copiar de um tutorial: além de vir da própria ferramenta, ele explica cada opção em
+comentário e mostra o valor padrão. A Ana rodou na raiz de <code>/home/ana/loja</code> e ajustou três linhas
+depois.</p>
+<p>O que vem ativo por padrão: alvo <code>es2016</code>, módulo <code>commonjs</code>, <code>strict</code>
+ligado, <code>esModuleInterop</code>, <code>skipLibCheck</code> e
+<code>forceConsistentCasingInFileNames</code>. É uma base decente: já inclui o rigor que interessa e evita duas
+armadilhas comuns (import de CommonJS e diferença de maiúsculas entre Windows e Linux).</p>
+<p>O que quase sempre precisa de ajuste no projeto da loja: <code>outDir</code> para <code>dist</code>,
+<code>rootDir</code> para <code>src</code> e, em projetos modernos, <code>target</code> mais alto. Sem esses
+ajustes, o <code>.js</code> gerado cai ao lado do <code>.ts</code> e a pasta de código vira uma mistura de
+fonte e resultado.</p>
+<p>Uma linha que quase ninguém põe e que ajuda muito é a <code>"$schema"</code>, apontando para
+<code>https://json.schemastore.org/tsconfig</code>. Ela não muda nada na compilação: serve para o editor saber
+o nome e os valores válidos de cada opção, mostrar a documentação ao passar o mouse e sublinhar um
+<code>"target": "ES92"</code> digitado errado. Com o schema, o arquivo deixa de ser texto solto e passa a ter
+autocompletar.</p>
+
+<pre class="term">$ npx tsc --init
+
+Created a new tsconfig.json with:
+
+  target: es2016
+  module: commonjs
+  strict: true
+  esModuleInterop: true
+  skipLibCheck: true
+  forceConsistentCasingInFileNames: true
+
+You can learn more at https://aka.ms/tsconfig
+</pre>
+<p>Essa saída não é o conteúdo do arquivo: é um resumo das opções que ficaram ativas. O arquivo em si tem
+umas duzentas linhas, a maioria comentada, com a explicação de cada opção. Ler inteiro uma vez é um bom
+investimento — é o catálogo completo do que o compilador sabe fazer.</p>
+
+<h2>3. As cinco opções que decidem o build</h2>
+<p>De todas as opções, cinco resolvem noventa por cento dos casos. <code>target</code> escolhe a versão do
+JavaScript emitido; <code>module</code> escolhe o formato dos módulos; <code>strict</code> liga o pacote de
+conferências rígidas; <code>outDir</code> define a pasta de saída; <code>rootDir</code> define onde a árvore
+de origem começa. Com essas cinco bem escolhidas, o build fica previsível.</p>
+<p>O valor de <code>target</code> costuma seguir os navegadores que o produto suporta: <code>ES2020</code> é
+uma escolha segura hoje, e <code>ES2022</code> é o que o Node LTS entende sem reescrever nada. Já
+<code>module</code> depende de quem vai carregar o código: <code>commonjs</code> para Node antigo,
+<code>node16</code> ou <code>nodenext</code> para projetos modernos, <code>esnext</code> quando um empacotador
+como Vite ou webpack cuida do resto.</p>
+<p>Repare que essas opções conversam entre si. Um <code>module</code> moderno com um <code>target</code>
+antigo gera combinação estranha, e o compilador até avisa. A regra prática é começar do ambiente de execução —
+navegador ou Node, qual versão — e escolher as opções que descrevem esse ambiente, não o contrário.</p>
+<p>Há um caso em que nem <code>outDir</code> nem <code>rootDir</code> entram na conversa: quando quem gera o
+JavaScript é outro programa, como Vite, Next ou esbuild. Nesses projetos o <code>tsconfig.json</code> não serve para emitir nada, e sim
+para conferir; por isso ele vem com <code>"noEmit": true</code> e <code>"isolatedModules": true</code>. Se
+você acrescentar <code>outDir</code> num projeto desses, ganha uma pasta <code>dist</code> que ninguém usa e
+confusão sobre qual arquivo está rodando na tela.</p>
+
+<h2>4. target e lib: para qual mundo você compila</h2>
+<p><code>target</code> decide a sintaxe do JavaScript emitido. <code>lib</code> decide quais APIs o
+compilador finge que existem. São coisas diferentes: uma arrow function é sintaxe; <code>Promise</code>,
+<code>Map</code> e <code>fetch</code> são APIs de biblioteca. Com <code>target</code> baixo e
+<code>lib</code> padrão, o compilador pode reclamar que <code>Promise</code> não existe — mesmo que o Node
+moderno tenha.</p>
+<p>O caso clássico é o código de navegador compilado para Node: sem <code>"lib": ["ES2022", "DOM"]</code>, o
+compilador não conhece <code>document</code> nem <code>fetch</code>; num projeto de servidor, incluir
+<code>DOM</code> faz o compilador aceitar <code>window</code> e o programa quebrar em execução. A lista de
+<code>lib</code> é a declaração de qual mundo o seu código vai habitar.</p>
+<p>Na prática, o valor padrão de <code>lib</code> acompanha o <code>target</code> e resolve a maioria dos
+casos. Você vai mexer nele quando o projeto rodar em dois ambientes (teste no Node, produção no navegador) ou
+quando usar uma API muito nova e quiser o tipo dela antes do alvo.</p>
+
+<h2>5. module: como os arquivos conversam</h2>
+<p><code>module</code> define o formato do <code>import</code>/<code>export</code> no arquivo emitido:
+<code>commonjs</code> vira <code>require</code>, <code>esnext</code> mantém
+<code>import</code>. O TypeScript compila os dois, e o erro mais comum não está no código, e sim na combinação:
+um <code>import</code> moderno emitido como CommonJS e carregado por um runtime que espera ESM dá erro de
+“Cannot use import statement outside a module”.</p>
+<p>Junto com <code>module</code> vem <code>moduleResolution</code>, que decide como o compilador procura o
+arquivo quando você escreve <code>import './carrinho'</code>. <code>node</code> procura como o Node antigo,
+<code>node16</code>/<code>nodenext</code> seguem as regras novas, <code>bundler</code> imita o que Vite e
+webpack fazem. Escolha o que corresponde a quem executa o código.</p>
+<p>Para o projeto da Ana, que roda no Node, a dupla <code>"module": "nodenext"</code> com
+<code>"moduleResolution": "nodenext"</code> é a mais fiel ao runtime. Ela exige extensão explícita em alguns
+casos e é mais chata de acertar do que <code>commonjs</code> — mas compila para o que realmente vai rodar, o
+que evita surpresa na hora do deploy.</p>
+
+<h2>6. strict: o pacote de rigor</h2>
+<p><code>"strict": true</code> liga sete ou oito conferências de uma vez, entre elas
+<code>noImplicitAny</code>, <code>strictNullChecks</code>, <code>strictFunctionTypes</code>,
+<code>strictPropertyInitialization</code> e <code>alwaysStrict</code>. É a linha mais importante do arquivo,
+porque é ela que transforma o TypeScript de “anotação decorativa” em “conferência que pega bug”.</p>
+<p>A mais sentida é <code>strictNullChecks</code>: sem ela, <code>null</code> e <code>undefined</code> cabem
+em qualquer tipo, e o compilador deixa passar aquele <code>nomeCliente()</code> que devolve nada. Com ela,
+<code>null</code> só entra onde o tipo diz <code>| null</code>, e o código que usa o valor precisa conferir
+antes. É desconfortável por uma tarde e indispensável pelo resto da vida do projeto.</p>
+<p>Com <code>strictNullChecks</code> ligado, o compilador passa a exigir a conferência antes do uso: um
+<code>if (cliente)</code>, um valor padrão com <code>??</code> ou um <code>?.</code> no acesso. O atalho
+<code>!</code> — <code>cliente!.nome</code> — silencia o aviso sem provar nada, e é a válvula que se usa
+quando você sabe mais que o compilador. Saber mais que ele é raro; o <code>!</code> deveria ser exceção, não
+hábito.</p>
+<p>Ligar <code>strict</code> num projeto antigo produz uma lista longa de erros de uma vez. A estratégia que
+funciona é ligar as opções individualmente, uma por semana, começando por <code>noImplicitAny</code>. O que
+não funciona é desligar o pacote inteiro para o barulho sumir: você perde exatamente a informação que veio
+buscar.</p>
+
+<h2>7. include, exclude e files</h2>
+<p>Sem nada declarado, o compilador pega todos os <code>.ts</code> da pasta do <code>tsconfig.json</code> e das
+subpastas, ignorando <code>node_modules</code> e a pasta de saída. Na maioria dos projetos isso basta. Você
+mexe nisso quando quer restringir: <code>"include": ["src"]</code> limita a compilação ao código-fonte e deixa
+scripts soltos de fora.</p>
+<p><code>exclude</code> remove do conjunto que o <code>include</code> montou — e não o contrário. Um erro
+comum é colocar <code>"exclude": ["dist"]</code> achando que isso impede a saída de ser recompilada; quando
+você declara <code>exclude</code>, a lista padrão é substituída, e aí <code>node_modules</code> pode entrar. O
+caminho seguro é sempre declarar os dois explicitamente.</p>
+<p>Os valores de <code>include</code> aceitam curinga: <code>"src/**/*.ts"</code> pega todos os
+<code>.ts</code> de <code>src</code> em qualquer subpasta. O <code>**</code> representa “qualquer nível de
+pasta” e o <code>*</code>, “qualquer nome”. Vale lembrar que <code>exclude</code> filtra só o que entra pela
+busca: um arquivo importado por outro continua no projeto, mesmo que esteja na lista de exclusão.</p>
+<p><code>files</code> é a lista fechada: só os arquivos citados entram, sem busca em pasta nenhuma. Serve para
+projeto minúsculo ou para um tsconfig especial que compila um único arquivo, como o de script de build. Os
+imports continuam sendo seguidos, então raramente é necessário listar tudo à mão.</p>
+
+<div class="table-wrap">
+<table class="ref">
+<thead><tr><th>Opção</th><th>Valor comum</th><th>O que muda</th></tr></thead>
+<tbody>
+<tr><td><code>target</code></td><td><code>"ES2022"</code></td><td>a sintaxe do JavaScript emitido</td></tr>
+<tr><td><code>module</code></td><td><code>"nodenext"</code> ou <code>"esnext"</code></td><td>o formato dos <code>import</code></td></tr>
+<tr><td><code>strict</code></td><td><code>true</code></td><td>liga o pacote de conferências rígidas</td></tr>
+<tr><td><code>outDir</code></td><td><code>"./dist"</code></td><td>onde a saída é gravada</td></tr>
+<tr><td><code>rootDir</code></td><td><code>"./src"</code></td><td>onde a árvore de origem começa</td></tr>
+<tr><td><code>lib</code></td><td><code>["ES2022", "DOM"]</code></td><td>quais APIs o compilador conhece</td></tr>
+<tr><td><code>include</code></td><td><code>["src"]</code></td><td>quais arquivos entram no projeto</td></tr>
+<tr><td><code>noEmit</code></td><td><code>true</code></td><td>só confere, não grava (quem emite é outro)</td></tr>
+</tbody>
+</table>
+</div>
+
+<h2>8. extends: configuração compartilhada</h2>
+<p><code>extends</code> faz um <code>tsconfig.json</code> herdar de outro. O caso mais comum é ter um
+<code>tsconfig.base.json</code> com as decisões do time — <code>strict</code>, <code>target</code>,
+<code>moduleResolution</code> — e um <code>tsconfig.json</code> curto em cada pacote dizendo só o que muda,
+como <code>outDir</code> e <code>include</code>.</p>
+<p>A herança é profunda nas opções e substituída nas listas: se o base diz <code>target</code>
+<code>ES2020</code> e o filho diz <code>ES2022</code>, vale o filho; se o base declara <code>include</code>, o
+filho que declara <code>include</code> troca a lista inteira, não soma. Entender isso evita aquele build que
+“só pegou metade dos arquivos”.</p>
+<p>Existe um atalho pronto: os pacotes <code>@tsconfig/…</code> publicados no npm, como
+<code>@tsconfig/node22</code> ou <code>@tsconfig/strictest</code>. Em vez de escrever as quinze opções que um
+Node 22 pede, você herda delas: <code>"extends": "@tsconfig/node22/tsconfig.json"</code>. É configuração
+mantida por quem acompanha as versões, e você fica só com o que é do seu projeto.</p>
+<p>Desde a versão 5 do compilador, <code>extends</code> aceita uma lista, o que permite compor: herdar do
+base do time e de um base de Node, nessa ordem. A ordem importa — o último vence. Em projeto pequeno, como o
+da Ana, um arquivo só resolve; em monorepo, <code>extends</code> é o que impede vinte configurações
+divergentes.</p>
+
+<h2>9. Erros de configuração que custam uma tarde</h2>
+<p>O primeiro é o arquivo que não é compilado. Sintoma: você criou <code>src/relatorio.ts</code>, o
+<code>tsc</code> não reclama de nada e nenhum <code>.js</code> aparece. Quase sempre é <code>include</code>
+apontando para a pasta errada, ou um <code>files</code> fechado que não lista o arquivo novo.</p>
+<p>O segundo é a saída dentro da origem. Com <code>outDir</code> apontando para <code>src</code>, ou com
+<code>include</code> pegando <code>dist</code>, o compilador passa a compilar o que ele mesmo gerou, e o erro
+clássico <code>TS5055</code> aparece: “Cannot write file … because it would overwrite input file”. O conserto
+é separar as pastas e declarar <code>exclude</code>.</p>
+<p>O terceiro é o <code>strict</code> que “desligou sozinho”. Geralmente existe mais de um
+<code>tsconfig.json</code> — um na raiz, outro em <code>src</code> — e o compilador pegou o mais próximo.
+Onde há mais de um, vale rodar <code>--showConfig</code> e ver qual foi lido.</p>
+
+<h2>10. A configuração resolvida e o editor</h2>
+<p><code>npx tsc --showConfig</code> imprime a configuração final, já com heranças aplicadas e padrões
+preenchidos. É a resposta para “o que o compilador realmente usou”. A diferença entre o arquivo que você
+escreveu e essa saída explica quase toda inconsistência de build: um <code>extends</code> que você esqueceu,
+um alvo padrão que entrou no lugar do que você achava que tinha posto.</p>
+<p>O mesmo arquivo governa o editor. O VS Code procura o <code>tsconfig.json</code> mais próximo do arquivo
+aberto e usa as opções dele para pintar erros, sugerir tipos e calcular imports. Quando o editor e o terminal
+discordam, a causa costuma ser essa: o editor pegou o <code>tsconfig</code> de outra pasta, ou está usando a
+versão embutida de TypeScript.</p>
+<p>Projeto grande costuma ter mais de uma configuração, e a opção <code>-p</code> escolhe qual usar:
+<code>npx tsc -p tsconfig.build.json</code>. É comum existir um <code>tsconfig.json</code> para o editor, com
+todas as pastas e sem emitir, e um <code>tsconfig.build.json</code> que estende o primeiro e liga
+<code>outDir</code>, <code>declaration</code> e <code>exclude</code> dos testes. O script de build aponta para
+o segundo; a vida no editor continua no primeiro.</p>
+<p>Com o <code>tsconfig.json</code> da loja pronto, o comando volta a ser só <code>npx tsc</code> e passa a
+fazer a coisa certa em qualquer máquina. É o último tijolo do nível 1 de configuração: a partir daqui, o
+assunto deixa de ser instalar e passa a ser tipos de verdade, começando pelos primitivos.</p>
+
+<pre class="term">$ npx tsc --showConfig
+{
+    "compilerOptions": {
+        "target": "es2022",
+        "module": "nodenext",
+        "strict": true,
+        "outDir": "./dist",
+        "rootDir": "./src",
+        "esModuleInterop": true,
+        "skipLibCheck": true
+    },
+    "include": ["src"],
+    "exclude": ["node_modules", "dist"]
+}
+</pre>
+<p>Repare que a saída já está com as chaves que o compilador entendeu, sem comentário e sem herança
+pendente. Quando o resultado não bate com o que você escreveu, o problema está no caminho até aqui — e não no
+código que você está tentando compilar.</p>
+
+<div class="tryts" data-goal="rodou:Cliente: Café" data-strict="false">
+  <p class="try-task">Esta caixa roda com <code>strict</code> desligado, como um tsconfig antigo: a função
+  promete texto, devolve <code>null</code> e o compilador não diz nada. Troque o <code>null</code> por um
+  nome e veja quanta coisa passava batido.</p>
+<pre class="ts">function nomeCliente(): string {
+  return null;
+}
+
+console.log('Cliente: ' + nomeCliente());
+</pre>
+<pre class="out">
+diagnósticos
+  nenhum — compila sem erro
+js emitido
+  function nomeCliente() {
+      return null;
+  }
+  console.log('Cliente: ' + nomeCliente());
+rodou
+  Cliente: null
+</pre>
+<pre class="solucao">function nomeCliente(): string {
+  return 'Café';
+}
+
+console.log('Cliente: ' + nomeCliente());
+</pre>
+</div>
+
+<div class="tryts" data-goal="ok:;;rodou:Cliente: Café">
+  <p class="try-task">O mesmo código, agora com o <code>strict</code> que o <code>tsc --init</code> liga por
+  padrão. O compilador recusa o <code>null</code> com <code>TS2322</code>: corrija a função e deixe o painel
+  limpo.</p>
+<pre class="ts">function nomeCliente(): string {
+  return null;
+}
+
+console.log('Cliente: ' + nomeCliente());
+</pre>
+<pre class="out">
+diagnósticos
+  TS2322 · linha 2, coluna 3 · Type 'null' is not assignable to type 'string'.
+js emitido
+  "use strict";
+  function nomeCliente() {
+      return null;
+  }
+  console.log('Cliente: ' + nomeCliente());
+rodou
+  Cliente: null
+</pre>
+<pre class="solucao">function nomeCliente(): string {
+  return 'Café';
+}
+
+console.log('Cliente: ' + nomeCliente());
+</pre>
+</div>
+
+<div class="tryts" data-goal="nao:TS7006;;rodou:23.5" data-strict="false">
+  <p class="try-task">De novo com <code>strict</code> desligado: o parâmetro sem tipo não gera
+  <code>TS7006</code> e o preço em texto entra na conta. Conserte o array e anote o parâmetro como
+  <code>number[]</code>.</p>
+<pre class="ts">function total(precos) {
+  return precos.reduce((soma, preco) =&gt; soma + preco, 0);
+}
+
+console.log(total([4.5, '7', 12]));
+</pre>
+<pre class="out">
+diagnósticos
+  nenhum — compila sem erro
+js emitido
+  function total(precos) {
+      return precos.reduce((soma, preco) =&gt; soma + preco, 0);
+  }
+  console.log(total([4.5, '7', 12]));
+rodou
+  4.5712
+</pre>
+<pre class="solucao">function total(precos: number[]) {
+  return precos.reduce((soma, preco) =&gt; soma + preco, 0);
+}
+
+console.log(total([4.5, 7, 12]));
+</pre>
+</div>
+
+<dl class="anatomy">
+<dt>{ … }</dt>
+<dd>O objeto raiz. Aceita comentário e vírgula sobrando, porque o arquivo é lido como JSON com
+comentários.</dd>
+<dt>"compilerOptions"</dt>
+<dd>O bloco onde ficam as opções de compilação: <code>target</code>, <code>module</code>,
+<code>strict</code>, <code>outDir</code> e companhia.</dd>
+<dt>"target": "ES2022"</dt>
+<dd>A sintaxe do JavaScript emitido. Alvo baixo reescreve <code>const</code> em <code>var</code>.</dd>
+<dt>"strict": true</dt>
+<dd>O pacote de conferências rígidas, incluindo <code>noImplicitAny</code> e
+<code>strictNullChecks</code>.</dd>
+<dt>"include": ["src"]</dt>
+<dd>Os arquivos que fazem parte do projeto. Sem isso, tudo o que é <code>.ts</code> abaixo da pasta
+entra.</dd>
+<dt>"extends": "./base.json"</dt>
+<dd>Herda outro arquivo de configuração. O filho sobrescreve o pai opção por opção.</dd>
+</dl>
+
+<div class="cenario">
+<p class="cen-titulo">O arquivo existia e o compilador não via</p>
+<p>A Ana criou <code>src/relatorio.ts</code> e rodou <code>npx tsc</code>: nada aconteceu, nem erro nem
+arquivo. O <code>tsconfig.json</code> tinha <code>"files": ["src/main.ts"]</code>, herdado de um exemplo
+antigo, e a lista fechada excluía o arquivo novo. O conserto foi trocar por
+<code>"include": ["src"]</code>. <code>--showConfig</code> mostrou o problema em uma tela.</p>
+</div>
+
+<div class="cenario">
+<p class="cen-titulo">A saída caiu dentro da pasta do código</p>
+<p>Com <code>"outDir": "./src"</code>, cada compilação gravava o <code>.js</code> junto do
+<code>.ts</code> — e a seguinte lia os dois, gerando <code>TS5055</code> (“would overwrite input file”). A
+correção foi apontar <code>outDir</code> para <code>./dist</code>, acrescentar <code>dist</code> ao
+<code>exclude</code> e apagar os arquivos gerados que estavam no lugar errado.</p>
+</div>
+
+<div class="cenario">
+<p class="cen-titulo">O editor parou de avisar sobre null</p>
+<p>O terminal acusava o problema, o VS Code não. Havia dois <code>tsconfig.json</code> na árvore, e o editor
+estava lendo o da pasta acima — sem <code>strict</code>. Apagar o arquivo duplicado e reabrir a pasta resolveu.
+Quando editor e terminal discordam, o primeiro suspeito é sempre qual configuração cada um carregou.</p>
+</div>
+
+<div class="table-wrap">
+<table class="ref">
+<thead><tr><th>Sintoma</th><th>Causa provável</th><th>Conserto</th></tr></thead>
+<tbody>
+<tr><td>nada é compilado</td><td><code>include</code> ou <code>files</code> errados</td><td>conferir com <code>--showConfig</code></td></tr>
+<tr><td><code>TS5055</code></td><td>saída dentro da origem</td><td>separar <code>outDir</code> e excluir <code>dist</code></td></tr>
+<tr><td><code>node_modules</code> compilado</td><td><code>exclude</code> declarado sem ele</td><td>listar <code>node_modules</code> também</td></tr>
+<tr><td>editor e terminal discordam</td><td>dois <code>tsconfig.json</code> ou versão diferente</td><td>um arquivo só e versão do workspace</td></tr>
+<tr><td>erro de JSON</td><td>chave sem aspas ou comentário inválido</td><td>usar <code>//</code> e conferir vírgulas</td></tr>
+</tbody>
+</table>
+</div>
+
+<div class="exercise">
+<p class="ex-titulo">Complete o tsconfig da loja</p>
+<div class="ex-code">{
+  "compilerOptions": {
+    "target": "ES2022",
+    "module": <input data-answer="&quot;nodenext&quot;|&quot;commonjs&quot;|&quot;esnext&quot;">,
+    "strict": <input data-answer="true">,
+    "outDir": <input data-answer="&quot;./dist&quot;">,
+    "rootDir": <input data-answer="&quot;./src&quot;">
+  },
+  "include": ["src"],
+  "exclude": ["node_modules", <input data-answer="&quot;dist&quot;">]
+}</div>
+<p class="ex-dica">Dica: <code>strict</code> é booleano e vai sem aspas; os caminhos e o nome do módulo vão
+entre aspas. A pasta de saída precisa aparecer também no <code>exclude</code>, para não ser recompilada.</p>
+</div>
+
+<div class="mc" data-answer="1"><p class="mc-q">1. Qual opção liga o conjunto de conferências rígidas de uma
+vez?</p>
+<label><input type="radio" name="q1"> <code>"strict": true</code></label>
+<label><input type="radio" name="q1"> <code>"noEmit": true</code></label>
+<label><input type="radio" name="q1"> <code>"outDir": "./dist"</code></label>
+</div>
+<div class="mc" data-answer="3"><p class="mc-q">2. O que <code>npx tsc --showConfig</code> faz?</p>
+<label><input type="radio" name="q1b"> cria um <code>tsconfig.json</code> novo</label>
+<label><input type="radio" name="q1b"> abre a documentação de cada opção</label>
+<label><input type="radio" name="q1b"> mostra a configuração final, com heranças aplicadas</label>
+</div>
+<div class="mc" data-answer="2"><p class="mc-q">3. Para que serve o <code>"extends"</code> no
+<code>tsconfig.json</code>?</p>
+<label><input type="radio" name="q1c"> para estender o compilador com plugins</label>
+<label><input type="radio" name="q1c"> para herdar opções de outro arquivo de configuração</label>
+<label><input type="radio" name="q1c"> para incluir mais arquivos no projeto</label>
+</div>
+
+<h2>Resumo</h2>
+<p>O <code>tsconfig.json</code> é a configuração do projeto: diz o que compilar, como e para onde. Ele aceita
+comentários, é criado com <code>npx tsc --init</code> e já vem com <code>strict</code> ligado. As opções que
+decidem o build são poucas — <code>target</code> (sintaxe emitida), <code>module</code> (formato dos imports),
+<code>strict</code> (rigor), <code>outDir</code> (saída) e <code>rootDir</code> (origem) —, e
+<code>include</code>/<code>exclude</code> definem o conjunto de arquivos. <code>extends</code> compartilha
+configuração entre pacotes, e <code>tsc --showConfig</code> mostra a configuração resolvida, que é a única
+verdade. O mesmo arquivo governa o editor, e é por isso que editor e terminal discordam quando há dois
+arquivos na árvore. Com o tsconfig pronto, o projeto da Ana está montado: Node, TypeScript, primeiro arquivo,
+build e configuração. O próximo passo é dar tipos ao código de verdade, começando pelos primitivos.</p>
+
+<div class="pager"></div>
+</div>
+</main>
+</div>
+
+<script src="assets/site.js"></script>
+</body>
+</html>

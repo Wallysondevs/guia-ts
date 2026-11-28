@@ -1,0 +1,482 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>import e export | Guia TypeScript</title>
+<meta name="description" content="import e export no TypeScript: dividir a loja da Ana em arquivos, export nomeado e default, caminhos de import, o que sai no JavaScript e os erros TS2307 e TS2305.">
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="assets/style.css">
+<script>(function(){try{var t=localStorage.getItem("tema");if(t)document.documentElement.setAttribute("data-theme",t);}catch(e){}})();</script>
+</head>
+<body>
+<div class="layout">
+<nav class="sidebar" id="sidebar" aria-label="Tópicos"></nav>
+<main class="main">
+<div class="content">
+<div class="pager"></div>
+
+<h1>import e <span class="hl">export</span></h1>
+<p class="intro">A loja da Ana começou com um arquivo só: o <code>main.ts</code>, com um preço e uma conta de
+desconto. Dois anos depois ele tem quatrocentas linhas, guarda a tabela de preços, controla o estoque, monta
+o pedido e formata o recibo. Nada quebrou — o que ficou caro foi mexer. Esta aula é sobre a divisão desse
+arquivo em módulos: a porta de saída que cada um oferece (<code>export</code>) e a porta de entrada por onde
+os outros pedem o que precisam (<code>import</code>). O TypeScript não inventou isso, mas é ele que confere
+as duas pontas, e é por isso que a divisão deixa de ser uma promessa e vira contrato.</p>
+
+<div class="note">
+<strong>Você vai aprender</strong>
+<ul>
+  <li>Quando um arquivo vira módulo, e por que isso muda o escopo dos nomes.</li>
+  <li>As formas de <code>export</code> e as formas de <code>import</code>, com o nome certo de cada uma.</li>
+  <li>O que é um caminho relativo e o que é um caminho de pacote, e como o compilador resolve cada um.</li>
+  <li>O que sai no JavaScript emitido em cada formato de módulo — ESM e CommonJS.</li>
+  <li>Como ler <code>TS2307</code> e <code>TS2305</code> sem decorar mensagem nenhuma.</li>
+  <li>A fronteira tipada: o que o módulo promete é o que quem importa recebe.</li>
+</ul>
+</div>
+
+<h2>1. Um arquivo só deixa de dar conta</h2>
+<p>Existe um momento previsível na vida de todo projeto pequeno: o arquivo que era a solução vira o
+problema. Na loja da Ana isso aconteceu quando ela abriu o <code>main.ts</code> para mudar a taxa do café e
+precisou atravessar a formatação do recibo, o controle de estoque e a montagem do pedido antes de chegar na
+linha certa. O código continuava funcionando; o trabalho de mexer nele é que tinha ficado caro. Três
+sintomas, sempre os mesmos: nomes que brigam entre si, funções que ninguém sabe de quem são, e duas pessoas
+que não conseguem editar o mesmo arquivo ao mesmo tempo.</p>
+<p>A saída não tem nada de TypeScript: dividir o arquivo. O TypeScript só cria regras para a divisão. Cada
+arquivo passa a ser uma unidade com duas portas — uma de saída, por onde mostra o que oferece
+(<code>export</code>), e uma de entrada, por onde pede o que precisa (<code>import</code>). Tudo o que não
+está na porta de saída fica do lado de dentro: invisível para os outros arquivos, livre para mudar sem
+avisar ninguém.</p>
+<p>Tem um detalhe que confunde todo mundo no começo. No TypeScript, um arquivo só passa a ser módulo quando
+tem um <code>import</code> ou um <code>export</code> no nível de cima. Sem nenhum dos dois ele é um
+<em>script</em>, e tudo o que declara vai para o escopo global. Dois arquivos assim, cada um com o seu
+<code>const total</code>, brigam mesmo sem se conhecer: carregados juntos, o segundo tropeça no primeiro com
+<code>TS2451</code>, “Cannot redeclare block-scoped variable”. Acrescentar um <code>export</code> no fim de
+cada arquivo resolve de uma vez — cada um ganha escopo próprio e o nome <code>total</code> pode existir em
+dez arquivos diferentes.</p>
+<p>A proposta da Ana foi esta: <code>precos.ts</code> com a tabela e o cálculo de desconto,
+<code>estoque.ts</code> com as quantidades, <code>pedidos.ts</code> com o que o cliente levou e
+<code>index.ts</code> como a porta única para o resto do sistema. A regra dela: se você não resume o arquivo em uma linha, ele ainda tem responsabilidade demais.</p>
+
+<h2>2. export: a porta de saída</h2>
+<p>Exportar é registrar um nome na superfície pública do arquivo. Há duas maneiras de fazer isso e elas dão
+no mesmo. A primeira é marcar a declaração: <code>export const taxa = 0.1</code>,
+<code>export function comDesconto(...)</code>, <code>export interface Produto { ... }</code>. A segunda é
+escrever tudo no fim, numa lista: <code>export { taxa, comDesconto }</code>. A lista tem uma vantagem
+prática: você olha o fim do arquivo e vê a API dele inteira, como um sumário.</p>
+<p>O que o <code>export</code> não faz é copiar o valor. Quem importa recebe uma ligação viva para o mesmo
+nome: se o módulo muda a variável exportada, quem importou vê o valor novo, porque é o mesmo lugar da
+memória. Isso só vale para <code>let</code> e para objetos; <code>const</code> não muda mesmo. Guarde a
+consequência: exportar não é fotografar, é apontar.</p>
+<p>Privacidade, aqui, é a ausência da palavra. Uma função sem <code>export</code> é interna, e nenhum outro
+arquivo consegue alcançá-la, mesmo sabendo o nome. Isso muda a forma de refatorar: você pode renomear,
+apagar e reescrever o que é interno sem medo, porque o compilador não vai encontrar nenhum outro arquivo
+usando aquilo. O que está exportado, ao contrário, é promessa pública — e mudar uma promessa quebra quem
+confiou nela.</p>
+<p>Duas variantes completam o quadro. <code>export { taxa as TAXA_PADRAO }</code> publica o nome com outro
+rótulo, o que serve para deixar o nome interno curto e o público descritivo. E <code>export default</code>
+publica <em>um</em> valor principal, que quem importa pode chamar como quiser. O resto desta aula usa
+exportação nomeada, que é a que o time da Ana padronizou: nome igual dos dois lados é uma coisa a menos para
+lembrar.</p>
+
+<dl class="anatomy">
+<dt>export const taxa = 0.1;</dt>
+<dd>A forma mais direta: marcação na própria declaração. Vale para <code>const</code>, <code>let</code>,
+<code>function</code>, <code>class</code> e, no caso dos tipos, para <code>interface</code> e
+<code>type</code>.</dd>
+<dt>export { taxa, comDesconto };</dt>
+<dd>A lista no fim do arquivo. Não muda o comportamento de nada; serve para o leitor ver a API inteira de
+uma vez, como um índice.</dd>
+<dt>export { taxa as TAXA_PADRAO };</dt>
+<dd>Publica com outro nome. O nome da esquerda é o de dentro do arquivo, o da direita é o que os outros
+arquivos enxergam.</dd>
+<dt>export default function formatar(...)</dt>
+<dd>Publica um valor principal, importado sem chaves e com o nome que o importador escolher. Só um por
+arquivo, e sem verificação de nome do outro lado.</dd>
+<dt>export type { Produto };</dt>
+<dd>Publica só o tipo, sem valor nenhum. Some do JavaScript emitido; o arquivo pelo qual ele é importado
+nunca vira dependência de execução.</dd>
+<dt>export * from './precos';</dt>
+<dd>Reexporta tudo o que o outro módulo exporta, sem passar por variável local. É a peça de que se faz o
+<code>index.ts</code> de uma pasta.</dd>
+</dl>
+
+<h2>3. import: a porta de entrada</h2>
+<p>Do outro lado, o <code>import</code> diz o que o arquivo precisa e de onde vem. A forma com chaves,
+<code>import { taxa, comDesconto } from './precos'</code>, pede exportações nomeadas, e o nome tem de bater
+letra por letra. A forma sem chaves, <code>import formatar from './formato'</code>, pede a exportação
+padrão, e aí o nome é escolha de quem importa — pode ser <code>formatar</code>, <code>formatarRecibo</code>
+ou <code>fmt</code>, tanto faz. Trocar uma forma pela outra é o erro de módulo mais comum de todos, e o
+compilador responde na hora: <code>TS2614</code> quando você usa chaves para pegar um default,
+<code>TS1192</code> quando pega um default que não existe.</p>
+<p>Para renomear na entrada existe o <code>as</code>: <code>import { taxa as TAXA_PADRAO }</code>. Serve para resolver colisão de nomes e para deixar claro no arquivo que aquele número é a taxa padrão. Existe também <code>import * as precos from
+'./precos'</code>, que traz o módulo inteiro como um objeto; funciona, mas o time da Ana
+evita: um erro de digitação em <code>precos.taxaa</code> só aparece na hora de rodar.</p>
+<p>Um <code>import</code> sem nome nenhum, <code>import './polyfills'</code>, só carrega o arquivo pelo
+efeito colateral. É útil e é onde mora a surpresa: se ninguém usa nada do módulo, o editor não mostra a
+dependência em lugar nenhum, mas ela existe e roda.</p>
+
+<div class="tryts" data-goal="ok:;;js:const TAXAS = { cafe: 0.1, pao: 0.05, bolo: 0.08 };">
+  <p class="try-task">Esta caixa é o miolo do módulo <code>precos.ts</code> da Ana: a tabela de taxas e a
+  função que os outros arquivos chamam. O <code>'bolo'</code> ainda não está na tabela, e o compilador
+  recusa a chave. Acrescente a taxa do bolo com o valor <code>0.08</code> e deixe a chamada como está — o
+  painel mostra que o <code>as const</code> não sobrevive ao JavaScript emitido.</p>
+<pre class="ts">const TAXAS = { cafe: 0.1, pao: 0.05 } as const;
+
+function taxaDe(tipo: keyof typeof TAXAS): number {
+  return TAXAS[tipo];
+}
+
+console.log(taxaDe('bolo'));
+</pre>
+<pre class="out">
+diagnósticos
+  TS2345 · linha 7, coluna 20 · Argument of type '"bolo"' is not assignable to parameter of type '"cafe" | "pao"'.
+js emitido
+  "use strict";
+  const TAXAS = { cafe: 0.1, pao: 0.05 };
+  function taxaDe(tipo) {
+      return TAXAS[tipo];
+  }
+  console.log(taxaDe('bolo'));
+rodou
+  (sem saída no console)
+</pre>
+<pre class="solucao">const TAXAS = { cafe: 0.1, pao: 0.05, bolo: 0.08 } as const;
+
+function taxaDe(tipo: keyof typeof TAXAS): number {
+  return TAXAS[tipo];
+}
+
+console.log(taxaDe('bolo'));
+</pre>
+</div>
+
+<h2>4. O caminho do import</h2>
+<p>Todo <code>import</code> tem duas informações: o que trazer e de onde. A parte de onde é uma string com
+duas naturezas bem diferentes. Começando com ponto, é um caminho relativo ao arquivo atual:
+<code>'./precos'</code> é o irmão na mesma pasta, <code>'../tipos/produto'</code> é o primo na pasta de cima.
+Começando com letra, é um pacote: <code>'zod'</code> quer dizer <code>node_modules/zod</code>, e quem
+resolve é o Node, não a sua pasta. Confundir os dois dá <code>TS2307</code>, “Cannot find module”, mesmo
+quando o arquivo está bem ali na tela.</p>
+<p>A extensão é o segundo ponto de tropeço. Na maioria dos projetos TypeScript você escreve
+<code>'./precos'</code>, sem extensão, e o compilador entende que é o <code>precos.ts</code>. Quando o
+projeto vai rodar em Node com módulos ES, o import que sobra no JavaScript precisa da extensão
+<code>.js</code> — sim, <code>.js</code>, mesmo que o arquivo da fonte seja <code>.ts</code>. O motivo é
+que o <code>import</code> não é reescrito: ele chega ao Node do jeito que você escreveu, e o Node procura o
+arquivo emitido, não a fonte. Quem cuida desse mapeamento é o <code>moduleResolution</code> do
+<code>tsconfig.json</code>, e o valor <code>"nodenext"</code> é o que segue a regra do Node em vez de
+inventar.</p>
+<p>Duas armadilhas de sistema de arquivos valem o aviso, porque custam tarde de trabalho. A primeira é
+maiúscula: no Linux, <code>'./Precos'</code> e <code>'./precos'</code> são arquivos diferentes, e no
+Windows não. Um import que funciona na máquina do colega pode falhar no servidor. A segunda é acento: a Ana
+chamou um arquivo de <code>preço.ts</code> uma vez e passou a manhã depurando <code>TS2307</code>, porque o
+editor completou <code>preco</code> sem cedilha. Nome de arquivo, no time dela, só com letra sem acento,
+minúscula e hífen.</p>
+
+<div class="cenario">
+<p class="cen-titulo">O import funcionava no editor e o build não achava o arquivo</p>
+<p>O <code>main.ts</code> importava de <code>'./Precos'</code>, com maiúscula, e no notebook da Ana — que é
+Windows — tudo compilava. No servidor da loja, que é Linux, o <code>tsc</code> devolveu
+<code>TS2307</code> na primeira linha. Não era cache nem versão: era o sistema de arquivos, que ali
+diferencia maiúscula de minúscula. O conserto foi renomear a pasta com um comando de git que preserva o
+nome novo, porque só trocar a letra no import não basta quando o arquivo no disco continua com a maiúscula.</p>
+</div>
+
+<h2>5. O que o compilador faz com o módulo</h2>
+<p>O TypeScript não inventa sistema de módulos: ele traduz a sintaxe que você escreveu para a sintaxe que o
+alvo pede. Se o <code>module</code> do <code>tsconfig.json</code> é <code>"esnext"</code>, o
+<code>export</code> chega ao arquivo final do mesmo jeito que saiu da fonte. Se é
+<code>"commonjs"</code>, o <code>export</code> some e vira atribuição em <code>exports</code>, que é o
+objeto que o Node antigo conhece. O seu código não muda uma vírgula entre os dois; muda o que sai do outro
+lado.</p>
+<p>Repare que <code>target</code> e <code>module</code> são decisões separadas, e essa separação confunde.
+O <code>target</code> fala da <em>língua</em> do JavaScript: <code>const</code> vira <code>var</code>,
+seta vira <code>function</code>, <code>async</code> vira máquina de estados. O <code>module</code> fala do
+<em>formato de empacotamento</em>: quem carrega os arquivos e como eles se enxergam. </p>
+<p>A consequência prática é que o <code>tsc</code> sozinho não resolve o caminho de nada em tempo de
+execução. Ele confere, traduz e para. Quem junta os arquivos num só, quem reescreve o
+<code>'./precos'</code> para o caminho certo e quem resolve os pacotes em produção é o bundler (Vite,
+esbuild) ou o Node. Chamar isso de “erro do TypeScript” é o mesmo que culpar o corretor ortográfico pelo
+livro não ter sido impresso.</p>
+
+<pre class="term">$ npx tsc --module esnext --target es2022 --outDir dist
+$ cat dist/precos.js
+export const taxa = 0.1;
+export function comDesconto(preco) {
+    return preco * (1 - taxa);
+}
+
+$ npx tsc --module commonjs --outDir dist
+$ cat dist/precos.js
+"use strict";
+Object.defineProperty(exports, "__esModule", { value: true });
+exports.taxa = void 0;
+exports.comDesconto = comDesconto;
+exports.taxa = 0.1;
+function comDesconto(preco) {
+    return preco * (1 - exports.taxa);
+}
+</pre>
+
+<h2>6. Reexportar: o index.ts que junta tudo</h2>
+<p>Quando uma pasta tem cinco arquivos e todos serão usados juntos, o time costuma criar um
+<code>index.ts</code> que só reexporta. A sintaxe é <code>export { taxa } from './precos'</code> ou, para
+levar tudo, <code>export * from './precos'</code>. Com isso, quem está fora importa de
+<code>'./precos'</code> — a pasta — e não precisa saber em que arquivo cada coisa mora. O
+<code>index.ts</code> vira a fachada: a arrumação interna pode mudar desde que a fachada continue igual.</p>
+<p>Reexportar não é copiar. <code>export * from './precos'</code> não cria um valor novo: ele registra na
+fachada os mesmos nomes que o outro módulo já exportava. Isso tem um efeito colateral que assusta na
+primeira vez: se dois módulos reexportados exportam o <em>mesmo</em> nome, o nome fica ambíguo e o
+<code>export *</code> esconde um dos dois em silêncio, enquanto o import direto do nome dá
+<code>TS2308</code>, “Module has already exported a member named …”.</p>
+<p>Há um jeito de reexportar só tipos, e ele aparece muito em biblioteca:
+<code>export type { Produto } from './tipos'</code>. É a forma de a fachada oferecer o tipo sem que o
+consumidor passe a carregar o arquivo em tempo de execução. A próxima aula é inteira sobre isso.</p>
+<p>O limite da fachada é o ciclo. Se <code>pedidos.ts</code> importa de <code>estoque.ts</code> e
+<code>estoque.ts</code> importa de <code>pedidos.ts</code>, o JavaScript carrega os dois e um deles vê o
+outro pela metade: a função existe, mas a constante ainda é <code>undefined</code>. O compilador aceita,
+porque o tipo está certo; o erro aparece em execução, e sempre no cliente que reclamou primeiro. Quando a
+Ana vê um ciclo, ela tira a parte comum para um terceiro arquivo — normalmente um <code>tipos.ts</code> —
+que os dois importam sem depender um do outro.</p>
+
+<div class="cenario">
+<p class="cen-titulo">O index.ts escondia um ciclo</p>
+<p>A fachada da pasta <code>loja</code> reexportava <code>pedidos</code> e <code>estoque</code>. Cada um
+importava do outro por caminho relativo, e a fachada ainda os importava para completar a API. O site subiu e
+o total do pedido virou <code>NaN</code> em uma tela específica. Não era conta errada: era o ciclo fazendo a
+tabela de taxas chegar <code>undefined</code> na primeira carga. O conserto foi mover a tabela para
+<code>precos.ts</code>, que não importa nada de ninguém.</p>
+</div>
+
+<h2>7. Ler os erros de módulo</h2>
+<p>A maioria dos erros de módulo é de duas famílias: o arquivo não foi encontrado, ou o nome não está lá.
+Saber qual das duas é metade do conserto, porque a primeira se resolve no caminho e a segunda no
+<code>export</code>. O painel mostra o mesmo texto do terminal, e o trecho sublinhado aponta exatamente a string do caminho ou o nome importado.</p>
+<p>Vale ler a mensagem inteira em vez de olhar só o código. Em <code>TS2305</code>, o TypeScript escreve
+“Module has no exported member 'quantidade'” e, quando o nome existe com outra caixa, acrescenta “Did you
+mean 'quantidadeEmEstoque'?”. Em
+<code>TS2307</code>, a mensagem padrão é “or its corresponding type declarations”, que é um jeito técnico de
+dizer: “procurei o <code>.ts</code>, procurei o <code>.d.ts</code> e não achei nenhum dos dois”.</p>
+
+<div class="table-wrap">
+<table class="ref">
+<thead><tr><th>Código</th><th>O que aconteceu</th><th>Onde olhar primeiro</th></tr></thead>
+<tbody>
+<tr><td><code>TS2307</code></td><td>o caminho não resolveu para arquivo nenhum</td><td>a string do <code>from</code>: ponto, extensão, maiúscula</td></tr>
+<tr><td><code>TS2305</code></td><td>o módulo existe, mas não exporta esse nome</td><td>a lista de <code>export</code> do outro arquivo</td></tr>
+<tr><td><code>TS2614</code></td><td>o módulo só tem exportação padrão e você usou chaves</td><td>tirar as chaves do <code>import</code></td></tr>
+<tr><td><code>TS1192</code></td><td>você pediu um padrão que não existe</td><td>trocar por import nomeado com chaves</td></tr>
+<tr><td><code>TS2451</code></td><td>dois arquivos declararam o mesmo nome global</td><td>virar módulo com um <code>export</code></td></tr>
+</tbody>
+</table>
+</div>
+
+<pre class="term">$ npx tsc --noEmit
+pedidos.ts:1:23 - error TS2307: Cannot find module './precos' or its corresponding type declarations.
+
+1 import { taxa } from './precos';
+                        ~~~~~~~~~~
+pedidos.ts:2:10 - error TS2305: Module '"./estoque"' has no exported member 'quantidade'.
+
+2 import { quantidade } from './estoque';
+           ~~~~~~~~~~
+Found 2 errors in 2 files.
+</pre>
+
+<h2>8. A fronteira tipada</h2>
+<p>Aqui está o motivo de o TypeScript valer a pena nesta aula. O tipo de uma função exportada não é
+informação local: é o contrato que todo importador recebe pronto, sem precisar abrir o arquivo. Quem chama
+<code>totalDoPedido</code> não precisa saber como a conta é feita; o editor mostra que ela recebe uma lista
+de itens e devolve um número, e recusa qualquer coisa diferente disso no lugar da chamada.</p>
+<p>O outro lado da moeda é que <code>any</code> na fronteira contamina o time inteiro. Uma função exportada
+com parâmetro sem anotação vira <code>any</code>, e a partir dali todos os arquivos que a chamam perdem a
+conferência sem saber. É o efeito de uma porta de saída larga demais: por ela passa qualquer coisa, inclusive
+o erro. Anotar o parâmetro e o retorno de toda função exportada é o mínimo que se pede de um módulo que
+outra pessoa vai usar.</p>
+<p>Do lado de quem importa existe uma regra de higiene: não reanote o que veio pronto. Se
+<code>Produto</code> é exportado por <code>tipos.ts</code>, o arquivo que importa usa o tipo importado, não
+uma cópia local com a mesma forma. Cópia local vira duas verdades: você acrescenta um campo na origem e o consumidor fica com a versão antiga, compilando feliz.</p>
+
+<div class="tryts" data-goal="ok:;;rodou:15.80">
+  <p class="try-task">A caixa é o consumidor do módulo: a função <code>totalDoPedido</code> recebe uma
+  lista de itens e devolve o total. A chamada passou um texto — o jeito antigo, de quando a função não tinha
+  tipo. Passe uma lista com um café de <code>15.80</code> e veja o total formatado na saída.</p>
+<pre class="ts">type ItemDoPedido = { nome: string; preco: number };
+
+function totalDoPedido(itens: ItemDoPedido[]): number {
+  return itens.reduce((soma, item) =&gt; soma + item.preco, 0);
+}
+
+const total = totalDoPedido('café');
+
+console.log(total.toFixed(2));
+</pre>
+<pre class="out">
+diagnósticos
+  TS2345 · linha 7, coluna 29 · Argument of type 'string' is not assignable to parameter of type 'ItemDoPedido[]'.
+js emitido
+  "use strict";
+  function totalDoPedido(itens) {
+      return itens.reduce((soma, item) =&gt; soma + item.preco, 0);
+  }
+  const total = totalDoPedido('café');
+  console.log(total.toFixed(2));
+rodou
+  ⨯ itens.reduce is not a function
+</pre>
+<pre class="solucao">type ItemDoPedido = { nome: string; preco: number };
+
+function totalDoPedido(itens: ItemDoPedido[]): number {
+  return itens.reduce((soma, item) =&gt; soma + item.preco, 0);
+}
+
+const total = totalDoPedido([{ nome: 'Café', preco: 15.8 }]);
+
+console.log(total.toFixed(2));
+</pre>
+</div>
+
+<h2>9. Módulos no Node: extensão e package.json</h2>
+<p>Quando o código sai do editor e vai rodar, quem manda é o Node, e ele tem regras próprias. A partir da
+versão 12, o Node entende dois formatos: CommonJS, o de <code>require</code>, e os módulos ES, o de
+<code>import</code>. Qual dos dois vale para um arquivo <code>.js</code> depende do campo
+<code>"type"</code> do <code>package.json</code>: <code>"type": "module"</code> liga o formato ES para a
+pasta inteira; sem o campo, o padrão continua sendo CommonJS.</p>
+<p>Com módulos ES ligados, três coisas mudam de uma vez. O <code>import</code> precisa da extensão
+<code>.js</code> no caminho relativo, porque o Node não adivinha. O <code>require</code> não existe, então
+biblioteca antiga só entra por <code>import</code> com interoperabilidade. E o arquivo ganha escopo próprio
+de verdade, o que muda até o valor de <code>this</code> no topo. O TypeScript acompanha isso pelo
+<code>moduleResolution</code>: com <code>"nodenext"</code>, ele passa a exigir de você a mesma extensão que
+o Node vai exigir, e o erro aparece no editor em vez de aparecer no servidor.</p>
+<p>Se o projeto é CommonJS — a maioria dos que a Ana mantém — <code>'./precos'</code> sem extensão
+funciona, porque o resolvedor do Node completa o <code>.js</code> sozinho. O importante é que
+<code>tsconfig.json</code> e <code>package.json</code> concordem. Quando discordam, o código compila e não roda, que é o pior dos dois mundos.</p>
+
+<div class="cenario">
+<p class="cen-titulo">O import sem extensão que o bundler aceitava e o Node recusava</p>
+<p>No desenvolvimento, o Vite resolvia <code>'./precos'</code> sem reclamar. Na primeira execução com
+<code>node dist/main.js</code>, o Node respondeu <code>ERR_MODULE_NOT_FOUND</code> apontando o
+<code>import</code> gerado. Não era o TypeScript que estava errado: o bundler tinha uma regra mais frouxa do
+que o Node. Com <code>"moduleResolution": "nodenext"</code> no <code>tsconfig.json</code>, o mesmo erro
+passou a aparecer no editor, com o caminho certo sugerido na mensagem.</p>
+</div>
+
+<h2>10. Como a Ana organizou a loja</h2>
+<p>A estrutura final não tem nada de sofisticada, e é isso que a torna fácil de manter: uma pasta
+<code>loja</code> com quatro arquivos, cada um com um assunto, e um <code>index.ts</code> na porta. O
+<code>main.ts</code> — o programa de verdade — só importa da fachada.</p>
+<p>A regra de exportação que ela adotou é a do menor balcão possível: exporte o que outro arquivo precisa e
+nada mais. Cada nome exportado é uma promessa que você vai ter de carregar; cada nome interno é liberdade de
+mudar. Exportar o objeto de configuração inteiro quando só uma função é usada é o exagero mais comum.</p>
+<p>E há a decisão sobre o estado: módulo não é lugar de guardar o carrinho. Variável exportada e mutável é
+estado global com nome bonito, e o teste passa a depender da ordem em que os arquivos rodaram. A Ana guarda
+os dados em um objeto que a função recebe e devolve — o módulo só tem funções puras e constantes. Quando precisar de um carrinho, ela cria um novo com uma função.</p>
+
+<div class="table-wrap">
+<table class="ref">
+<thead><tr><th>Arquivo</th><th>Exporta</th><th>Importa de</th></tr></thead>
+<tbody>
+<tr><td><code>precos.ts</code></td><td><code>taxa</code>, <code>comDesconto</code>, <code>TAXAS</code></td><td>ninguém</td></tr>
+<tr><td><code>estoque.ts</code></td><td><code>emFalta</code>, <code>baixar</code></td><td><code>tipos.ts</code></td></tr>
+<tr><td><code>pedidos.ts</code></td><td><code>totalDoPedido</code></td><td><code>precos.ts</code>, <code>tipos.ts</code></td></tr>
+<tr><td><code>index.ts</code></td><td>reexporta os três</td><td>os três</td></tr>
+</tbody>
+</table>
+</div>
+
+<div class="tryts" data-goal="nao:TS7006;;rodou:15.8">
+  <p class="try-task">Este é o módulo antes do contrato: a função que todo mundo importa não anota nada, e o
+  modo estrito reclama do parâmetro implícito. Anote a lista de itens com um tipo de objeto e confira na
+  saída que o total continua <code>15.8</code> — o painel não deve mais falar em <code>TS7006</code>.</p>
+<pre class="ts">function totalDoPedido(itens) {
+  return itens.reduce((soma, item) =&gt; soma + item.preco, 0);
+}
+
+console.log(totalDoPedido([{ nome: 'Café', preco: 15.8 }]));
+</pre>
+<pre class="out">
+diagnósticos
+  TS7006 · linha 1, coluna 24 · Parameter 'itens' implicitly has an 'any' type.
+  TS7006 · linha 2, coluna 24 · Parameter 'soma' implicitly has an 'any' type.
+  TS7006 · linha 2, coluna 30 · Parameter 'item' implicitly has an 'any' type.
+js emitido
+  "use strict";
+  function totalDoPedido(itens) {
+      return itens.reduce((soma, item) =&gt; soma + item.preco, 0);
+  }
+  console.log(totalDoPedido([{ nome: 'Café', preco: 15.8 }]));
+rodou
+  15.8
+</pre>
+<pre class="solucao">type ItemDoPedido = { nome: string; preco: number };
+
+function totalDoPedido(itens: ItemDoPedido[]): number {
+  return itens.reduce((soma, item) =&gt; soma + item.preco, 0);
+}
+
+console.log(totalDoPedido([{ nome: 'Café', preco: 15.8 }]));
+</pre>
+</div>
+
+<div class="mc" data-answer="2"><p class="mc-q">1. Um arquivo <code>.ts</code> sem nenhum
+<code>import</code> e sem nenhum <code>export</code> é o quê?</p>
+<label><input type="radio" name="q1"> um módulo privado, invisível para os outros arquivos</label>
+<label><input type="radio" name="q1"> um script, com os nomes no escopo global</label>
+<label><input type="radio" name="q1"> um erro de compilação até receber um <code>export</code></label>
+</div>
+<div class="mc" data-answer="3"><p class="mc-q">2. O compilador acusou <code>TS2305</code> em
+<code>import { quantidade } from './estoque'</code>. O que isso quer dizer?</p>
+<label><input type="radio" name="q2"> que o arquivo <code>estoque.ts</code> não existe no disco</label>
+<label><input type="radio" name="q2"> que o caminho precisa da extensão <code>.js</code></label>
+<label><input type="radio" name="q2"> que o arquivo existe, mas não exporta o nome <code>quantidade</code></label>
+</div>
+<div class="mc" data-answer="1"><p class="mc-q">3. O que o <code>import</code> de
+<code>'./precos'</code> recebe do outro arquivo?</p>
+<label><input type="radio" name="q3"> uma ligação viva para o mesmo valor exportado</label>
+<label><input type="radio" name="q3"> uma cópia do valor, tirada no momento do import</label>
+<label><input type="radio" name="q3"> o texto do arquivo, que o compilador cola no lugar</label>
+</div>
+
+<div class="exercise">
+<p class="ex-titulo">Complete as duas pontas do módulo</p>
+<div class="ex-code">// precos.ts
+export <input data-answer="const"> taxa = 0.1;
+export <input data-answer="function"> comDesconto(preco: number): number {
+  return preco * (1 - taxa);
+}
+
+// pedidos.ts
+import { comDesconto, taxa <input data-answer="as"> TAXA_PADRAO } from './precos';
+import <input data-answer="type"> { Produto } from './tipos';</div>
+<p class="ex-dica">Dica: nas duas primeiras linhas você marca a própria declaração, então a palavra é a que
+já estaria ali sem o <code>export</code>. Na terceira, o que permite publicar com outro nome é uma palavra de
+duas letras. Na última, o que garante que o tipo não vire dependência de execução é o prefixo
+<code>type</code> antes das chaves.</p>
+</div>
+
+<h2>Resumo</h2>
+<p>Um arquivo vira módulo quando tem <code>import</code> ou <code>export</code> no topo; até lá ele é script
+e divide o escopo global com os vizinhos. <code>export</code> registra um nome na superfície pública — pela
+marcação direta, por uma lista no fim do arquivo, com apelido via <code>as</code>, com
+<code>export default</code> para um valor principal, ou reexportando de outro módulo. O que não é exportado é
+interno de verdade: nenhum outro arquivo alcança. Do outro lado, <code>import</code> pede nomes com chaves,
+um padrão sem chaves, ou o módulo inteiro com <code>* as</code>. O caminho começa com ponto quando é
+relativo e com letra quando é pacote; a extensão <code>.js</code> aparece nos projetos que rodam como módulo
+ES no Node, mesmo que a fonte seja <code>.ts</code>. O compilador não empacota nada: ele confere as duas
+pontas, traduz a sintaxe para o formato escolhido em <code>module</code> e deixa o resto para o bundler ou
+para o Node. Os erros que sobram são quase sempre de caminho (<code>TS2307</code>) ou de nome que não está na
+porta de saída (<code>TS2305</code>), e a mensagem já traz o trecho sublinhado e a sugestão. Na fronteira, o
+tipo da função exportada é o contrato do time: anote parâmetro e retorno, e não deixe <code>any</code> passar
+pela porta. Na próxima aula, o caso especial que mais aparece em biblioteca: exportar só o tipo, com
+<code>export type</code>.</p>
+
+<div class="pager"></div>
+</div>
+</main>
+</div>
+
+<script src="assets/site.js"></script>
+</body>
+</html>

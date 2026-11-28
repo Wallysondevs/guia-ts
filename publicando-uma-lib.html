@@ -1,0 +1,536 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Publicando uma lib | Guia TypeScript</title>
+<meta name="description" content="Publicar uma lib TypeScript no npm: declaration, outDir, package.json com types e exports, semver, npm pack e npm publish sem quebrar quem já usa o pacote.">
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="assets/style.css">
+<script>(function(){try{var t=localStorage.getItem("tema");if(t)document.documentElement.setAttribute("data-theme",t);}catch(e){}})();</script>
+</head>
+<body>
+<div class="layout">
+<nav class="sidebar" id="sidebar" aria-label="Tópicos"></nav>
+<main class="main">
+<div class="content">
+<div class="pager"></div>
+
+<h1>Publicando uma <span class="hl">lib</span></h1>
+<p class="intro">A Ana escreveu, dentro da loja dela, uma função que formata preço em reais: recebe centavos,
+devolve <code>"12,90 R$"</code>. Funcionou tão bem que duas vizinhas — a padaria da esquina e o mercadinho
+da rua de cima — pediram para usar a mesma função. No dia em que a Ana copiou o arquivo
+<code>formatar-preco.ts</code> para um repositório separado e pensou em publicar no npm, o código dela deixou
+de ser código de uma loja e virou código de outras pessoas. Nesta aula ela aprende o que muda nesse instante:
+o <code>tsc</code> passa a gerar <code>.d.ts</code>, o <code>package.json</code> ganha quatro campos que
+importam, a versão do pacote vira uma promessa e cada erro que ela publicar vai aparecer no terminal de quem
+confiou nela.</p>
+
+<div class="note">
+<strong>Você vai aprender</strong>
+<ul>
+  <li>A diferença entre um app e uma lib, e o que é a “superfície pública” do pacote.</li>
+  <li>As opções de <code>tsconfig</code> que uma lib precisa: <code>declaration</code>, <code>rootDir</code> e <code>outDir</code>.</li>
+  <li>Como é o <code>.d.ts</code> que o compilador escreve, campo por campo.</li>
+  <li>Os campos do <code>package.json</code> que fazem o TypeScript de quem usa achar os seus tipos.</li>
+  <li>Por que <code>"types"</code> tem de vir antes de <code>"import"</code> dentro do mapa <code>exports</code>.</li>
+  <li>O que entra no tarball e como conferir antes de publicar com <code>npm pack</code>.</li>
+  <li>Como o versionamento semântico se aplica a mudanças de <em>tipo</em>, não só de função.</li>
+  <li>O que fazer quando o consumidor reclama do erro <code>TS7016</code>.</li>
+</ul>
+</div>
+
+<h2>1. O que muda quando o código vira pacote</h2>
+<p>Enquanto a função morava em <code>src/pedido.ts</code>, dentro do projeto da loja, a Ana podia mudar a
+assinatura dela numa terça-feira à noite e consertar as quatro chamadas existentes antes de dormir. O
+compilador apontava cada chamada, ela ajustava, o build passava. Isso é um app: o código e quem chama o
+código estão no mesmo repositório, sob o mesmo comando <code>tsc --noEmit</code>, e nenhum erro sai da sua
+máquina.</p>
+<p>Uma lib é o contrário. Quem chama está no computador de outra pessoa, num projeto que ela não vê, com uma
+versão do pacote que ela não controla. A função <code>formatarPreco</code> deixa de ser uma função e vira um
+contrato: os nomes que você exporta, os tipos que eles recebem e o que eles prometem devolver. Tudo o que é
+exportado é promessa; tudo o que fica sem <code>export</code> é liberdade. É por isso que uma boa lib tem
+pouca coisa exportada — cada nome público é uma obrigação que você carrega até a próxima versão maior.</p>
+<p>A consequência prática para o TypeScript é direta: o consumidor precisa receber os <em>tipos</em> junto com
+o JavaScript. Ele não tem o seu <code>.ts</code>, não tem o seu <code>tsconfig</code> e nem deveria ter. O que
+ele recebe é uma pasta com JavaScript compilado e um arquivo de declaração ao lado, e é esse arquivo que conta
+a ele que <code>formatarPreco</code> recebe um <code>number</code> e um objeto de opções. Gerar esse arquivo é
+o primeiro trabalho de quem publica.</p>
+
+<h2>2. O tsconfig.json de uma lib</h2>
+<p>O <code>tsconfig.json</code> de uma lib tem dois usos diferentes, e misturar os dois é a origem de metade
+dos problemas. O primeiro uso é desenvolvimento: você quer conferir os tipos enquanto escreve, e para isso
+existe <code>tsc --noEmit</code>, que não escreve nada no disco. O segundo uso é empacotamento: você quer
+produzir a pasta <code>dist</code> que vai para o npm. O mesmo arquivo de configuração serve aos dois, mas o
+comando muda, e vale a pena ter um script para cada um.</p>
+<p>Quatro opções fazem o trabalho pesado. <code>rootDir: "src"</code> diz de onde vem o código-fonte.
+<code>outDir: "dist"</code> diz para onde vai o resultado. <code>declaration: true</code> manda o compilador
+escrever o <code>.d.ts</code> de cada arquivo. <code>declarationMap: true</code> escreve também um mapa que
+deixa o editor de quem usa pular direto para a linha original do seu <code>.ts</code> — é o que faz o “ir para
+a definição” cair no seu código em vez de num arquivo de declaração sem corpo.</p>
+<p>Repare que <code>rootDir</code> e <code>outDir</code> não são enfeite. O <code>tsc</code> copia a estrutura
+de pastas de um para o outro, então <code>src/formatar.ts</code> vira <code>dist/formatar.js</code> e
+<code>dist/formatar.d.ts</code>. Se você deixar o <code>tsc</code> adivinhar a raiz, ele vai usar a pasta que
+contém todos os arquivos de entrada — e no dia em que você incluir um <code>scripts/gerar-tabela.ts</code> fora
+de <code>src</code>, o <code>dist</code> ganha um nível a mais e todos os caminhos do <code>package.json</code>
+apontam para o vazio. Fixar <code>rootDir</code> evita esse tipo de surpresa chata.</p>
+<p>Um detalhe de versão: para uma lib simples, um alvo moderno como <code>ES2020</code> é uma boa escolha —
+os <code>const</code>, <code>async</code> e espalhamento saem praticamente como você escreveu, sem os
+auxiliares que o alvo <code>ES5</code> injeta. O <code>strict: true</code> vale ainda mais numa lib do que num
+app: cada erro seu que escapasse apareceria na tela de outra pessoa.</p>
+
+<h2>3. O .d.ts que o tsc escreve</h2>
+<p>Rode <code>npx tsc -p tsconfig.build.json</code> e olhe o que apareceu em <code>dist</code>. Para cada
+<code>.ts</code> há um <code>.js</code> com o código executável e um <code>.d.ts</code> com a mesma coisa, sem
+os corpos das funções. O <code>.d.ts</code> não tem lógica: ele só descreve formas. É um contrato de leitura,
+não um programa.</p>
+<p>A regra que evita muita dor: <strong>nunca edite o que está em <code>dist</code></strong>. É saída gerada,
+igual ao <code>main.js</code> que o <code>tsc</code> criava ao lado do <code>main.ts</code>. Se você editar o
+<code>.d.ts</code> à mão, o próximo build apaga a sua edição e o pacote volta a mentir. O que entra no
+<code>.d.ts</code> é exatamente o que você escreveu no <code>.ts</code>: nada mais, nada menos.</p>
+<p>E aí vem a consequência que pega todo mundo: o que você <em>não</em> exporta não aparece para o consumidor.
+Se <code>formatarPreco</code> recebe um parâmetro do tipo <code>OpcoesDePreco</code> e essa interface não é
+exportada, o <code>.d.ts</code> até consegue escrever o nome dela, mas o consumidor não consegue importar o
+nome para montar o objeto com segurança. Por isso, tudo o que aparece na assinatura de uma função pública
+precisa ser público também.</p>
+
+<dl class="anatomy">
+<dt>export declare function formatarPreco(valor: number, opcoes: OpcoesDePreco): string;</dt>
+<dd>A assinatura sem corpo. O <code>declare</code> quer dizer “isto existe, confie em mim”; o
+<code>export</code>, que o consumidor pode importar. Se o seu retorno ficou sem anotação, é o tipo inferido
+que aparece aqui — e ele vira promessa sem você ter escolhido.</dd>
+<dt>export interface OpcoesDePreco {</dt>
+<dd>A forma do objeto de opções, copiada do seu código. Se a interface não tem <code>export</code> no
+original, ela aparece sem export aqui e o consumidor fica sem o nome.</dd>
+<dt>readonly moeda: string;</dt>
+<dd>Modificadores sobrevivem à compilação no arquivo de tipos. <code>readonly</code> continua valendo para
+quem usa, mesmo que em JavaScript isso não exista.</dd>
+<dt>export type Moeda = 'BRL' | 'USD';</dt>
+<dd>Aliases de tipo também são copiados. Um tipo exportado faz parte da sua API igual a uma função.</dd>
+<dt>//# sourceMappingURL=index.d.ts.map</dt>
+<dd>A linha que o <code>declarationMap</code> acrescenta. Sem ela, o editor de quem usa abre o
+<code>.d.ts</code> e não encontra o corpo da função.</dd>
+<dt>export {};</dt>
+<dd>Aparece quando o arquivo só tem tipos. Marca o arquivo como módulo, para o compilador não confundir as
+suas declarações com variáveis globais.</dd>
+</dl>
+
+<pre class="term">$ npx tsc -p tsconfig.build.json
+$ ls -R dist
+dist:
+formatar.d.ts  formatar.d.ts.map  formatar.js  index.d.ts  index.js
+
+$ head -n 6 dist/formatar.d.ts
+export interface OpcoesDePreco {
+    readonly moeda: string;
+    readonly centavos: boolean;
+}
+export declare function formatarPreco(valor: number, opcoes: OpcoesDePreco): string;
+</pre>
+<p>O <code>head</code> mostra apenas as primeiras linhas do arquivo gerado, mas é o suficiente para a Ana
+conferir duas coisas antes de seguir: a interface saiu com <code>export</code> e a assinatura da função saiu
+com o retorno <code>string</code>. Se a interface tivesse ficado sem <code>export</code>, o
+<code>.d.ts</code> ainda compilaria — ele é um arquivo interno —, mas o consumidor não conseguiria escrever
+<code>import { OpcoesDePreco }</code> no projeto dele.</p>
+
+<div class="tryts" data-goal="ok:;;rodou:12,90 R$">
+  <p class="try-task">A função pública está pronta, mas a chamada esqueceu uma opção obrigatória e o preço
+  saiu errado. Complete a chamada para a caixa compilar sem diagnóstico e imprimir <code>12,90 R$</code>.</p>
+<pre class="ts">interface OpcoesDePreco {
+  moeda: string;
+  centavos: boolean;
+}
+
+function formatarPreco(valor: number, opcoes: OpcoesDePreco): string {
+  const numero = opcoes.centavos ? valor / 100 : valor;
+  return numero.toFixed(2).replace('.', ',') + ' ' + opcoes.moeda;
+}
+
+console.log(formatarPreco(1290, { moeda: 'R$' }));
+</pre>
+<pre class="out">
+diagnósticos
+  TS2345 · linha 11, coluna 33 · Argument of type '{ moeda: string; }' is not assignable to parameter of type 'OpcoesDePreco'. Property 'centavos' is missing in type '{ moeda: string; }' but required in type 'OpcoesDePreco'.
+js emitido
+  "use strict";
+  function formatarPreco(valor, opcoes) {
+      const numero = opcoes.centavos ? valor / 100 : valor;
+      return numero.toFixed(2).replace('.', ',') + ' ' + opcoes.moeda;
+  }
+  console.log(formatarPreco(1290, { moeda: 'R$' }));
+rodou
+  1290,00 R$
+</pre>
+<pre class="solucao">interface OpcoesDePreco {
+  moeda: string;
+  centavos: boolean;
+}
+
+function formatarPreco(valor: number, opcoes: OpcoesDePreco): string {
+  const numero = opcoes.centavos ? valor / 100 : valor;
+  return numero.toFixed(2).replace('.', ',') + ' ' + opcoes.moeda;
+}
+
+console.log(formatarPreco(1290, { moeda: 'R$', centavos: true }));
+</pre>
+</div>
+
+<h2>4. O package.json que o npm precisa</h2>
+<p>O <code>.d.ts</code> só ajuda se o consumidor souber onde ele está. Quem conta isso é o
+<code>package.json</code>. Quando o TypeScript de outra pessoa encontra <code>import { formatarPreco } from
+'formatar-preco'</code>, ele abre a pasta do pacote, lê esse arquivo e procura o campo <code>types</code>. Se
+achar, usa o arquivo apontado. Se não achar, ele procura um <code>index.d.ts</code> ao lado do
+<code>main</code> — e, se não houver, declara o módulo como <code>any</code> e reclama com
+<code>TS7016</code>.</p>
+<p>O conjunto mínimo é curto: <code>name</code>, <code>version</code>, <code>main</code>,
+<code>types</code>, <code>files</code> e, para pacotes modernos, <code>exports</code>. O
+<code>main</code> aponta para o JavaScript que o Node vai carregar; o <code>types</code> aponta para o
+<code>.d.ts</code> correspondente. Os dois caminhos precisam existir no pacote publicado — e é aqui que
+muita gente erra: funciona na máquina de quem publica, porque a pasta <code>dist</code> está lá, e quebra
+para quem instala, porque a pasta não entrou no tarball.</p>
+<p>Vale também configurar o <code>sideEffects: false</code> quando a lib é composta de funções puras, como a
+da Ana. Isso autoriza o empacotador de quem usa a descartar o que não foi chamado, e o pacote fica menor no
+build final. E vale escrever um script <code>prepublishOnly</code> que roda o build e os testes: o npm executa
+esse script antes de empacotar, então é impossível publicar um <code>dist</code> velho por distração.</p>
+
+<div class="table-wrap">
+<table class="ref">
+<thead><tr><th>Campo</th><th>Para que serve</th><th>Se faltar</th></tr></thead>
+<tbody>
+<tr><td><code>main</code></td><td>entrada em CommonJS, usada por <code>require</code></td><td>o Node procura <code>index.js</code> na raiz</td></tr>
+<tr><td><code>types</code></td><td>entrada das declarações, usada pelo <code>tsc</code></td><td>o consumidor cai em <code>TS7016</code></td></tr>
+<tr><td><code>module</code></td><td>dica de entrada ESM para empacotadores</td><td>o empacotador usa o <code>main</code></td></tr>
+<tr><td><code>exports</code></td><td>mapa de condições por ambiente</td><td>vale o <code>main</code>, sem subcaminhos</td></tr>
+<tr><td><code>files</code></td><td>lista do que entra no tarball</td><td>entra quase tudo que não está ignorado</td></tr>
+<tr><td><code>sideEffects</code></td><td>avisa se importar tem efeito colateral</td><td>o empacotador conserva tudo</td></tr>
+<tr><td><code>type</code></td><td>diz se os <code>.js</code> são ESM ou CJS</td><td>tudo é tratado como CommonJS</td></tr>
+</tbody>
+</table>
+</div>
+
+<h2>5. exports: a ordem dos campos importa</h2>
+<p>O campo <code>exports</code> substitui o <code>main</code> nos resolvedores modernos e permite declarar
+entradas diferentes para cada ambiente. Ele é um objeto de condições: o Node e o TypeScript leem de cima
+para baixo e param na primeira condição que reconhecem. Se a primeira que combina for <code>import</code>,
+o arquivo JavaScript é escolhido, e o TypeScript fica sem o <code>.d.ts</code> correspondente — mesmo que
+haja um <code>types</code> logo abaixo, ele nunca é lido.</p>
+<p>Por isso a regra de ouro: <code>"types"</code> primeiro, <code>"import"</code> e <code>"require"</code>
+depois, <code>"default"</code> por último. Cada condição pode apontar para um arquivo ou para outro objeto de
+condições, e aí a regra se aplica de novo, no nível de dentro. Não é estilo: é ordem de avaliação.</p>
+<p>Se o seu pacote tem mais de uma entrada — digamos <code>formatar-preco</code> e
+<code>formatar-preco/centavos</code> —, o <code>exports</code> é o único jeito de declarar a segunda. E se
+você declarar <code>exports</code>, ele passa a ser <em>fechado</em>: qualquer caminho que não esteja listado
+fica inacessível, mesmo que o arquivo exista no pacote. É comum publicar assim e receber a reclamação de que
+“o import antigo parou de funcionar” — o import antigo era um caminho interno que agora está fora do mapa.</p>
+
+<pre class="term">// package.json (trecho que realmente decide)
+{
+  "name": "formatar-preco",
+  "version": "1.4.0",
+  "type": "module",
+  "main": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.js",
+      "require": "./dist/index.cjs"
+    },
+    "./centavos": {
+      "types": "./dist/centavos.d.ts",
+      "import": "./dist/centavos.js"
+    }
+  },
+  "files": ["dist"],
+  "sideEffects": false
+}
+</pre>
+<p>Repare que a Ana manteve <code>main</code> e <code>types</code> no topo, além do <code>exports</code>.
+Ferramentas antigas só leem os campos de topo; as novas leem o mapa. Manter os dois custa duas linhas e
+economiza uma issue. E repare no <code>require</code> apontando para um <code>.cjs</code> diferente: é o
+preço de servir os dois formatos, e ele só se paga se você de fato gerar os dois arquivos no build.</p>
+
+<div class="cenario">
+<p class="cen-titulo">O “types” estava embaixo do “import”</p>
+<p>A Ana publicou o 1.4.0 com <code>exports</code> na ordem <code>import</code>, <code>types</code>. No
+projeto dela, com resolução antiga, tudo funcionava. No projeto da vizinha, que usa
+<code>moduleResolution: "bundler"</code>, o editor mostrou <code>TS7016</code> em toda chamada: o
+resolvedor parou no <code>import</code> e nunca viu o <code>.d.ts</code>. O conserto foi subir a linha
+<code>"types"</code> para o topo do objeto e publicar 1.4.1.</p>
+</div>
+
+<h2>6. O que não vai no pacote</h2>
+<p>O npm empacota a pasta inteira, menos o que estiver no <code>.gitignore</code> e menos o que o
+<code>files</code> limitar. “A pasta inteira” inclui coisas que você não quer distribuir: os testes, as
+capturas de tela do README, o <code>node_modules</code> local, o <code>.env</code> com a chave da padaria.
+Por isso a Ana usa <code>files</code> como lista branca, com <code>dist</code> e nada mais. Lista branca é
+mais segura que lista negra: se amanhã ela criar uma pasta nova com dado sensível, ela não entra por
+descuido.</p>
+<p>A conferência leva dez segundos e deveria ser obrigatória: <code>npm pack --dry-run</code> mostra
+exatamente os arquivos do tarball e o tamanho final, sem publicar nada. Se o número de arquivos parecer
+grande, ou se aparecer um <code>.ts</code> solto na raiz, é sinal de que o <code>files</code> está frouxo.
+Vale olhar também o tamanho em kB: acima de um ou dois megabytes para uma lib de formatação de preço,
+alguma coisa entrou sem querer.</p>
+<p>Incluir os <code>.ts</code> é opcional e tem um argumento a favor: com <code>declarationMap</code> e os
+fontes no pacote, o “ir para a definição” de quem usa cai no código original, com comentários. O que não se
+deve fazer é publicar <em>só</em> os <code>.ts</code> e esquecer o <code>dist</code>.</p>
+
+<pre class="term">$ npm pack --dry-run
+
+npm notice 📦  formatar-preco@1.4.0
+npm notice Tarball Contents
+npm notice 1.2kB dist/index.d.ts
+npm notice 412B  dist/index.js
+npm notice 3.1kB dist/formatar.d.ts
+npm notice 1.8kB dist/formatar.js
+npm notice 2.4kB README.md
+npm notice 812B  package.json
+npm notice Tarball Details
+npm notice name: formatar-preco
+npm notice version: 1.4.0
+npm notice total files: 6
+npm notice package size: 3.2 kB
+npm notice unpacked size: 9.7 kB
+</pre>
+<p>Seis arquivos e 3,2 kB é um pacote saudável para essa lib. O <code>README.md</code> e o
+<code>package.json</code> entram sempre, mesmo fora do <code>files</code>; o npm precisa deles. Já o
+<code>tsconfig.json</code> não aparece, e está certo: quem usa não precisa da sua configuração de
+compilação.</p>
+
+<h2>7. Versionamento: o tipo também faz parte do contrato</h2>
+<p>Semver — <code>MAIOR.MENOR.CORREÇÃO</code> — é a promessa de que uma versão <code>1.4.1</code> pode ser
+instalada sem medo por quem está em <code>1.4.0</code>. Em JavaScript, “quebrar” costuma significar mudar o
+que a função devolve. Em TypeScript, “quebrar” inclui mudar o que ela <em>aceita</em> ou o que o tipo dela
+<em>promete</em>, mesmo que nenhuma linha de lógica mude. Tornar obrigatória uma propriedade que era opcional
+na interface de opções: o código do consumidor que não passava essa propriedade para de compilar. Isso é
+versão maior, por mais que a função continue fazendo a mesma conta.</p>
+<p>O contrário também vale: alargar o que a função aceita (de <code>number</code> para
+<code>number | string</code>) é seguro para quem chama, então costuma caber em versão menor. Estreitar o
+retorno (de <code>string</code> para <code>'BRL' | 'USD'</code>) é seguro; alargar o retorno (de
+<code>'BRL' | 'USD'</code> para <code>string</code>) quebra quem comparava com um literal. A regra que a Ana
+adotou: pensa no consumidor, não no seu arquivo. Se o código dele deixa de compilar, é versão maior.</p>
+<p>Uma dica de processo: anote a mudança no <code>CHANGELOG.md</code> no mesmo commit, com uma linha do tipo
+“a opção <code>centavos</code> agora é obrigatória”. Quem vê o build quebrar procura exatamente essa
+frase.</p>
+
+<div class="table-wrap">
+<table class="ref">
+<thead><tr><th>Mudança</th><th>Versão</th><th>Por quê</th></tr></thead>
+<tbody>
+<tr><td>nova função exportada</td><td>menor</td><td>nada existente quebra</td></tr>
+<tr><td>corrigir a conta de arredondamento</td><td>correção</td><td>comportamento errado vira certo</td></tr>
+<tr><td>propriedade opcional nova na interface</td><td>menor</td><td>quem não passa continua compilando</td></tr>
+<tr><td>propriedade obrigatória nova</td><td>maior</td><td>o objeto do consumidor deixa de servir</td></tr>
+<tr><td>parâmetro obrigatório novo</td><td>maior</td><td>toda chamada quebra</td></tr>
+<tr><td>remover um <code>export</code></td><td>maior</td><td>o import do consumidor deixa de existir</td></tr>
+<tr><td>renomear um tipo exportado</td><td>maior</td><td>o nome era parte da API</td></tr>
+<tr><td>mudar só o texto do README</td><td>correção</td><td>não afeta o build de ninguém</td></tr>
+</tbody>
+</table>
+</div>
+
+<div class="tryts" data-goal="ok:;;rodou:12,90">
+  <p class="try-task">O retorno está anotado como <code>string</code>, mas o corpo devolve o número cru — e o
+  consumidor receberia <code>12.9</code> em vez de <code>12,90</code>. Formate o valor dentro da função para
+  ela cumprir a própria promessa.</p>
+<pre class="ts">function rotuloDoPreco(valor: number): string {
+  return valor;
+}
+
+console.log(rotuloDoPreco(12.9));
+</pre>
+<pre class="out">
+diagnósticos
+  TS2322 · linha 2, coluna 3 · Type 'number' is not assignable to type 'string'.
+js emitido
+  "use strict";
+  function rotuloDoPreco(valor) {
+      return valor;
+  }
+  console.log(rotuloDoPreco(12.9));
+rodou
+  12.9
+</pre>
+<pre class="solucao">function rotuloDoPreco(valor: number): string {
+  return valor.toFixed(2).replace('.', ',');
+}
+
+console.log(rotuloDoPreco(12.9));
+</pre>
+</div>
+
+<h2>8. Antes de publicar: teste o pacote como consumidor</h2>
+<p>O erro mais caro de publicação não aparece no repositório de quem publica: é o caminho do
+<code>package.json</code> apontando para um arquivo que não entrou no tarball. Para pegar isso antes de todo
+mundo, a Ana montou um ritual de três comandos. Primeiro <code>npm pack</code>, que gera o
+<code>formatar-preco-1.4.0.tgz</code> na pasta. Depois, num projeto de teste separado, instalar o arquivo
+com <code>npm i ../formatar-preco/formatar-preco-1.4.0.tgz</code>. Por último, rodar
+<code>npx tsc --noEmit</code> nesse projeto, com um arquivo que importa a lib e usa as duas funções.</p>
+<p>Esse projeto de teste é o consumidor mais sincero que existe: não tem o seu <code>src</code>, não tem o seu
+<code>tsconfig</code> e não tem como “consertar” o caminho com um alias. Se o <code>tsc</code> ali passar e o
+editor mostrar os tipos ao passar o mouse, o pacote está publicável. Se aparecer <code>TS7016</code>, o
+problema está no <code>types</code>; se aparecer <code>TS2307</code>, o arquivo apontado não existe no
+tarball.</p>
+<p>Ferramentas de conferência fazem parte do mesmo ritual: o <code>publint</code> verifica o
+<code>package.json</code> contra as convenções do ecossistema, e o <code>@arethetypeswrong/cli</code> abre o
+seu pacote e testa a resolução de tipos em cada modo de módulo. Rodar os dois no CI custa menos de um minuto
+e evita a categoria de bug mais chata de explicar: “funciona aqui, não funciona em CommonJS”.</p>
+
+<h2>9. npm publish, com calma</h2>
+<p>O comando em si é simples: <code>npm publish</code> para pacotes sem escopo, <code>npm publish --access
+public</code> para pacotes com escopo como <code>@loja/formatar-preco</code> — sem a flag, um pacote com
+escopo sobe privado e o consumidor recebe 404. Antes de publicar de verdade, <code>npm publish --dry-run</code>
+mostra o que sairia, e é a última chance de ver um arquivo estranho na lista.</p>
+<p>Depois vem a parte que ninguém ensina: o que fazer quando erra. A versão é imutável, então republicar o
+mesmo número devolve <code>403</code>. Se o problema for grave, <code>npm unpublish pacote@1.4.0</code>
+funciona por 72 horas; depois disso o caminho é publicar <code>1.4.1</code> e, se a errada continuar sendo a
+que as pessoas instalam, rodar <code>npm deprecate</code> apontando para a nova.</p>
+<p>Para versões de teste, use a tag: <code>npm publish --tag next</code> publica sem mexer no
+<code>latest</code>, e <code>npm i formatar-preco@next</code> instala a prévia. Isso permite pedir para a
+vizinha testar o <code>2.0.0</code> antes de o pacote virar o padrão. Em CI, vale também
+<code>--provenance</code>: o npm registra de qual repositório e de qual build o pacote saiu, e quem instala
+consegue verificar isso.</p>
+
+<pre class="term">$ npm publish --dry-run
+npm notice name: formatar-preco
+npm notice version: 1.4.0
+npm notice total files: 6
+npm notice package size: 3.2 kB
+npm notice publishing to https://registry.npmjs.org with tag latest
+
+$ npm publish
+npm notice Publishing to https://registry.npmjs.org with tag latest
++ formatar-preco@1.4.0
+</pre>
+
+<div class="tryts" data-goal="erro:TS2540">
+  <p class="try-task">A versão é pública, então o consumidor não pode reescrever o número dela. Marque
+  <code>numero</code> como <code>readonly</code> na interface e mantenha a linha que tenta sobrescrever: a
+  caixa cumpre a meta quando o compilador reclama com <code>TS2540</code>.</p>
+<pre class="ts">interface Versao {
+  numero: string;
+  canal: 'latest' | 'next';
+}
+
+function publicar(v: Versao): void {
+  console.log(v.numero + ' (' + v.canal + ')');
+  v.numero = '2.0.0';
+}
+
+publicar({ numero: '1.4.0', canal: 'latest' });
+</pre>
+<pre class="out">
+diagnósticos
+  nenhum — compila sem erro
+js emitido
+  "use strict";
+  function publicar(v) {
+      console.log(v.numero + ' (' + v.canal + ')');
+      v.numero = '2.0.0';
+  }
+  publicar({ numero: '1.4.0', canal: 'latest' });
+rodou
+  1.4.0 (latest)
+</pre>
+<pre class="solucao">interface Versao {
+  readonly numero: string;
+  canal: 'latest' | 'next';
+}
+
+function publicar(v: Versao): void {
+  console.log(v.numero + ' (' + v.canal + ')');
+  v.numero = '2.0.0';
+}
+
+publicar({ numero: '1.4.0', canal: 'latest' });
+</pre>
+</div>
+
+<div class="cenario">
+<p class="cen-titulo">O “types” apontava para um arquivo inexistente</p>
+<p>A primeira versão que a Ana publicou tinha <code>"types": "./dist/formatar-preco.d.ts"</code>, mas o
+build gerava <code>dist/index.d.ts</code>. Na máquina dela, o editor usava o <code>src</code> e não reclamou.
+Na máquina da vizinha, cada import virou <code>any</code> com um aviso discreto. O conserto foi uma correção
+de versão com o caminho certo — e a lição: o caminho do <code>types</code> tem de ser conferido no tarball,
+não no repositório.</p>
+</div>
+
+<h2>10. Os erros que o consumidor vê</h2>
+<p>Quase todo problema de pacote TypeScript chega ao autor como um destes três códigos. <code>TS7016</code>
+diz que o módulo não tem declaração e por isso ficou <code>any</code> — é falta de <code>types</code> ou de
+<code>.d.ts</code> no tarball. <code>TS2307</code> diz que o módulo não foi encontrado de jeito nenhum — é
+caminho errado, <code>exports</code> fechado ou arquivo ausente. <code>TS2305</code> diz que o módulo existe
+mas não exporta aquele nome — é <code>export</code> faltando no fonte, ou um nome renomeado sem versão
+maior.</p>
+<p>Há ainda o erro silencioso, que é o pior: nada quebra, o TypeScript só deixa de conferir. Ele acontece
+quando o pacote é publicado sem declarações e o consumidor tem <code>strict</code> ligado, mas o import cai
+em <code>any</code> mesmo assim. O sintoma é uma lib que “não dá erro nenhum” e um bug em produção que o
+compilador deveria ter pegado. É por isso que testar o pacote num projeto limpo — sem <code>src</code> por
+perto — vale mais que qualquer documento.</p>
+<p>Quando a reclamação chegar, a leitura útil é sempre a mesma: qual arquivo ele tentou abrir, qual condição
+do <code>exports</code> foi escolhida, e o que o <code>npm pack</code> realmente incluiu. Três perguntas, e
+a resposta quase sempre está na terceira.</p>
+
+<div class="cenario">
+<p class="cen-titulo">O patch que quebrou o build da vizinha</p>
+<p>A Ana publicou 1.4.1 “só para corrigir um comentário”, mas no mesmo commit transformou
+<code>centavos?: boolean</code> em obrigatório. O build da vizinha parou com <code>TS2345</code> em quatro
+arquivos. A conversa foi curta e desconfortável, e a conclusão ficou registrada no README: mudança de tipo
+segue a tabela da seção 7, não o tamanho do diff.</p>
+</div>
+
+<div class="exercise">
+<p class="ex-titulo">Complete o pacote</p>
+<div class="ex-code">// 1. o tsconfig.build.json precisa ligar a geração de declarações
+"declaration": <input data-answer="true">
+
+// 2. o package.json precisa apontar para o arquivo gerado
+"types": "<input data-answer="./dist/index.d.ts">
+
+// 3. e listar o que entra no tarball
+"files": ["<input data-answer="dist">"]</div>
+<p class="ex-dica">Dica: o caminho do <code>types</code> tem de bater com o que o <code>tsc</code> escreveu
+em <code>outDir</code> — com o <code>./</code> na frente, como nos exemplos. O <code>files</code> leva o nome
+da pasta, sem barra no fim.</p>
+</div>
+
+<div class="mc" data-answer="2"><p class="mc-q">1. Para que serve o campo <code>types</code> do
+<code>package.json</code>?</p>
+<label><input type="radio" name="q1"> para o npm converter o pacote em TypeScript na instalação</label>
+<label><input type="radio" name="q1"> para apontar o <code>.d.ts</code> que o compilador de quem usa deve abrir</label>
+<label><input type="radio" name="q1"> para declarar quais tipos primitivos o pacote aceita</label>
+</div>
+<div class="mc" data-answer="3"><p class="mc-q">2. Você publicou uma lib com <code>exports</code> e deixou
+<code>"import"</code> antes de <code>"types"</code>. O que acontece no projeto de quem usa?</p>
+<label><input type="radio" name="q2"> nada: o TypeScript ignora a ordem e acha o <code>types</code></label>
+<label><input type="radio" name="q2"> o pacote não instala, porque o <code>exports</code> fica inválido</label>
+<label><input type="radio" name="q2"> o resolvedor para no <code>import</code> e o import cai em <code>any</code></label>
+</div>
+<div class="mc" data-answer="1"><p class="mc-q">3. Você tornou obrigatória uma propriedade que era opcional
+na interface de opções exportada. Qual versão publicar?</p>
+<label><input type="radio" name="q3"> maior: o objeto de quem usa deixa de compilar</label>
+<label><input type="radio" name="q3"> menor: só acrescentou uma exigência nova</label>
+<label><input type="radio" name="q3"> correção: a lógica da função continua igual</label>
+</div>
+
+<h2>Resumo</h2>
+<p>Publicar uma lib é publicar um contrato. O <code>tsc</code> continua apagando os tipos do JavaScript, mas
+agora também escreve os <code>.d.ts</code> que o consumidor vai ler, e isso exige quatro opções no
+<code>tsconfig</code>: <code>rootDir</code> apontando para os fontes, <code>outDir</code> para a saída,
+<code>declaration</code> e <code>declarationMap</code> ligados. O que você exporta é promessa; o que não
+exporta é liberdade, e qualquer tipo que apareça na assinatura pública precisa ser exportado também. O
+<code>package.json</code> fecha a ligação com <code>main</code>, <code>types</code>, <code>files</code> e,
+nos pacotes modernos, um <code>exports</code> em que <code>"types"</code> vem antes de
+<code>"import"</code>. Confira o tarball com <code>npm pack --dry-run</code>, instale o <code>.tgz</code> num
+projeto limpo e rode <code>tsc --noEmit</code> ali antes de dar <code>npm publish</code>. E lembre que tipo
+também é contrato: tornar obrigatório o que era opcional é versão maior, mesmo que a função faça exatamente
+a mesma conta.</p>
+
+<div class="pager"></div>
+</div>
+</main>
+</div>
+
+<script src="assets/site.js"></script>
+</body>
+</html>

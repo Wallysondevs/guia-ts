@@ -1,0 +1,490 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>readonly | Guia TypeScript</title>
+<meta name="description" content="readonly no TypeScript: como impedir a escrita em campos, arrays e classes, o que ele não congela, a diferença para const e Object.freeze e os erros TS2540 e TS2339.">
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="assets/style.css">
+<script>(function(){try{var t=localStorage.getItem("tema");if(t)document.documentElement.setAttribute("data-theme",t);}catch(e){}})();</script>
+</head>
+<body>
+<div class="layout">
+<nav class="sidebar" id="sidebar" aria-label="Tópicos"></nav>
+<main class="main">
+<div class="content">
+<div class="pager"></div>
+
+<h1><span class="hl">readonly</span></h1>
+<p class="intro">O código do produto na loja da Ana é a identidade dele: <code>CAF-001</code> é sempre café,
+e mudar o código é o mesmo que trocar o produto de lugar. Mesmo assim, alguém trocou, num sábado, e o
+relatório do mês fechou errado. O <code>readonly</code> existe para impedir esse tipo de escrita — e só esse:
+ele não congela o objeto, não protege o conteúdo interno e não sobrevive à compilação. Nesta aula você vê
+onde o modificador pode aparecer, o que cada posição impede de verdade e por que ele é uma promessa do
+compilador, não uma trava do JavaScript. As caixas compilam e rodam com o motor do guia.</p>
+
+<div class="note">
+<strong>Você vai aprender</strong>
+<ul>
+  <li>O que <code>readonly</code> impede e o que ele não impede em um campo de objeto.</li>
+  <li><code>readonly</code> em classe, em parâmetro do construtor e em array (<code>readonly T[]</code>).</li>
+  <li>Por que ele é raso: a referência fica fixa, o conteúdo pode mudar.</li>
+  <li>A diferença entre <code>readonly</code>, <code>const</code> e <code>Object.freeze</code>.</li>
+  <li>Como ler <code>TS2540</code>, <code>TS2339</code> e <code>TS4104</code>.</li>
+  <li>O que acontece com o modificador no JavaScript gerado — e por que a mutação ainda funciona.</li>
+</ul>
+</div>
+
+<h2>1. O que o <code>readonly</code> promete</h2>
+<p>Marcar uma propriedade como <code>readonly</code> diz ao compilador: “depois que o objeto foi criado,
+ninguém atribui nesse campo”. Qualquer tentativa de escrita vira erro <code>TS2540</code> —
+<code>Cannot assign to 'codigo' because it is a read-only property</code>. A mensagem é curta e certa, e o
+erro aparece no editor antes de o programa rodar. É a mesma ideia do identificador de um produto no cadastro:
+ele é definido uma vez e consultado sempre.</p>
+<p>O caso que a Ana viveu é o retrato do problema. O script de importação copiava o produto, ajustava o
+código para o formato novo e seguia adiante — o objeto era o mesmo, com o código trocado. Sem
+<code>readonly</code>, a linha <code>produto.codigo = 'CAF-002'</code> compila sem uma palavra, o relatório do
+mês cruza dois produtos e a diferença só aparece na conciliação. Com o modificador, a linha não compila, e a
+pergunta aparece antes do prejuízo: o produto mudou de código ou é outro produto? Na loja, a resposta era
+sempre a segunda.</p>
+<p>O que a promessa <em>não</em> cobre é importante desde a primeira linha. Ela não impede mutação do valor
+em si, não impede uma referência externa de alterar o objeto, não existe em tempo de execução e não tem
+relação com imutabilidade profunda. Um objeto com todos os campos <code>readonly</code> continua sendo um
+objeto JavaScript comum, e qualquer <code>as</code> derruba a proteção sem aviso.</p>
+<p>Ainda assim, vale a pena usar. A maior parte dos bugs de “alguém trocou o código do produto” acontece por
+descuido, não por má-fé, e o compilador pega o descuido. É a mesma lógica do resto do guia: prevenção barata
+na hora de escrever, em vez de investigação caro depois.</p>
+
+<h2>2. A sintaxe em campos de objeto</h2>
+<p>A palavra vai antes do nome do campo, com um espaço: <code>readonly codigo: string</code>. Não é depois do
+tipo e não é uma anotação separada. Pode ser usada em interface e em <code>type</code> de objeto, do mesmo
+jeito, e vale para todo objeto que disser ter aquele tipo — não só para o objeto que você escreveu
+naquele momento.</p>
+<p>Uma consequência prática: dois objetos com o mesmo formato, um com <code>readonly</code> e outro sem, não
+são o mesmo tipo para o compilador. E existe um detalhe que surpreende: passar um objeto
+<code>readonly</code> para um parâmetro que espera o tipo mutável é permitido em propriedades de objeto. O
+compilador assume que você não vai escrever, mas não consegue garantir — então ele deixa passar. Já com
+arrays, a mesma troca é recusada com <code>TS4104</code>. É uma inconsistência conhecida da linguagem, e a
+seção 7 mostra o efeito.</p>
+<p>É comum querer aplicar <code>readonly</code> em tudo, por reflexo. Vale resistir: cada campo marcado
+obriga quem escreve a procurar outra forma de atualizar, e em código de formulário isso vira uma cascata de
+cópias. Marque o que é identidade — código do produto, número do pedido, data de criação — e deixe o resto
+mutável.</p>
+
+<dl class="anatomy">
+<dt>readonly codigo: string</dt>
+<dd>Propriedade somente leitura em interface ou <code>type</code>. Impede atribuição depois da criação do
+objeto, com <code>TS2540</code>. O valor inicial pode ser dado no literal normalmente.</dd>
+<dt>readonly precos: number[]</dt>
+<dd>O campo é fixo, mas o array dentro dele é mutável: <code>precos.push(1)</code> compila. O
+<code>readonly</code> é raso de propósito.</dd>
+<dt>readonly number[]</dt>
+<dd>Array somente leitura, também escrito <code>ReadonlyArray&lt;number&gt;</code>. Métodos que mutam o
+array (<code>push</code>, <code>sort</code>, <code>splice</code>) não existem nele: o erro é
+<code>TS2339</code>.</dd>
+<dt>constructor(readonly codigo: string)</dt>
+<dd>Parâmetro do construtor que cria o campo e o marca de uma vez. A atribuição dentro do construtor é
+permitida; depois, qualquer escrita dá <code>TS2540</code>.</dd>
+<dt>as const</dt>
+<dd>Faz o literal ficar somente leitura e profundo: array vira tupla <code>readonly</code>, e cada campo do
+objeto recebe <code>readonly</code>. Útil para tabelas de configuração.</dd>
+<dt>Readonly&lt;Produto&gt;</dt>
+<dd>Utilitário que transforma todos os campos de <code>Produto</code> em <code>readonly</code>, sem
+reescrever a interface. Também é raso. O detalhe fica para o nível seguinte.</dd>
+</dl>
+
+<h2>3. Onde o modificador aparece</h2>
+<p>São cinco posições e cada uma resolve um problema diferente. A tabela abaixo é o mapa rápido; as seções
+seguintes explicam o que dá errado em cada uma. Se você guardar só a primeira linha, já evita o bug do código
+do produto trocado.</p>
+
+<div class="table-wrap">
+<table class="ref">
+<thead><tr><th>Posição</th><th>Impede</th><th>Erro ao tentar</th></tr></thead>
+<tbody>
+<tr><td><code>readonly codigo: string</code></td><td>atribuir no campo depois de criado</td><td><code>TS2540</code></td></tr>
+<tr><td><code>readonly number[]</code></td><td><code>push</code>, <code>sort</code>, <code>splice</code>, escrita por índice</td><td><code>TS2339</code> e <code>TS2542</code></td></tr>
+<tr><td><code>readonly</code> em campo de classe</td><td>atribuir fora do construtor</td><td><code>TS2540</code></td></tr>
+<tr><td><code>constructor(readonly x: T)</code></td><td>atribuir depois da construção</td><td><code>TS2540</code></td></tr>
+<tr><td><code>as const</code> em literal</td><td>mutar o array e trocar os textos</td><td><code>TS2339</code> no array</td></tr>
+</tbody>
+</table>
+</div>
+<p>Não existe <code>readonly</code> em tipo primitivo solto, como <code>readonly string</code>, e não existe
+em parâmetro comum de função fora do construtor. Quem quer “não mexa neste parâmetro” usa
+<code>Readonly&lt;T&gt;</code> no tipo do objeto recebido. Quem quer campo privado de verdade usa
+<code>private</code> ou <code>#campo</code> — outro assunto, de classes.</p>
+<p>Vale também não confundir com <code>const</code>. <code>const</code> é sobre a variável não ser
+reatribuída; <code>readonly</code> é sobre o campo não ser escrito. Uma variável <code>const</code> com
+objeto mutável permite mudar todos os campos; uma variável <code>let</code> com tipo cheio de
+<code>readonly</code> permite trocar o objeto inteiro e nenhum campo. As duas coisas se combinam.</p>
+
+<div class="tryts" data-goal="erro:TS2540">
+  <p class="try-task">A meta pede o erro de propósito: o código do produto deveria ser imutável e não é.
+  Marque <code>codigo</code> como <code>readonly</code> na interface e mantenha a linha que tenta trocá-lo —
+  o painel tem de mostrar o <code>TS2540</code>.</p>
+<pre class="ts">interface Produto {
+  codigo: string;
+  nome: string;
+}
+
+const cafe: Produto = { codigo: 'CAF-001', nome: 'Café' };
+
+cafe.codigo = 'CAF-002';
+
+console.log(cafe.codigo);
+</pre>
+<pre class="out">
+diagnósticos
+  nenhum — compila sem erro
+js emitido
+  "use strict";
+  const cafe = { codigo: 'CAF-001', nome: 'Café' };
+  cafe.codigo = 'CAF-002';
+  console.log(cafe.codigo);
+rodou
+  CAF-002
+</pre>
+<pre class="solucao">interface Produto {
+  readonly codigo: string;
+  nome: string;
+}
+
+const cafe: Produto = { codigo: 'CAF-001', nome: 'Café' };
+
+cafe.codigo = 'CAF-002';
+
+console.log(cafe.codigo);
+</pre>
+</div>
+
+<h2>4. <code>readonly</code> em classe e no construtor</h2>
+<p>Em classe, o campo marcado como <code>readonly</code> pode ser atribuído em dois lugares: na declaração,
+com valor inicial, ou dentro do construtor. Fora desses dois, a escrita dá <code>TS2540</code>. Isso é
+diferente do que acontece em Java ou C#, onde a atribuição no construtor é a regra principal — aqui as duas
+formas valem, e a segunda é a mais comum quando o valor vem de parâmetro.</p>
+<p>A forma curta, que economiza linhas, é declarar o modificador no próprio parâmetro do construtor:
+<code>constructor(readonly codigo: string, public nome: string) {}</code>. O compilador entende que
+<code>codigo</code> é um campo, cria a atribuição por você e o marca como somente leitura. Repare que
+<code>public</code> e <code>readonly</code> convivem no mesmo parâmetro, e cada um cuida de uma coisa —
+visibilidade e escrita.</p>
+<p>Na prática, é aqui que o <code>readonly</code> mais rende. O código de um produto, o identificador de um
+pedido e a data de criação são valores que só fazem sentido definidos na construção. Se o campo é
+<code>readonly</code>, a única forma de “mudar” o código é criar outro objeto — e isso força a pergunta
+certa: esse produto é outro produto ou o mesmo com código trocado?</p>
+
+<div class="tryts" data-goal="ok:">
+  <p class="try-task">O código do produto é <code>readonly</code> e a linha que tenta trocá-lo não compila.
+  Mantenha o campo imutável e crie um produto novo com o nome alterado, para a caixa compilar sem diagnóstico
+  e o console imprimir <code>CAF-001 Café especial</code>.</p>
+<pre class="ts">class Produto {
+  readonly codigo: string;
+  nome: string;
+
+  constructor(codigo: string, nome: string) {
+    this.codigo = codigo;
+    this.nome = nome;
+  }
+}
+
+const cafe = new Produto('CAF-001', 'Café');
+cafe.codigo = 'CAF-002';
+
+console.log(cafe.codigo, cafe.nome);
+</pre>
+<pre class="out">
+diagnósticos
+  TS2540 · linha 12, coluna 6 · Cannot assign to 'codigo' because it is a read-only property.
+js emitido
+  "use strict";
+  class Produto {
+      codigo;
+      nome;
+      constructor(codigo, nome) {
+          this.codigo = codigo;
+          this.nome = nome;
+      }
+  }
+  const cafe = new Produto('CAF-001', 'Café');
+  cafe.codigo = 'CAF-002';
+  console.log(cafe.codigo, cafe.nome);
+rodou
+  CAF-002 Café
+</pre>
+<pre class="solucao">class Produto {
+  readonly codigo: string;
+  nome: string;
+
+  constructor(codigo: string, nome: string) {
+    this.codigo = codigo;
+    this.nome = nome;
+  }
+}
+
+const cafe = new Produto('CAF-001', 'Café');
+const especial = new Produto(cafe.codigo, 'Café especial');
+
+console.log(especial.codigo, especial.nome);
+</pre>
+</div>
+
+<h2>5. <code>readonly</code> em arrays</h2>
+<p>A forma <code>readonly number[]</code> descreve um array que ninguém escreve. O equivalente com genérico é
+<code>ReadonlyArray&lt;number&gt;</code>, e o efeito é o mesmo: métodos que mudam o array simplesmente não
+existem no tipo. Chamar <code>precos.push(4.5)</code> dá <code>TS2339</code> — “Property 'push' does not
+exist on type 'readonly number[]'”. A mensagem estranha é, na verdade, precisa: o método não está no tipo
+porque o tipo proíbe a mudança.</p>
+<p>O mesmo vale para <code>sort</code>, <code>reverse</code>, <code>splice</code> e para a escrita por
+índice, que dá <code>TS2542</code>. Isso pega um bug clássico de JavaScript: <code>precos.sort()</code> muta
+o array original, e quem chamou achava que tinha uma cópia ordenada. Com o tipo somente leitura, você é
+obrigado a copiar antes: <code>[...precos].sort((a, b) =&gt; a - b)</code>. A cópia é intencional, e o código
+deixa de ter efeito colateral escondido.</p>
+<p>Existe uma assimetria que vale conhecer: um <code>number[]</code> pode ser passado onde se espera
+<code>readonly number[]</code>, mas o contrário é recusado com <code>TS4104</code>. Ou seja: use
+<code>readonly</code> nas funções que só leem a lista, e elas aceitarão as duas coisas. É uma das poucas
+situações em que o tipo mais restrito é também o mais útil.</p>
+
+<div class="tryts" data-goal="js:[...precos]">
+  <p class="try-task">A lista de preços é somente leitura, e <code>sort</code> não existe nela. Ordene uma
+  cópia em vez de mutar o original: a meta exige o spread no JavaScript emitido e nenhum diagnóstico.</p>
+<pre class="ts">const precos: readonly number[] = [32.9, 8.5];
+
+const ordenados = precos.sort((a, b) =&gt; a - b);
+
+console.log(ordenados.join(', '));
+</pre>
+<pre class="out">
+diagnósticos
+  TS2339 · linha 3, coluna 26 · Property 'sort' does not exist on type 'readonly number[]'.
+  TS7006 · linha 3, coluna 32 · Parameter 'a' implicitly has an 'any' type.
+  TS7006 · linha 3, coluna 35 · Parameter 'b' implicitly has an 'any' type.
+js emitido
+  "use strict";
+  const precos = [32.9, 8.5];
+  const ordenados = precos.sort((a, b) =&gt; a - b);
+  console.log(ordenados.join(', '));
+rodou
+  8.5, 32.9
+</pre>
+<pre class="solucao">const precos: readonly number[] = [32.9, 8.5];
+
+const ordenados = [...precos].sort((a, b) =&gt; a - b);
+
+console.log(ordenados.join(', '));
+</pre>
+</div>
+
+<h2>6. O <code>readonly</code> é raso</h2>
+<p>Este é o mal-entendido que mais custa caro. <code>readonly</code> em um campo protege a atribuição
+<em>àquele campo</em>, não ao que está dentro dele. Se o pedido tem <code>readonly cliente: Cliente</code>,
+você não pode trocar o cliente por outro objeto, mas pode mudar <code>pedido.cliente.nome</code> à vontade —
+e o compilador não diz uma palavra. A referência está fixa; o conteúdo, não.</p>
+<p>Para proteger o conteúdo, você marca <code>readonly</code> também nos campos do tipo interno, e aí a
+proteção cresce um nível. Ainda assim, com objetos aninhados em três níveis, é fácil esquecer um. Quando a
+necessidade é real — configuração que não pode mudar de jeito nenhum —, o caminho é congelar em tempo de
+execução, com <code>Object.freeze</code>, e combinar com o tipo somente leitura para o editor reclamar
+também.</p>
+<p>O mesmo raciocínio vale para array. <code>readonly Produto[]</code> impede acrescentar, remover e
+substituir itens da lista, mas não impede alterar o <code>preco</code> de um produto que está dentro dela —
+afinal, o preço pertence ao item, não à lista. Para proteger também os itens, o caminho é marcar os campos do
+tipo <code>Produto</code> ou converter a lista em algo derivado, como uma projeção só de leitura.</p>
+
+<p>Existe uma consequência curiosa do raso: dois objetos que compartilham a mesma referência interna mudam
+juntos. Se você passa o objeto para uma função que altera o campo interno, o original muda. O
+<code>readonly</code> não impede isso, porque a mutação acontece no objeto de dentro, e ele não é
+<code>readonly</code>. Copiar profundamente antes de sair mexendo é a única defesa real.</p>
+
+<h2>7. Não é <code>const</code> nem <code>Object.freeze</code></h2>
+<p>Três coisas diferentes, com nomes parecidos. <code>const</code> impede reatribuir a variável.
+<code>readonly</code> impede escrever no campo ou no índice. <code>Object.freeze</code> congela o objeto em
+tempo de execução, e a atribuição passa a falhar de verdade — com exceção em modo não estrito, mas o
+compilador gera <code>"use strict"</code> por padrão. O <code>freeze</code> também é raso: congela os campos
+do objeto, não os objetos que estão neles.</p>
+<p>O <code>freeze</code> tem um efeito interessante no tipo: depois de <code>const x = Object.freeze({ … })</code>,
+o compilador já considera os campos como <code>readonly</code>, e a escrita dá <code>TS2540</code>. Ou seja,
+você ganha a checagem estática e a trava de execução com uma chamada. O custo é que congelar tem preço em
+tempo de execução, e por isso não se faz isso em laço apertado.</p>
+<p>Já a passagem de um tipo somente leitura para um tipo mutável tem comportamento desigual na linguagem.
+Para propriedades de objeto, o compilador aceita: você passa <code>Produto</code> com <code>readonly
+codigo</code> onde se espera <code>{ codigo: string }</code>, e a partir dali a escrita é permitida — na
+mesma referência, alterando o objeto original. Para arrays, a mesma troca é recusada com
+<code>TS4104</code>. Guardar essa diferença evita a surpresa de ver o código mudar sem nenhum erro de
+compilação.</p>
+
+<pre class="term">$ npx tsc --noEmit
+
+main.ts:7:6 - error TS2540: Cannot assign to 'codigo' because it is a read-only property.
+
+main.ts:3:26 - error TS2339: Property 'sort' does not exist on type 'readonly number[]'.
+
+Found 2 errors.
+</pre>
+<p>Os dois erros são o mesmo mecanismo em posições diferentes. No primeiro, o campo é <code>readonly</code>
+e a atribuição é recusada; no segundo, o método não existe no tipo porque ele muda o array. Ler a mensagem
+inteira ajuda: “does not exist” aqui não significa que o JavaScript não tem <code>sort</code>, significa que
+o <em>tipo</em> não oferece.</p>
+
+<h2>8. Quando vale a pena</h2>
+<p>Use <code>readonly</code> em campos de identidade: código, número, data de criação, e-mail de login. Use
+em configuração carregada uma vez, em tabela de preços que não deve ser alterada em memória e em parâmetro de
+função que só lê a lista. Use também no retorno de funções que devolvem dado “de fora”, para deixar claro que
+aquele objeto é uma cópia de leitura e não deve ser editada pelo chamador.</p>
+<p>Evite em objeto de formulário, em acumulador de relatório e em qualquer estrutura que o código atualiza
+campo a campo durante um fluxo. Marcar como <code>readonly</code> e depois sair copiando objeto em cada
+tecla é pior do que deixar mutável e concentrar a atualização em uma função. O modificador serve para
+comunicar intenção, não para provar pureza.</p>
+<p>Vale aplicar a mesma ideia no retorno de funções que buscam dado. Se a função devolve
+<code>readonly Produto[]</code>, quem chama não consegue ordenar a lista no lugar nem remover item por
+engano, e o compilador avisa antes de o catálogo da tela ficar fora de ordem. É um tipo mais restrito que
+aceita mais coisas na entrada — o contrário do que a intuição sugere.</p>
+<p>Uma convenção que funciona em time pequeno: <code>readonly</code> para tudo que vem do banco e é usado
+como identidade; mutável para o que é rascunho de tela. Se a dúvida aparecer, pergunte “se este valor mudar,
+o objeto continua sendo o mesmo?”. Se a resposta for não, marque <code>readonly</code>.</p>
+
+<h2>9. O modificador desaparece no JavaScript</h2>
+<p>Como todo o resto do sistema de tipos, <code>readonly</code> é apagado na compilação. O campo vira um
+campo comum da classe ou do objeto, e a atribuição que o compilador recusou continua existindo no arquivo
+gerado — porque o <code>tsc</code> emite JavaScript mesmo quando há erro. Em tempo de execução, a escrita
+acontece e o valor muda.</p>
+<p>Isso não é falha: é o contrato. A checagem é estática e serve para você, não para o navegador. Quem
+precisa de garantia em execução usa <code>Object.freeze</code>, ou uma estrutura que realmente não ofereça
+escrita — um <code>Map</code> privado, uma função que devolve cópia. O <code>readonly</code> sozinho é
+conselho, e conselhos são seguidos por quem lê o tipo.</p>
+<p>Por isso também não existe “quebrar o readonly em produção”: se alguém escrever <code>(cafe as {
+codigo: string }).codigo = 'X'</code>, o compilador aceita e o valor muda. A saída é revisão de código e
+convenção, não ilusão de segurança. Guarde a frase: <code>readonly</code> é uma faixa de “não pise”, não um
+muro.</p>
+
+<pre class="term">$ npx tsc main.ts
+$ cat main.js
+"use strict";
+class Produto {
+    codigo;
+    nome;
+    constructor(codigo, nome) {
+        this.codigo = codigo;
+        this.nome = nome;
+    }
+}
+const cafe = new Produto('CAF-001', 'Café');
+cafe.codigo = 'CAF-002';
+console.log(cafe.codigo);
+$ node main.js
+CAF-002
+</pre>
+<p>O terminal acima é a prova. O campo <code>codigo</code> não tem marca nenhuma no JavaScript, a linha de
+atribuição foi emitida e o programa imprime <code>CAF-002</code> — o valor mudou. A única coisa que o
+<code>readonly</code> fez foi impedir que essa linha passasse pela compilação sem reclamação. Em um projeto
+com lint e revisão, isso basta para o bug não entrar; em um projeto sem nada disso, ele entra, e a diferença
+é que agora você sabe por quê.</p>
+
+<h2>10. Os erros que mais aparecem</h2>
+<p>O primeiro é achar que <code>readonly</code> congela. O campo interno continua mutável, e o sintoma é um
+objeto “imutável” que muda de valor entre duas telas. A correção é marcar os campos internos ou congelar de
+verdade.</p>
+<p>O segundo é tentar ordenar um array somente leitura. <code>precos.sort()</code> não existe no tipo, e a
+mensagem fala de propriedade inexistente — o que confunde quem sabe que <code>sort</code> existe em
+JavaScript. A correção é copiar com spread e ordenar a cópia.</p>
+<p>O terceiro é passar um objeto somente leitura para uma função que escreve. Em propriedade de objeto o
+compilador deixa passar, e a escrita altera o objeto original. Se isso não pode acontecer, a função precisa
+receber <code>Readonly&lt;T&gt;</code> — e aí a escrita é recusada lá dentro, onde ela de fato acontece.</p>
+<p>O quarto é usar <code>as</code> para contornar o <code>TS2540</code>. Funciona, e destrói a única
+garantia que você tinha. Se a escrita é legítima, o campo não deveria ser <code>readonly</code>; se não é, o
+código que escreve está errado e o conserto é ali, não na asserção.</p>
+
+<div class="table-wrap">
+<table class="ref">
+<thead><tr><th>Recurso</th><th>Impede</th><th>Vale em execução?</th><th>Profundidade</th></tr></thead>
+<tbody>
+<tr><td><code>const</code></td><td>reatribuir a variável</td><td>sim, é do JavaScript</td><td>nenhuma: o objeto interno muda</td></tr>
+<tr><td><code>readonly</code> em campo</td><td>escrever no campo pelo tipo</td><td>não, some na compilação</td><td>rasa: um nível</td></tr>
+<tr><td><code>readonly T[]</code></td><td>mutar o array pelo tipo</td><td>não, some na compilação</td><td>rasa: os itens continuam mutáveis</td></tr>
+<tr><td><code>Object.freeze</code></td><td>escrever no objeto em execução</td><td>sim, é do JavaScript</td><td>rasa: não congela o que está dentro</td></tr>
+<tr><td><code>as const</code></td><td>mutar o literal e trocar os textos</td><td>não, é só tipo</td><td>profunda nas propriedades do literal</td></tr>
+</tbody>
+</table>
+</div>
+
+<div class="cenario">
+<p class="cen-titulo">O código do produto trocado no sábado</p>
+<p>Um script de importação copiava o produto e ajustava o código para o novo formato. Como o tipo não tinha
+<code>readonly</code>, a atribuição passou sem aviso e o relatório de vendas do mês cruzou dois produtos. A
+correção foi marcar <code>codigo</code> como <code>readonly</code> e criar um produto novo quando o código
+muda de verdade — o que também deixou claro, no código, que a mudança era uma migração.</p>
+</div>
+
+<div class="cenario">
+<p class="cen-titulo">A lista ordenada que embaralhou o catálogo</p>
+<p>A função de ordenação chamava <code>catalogo.sort()</code> e devolvia o array. Como <code>sort</code> muta
+o array original, o catálogo da tela ficou na ordem do relatório e ninguém entendeu. Com o tipo
+<code>readonly Produto[]</code>, o método não existe e a função passou a copiar antes de ordenar.</p>
+</div>
+
+<div class="cenario">
+<p class="cen-titulo">O objeto “imutável” que mudou de tela</p>
+<p>O pedido tinha <code>readonly cliente</code>, e a tela de edição alterava <code>pedido.cliente.nome</code>
+sem erro de compilação — porque a proteção era da referência, não do conteúdo. A correção foi marcar
+<code>nome</code> como <code>readonly</code> no tipo <code>Cliente</code> e criar um cliente novo na edição.</p>
+</div>
+
+<div class="exercise">
+<p class="ex-titulo">Deixe o código do produto imutável</p>
+<div class="ex-code">interface Produto {
+  <input data-answer="readonly"> codigo: string;
+  nome: string;
+}
+
+const precos: <input data-answer="readonly"> number[] = [32.9, 8.5];
+
+const ordenados = [...precos].<input data-answer="sort">((a, b) =&gt; a - b);
+
+const cafe: Produto = { codigo: 'CAF-001', nome: 'Café' };</div>
+<p class="ex-dica">Dica: o modificador vem antes do nome do campo, tanto na interface quanto no tipo do array.
+Mutar o array somente leitura não é permitido, então a ordenação acontece na cópia — e o método que ordena é
+o mesmo de sempre.</p>
+</div>
+
+<div class="mc" data-answer="2"><p class="mc-q">1. O que <code>readonly codigo: string</code> impede?</p>
+<label><input type="radio" name="q1"> qualquer mudança no objeto, inclusive nos campos internos</label>
+<label><input type="radio" name="q1"> atribuir um novo valor ao campo <code>codigo</code> pelo tipo</label>
+<label><input type="radio" name="q1"> que o objeto seja passado para outra função</label>
+</div>
+<div class="mc" data-answer="3"><p class="mc-q">2. Por que <code>precos.sort()</code> falha com
+<code>TS2339</code> quando <code>precos</code> é <code>readonly number[]</code>?</p>
+<label><input type="radio" name="q2"> porque <code>sort</code> só existe para texto</label>
+<label><input type="radio" name="q2"> porque o JavaScript removeu <code>sort</code> em modo estrito</label>
+<label><input type="radio" name="q2"> porque o método muta o array e não existe no tipo somente leitura</label>
+</div>
+<div class="mc" data-answer="1"><p class="mc-q">3. O que sobra do <code>readonly</code> no JavaScript
+gerado?</p>
+<label><input type="radio" name="q3"> nada: o campo vira comum e a escrita acontece em execução</label>
+<label><input type="radio" name="q3"> uma chamada a <code>Object.freeze</code> no construtor</label>
+<label><input type="radio" name="q3"> um <code>defineProperty</code> com <code>writable: false</code></label>
+</div>
+
+<h2>Resumo</h2>
+<p><code>readonly</code> impede a escrita em um campo ou índice, e só isso: não congela o objeto, não protege
+o conteúdo interno e não existe em tempo de execução. Ele aparece em propriedade de interface e de
+<code>type</code>, em campo de classe, no parâmetro do construtor, em <code>readonly T[]</code> e no
+<code>as const</code>. A tentativa de escrita dá <code>TS2540</code>; tentar usar um método que muta o array
+dá <code>TS2339</code>; passar <code>readonly number[]</code> para <code>number[]</code> dá
+<code>TS4104</code>.</p>
+<p>É um modificador raso e estático. Protege a referência do campo, não o objeto de dentro; some na
+compilação, e por isso a escrita continua possível em execução ou por uma asserção. Compare com
+<code>const</code>, que é sobre a variável, e com <code>Object.freeze</code>, que trava de verdade em
+execução mas também é raso. Use em identidade e configuração, evite em objeto de formulário e em acumulador,
+e prefira <code>readonly</code> nos parâmetros de funções que só leem listas — o tipo mais restrito aceita
+mais coisas e documenta a intenção.</p>
+<p>Com isso você fechou o grupo de interfaces e tipos: forma de objeto, união discriminada, ausência,
+somente leitura. Na próxima etapa do guia, <code>extends</code> e interseção entram em cena para compor essas
+formas sem repetir campo.</p>
+
+<div class="pager"></div>
+</div>
+</main>
+</div>
+
+<script src="assets/site.js"></script>
+</body>
+</html>

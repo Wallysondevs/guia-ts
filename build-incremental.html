@@ -1,0 +1,472 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Build incremental | Guia TypeScript</title>
+<meta name="description" content="Build incremental do TypeScript: incremental e tsBuildInfoFile, composite e references, tsc -b, cache no CI, watch mode e os casos em que o cache é descartado.">
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="assets/style.css">
+<script>(function(){try{var t=localStorage.getItem("tema");if(t)document.documentElement.setAttribute("data-theme",t);}catch(e){}})();</script>
+</head>
+<body>
+<div class="layout">
+<nav class="sidebar" id="sidebar" aria-label="Tópicos"></nav>
+<main class="main">
+<div class="content">
+<div class="pager"></div>
+
+<h1>Build <span class="hl">incremental</span></h1>
+<p class="intro">A loja da Ana virou três pacotes: <code>preco</code>, que formata valores; <code>dados</code>,
+que conversa com o banco; e <code>loja</code>, que junta tudo. Cada build completo leva doze segundos, e ela
+faz build o dia inteiro. O TypeScript resolve isso há anos com uma ideia simples: guardar o resultado da
+última checagem e refazer só o que mudou. Nesta aula a Ana liga o build incremental, entende o arquivo
+<code>.tsbuildinfo</code>, monta as referências entre os pacotes com <code>composite</code>, usa o modo
+<code>tsc -b</code>, coloca o cache no CI e aprende os casos em que o cache precisa ser jogado fora — porque
+build incremental que mente é pior que build lento.</p>
+
+<div class="note">
+<strong>Você vai aprender</strong>
+<ul>
+  <li>O que o <code>.tsbuildinfo</code> guarda e como o <code>tsc</code> decide o que recompilar.</li>
+  <li>A diferença entre <code>incremental</code>, <code>composite</code> e <code>references</code>.</li>
+  <li>Como o modo <code>tsc -b</code> ordena os projetos e o que <code>--force</code> e <code>--dry</code> fazem.</li>
+  <li>Onde guardar o <code>.tsbuildinfo</code> na máquina e no CI.</li>
+  <li>As mudanças que invalidam o cache inteiro, e como reconhecê-las.</li>
+  <li>Por que o <code>.d.ts</code> é o contrato que liga um pacote ao outro.</li>
+  <li>O que o <code>--watch</code> recompila e o que ele pode deixar passar.</li>
+  <li>Como medir o ganho e quando o build incremental não vale a pena.</li>
+</ul>
+</div>
+
+<h2>1. O que é build incremental</h2>
+<p>Um build normal é honesto e burro: lê todos os arquivos, confere todos os tipos, emite tudo de novo. O
+build incremental tenta ser esperto. Ele guarda, num arquivo de estado, uma assinatura de cada arquivo que
+participou do programa e as decisões que tomou sobre eles. Na próxima execução, compara o estado atual com o
+guardado e recompila só o que mudou — mais o que depende do que mudou.</p>
+<p>“Depende” é a palavra-chave. O <code>tsc</code> monta um grafo: <code>caixa.ts</code> importa
+<code>preco.ts</code>, então <code>caixa.ts</code> depende de <code>preco.ts</code>. Se o preço muda, quem
+importa o preço é reconferido, porque o tipo de uma função exportada pode ter mudado. Se o preço muda numa
+linha que não afeta tipo nenhum — a mensagem de um erro, por exemplo —, o <code>tsc</code> ainda reconfere os
+dependentes, porque comparar tipos antes de decidir custaria mais que refazer.</p>
+<p>Isso explica o comportamento que surpreende todo mundo na primeira vez: mexer num arquivo central faz o
+build incremental demorar quase o mesmo que o completo. O ganho existe quando você mexe nas folhas do grafo —
+telas, utilitários, testes —, que é o que se faz na maior parte do dia.</p>
+
+<h2>2. incremental e o .tsbuildinfo</h2>
+<p>Ligar é uma linha: <code>"incremental": true</code> no <code>compilerOptions</code>. O
+<code>tsc</code> passa a escrever um arquivo <code>.tsbuildinfo</code>, que por padrão fica na pasta de saída
+(quando existe <code>outDir</code>) ou ao lado do <code>tsconfig.json</code>. O nome vem da configuração, e
+você pode fixá-lo com <code>tsBuildInfoFile</code> — útil quando o <code>outDir</code> é apagado com
+frequência.</p>
+<p>O conteúdo é JSON e vale a pena abrir uma vez: tem a versão do compilador, a lista de arquivos com as
+assinaturas e os diagnósticos guardados. Não é um arquivo para editar à mão; é um cache. Se ele desaparecer, o
+próximo build é completo e tudo volta ao normal — nada quebra. Isso é uma propriedade importante: cache que
+pode ser apagado sem consequência é cache bem-feito.</p>
+<p>Um detalhe que economiza tempo real: <code>--noEmit</code> convive com <code>incremental</code> nas versões
+atuais. Ou seja, você pode ter o ganho no job de conferência do CI, que não emite nada. Se estiver numa versão
+antiga do TypeScript e o compilador reclamar da combinação, o caminho é emitir para um diretório temporário com
+<code>--outDir</code>.</p>
+
+<h2>3. composite e references: vários projetos</h2>
+<p>Quando o projeto passa de um pacote, o build incremental sozinho não resolve: cada <code>tsc</code> vê só
+a sua pasta, e um pacote que importa outro precisa resolver os tipos por caminho. A solução é a combinação de
+<code>composite: true</code> no pacote referenciado e <code>references</code> no pacote que usa. O primeiro
+diz “este projeto pode ser construído separadamente e publica declarações”; o segundo diz “eu dependo daquele
+projeto, construa-o antes”.</p>
+<p><code>composite</code> implica três coisas: <code>declaration: true</code> (o vizinho precisa do
+<code>.d.ts</code>), <code>incremental</code> e a exigência de que todos os arquivos estejam cobertos por
+<code>include</code>/<code>files</code>. É por isso que projeto composto exige configuração explícita: o
+<code>tsc</code> não pode adivinhar o que entra.</p>
+<p>Com referências, o projeto da loja importa <code>preco</code> pelo nome do pacote, e o TypeScript resolve
+para o código-fonte do pacote vizinho, não para o <code>dist</code>. Isso é bom no editor (você navega no
+código original) e é o que <code>tsc -b</code> usa para saber a ordem. Se a resolução estiver estranha, o
+<code>paths</code> do <code>tsconfig</code> é o lugar para conferir.</p>
+
+<pre class="term">// packages/preco/tsconfig.json
+{
+  "compilerOptions": {
+    "composite": true,
+    "declaration": true,
+    "rootDir": "src",
+    "outDir": "dist",
+    "strict": true
+  },
+  "include": ["src"]
+}
+
+// packages/loja/tsconfig.json
+{
+  "compilerOptions": {
+    "composite": true,
+    "rootDir": "src",
+    "outDir": "dist",
+    "strict": true
+  },
+  "include": ["src"],
+  "references": [{ "path": "../preco" }, { "path": "../dados" }]
+}
+</pre>
+<p>Repare que o projeto que referencia também é <code>composite</code>. Não é obrigatório para o
+<code>tsc</code> conferir, mas é obrigatório para ele ser referenciado por outro — e num monorepo alguém
+sempre acaba referenciando.</p>
+
+<dl class="anatomy">
+<dt>"incremental": true</dt>
+<dd>Guarda o estado do build num <code>.tsbuildinfo</code> e recompila só o que mudou. Funciona num projeto
+só, sem referências.</dd>
+<dt>"tsBuildInfoFile": "./node_modules/.cache/tsconfig.tsbuildinfo"</dt>
+<dd>Fixa o caminho do cache, fora do <code>outDir</code>. Evita que apagar o <code>dist</code> jogue fora o
+cache junto.</dd>
+<dt>"composite": true</dt>
+<dd>Implica <code>declaration</code> e <code>incremental</code>, e torna o projeto referenciável. Exige que
+todo arquivo esteja em <code>include</code>.</dd>
+<dt>"references": [{ "path": "../preco" }]</dt>
+<dd>A lista de projetos que precisam ser construídos antes deste. Só tem efeito com
+<code>tsc -b</code>.</dd>
+<dt>tsc -b</dt>
+<dd>O modo build: percorre as referências em ordem, pula os projetos em dia e respeita o cache de cada
+um.</dd>
+<dt>--force</dt>
+<dd>Ignora todos os caches e reconstrói tudo. É o botão de “não confio no estado atual”.</dd>
+</dl>
+
+<h2>4. tsc -b na prática</h2>
+<p>O comando muda de <code>tsc -p</code> para <code>tsc -b</code> (ou <code>tsc --build</code>). Em vez de
+compilar um projeto, ele lê as referências, descobre a ordem — <code>preco</code> e <code>dados</code> antes
+de <code>loja</code> — e compila só o que está fora de dia. Projeto com o cache válido é pulado inteiro, sem
+ler os arquivos.</p>
+<p>Para ver o que ele decidiu, use <code>--verbose</code>. A saída mostra cada projeto e o motivo de estar
+desatualizado: “output file não existe”, “a versão do arquivo mudou”, “a configuração mudou”. É a melhor
+ferramenta de depuração que existe para o assunto, porque responde a pergunta certa: por que este projeto
+recompilou?</p>
+<p><code>--dry</code> mostra o que seria construído sem construir nada, e <code>--force</code> reconstrói
+tudo. Os dois têm uso no dia a dia: <code>--dry</code> para conferir se o cache está sendo aproveitado de
+verdade (se ele lista todos os projetos, alguma coisa invalida tudo), e <code>--force</code> quando um
+resultado estranho aparece e você quer separar “bug do cache” de “bug do código”.</p>
+
+<pre class="term">$ npx tsc -b --verbose
+[1:02:11 PM] Projects in this build:
+    * packages/preco/tsconfig.json
+    * packages/dados/tsconfig.json
+    * packages/loja/tsconfig.json
+
+[1:02:11 PM] Project 'packages/preco/tsconfig.json' is out of date because
+  output file 'packages/preco/dist/index.d.ts' does not exist.
+[1:02:11 PM] Building project '/home/ana/loja/packages/preco/tsconfig.json'...
+[1:02:14 PM] Project 'packages/dados/tsconfig.json' is up to date.
+[1:02:14 PM] Building project '/home/ana/loja/packages/loja/tsconfig.json'...
+
+$ npx tsc -b --dry
+A non-dry build would build project '/home/ana/loja/packages/loja/tsconfig.json'
+</pre>
+<p>Duas informações valiosas nesse trecho. <code>dados</code> ficou “up to date” — o cache funcionou. E
+<code>preco</code> recompilou porque a declaração não existia, o que é normal num clone novo. Na segunda
+execução, a lista de builds fica vazia e o comando termina em menos de um segundo.</p>
+
+<h2>5. Onde guardar o .tsbuildinfo</h2>
+<p>Regra curta: o <code>.tsbuildinfo</code> é saída de build e não vai para o git. Ele contém caminhos
+absolutos em alguns casos e muda a cada build, então versionar só gera conflito. Adicione ao
+<code>.gitignore</code>, junto com <code>dist</code>.</p>
+<p>Na máquina de quem desenvolve, deixar ao lado do <code>tsconfig</code> é bom o suficiente. No CI, ele vai
+para o cache da plataforma. A chave do cache precisa incluir o lockfile e os <code>tsconfig</code>: se o
+lockfile muda, as versões das dependências mudam e o cache de tipos deixa de corresponder. Uma chave que só
+usa o nome do branch garante cache errado de vez em quando, do tipo que produz erro que não existe.</p>
+<p>Para projetos com <code>outDir</code>, vale mover o arquivo para um diretório de cache com
+<code>tsBuildInfoFile</code>. Assim, apagar <code>dist</code> para “limpar” não joga fora o cache junto, e o
+próximo build continua rápido. É uma linha de configuração que paga no primeiro dia.</p>
+
+<div class="table-wrap">
+<table class="ref">
+<thead><tr><th>Lugar</th><th>Serve para</th><th>Cuidado</th></tr></thead>
+<tbody>
+<tr><td>ao lado do <code>tsconfig.json</code></td><td>uso local simples</td><td>aparece no <code>git status</code> se não ignorar</td></tr>
+<tr><td><code>outDir</code> (padrão)</td><td>projeto com saída separada</td><td>apagar <code>dist</code> apaga o cache</td></tr>
+<tr><td><code>node_modules/.cache/</code></td><td>local e CI com emissão</td><td>já é ignorado pelo git</td></tr>
+<tr><td>cache do CI</td><td>builds entre execuções</td><td>chave precisa incluir lockfile e <code>tsconfig</code></td></tr>
+<tr><td>git</td><td>nada</td><td>conflito garantido a cada branch</td></tr>
+</tbody>
+</table>
+</div>
+
+<h2>6. Quando o cache é jogado fora</h2>
+<p>Algumas mudanças invalidam tudo, e saber quais são evita caçar fantasma. Mudar o
+<code>compilerOptions</code> invalida o projeto inteiro — mudou como as coisas são conferidas, o resultado
+antigo não vale. Mudar a versão do TypeScript invalida também, porque o formato do cache muda entre versões;
+por isso a chave do cache do CI deve incluir a versão do compilador.</p>
+<p>Mudar uma dependência que traz tipos novos tem o mesmo efeito. E há o caso chato: arquivo apagado ou
+renomeado. Se o <code>.tsbuildinfo</code> lista um arquivo que não existe mais, o build precisa refazer o
+cálculo de dependências, e às vezes o cache é descartado por inteiro. Um <code>git clean</code> resolve, mas
+só quando você sabe que é isso.</p>
+<p>Existe ainda o problema de relógio. O <code>tsc</code> compara datas de modificação; um
+<code>git checkout</code> que restaura arquivos com data antiga, ou uma máquina com fuso diferente, pode deixar
+o cache “achando” que está tudo em dia. Se o build disser “up to date” e o erro que você esperava não
+aparecer, apague o <code>.tsbuildinfo</code> e rode com <code>--force</code> antes de investigar qualquer
+outra coisa.</p>
+
+<div class="cenario">
+<p class="cen-titulo">O tsbuildinfo de outra máquina</p>
+<p>O CI restaurou um cache de uma branch antiga, com arquivos que não existiam mais no projeto. O build passou
+em três pull requests e falhou no quarto, com um erro que não se reproduzia localmente. O
+<code>--verbose</code> mostrou projetos “up to date” sem nunca terem sido construídos. A correção foi incluir a
+versão do TypeScript e o hash do lockfile na chave do cache.</p>
+</div>
+
+<h2>7. O .d.ts é o contrato entre os pacotes</h2>
+<p>Quando o pacote <code>preco</code> é compilado, o que o pacote <code>loja</code> recebe é o
+<code>.d.ts</code>. É essa declaração que informa ao vizinho qual é o tipo de cada função. Isso explica por
+que mudar um tipo em <code>preco</code> obriga <code>loja</code> a recompilar: o contrato mudou, e o vizinho
+pode ter passado a estar errado.</p>
+<p>Também explica um erro clássico de referências: se você apagar o <code>dist</code> de um pacote mas mantiver
+o cache válido, o vizinho pode continuar usando um <code>.d.ts</code> que não existe mais. O sintoma é
+<code>TS2307</code> apontando para o pacote interno. Nesse caso, o <code>tsc -b</code> sem argumentos reconstrói
+o que falta — é justamente o que ele verifica antes de decidir pular.</p>
+<p>Uma consequência de projeto: tipos que atravessam pacotes devem ser estáveis. Um tipo com
+<code>keyof</code> de objeto gigante, ou um genérico recursivo, custa caro em cada rebuild do vizinho. A aula
+de <a href="performance-do-tsc.html">performance do tsc</a> mostrou o lado do tempo; aqui aparece o lado da
+frequência: em monorepo, o mesmo tipo caro é conferido muitas vezes por hora.</p>
+
+<div class="tryts" data-goal="ok:;;rodou:47.5">
+  <p class="try-task">Este é o contrato que sai no <code>.d.ts</code> do pacote de pedidos: a função promete um
+  <code>Resumo</code> completo, mas o objeto devolvido esquece o total. Corrija para o vizinho receber o tipo
+  certo.</p>
+<pre class="ts">interface Resumo {
+  cliente: string;
+  itens: number;
+  total: number;
+}
+
+function montarResumo(cliente: string, itens: number, total: number): Resumo {
+  return { cliente, itens };
+}
+
+console.log(montarResumo('Ana', 3, 47.5).total);
+</pre>
+<pre class="out">
+diagnósticos
+  TS2741 · linha 8, coluna 3 · Property 'total' is missing in type '{ cliente: string; itens: number; }'.
+rodou
+  47.5
+</pre>
+<pre class="solucao">interface Resumo {
+  cliente: string;
+  itens: number;
+  total: number;
+}
+
+function montarResumo(cliente: string, itens: number, total: number): Resumo {
+  return { cliente, itens, total };
+}
+
+console.log(montarResumo('Ana', 3, 47.5).total);
+</pre>
+</div>
+
+<h2>8. Watch mode e o que ele deixa passar</h2>
+<p>Na máquina de quem desenvolve, o <code>tsc -b -w</code> fica rodando e recompila a cada gravação, sempre no
+modo incremental. A saída é datada: “File change detected. Starting incremental compilation…”, e depois o
+número de erros. Com referências, ele recompila o pacote alterado e os que dependem dele, na ordem certa.</p>
+<p>Existe uma opção que reduz ainda mais o trabalho e aumenta o risco:
+<code>assumeChangesOnlyAffectDirectDependencies</code>. Com ela, o watch assume que mudar um arquivo só afeta
+quem o importa diretamente, e não a cadeia inteira. Em troca, erros que apareceriam em dependentes indiretos
+podem não ser reportados até o próximo build completo. Em projeto com muitos níveis, isso vira erro escondido;
+em projeto raso, é economia boa.</p>
+<p>Duas configurações ajudam no watch: <code>watchOptions.excludeDirectories</code> para pastas que mudam
+muito e não importam (logs, uploads, cache) e <code>watchOptions.excludeFiles</code> para arquivos gerados com
+frequência. Sem isso, o watcher recompila por causa de um log de acesso, e o desenvolvedor culpa o
+TypeScript.</p>
+
+<pre class="term">$ npx tsc -b -w
+[1:14:02 PM] Starting compilation in watch mode...
+[1:14:05 PM] Found 0 errors. Watching for file changes.
+
+[1:16:31 PM] File change detected. Starting incremental compilation...
+[1:16:33 PM] Found 0 errors. Watching for file changes.
+
+[1:18:07 PM] File change detected. Starting incremental compilation...
+[1:18:08 PM] Found 1 error. Watching for file changes.
+</pre>
+<p>O último bloco é o que importa: dois segundos do primeiro ao segundo build, contra três do build inicial.
+Se o watch demorar o mesmo que o build completo a cada gravação, procure arquivo central sendo editado,
+tipo em pacote importado por todos, ou um <code>include</code> largo demais.</p>
+
+<div class="tryts" data-goal="ok:;;rodou:47.5">
+  <p class="try-task">O pacote vizinho ainda espera <code>total</code> como texto, da versão antiga do
+  contrato. Ajuste a anotação do consumidor para o tipo novo e veja o build voltar a passar.</p>
+<pre class="ts">interface Pedido {
+  id: number;
+  total: number;
+}
+
+const pedidos: Pedido[] = [{ id: 1, total: 47.5 }];
+
+function somar(lista: Pedido[]): number {
+  return lista.reduce((soma, p) =&gt; soma + p.total, 0);
+}
+
+const totalAntigo: string = somar(pedidos);
+
+console.log(totalAntigo);
+</pre>
+<pre class="out">
+diagnósticos
+  TS2322 · linha 12, coluna 7 · Type 'number' is not assignable to type 'string'.
+rodou
+  47.5
+</pre>
+<pre class="solucao">interface Pedido {
+  id: number;
+  total: number;
+}
+
+const pedidos: Pedido[] = [{ id: 1, total: 47.5 }];
+
+function somar(lista: Pedido[]): number {
+  return lista.reduce((soma, p) =&gt; soma + p.total, 0);
+}
+
+const totalNovo: number = somar(pedidos);
+
+console.log(totalNovo);
+</pre>
+</div>
+
+<h2>9. Medir o ganho, e quando ele não vale</h2>
+<p>Com três pacotes, os números da Ana ficaram assim: build completo com <code>--force</code>, 12,4s; build com
+cache vazio (clone novo), 12,1s; build incremental com uma tela alterada, 1,8s; build incremental sem nenhuma
+mudança, 0,4s. O ganho real está na terceira linha, que é o caso de uso de todo dia. A quarta é o que o CI
+sente quando roda de novo sem mudanças.</p>
+<p>Vale a pena quando você roda o build muitas vezes por hora e quando o grafo tem folhas — telas, testes,
+utilitários. Não vale a pena em projeto de vinte arquivos: o custo de ler e escrever o
+<code>.tsbuildinfo</code> é da mesma ordem que o build, e a configuração só adiciona peça para dar errado. Não
+vale também quando todo commit mexe no arquivo central, porque nesse caso o cache nunca acerta.</p>
+<p>Um erro de avaliação comum é comparar o build incremental quente com o build completo e concluir que o
+ganho é “30 vezes”. O número honesto é a média do dia: em geral, entre três e cinco vezes para projetos
+médios, e é isso que muda a vida — de doze segundos para três.</p>
+
+<div class="table-wrap">
+<table class="ref">
+<thead><tr><th>Cenário</th><th>Tempo</th><th>O que acontece</th></tr></thead>
+<tbody>
+<tr><td>primeira build (cache vazio)</td><td>12,1s</td><td>confere e emite tudo</td></tr>
+<tr><td><code>--force</code></td><td>12,4s</td><td>idêntico, sem reaproveitar nada</td></tr>
+<tr><td>uma tela alterada</td><td>1,8s</td><td>reconfere o pacote e os dependentes</td></tr>
+<tr><td>nada alterado</td><td>0,4s</td><td>todos os projetos “up to date”</td></tr>
+<tr><td>tipo central alterado</td><td>9,2s</td><td>quase tudo depende dele</td></tr>
+</tbody>
+</table>
+</div>
+
+<h2>10. A receita do CI</h2>
+<p>No CI, o build incremental vira cache entre execuções. A receita tem cinco partes. Primeira: rodar
+<code>tsc -b</code> (ou <code>tsc -b --noEmit</code> para só conferir) e guardar o
+<code>.tsbuildinfo</code>. Segunda: restaurar o cache com chave que inclui sistema, versão do Node, versão do
+TypeScript, hash do lockfile e hash dos <code>tsconfig</code>. Terceira: rodar <code>--dry</code> antes, para
+o log mostrar se o cache foi aproveitado. Quarta: rodar <code>--force</code> num job noturno ou no release,
+para garantir que um build de verdade passa. Quinta: nunca cachear <code>dist</code> junto com o estado, se o
+release precisa de artefato limpo.</p>
+<p>O motivo da quarta parte é o único risco real do build incremental: um cache corrompido pode fazer o build
+“passar” sem ter conferido. Um build completo periódico, com <code>--force</code>, é a rede de segurança. Em
+projeto que publica pacote, o build de release deve ser sempre completo — o custo de doze segundos não se
+compara ao custo de publicar um pacote com tipos errados.</p>
+<p>Por último, registre os tempos no log. Build incremental é uma otimização que depende de comportamento: se
+o número de projetos reconstruídos sobe sem ninguém mexer em nada, o cache parou de funcionar. Um aviso no CI
+quando o build passa de um limite é o equivalente ao alarme de fumaça — não apaga o incêndio, mas avisa antes
+de virar problema.</p>
+
+<div class="cenario">
+<p class="cen-titulo">O cache que escondia erro de tipo</p>
+<p>Um pull request passou no CI com o build “up to date”, mas o código importava um tipo que tinha sido
+removido do pacote vizinho. O cache era de antes da remoção. O build local, com <code>--force</code>, reprovou
+na hora. Depois disso, o time passou a rodar <code>tsc -b --dry</code> no início do job e um build completo no
+merge para a branch principal.</p>
+</div>
+
+<div class="tryts" data-goal="ok:;;rodou:0.00">
+  <p class="try-task">Na dúvida sobre um cache velho, a Ana escreveu <code>as Pedido</code> para o JSON do
+  pedido antigo — e o build passou sem conferir nada. Troque a asserção por <code>Partial</code> e trate o
+  campo ausente para imprimir <code>0.00</code> em vez de estourar.</p>
+<pre class="ts">interface Pedido {
+  cliente: string;
+  total: number;
+}
+
+const dados = JSON.stringify({ cliente: 'Ana' });
+
+const pedido = JSON.parse(dados) as Pedido;
+
+console.log(pedido.total.toFixed(2));
+</pre>
+<pre class="out">
+diagnósticos
+  nenhum — compila sem erro
+rodou
+  ⨯ Cannot read properties of undefined (reading 'toFixed')
+</pre>
+<pre class="solucao">interface Pedido {
+  cliente: string;
+  total: number;
+}
+
+const dados = JSON.stringify({ cliente: 'Ana' });
+
+const pedido = JSON.parse(dados) as Partial&lt;Pedido&gt;;
+
+console.log((pedido.total ?? 0).toFixed(2));
+</pre>
+</div>
+
+<div class="exercise">
+<p class="ex-titulo">Ligando o build incremental</p>
+<div class="ex-code">// 1. guardar o estado do build
+"incremental": <input data-answer="true">
+
+// 2. deixar o pacote referenciável por outro projeto
+"composite": <input data-answer="true">
+
+// 3. onde o cache fica, fora do outDir
+"tsBuildInfoFile": "./node_modules/.cache/<input data-answer="tsconfig.tsbuildinfo">"
+
+// 4. o comando que respeita as referências e a ordem
+npx tsc <input data-answer="-b"></div>
+<p class="ex-dica">Dica: as duas primeiras flags são booleanas; o nome padrão do arquivo de estado começa com
+<code>tsconfig</code> e termina com <code>.tsbuildinfo</code>; e o modo build é a letra que vem depois de
+<code>tsc</code>.</p>
+</div>
+
+<div class="mc" data-answer="1"><p class="mc-q">1. O que o build incremental reaproveita?</p>
+<label><input type="radio" name="q1"> o estado guardado no <code>.tsbuildinfo</code> da execução anterior</label>
+<label><input type="radio" name="q1"> o JavaScript emitido, sem conferir tipos de novo</label>
+<label><input type="radio" name="q1"> os tipos do <code>node_modules</code>, que nunca mudam</label>
+</div>
+<div class="mc" data-answer="3"><p class="mc-q">2. O <code>composite: true</code> implica qual opção?</p>
+<label><input type="radio" name="q2"> <code>strict: true</code></label>
+<label><input type="radio" name="q2"> <code>noEmit: true</code></label>
+<label><input type="radio" name="q2"> <code>declaration: true</code></label>
+</div>
+<div class="mc" data-answer="2"><p class="mc-q">3. O build disse “up to date” e um erro que você esperava não
+apareceu. Qual é o primeiro passo?</p>
+<label><input type="radio" name="q3"> desligar o <code>incremental</code> para sempre</label>
+<label><input type="radio" name="q3"> apagar o <code>.tsbuildinfo</code> e rodar com <code>--force</code></label>
+<label><input type="radio" name="q3"> reinstalar o <code>node_modules</code></label>
+</div>
+
+<h2>Resumo</h2>
+<p>Build incremental é cache com dependências: o <code>.tsbuildinfo</code> guarda as assinaturas dos arquivos, e
+o <code>tsc</code> recompila só o que mudou e o que depende do que mudou. Ligue com
+<code>incremental: true</code> e, em projeto com vários pacotes, use <code>composite: true</code> nos pacotes
+referenciados e <code>references</code> nos que dependem, construindo com <code>tsc -b</code> — que ordena,
+pula o que está em dia e aceita <code>--verbose</code>, <code>--dry</code> e <code>--force</code>. Guarde o
+arquivo fora do git, fixe o caminho com <code>tsBuildInfoFile</code> e, no CI, use uma chave de cache que
+inclua lockfile, <code>tsconfig</code> e versão do compilador. Mudou a configuração, mudou a versão do
+TypeScript, mudou o contrato de um <code>.d.ts</code> — o cache cai; e um build completo periódico é a rede de
+segurança contra cache que mente.</p>
+
+<div class="pager"></div>
+</div>
+</main>
+</div>
+
+<script src="assets/site.js"></script>
+</body>
+</html>

@@ -1,0 +1,407 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Compilando com tsc | Guia TypeScript</title>
+<meta name="description" content="O compilador tsc na prática: --outDir, --target, --noEmit, --watch, --sourceMap, --declaration, --strict, código de saída e como ler os erros no terminal.">
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="assets/style.css">
+<script>(function(){try{var t=localStorage.getItem("tema");if(t)document.documentElement.setAttribute("data-theme",t);}catch(e){}})();</script>
+</head>
+<body>
+<div class="layout">
+<nav class="sidebar" id="sidebar" aria-label="Tópicos"></nav>
+<main class="main">
+<div class="content">
+<div class="pager"></div>
+
+<h1>Compilando com <span class="hl">tsc</span></h1>
+<p class="intro">A Ana já sabe escrever um <code>.ts</code> e rodar o <code>.js</code> que sai dele. Agora ela
+precisa de controle: compilar a pasta inteira, escolher para qual JavaScript compilar, parar de sujar o
+repositório com arquivos gerados e deixar o compilador trabalhando enquanto ela edita. Tudo isso é o
+<code>tsc</code>, o comando que ela vai digitar centenas de vezes. Nesta aula você vê as opções que importam
+de verdade, o efeito de cada uma no arquivo emitido e como ler a resposta do terminal — inclusive o código
+de saída, que é o que o servidor de build enxerga.</p>
+
+<div class="note">
+<strong>Você vai aprender</strong>
+<ul>
+  <li>A diferença entre compilar um arquivo e compilar um projeto.</li>
+  <li>Como mandar a saída para <code>dist</code> com <code>--outDir</code> e por que isso resolve o repositório sujo.</li>
+  <li>O que <code>--target</code> muda no JavaScript emitido — de <code>var</code> a arrow function.</li>
+  <li>Conferir sem gravar nada com <code>--noEmit</code>, e parar o build com <code>--noEmitOnError</code>.</li>
+  <li>Recompilar a cada salvamento com <code>--watch</code>.</li>
+  <li>Ler a contagem de erros e o código de saída do comando, que é o que o CI usa.</li>
+</ul>
+</div>
+
+<h2>1. O comando tsc e o que ele espera</h2>
+<p><code>tsc</code> é o compilador. Chamado sem argumento nenhum dentro de uma pasta com
+<code>tsconfig.json</code>, ele lê a configuração, descobre quais arquivos compilar, confere os tipos e grava
+o resultado. Chamado num projeto sem configuração, ele imprime a lista de opções e não faz mais nada — não
+por bug, mas porque não há como adivinhar o que você quer.</p>
+<p>A forma que você vai usar no dia a dia é <code>npx tsc</code>, para pegar a versão do projeto, ou
+<code>npm run build</code>, se o <code>package.json</code> tiver o script. As duas terminam no mesmo lugar: o
+executável que está dentro de <code>node_modules/.bin</code>. A diferença é só de digitação e de clareza para
+quem chega no projeto depois.</p>
+<p>Vale entender o que o comando faz com os erros: ele imprime os diagnósticos, conta quantos foram e
+termina com uma linha do tipo <code>Found 2 errors in 1 file</code>. Quando não há nenhum, ele não imprime
+nada e o código de saída é <code>0</code>. Essa combinação — silêncio e zero — é o sinal verde que o script
+de build procura.</p>
+
+<h2>2. Compilar um arquivo e compilar um projeto</h2>
+<p><code>npx tsc src/main.ts</code> compila um arquivo. Simples, direto, e limitado: se esse arquivo importa
+outro, o compilador segue o import e compila o outro também, mas você precisa repetir o caminho na mão a cada
+comando, e opções como pasta de saída têm de ir na linha de comando toda vez.</p>
+<p><code>npx tsc</code> dentro de um projeto com <code>tsconfig.json</code> compila o projeto: todos os
+arquivos que a configuração inclui, com as opções que ela define. É o modo que interessa, porque é
+reproduzível — o comando é igual na máquina da Ana, na do colega e no servidor de integração, e o resultado
+também.</p>
+<p>Enquanto o <code>tsconfig.json</code> não existe, dá para ir levando com arquivo por arquivo. A partir do
+momento em que existem dois arquivos que se importam, a configuração deixa de ser luxo e passa a ser a única
+forma de manter o build coerente. A próxima aula é sobre ela; esta é sobre as opções que ela vai
+controlar.</p>
+
+<h2>3. Para onde vai a saída: --outDir e --rootDir</h2>
+<p>Sem configuração, o <code>tsc</code> grava cada <code>.js</code> ao lado do <code>.ts</code>
+correspondente. Funciona, mas mistura fonte e resultado na mesma pasta e enche o <code>git status</code> de
+arquivo gerado. A opção <code>--outDir dist</code> muda o destino: a árvore de saída é recriada dentro de
+<code>dist</code>, mantendo a estrutura de subpastas.</p>
+<p>Quando a origem não está na raiz do projeto — caso de <code>src</code> —, a estrutura pode ficar estranha:
+<code>dist/src/main.js</code> em vez de <code>dist/main.js</code>. Quem corrige isso é
+<code>--rootDir src</code>, que diz ao compilador onde a árvore de origem começa. Com as duas opções, a
+saída fica previsível: <code>src/main.ts</code> vira <code>dist/main.js</code>.</p>
+<p>Previsibilidade importa porque o resto da vida do projeto depende desse caminho: o script de inicialização
+aponta para <code>dist/main.js</code>, o Docker copia <code>dist</code>, o teste lê dali. Mudar a pasta de
+saída no meio do caminho significa mudar tudo isso junto, então vale acertar no começo.</p>
+<p>Um aviso que economiza confusão: o <code>tsc</code> grava por cima, mas não apaga o que sobra. Se você
+renomeou <code>carrinho.ts</code> para <code>pedido.ts</code>, o <code>carrinho.js</code> antigo continua em
+<code>dist</code> e pode ser carregado por engano. Build sério começa com a pasta de saída vazia — apagar
+antes de compilar, num script, resolve o problema de uma vez.</p>
+
+<h2>4. O alvo: --target e o JavaScript que sai</h2>
+<p><code>--target</code> responde à pergunta “para qual JavaScript estou compilando?”. O alvo
+<code>ES2022</code> preserva <code>const</code>, arrow functions, <code>async</code>/<code>await</code> e
+optional chaining. O alvo <code>ES5</code> reescreve tudo isso na sintaxe antiga: <code>const</code> vira
+<code>var</code>, arrow function vira <code>function</code>, e o código cresce um pouco para simular o que a
+linguagem não tinha.</p>
+<p>Por que alguém escolheria ES5 hoje? Porque ainda existe navegador antigo em cliente antigo, e um contrato
+de suporte pode exigir. A maioria dos projetos novos escolhe algo entre <code>ES2020</code> e
+<code>ES2022</code>, que os navegadores atuais e as versões LTS do Node entendem. O importante é que o alvo
+seja uma decisão consciente, não o padrão que veio sem ninguém olhar.</p>
+<p>Há um detalhe que confunde: o <code>tsc</code> sem <code>tsconfig.json</code> usa um alvo conservador
+(ES5). É por isso que, na aula anterior, o <code>const</code> do primeiro arquivo pode ter virado
+<code>var</code>. Na caixa abaixo você vê o mesmo fonte compilado para dois alvos diferentes, o que torna a
+diferença visível em duas linhas.</p>
+
+<h2>5. Conferir sem gerar: --noEmit e --noEmitOnError</h2>
+<p><code>--noEmit</code> é a opção que você mais vai usar como autor: compila, confere e não grava nada. Serve
+para responder “meu código está tipado corretamente?” sem produzir arquivo nenhum. É o comando que se coloca
+num script <code>"typecheck"</code> e no pipeline de integração contínua, onde o que interessa é o veredito,
+não a saída.</p>
+<p><code>--noEmitOnError</code> faz o contrário em espírito: gera arquivos normalmente, mas se houver
+qualquer erro de tipo, não grava nada. É a opção para quem não quer JavaScript meio quebrado no disco. Vale
+lembrar que o padrão do compilador é emitir mesmo com erro — comportamento antigo, mantido por causa dos
+projetos em migração.</p>
+<p>A escolha entre as duas depende do objetivo. Quer só saber se está tudo certo? <code>--noEmit</code>. Quer
+garantir que a pasta de saída nunca contenha código de uma compilação com erro? <code>--noEmitOnError</code>.
+Muitos projetos usam as duas coisas em momentos diferentes: <code>--noEmit</code> no editor e no teste rápido,
+<code>--noEmitOnError</code> no build de publicação.</p>
+<p>Um uso que vale copiar: <code>"typecheck": "tsc --noEmit"</code> no <code>package.json</code> e esse
+script num gancho de pré-commit. Assim o commit só passa se os tipos fecharem, e o revisor de código deixa de
+ser o primeiro a descobrir que uma propriedade foi renomeada pela metade.</p>
+
+<h2>6. Recompilar sozinho: --watch</h2>
+<p><code>npx tsc --watch</code> (ou <code>-w</code>) compila uma vez e fica rodando, olhando os arquivos. A
+cada salvamento, recompila o que mudou e imprime o resultado. O terminal passa a ser um painel vivo: enquanto
+a Ana mexe no <code>main.ts</code>, a mensagem <code>Found 0 errors. Watching for file changes.</code> aparece
+depois de cada rodada.</p>
+<p>É a opção que transforma TypeScript em algo confortável. Sem ela, o ciclo é salvar, trocar de janela,
+digitar o comando, esperar, voltar. Com ela, o ciclo é salvar. A diferença de atrito parece pequena e é
+decisiva: quem compila em um segundo compila várias vezes por minuto; quem compila em dez segundos compila a
+cada meia hora.</p>
+<p>O processo só termina com <code>Ctrl+C</code>, e é bom saber disso antes de rodar dentro de um script de
+build — o build nunca terminaria. Para o CI, use <code>tsc</code> normal; o <code>--watch</code> é ferramenta
+de desenvolvimento, e o nome diz isso.</p>
+
+<h2>7. Mapas e declarações: --sourceMap e --declaration</h2>
+<p><code>--sourceMap</code> gera, ao lado de cada <code>.js</code>, um arquivo <code>.js.map</code> que liga
+cada trecho gerado à linha original no <code>.ts</code>. Com ele, o depurador do navegador e o do VS Code
+mostram o seu código TypeScript, e não o JavaScript transformado. Sem ele, depurar erro em produção vira
+leitura de código gerado, com nomes trocados e linhas deslocadas.</p>
+<p><code>--declaration</code> gera arquivos <code>.d.ts</code> junto da saída. É a opção de quem publica
+biblioteca: os <code>.d.ts</code> são o que os outros projetos consomem para ter os tipos da sua
+biblioteca, sem precisar do código-fonte. Para uma aplicação comum, ela não serve para nada e só cria arquivo
+a mais.</p>
+<p>As duas opções têm custo baixo e benefício alto em contextos diferentes: <code>--sourceMap</code> sempre
+que você quiser depurar o seu código; <code>--declaration</code> só quando o resultado do build for consumido
+por outro projeto. Nada impede ligar as duas, mas ligar tudo o que existe também não é receita de nada — cada
+opção tem um problema que resolve.</p>
+<p>Existe ainda uma variante, <code>--inlineSourceMap</code>, que embute o mapa dentro do próprio
+<code>.js</code> em vez de criar um arquivo ao lado. É útil quando o ambiente só aceita um arquivo, como um
+script que você cola num serviço. O custo é o tamanho: um <code>.js</code> de vinte linhas pode virar
+cinquenta por causa do mapa embutido.</p>
+
+<h2>8. Rigor: --strict e o que ele liga</h2>
+<p><code>--strict</code> não é uma opção só: é uma família. Ligar ela ativa <code>noImplicitAny</code>
+(parâmetro sem tipo é erro), <code>strictNullChecks</code> (<code>null</code> e <code>undefined</code> só
+onde o tipo permite), <code>strictPropertyInitialization</code> (propriedade de classe tem de ser
+inicializada), <code>useUnknownInCatchVariables</code> (o erro do <code>catch</code> é <code>unknown</code>)
+e mais algumas. É o conjunto que separa “TypeScript para inglês ver” de “TypeScript que pega bug”.</p>
+<p>Ligar <code>--strict</code> num projeto antigo costuma produzir uma lista grande de erros de uma vez. Por
+isso ele é uma linha no <code>tsconfig.json</code>, e não algo que se liga no meio de uma tarefa: é decisão de
+começo de projeto, ou de migração planejada. O guia usa <code>strict</code> em todas as caixas porque é assim
+que se aprende a escrever código que não depende de sorte.</p>
+<p>Se você desligar, quase tudo continua funcionando — e é justamente o problema: o compilador para de avisar
+sobre <code>null</code> e sobre parâmetro sem tipo, e o código volta a ter os buracos do JavaScript, com o
+custo de compilação em cima. A opção existe para facilitar migração, não para ser o estado final.</p>
+
+<h2>9. Lendo a saída: contagem e código de saída</h2>
+<p>A saída do <code>tsc</code> tem sempre o mesmo desenho: uma linha por diagnóstico, no formato
+<code>arquivo:linha:coluna - error TScódigo: mensagem</code>, seguida do trecho do código com o sublinhado. No
+fim, o resumo: <code>Found 2 errors in 1 file</code>. O resumo é útil para saber se você está perto do fim ou
+se acabou de revelar uma camada nova de problemas.</p>
+<p>O que o build automatizado olha não é o texto, é o código de saída do processo: <code>0</code> para
+sucesso, <code>1</code> quando houve erro. É esse número que faz o GitHub Actions pintar o job de vermelho e
+barrar o merge. Se um build “passa” com erros no log, alguém colocou um <code>|| true</code> no script e
+desligou a única proteção que existia.</p>
+<p>Para ler com calma, vale usar <code>--pretty false</code> quando o texto for para um arquivo ou para o CI,
+e deixar o colorido quando for para os olhos. E, quando o número de erros parecer impossível, comece pelo
+primeiro: um erro de tipo costuma gerar três ou quatro em cascata, e metade deles desaparece quando o
+primeiro é corrigido.</p>
+
+<div class="table-wrap">
+<table class="ref">
+<thead><tr><th>Opção</th><th>O que faz</th><th>Quando usar</th></tr></thead>
+<tbody>
+<tr><td><code>--outDir dist</code></td><td>manda a saída para outra pasta</td><td>sempre, para não sujar o fonte</td></tr>
+<tr><td><code>--target ES2022</code></td><td>escolhe a versão do JavaScript emitido</td><td>definir o alcance dos navegadores</td></tr>
+<tr><td><code>--noEmit</code></td><td>confere sem gravar arquivo</td><td>typecheck rápido e CI</td></tr>
+<tr><td><code>--noEmitOnError</code></td><td>não grava nada se houver erro</td><td>build de publicação</td></tr>
+<tr><td><code>--watch</code></td><td>recompila a cada salvamento</td><td>durante o desenvolvimento</td></tr>
+<tr><td><code>--sourceMap</code></td><td>gera mapa para depurar o <code>.ts</code></td><td>quando precisa depurar</td></tr>
+<tr><td><code>--declaration</code></td><td>gera arquivos <code>.d.ts</code></td><td>ao publicar biblioteca</td></tr>
+<tr><td><code>--strict</code></td><td>liga o pacote de conferências rígidas</td><td>todo projeto novo</td></tr>
+</tbody>
+</table>
+</div>
+
+<h2>10. Diagnosticar a configuração: --init e --showConfig</h2>
+<p>Dois comandos ajudam quando o build faz algo que você não esperava. <code>npx tsc --init</code> cria um
+<code>tsconfig.json</code> com todas as opções comentadas e os valores padrão do compilador — é a melhor forma
+de ver o catálogo inteiro sem abrir a documentação. <code>npx tsc --showConfig</code> mostra a configuração
+<em>resolvida</em>, depois de aplicar <code>extends</code>, padrões e inclusões.</p>
+<p>A diferença entre os dois é a diferença entre o que você escreveu e o que o compilador entendeu. Quando a
+saída vai para a pasta errada, quando um arquivo que deveria ser compilado não é, quando o
+<code>strict</code> parece ligado sem estar, o <code>--showConfig</code> responde em uma tela. É o primeiro
+comando a rodar antes de abrir uma discussão sobre configuração.</p>
+<p>Com isso, o <code>tsc</code> deixa de ser uma caixa preta que “às vezes reclama” e passa a ser uma
+ferramenta com botões. A próxima aula escreve o <code>tsconfig.json</code> que amarra todas essas opções num
+arquivo só — e a partir dali o comando volta a ser só <code>npx tsc</code>, agora com tudo combinado.</p>
+
+<pre class="term">$ npx tsc --outDir dist
+$ ls dist
+main.js
+$ node dist/main.js
+Bem-vindo à Loja da Ana
+</pre>
+<p>O silêncio do primeiro comando é sucesso. O <code>ls</code> confirma que a saída foi para
+<code>dist</code>, e não para o lado do fonte. Se o arquivo tivesse aparecido em <code>src</code>, a causa
+seria uma das duas: <code>--outDir</code> não foi passado, ou existe um <code>tsconfig.json</code> na pasta
+que manda em outra coisa.</p>
+
+<pre class="term">$ npx tsc
+src/main.ts:9:22 - error TS2551: Property 'lenght' does not exist on type 'string'.
+  Did you mean 'length'?
+
+9 console.log(nome.lenght);
+                     ~~~~~~
+
+Found 1 error in src/main.ts:9
+$ echo $?
+1
+</pre>
+<p>A última linha é a que o servidor de build lê: <code>1</code> significa que houve erro. Rode
+<code>echo $?</code> logo depois do comando, no mesmo terminal, e você vê o número. Num script, esse número
+decide se o job continua ou para — e é por isso que “o build passou com erro no log” nunca é um problema do
+compilador.</p>
+
+<div class="tryts" data-goal="ok:;;js:var total = 10" data-target="ES5">
+  <p class="try-task">Esta caixa compila com alvo <code>ES5</code>, como o projeto de um cliente antigo.
+  Conserte o valor do total e repare no painel: o <code>const</code> virou <code>var</code>, porque o
+  JavaScript antigo não conhecia <code>const</code>.</p>
+<pre class="ts">const total: number = '10';
+
+console.log(total);
+</pre>
+<pre class="out">
+diagnósticos
+  TS2322 · linha 1, coluna 7 · Type 'string' is not assignable to type 'number'.
+js emitido
+  "use strict";
+  var total = '10';
+  console.log(total);
+rodou
+  10
+</pre>
+<pre class="solucao">const total: number = 10;
+
+console.log(total);
+</pre>
+</div>
+
+<div class="tryts" data-goal="ok:;;js:let total = 10">
+  <p class="try-task">Agora o mesmo tipo de fonte, com o alvo moderno do projeto da Ana. Corrija o valor e
+  compare: aqui o <code>let</code> continua <code>let</code>, porque o alvo entende a sintaxe.</p>
+<pre class="ts">let total: number = '10';
+
+console.log(total);
+</pre>
+<pre class="out">
+diagnósticos
+  TS2322 · linha 1, coluna 5 · Type 'string' is not assignable to type 'number'.
+js emitido
+  "use strict";
+  let total = '10';
+  console.log(total);
+rodou
+  10
+</pre>
+<pre class="solucao">let total: number = 10;
+
+console.log(total);
+</pre>
+</div>
+
+<div class="tryts" data-goal="ok:;;js:precos.map(function (preco)" data-target="ES5">
+  <p class="try-task">O que o alvo <code>ES5</code> faz com uma arrow function: ela volta a ser
+  <code>function</code>. Tire o preço em texto do array e veja o JavaScript emitido.</p>
+<pre class="ts">const precos: number[] = [4.5, '7', 12];
+const comDesconto = precos.map((preco) =&gt; preco * 0.9);
+
+console.log(comDesconto.join(', '));
+</pre>
+<pre class="out">
+diagnósticos
+  TS2322 · linha 1, coluna 32 · Type 'string' is not assignable to type 'number'.
+js emitido
+  "use strict";
+  var precos = [4.5, '7', 12];
+  var comDesconto = precos.map(function (preco) { return preco * 0.9; });
+  console.log(comDesconto.join(', '));
+rodou
+  4.05, 6.3, 10.8
+</pre>
+<pre class="solucao">const precos: number[] = [4.5, 7, 12];
+const comDesconto = precos.map((preco) =&gt; preco * 0.9);
+
+console.log(comDesconto.join(', '));
+</pre>
+</div>
+
+<dl class="anatomy">
+<dt>npx tsc</dt>
+<dd>O comando. Com um <code>tsconfig.json</code> na pasta, compila o projeto inteiro; com um arquivo na
+frente, compila só aquele.</dd>
+<dt>--outDir dist</dt>
+<dd>Define a pasta de saída. A árvore do fonte é recriada dentro dela, sem misturar com o
+<code>.ts</code>.</dd>
+<dt>--target ES5</dt>
+<dd>Escolhe o JavaScript de destino. Alvo antigo reescreve <code>const</code> em <code>var</code> e arrow em
+<code>function</code>.</dd>
+<dt>--noEmit</dt>
+<dd>Confere e não grava. O favorito de quem só quer saber se os tipos fecham.</dd>
+<dt>--watch</dt>
+<dd>Fica rodando e recompila a cada salvamento. Termina com <code>Ctrl+C</code>.</dd>
+<dt>--strict</dt>
+<dd>Liga o conjunto de conferências rígidas: <code>noImplicitAny</code>, <code>strictNullChecks</code> e
+companhia.</dd>
+</dl>
+
+<div class="cenario">
+<p class="cen-titulo">O build passou e o cliente antigo quebrou</p>
+<p>A Ana publicou com o alvo padrão do time, <code>ES2022</code>, e o sistema da padaria vizinha — navegador
+de 2016 — parou de carregar a página. O código estava correto; o alvo estava errado para aquele cliente. O
+conserto foi compilar uma segunda versão com <code>--target ES5</code> e servir o arquivo certo. Alvo é
+decisão de produto, não detalhe técnico.</p>
+</div>
+
+<div class="cenario">
+<p class="cen-titulo">O repositório encheu de .js gerado</p>
+<p>Sem <code>--outDir</code>, cada compilação criava <code>.js</code> ao lado de cada <code>.ts</code>, e o
+<code>git status</code> mostrava dezenas de arquivos novos. Alguém quase commitou tudo. O conserto foi
+<code>--outDir dist</code> mais <code>dist/</code> no <code>.gitignore</code>, e nunca mais houve dúvida
+sobre qual arquivo é fonte e qual é resultado.</p>
+</div>
+
+<div class="cenario">
+<p class="cen-titulo">O CI dizia “sucesso” com erro no log</p>
+<p>O job de build passava havia semanas com uma lista de erros no log. A causa: o script era <code>tsc ||
+true</code>, herança de uma migração antiga. Como o código de saída era sempre zero, o CI nunca reclamou. A
+correção foi remover o <code>|| true</code> e consertar os erros um por um — o número de erros, que era 12,
+caiu para zero em duas tardes.</p>
+</div>
+
+<div class="table-wrap">
+<table class="ref">
+<thead><tr><th>Alvo</th><th>O que preserva</th><th>O que reescreve</th></tr></thead>
+<tbody>
+<tr><td><code>ES5</code></td><td>nada de novo</td><td><code>const</code>/<code>let</code> em <code>var</code>, arrow em <code>function</code></td></tr>
+<tr><td><code>ES2015</code></td><td><code>const</code>, <code>let</code>, arrow, classes</td><td><code>async</code>/<code>await</code> e optional chaining</td></tr>
+<tr><td><code>ES2020</code></td><td><code>async</code>/<code>await</code>, optional chaining</td><td>quase nada: só sintaxe mais recente</td></tr>
+<tr><td><code>ES2022</code></td><td>tudo o que o Node LTS e os navegadores atuais entendem</td><td>nada relevante</td></tr>
+<tr><td><code>ESNext</code></td><td>até propostas recentes</td><td>nada; o resultado pode não rodar em runtime antigo</td></tr>
+</tbody>
+</table>
+</div>
+
+<div class="exercise">
+<p class="ex-titulo">Complete os comandos do tsc</p>
+<div class="ex-code">npx tsc <input data-answer="--outDir"> dist
+npx tsc <input data-answer="--noEmit">
+npx tsc <input data-answer="--watch|-w">
+npx tsc <input data-answer="--target"> ES5</div>
+<p class="ex-dica">Dica: a primeira opção manda a saída para outra pasta, a segunda só confere sem gravar, a
+terceira deixa o compilador rodando e a quarta escolhe o JavaScript de destino.</p>
+</div>
+
+<div class="mc" data-answer="2"><p class="mc-q">1. Qual opção confere os tipos sem gravar nenhum
+arquivo?</p>
+<label><input type="radio" name="q1"> <code>--noEmitOnError</code></label>
+<label><input type="radio" name="q1"> <code>--noEmit</code></label>
+<label><input type="radio" name="q1"> <code>--watch</code></label>
+</div>
+<div class="mc" data-answer="1"><p class="mc-q">2. O que <code>--target ES5</code> faz com um
+<code>const</code>?</p>
+<label><input type="radio" name="q1b"> reescreve como <code>var</code>, porque ES5 não tinha <code>const</code></label>
+<label><input type="radio" name="q1b"> mantém <code>const</code> e só ajusta a indentação</label>
+<label><input type="radio" name="q1b"> recusa o arquivo com um erro de tipo</label>
+</div>
+<div class="mc" data-answer="3"><p class="mc-q">3. O que o código de saída <code>1</code> do
+<code>tsc</code> significa?</p>
+<label><input type="radio" name="q1c"> que o compilador não foi encontrado</label>
+<label><input type="radio" name="q1c"> que a configuração está inválida</label>
+<label><input type="radio" name="q1c"> que houve pelo menos um erro de compilação</label>
+</div>
+
+<h2>Resumo</h2>
+<p>O <code>tsc</code> compila um arquivo quando você passa o caminho e compila o projeto quando encontra um
+<code>tsconfig.json</code>. As opções que importam no dia a dia são poucas: <code>--outDir</code> para separar
+o gerado do fonte, <code>--target</code> para escolher o JavaScript de destino,
+<code>--noEmit</code> para conferir sem gravar, <code>--noEmitOnError</code> para não publicar código com
+erro, <code>--watch</code> para trabalhar sem trocar de janela e <code>--strict</code> para ligar o pacote de
+conferências rígidas. <code>--sourceMap</code> e <code>--declaration</code> resolvem problemas específicos
+— depuração e publicação de biblioteca. O compilador fala pouco: silêncio é sucesso; quando reclama, imprime
+arquivo, linha, coluna, código e resumo, e termina com código de saída <code>1</code>. É esse número que o
+servidor de build usa, e é ele que não pode ser mascarado com <code>|| true</code>. Na próxima aula, todas
+essas opções deixam a linha de comando e passam a morar num arquivo só.</p>
+
+<div class="pager"></div>
+</div>
+</main>
+</div>
+
+<script src="assets/site.js"></script>
+</body>
+</html>

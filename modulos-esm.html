@@ -1,0 +1,484 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Módulos ES | Guia TypeScript</title>
+<meta name="description" content="Módulos ES no TypeScript: carregamento estático, ligações vivas, modo estrito, import() dinâmico, top-level await e a escolha de module e moduleResolution no tsconfig.">
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="assets/style.css">
+<script>(function(){try{var t=localStorage.getItem("tema");if(t)document.documentElement.setAttribute("data-theme",t);}catch(e){}})();</script>
+</head>
+<body>
+<div class="layout">
+<nav class="sidebar" id="sidebar" aria-label="Tópicos"></nav>
+<main class="main">
+<div class="content">
+<div class="pager"></div>
+
+<h1>Módulos <span class="hl">ES</span></h1>
+<p class="intro">A loja da Ana tem dois programas: o site, que roda no navegador, e o fechamento de caixa,
+que roda no Node. Os dois usam a mesma sintaxe de <code>import</code> e <code>export</code>, mas por baixo
+são motores diferentes carregando arquivos diferentes. Esta aula é sobre o motor: o que é um módulo ES, como
+ele é carregado, por que o JavaScript de módulo é sempre estrito e o que muda quando o <code>import</code>
+vira <code>require</code>. É a diferença entre saber escrever a linha e saber o que acontece quando ela
+executa.</p>
+
+<div class="note">
+<strong>Você vai aprender</strong>
+<ul>
+  <li>O que “estático” significa quando se diz que o <code>import</code> é estático.</li>
+  <li>As três fases do carregamento de um módulo: resolução, ligação e avaliação.</li>
+  <li>Por que o módulo ES é sempre estrito, mesmo sem <code>"use strict"</code> escrito.</li>
+  <li><code>import()</code> dinâmico, <code>import.meta</code> e top-level <code>await</code>.</li>
+  <li>Interoperabilidade com CommonJS: <code>esModuleInterop</code> e o default que não existe.</li>
+  <li>Como escolher <code>module</code> e <code>moduleResolution</code> sem chutar.</li>
+</ul>
+</div>
+
+<h2>1. Dois formatos, uma história</h2>
+<p>Durante uns quinze anos, o JavaScript não teve módulos. Cada arquivo era um script jogado na página, e a
+comunicação entre eles acontecia por variáveis globais. O Node resolveu isso à sua maneira, com
+<code>require</code> e <code>module.exports</code> — o formato que ficou conhecido como CommonJS. O
+navegador só ganhou um formato oficial em 2015, com o ES2015, e esse formato é o que chamamos de módulo ES,
+ou ESM: arquivo com <code>import</code> na entrada e <code>export</code> na saída, extensão <code>.mjs</code>
+quando é preciso não deixar dúvida.</p>
+<p>A diferença de fundo não é a sintaxe, é o momento. O <code>require</code> é uma chamada de função: ele
+executa na hora em que aparece, pode estar dentro de um <code>if</code>, pode receber uma variável, e
+devolve o objeto exportado ali mesmo. O <code>import</code> não é chamada nenhuma: é declaração. Ele só
+existe no topo do arquivo, só aceita texto literal, e é lido antes de qualquer linha executar. Isso obriga o
+motor a resolver a árvore inteira de dependências antes de rodar a primeira instrução.</p>
+<p>Parece limitação e é a maior qualidade do formato. Como o grafo de dependências é conhecido antes da
+execução, a ferramenta consegue apagar o que não é usado (<em>tree-shaking</em>), avisar sobre nome que não
+existe antes de o programa começar, e carregar os arquivos em paralelo. O preço é que nada de
+<code>import</code> pode ser decidido em tempo de execução — para isso existe o <code>import()</code>
+dinâmico, que é outro bicho e tem seção própria aqui.</p>
+<p>O TypeScript não escolhe por você: quem decide é o <code>module</code> do <code>tsconfig.json</code>. A
+fonte é a mesma; o que muda é o que sai no <code>dist</code>, e é sobre isso que a aula inteira fala.</p>
+
+<h2>2. O que “estático” quer dizer</h2>
+<p>Estático, aqui, é o oposto de “decidido em tempo de execução”. Um <code>import { taxa } from './precos'</code>
+tem três informações todas escritas: o caminho é um texto fixo, o nome é um texto fixo e a posição é o topo
+do arquivo. O motor consegue ler isso sem rodar nada, e é assim que ele monta o mapa de dependências. A
+consequência prática é uma regra que pega quem vem de CommonJS: não existe
+<code>if (modo === 'teste') { import ... }</code>. Isso não compila, e o compilador reclama com
+<code>TS1232</code>, “An import declaration can only be used at the top level of a namespace or module”.</p>
+<p>O nome importado também é estático, e por isso o erro de “este módulo não exporta isso” aparece antes de
+qualquer linha rodar. Em CommonJS, <code>const { quantidade } = require('./estoque')</code> com um nome que
+não existe simplesmente vira <code>undefined</code>, e o erro estoura lá na frente, quando alguém usa o
+valor. Em ESM, o motor confere na fase de ligação e o programa nem começa.</p>
+<p>Estático tem um terceiro efeito, menos óbvio: o verificador consegue saber quem depende de quem. É essa
+informação que permite ao <code>tsc --noEmit --watch</code> recompilar só o que mudou, ao bundler cortar o
+código morto e ao editor mostrar “2 referências” com precisão. Todo esse conforto nasce da recusa do ESM em
+aceitar caminho calculado.</p>
+<p>Para o TypeScript a vantagem é ainda maior: como o import é uma declaração, ele participa da análise de
+tipos como qualquer outra. O tipo que chega do outro módulo é resolvido antes da checagem, e é por isso que
+você vê o erro de nome inexistente no editor, sublinhado, sem rodar o programa.</p>
+
+<dl class="anatomy">
+<dt>import { taxa } from './precos';</dt>
+<dd>A forma estática. Caminho literal, topo do arquivo, resolvido antes da execução. É a única que participa
+do grafo de dependências.</dd>
+<dt>export const taxa = 0.1;</dt>
+<dd>A saída. O valor é criado uma vez, na avaliação do módulo, e a ligação fica disponível para todos os
+importadores.</dd>
+<dt>const m = await import('./relatorio');</dt>
+<dd>A forma dinâmica. Devolve <code>Promise</code>, aceita caminho calculado e pode ficar dentro de um
+<code>if</code>. Não entra no grafo inicial.</dd>
+<dt>import.meta.url</dt>
+<dd>A URL do módulo em execução. Só existe em módulo ES; serve para achar arquivos de dados ao lado do
+código.</dd>
+<dt>await no topo do arquivo</dt>
+<dd>Permitido só em módulo. O módulo espera a promessa antes de terminar, e quem o importa espera junto.</dd>
+<dt>"type": "module" no package.json</dt>
+<dd>A chave que faz o Node tratar os <code>.js</code> da pasta como módulos ES. Sem ela, o mesmo arquivo é
+lido como CommonJS.</dd>
+</dl>
+
+<div class="tryts" data-goal="ok:;;js:use strict">
+  <p class="try-task">Atribuir sem declarar é o erro clássico do modo frouxo do JavaScript: em vez de criar a
+  variável, o programa quebra. Aqui o compilador nem deixa passar. Declare <code>total</code> com
+  <code>let</code> e repare que o JavaScript emitido começa com <code>"use strict"</code>, mesmo você não
+  tendo escrito essa linha.</p>
+<pre class="ts">total = 0;
+
+function somar(valor: number): number {
+  total = total + valor;
+  return total;
+}
+
+console.log(somar(4.5), somar(1.5));
+</pre>
+<pre class="out">
+diagnósticos
+  TS2304 · linha 1, coluna 1 · Cannot find name 'total'.
+  TS2304 · linha 4, coluna 3 · Cannot find name 'total'.
+  TS2304 · linha 4, coluna 11 · Cannot find name 'total'.
+  TS2304 · linha 5, coluna 10 · Cannot find name 'total'.
+js emitido
+  "use strict";
+  total = 0;
+  function somar(valor) {
+      total = total + valor;
+      return total;
+  }
+  console.log(somar(4.5), somar(1.5));
+rodou
+  ⨯ total is not defined
+</pre>
+<pre class="solucao">let total = 0;
+
+function somar(valor: number): number {
+  total = total + valor;
+  return total;
+}
+
+console.log(somar(4.5), somar(1.5));
+</pre>
+</div>
+
+<h2>3. As três fases do carregamento</h2>
+<p>Quando o Node ou o navegador carrega um módulo ES, ele passa por três fases, e conhecer cada uma explica
+quase todo comportamento estranho do formato. A primeira é a <strong>resolução</strong>: cada string de
+<code>from</code> vira um caminho ou uma URL de verdade. É aqui que falta de extensão, alias não resolvido e
+pacote inexistente dão erro. Nada do seu código rodou ainda.</p>
+<p>A segunda é a <strong>ligação</strong>. O motor olha cada nome importado e procura o export correspondente
+no módulo de origem, montando as ligações. Se um nome não existir, o erro é de ligação e acontece agora —
+mesmo que a função que o usa nunca fosse ser chamada. É por isso que o ESM é tão bom em pegar erro cedo:
+o programa é obrigado a estar inteiro antes de começar.</p>
+<p>A terceira é a <strong>avaliação</strong>, e ela acontece uma vez só por módulo. Não importa se dez
+arquivos importam <code>precos.ts</code>: o corpo dele roda uma vez, e todos os dez veem o mesmo resultado.
+É por isso que o módulo funciona como lugar de constantes e de funções puras, e por isso que ele é um péssimo
+lugar para guardar o carrinho do cliente — o carrinho seria o mesmo para todo mundo.</p>
+<p>Ordem de avaliação: primeiro as dependências, depois quem depende. Se <code>pedidos.ts</code> importa
+<code>precos.ts</code>, o corpo de <code>precos.ts</code> termina antes da primeira linha de
+<code>pedidos.ts</code>. Isso é o que garante que constantes importadas já tenham valor — e é a razão de o
+ciclo entre dois módulos, no ESM, ser menos destrutivo do que no CommonJS.</p>
+
+<div class="cenario">
+<p class="cen-titulo">O ciclo que não quebrou (mas quase)</p>
+<p><code>pedidos.ts</code> importava <code>estoque.ts</code>, que importava <code>pedidos.ts</code>. No
+CommonJS isso dava <code>undefined</code> na primeira carga. No ESM o programa nem chegou a rodar: a fase de
+ligação passou, a avaliação começou por <code>pedidos</code>, e a primeira linha que lia uma constante do
+outro módulo estourou com <em>Cannot access 'baixar' before initialization</em>. A diferença é que agora o
+erro aponta a linha exata. O conserto foi o mesmo de sempre: tirar a parte comum para um terceiro arquivo.</p>
+</div>
+
+<h2>4. Ligações vivas, não cópias</h2>
+<p>No CommonJS, <code>require</code> devolve um objeto e o que você desestrutura dele é uma cópia do valor
+naquele instante. No ESM, o que o import cria é uma <em>ligação</em>: o nome do arquivo importador aponta
+para a mesma variável do módulo de origem. Se o módulo muda o valor com <code>let contador = 0; contador++</code>,
+quem importou vê o valor novo, porque não existe cópia nenhuma.</p>
+<p>Essa ligação é de mão única: quem importa pode ler, não pode escrever. Tentar atribuir a um nome importado
+dá erro em tempo de execução, e o TypeScript avisa antes com <code>TS2632</code>, “Cannot assign to 'x'
+because it is an import”. Isso é proteção, não limitação: o dono do valor é um só, e é o módulo que o
+declarou.</p>
+<p>Na prática, ligação viva quase não aparece no dia a dia, porque a maioria dos exports é
+<code>const</code> — sempre o mesmo valor. Ela aparece quando o módulo exporta uma função que atualiza um
+estado interno, ou quando exporta um objeto cujos campos mudam. Nesses casos, quem importou está vendo o
+objeto de verdade, não uma fotografia, e alterações feitas lá dentro são visíveis aqui.</p>
+<p>O detalhe que confunde: <code>const</code> com objeto não impede mudar os campos. <code>const carrinho =
+[]</code> não deixa reatribuir o array, mas <code>carrinho.push(...)</code> funciona. Se a ligação é viva e o
+objeto é mutável, o export é uma porta aberta para qualquer importador mexer. É por isso que o time da Ana
+exporta objeto congelado ou, melhor, exporta funções que devolvem novos objetos.</p>
+
+<h2>5. Todo módulo é estrito</h2>
+<p>Módulo ES roda sempre em modo estrito, sem precisar de <code>"use strict"</code> escrito. As regras que
+isso liga são as que você provavelmente já ouviu: não dá para atribuir a variável não declarada, não dá para
+usar nome reservado, <code>this</code> no topo do módulo é <code>undefined</code> e atribuir a propriedade de
+um valor congelado dá erro em vez de silêncio.</p>
+<p>O TypeScript acompanha por um flag chamado <code>alwaysStrict</code>, que faz parte do pacote
+<code>strict</code> e está ligado por padrão. Com ele, todo arquivo emitido ganha
+<code>"use strict";</code> na primeira linha, mesmo os que não são módulo. É por isso que o painel das caixas
+deste guia começa quase sempre com essa linha: não é decoração, é o modo estrito chegando ao JavaScript
+final. Desligue o <code>strict</code> e ela desaparece.</p>
+<p>Vale separar as duas coisas: o modo estrito do <em>JavaScript</em> é regra de execução, decidida pela
+primeira linha do arquivo ou pelo tipo de módulo. O modo estrito do <em>TypeScript</em> (<code>strict:
+true</code>) é um pacote de checagens de tipo — <code>noImplicitAny</code>, <code>strictNullChecks</code> e
+companhia — que não tem nada a ver com a primeira. Um projeto pode ter um e não o outro. O guia usa os dois
+ligados, e o <code>alwaysStrict</code> é a ponte entre eles.</p>
+<p>Na prática, isso muda pouco o seu código e muito a sua confiança: o arquivo que você testou no editor roda
+com as mesmas regras duras no servidor, sem depender de alguém ter lembrado de escrever a diretiva no topo.</p>
+
+<div class="tryts" data-goal="ok:;;nao:use strict" data-strict="false">
+  <p class="try-task">Esta caixa roda com <code>strict: false</code> no <code>tsconfig</code>. Conserte o
+  preço, que hoje guarda um texto, e compare o topo do JavaScript emitido com o das outras caixas: sem o modo
+  estrito, o <code>"use strict"</code> não é gerado — a conferência de nulidade e a de <code>any</code>
+  implícito também somem.</p>
+<pre class="ts">const preco: number = '4.50';
+
+function comDesconto(valor: number, taxa: number) {
+  return valor * (1 - taxa);
+}
+
+console.log(comDesconto(preco, 0.1).toFixed(2));
+</pre>
+<pre class="out">
+diagnósticos
+  TS2322 · linha 1, coluna 7 · Type 'string' is not assignable to type 'number'.
+js emitido
+  const preco = '4.50';
+  function comDesconto(valor, taxa) {
+      return valor * (1 - taxa);
+  }
+  console.log(comDesconto(preco, 0.1).toFixed(2));
+rodou
+  4.05
+</pre>
+<pre class="solucao">const preco: number = 4.5;
+
+function comDesconto(valor: number, taxa: number) {
+  return valor * (1 - taxa);
+}
+
+console.log(comDesconto(preco, 0.1).toFixed(2));
+</pre>
+</div>
+
+<h2>6. Escopo próprio e o fim do global</h2>
+<p>Cada módulo tem o seu escopo. Uma <code>const total</code> no topo de um módulo não existe em nenhum outro
+lugar, e dez arquivos podem ter o seu próprio <code>total</code> sem conflito. No mundo dos scripts isso era
+impossível: duas tags <code>script</code> com o mesmo <code>const</code> davam erro, e a solução da época era
+envelopar tudo numa função — o famoso IIFE.</p>
+<p>O ganho é que a unidade de colisão de nomes deixa de ser a página e passa a ser o arquivo. Você escolhe
+nomes curtos e claros dentro do módulo (<code>itens</code>, <code>total</code>, <code>erro</code>) sem medo,
+porque ninguém mais os vê. O que os outros veem é só o que está no <code>export</code>, e essa é a
+superfície que merece nomes descritivos.</p>
+<p>Para o que precisa ser global de verdade existe <code>globalThis</code>, que funciona igual no navegador e
+no Node: <code>globalThis.LOJA_VERSAO = '1.2.0'</code>. É a saída de emergência e deve ser tratada como tal.
+O código que a Ana migrou tinha funções coladas em <code>window</code> para que o HTML antigo as chamasse em
+<code>onclick</code>; depois da migração, elas deixaram de existir no escopo global e os botões pararam de
+funcionar. Conserto: ouvir o evento no próprio módulo, com <code>addEventListener</code>, e deixar a marcação
+sem JavaScript embutido.</p>
+
+<div class="cenario">
+<p class="cen-titulo">A função que sumiu do window</p>
+<p>O <code>formatarPreco</code> era declarado num script solto e o HTML chamava
+<code>onclick="formatarPreco(4.5)"</code>. Ao dividir o código em módulos, a função passou a viver no escopo
+do arquivo e o navegador respondeu <em>formatarPreco is not defined</em> ao clique. Não era regressão do
+TypeScript: era o fim do escopo global, que era o efeito colateral que o script solto oferecia de graça.</p>
+</div>
+
+<h2>7. import() dinâmico e import.meta</h2>
+<p>O <code>import()</code> com parênteses é uma função de verdade: recebe uma expressão, devolve uma
+<code>Promise</code> e pode aparecer em qualquer lugar do código, inclusive dentro de um <code>if</code>.
+<code>const { gerarRelatorio } = await import('./relatorio')</code> carrega o arquivo só quando aquela linha
+executa. É a ferramenta para dividir o bundle: a tela de relatório não precisa vir junto com a tela de
+caixa.</p>
+<p>O tipo também vem: o TypeScript resolve o caminho literal no <code>import()</code> e sabe exatamente o que
+está importando, então desestruturar um nome que não existe dá erro de compilação igual ao import estático.
+Como o retorno é <code>Promise</code>, o código precisa ser <code>async</code> para usar <code>await</code>
+em cima dele.</p>
+<p>O outro recurso é <code>import.meta</code>, um objeto com informação sobre o módulo atual. O campo mais
+usado é <code>import.meta.url</code>, a URL do arquivo em execução, útil para descobrir onde estão os
+arquivos de dados: <code>new URL('./dados.json', import.meta.url)</code>. O Vite acrescenta
+<code>import.meta.env</code>, com as variáveis de ambiente do build, e é a forma recomendada de ler
+configuração no navegador sem vazar segredo.</p>
+<p>Os dois exigem <code>module</code> com <code>es2020</code> ou maior no <code>tsconfig.json</code>. Com
+<code>commonjs</code>, o <code>tsc</code> responde <code>TS1343</code> para <code>import.meta</code> e
+converte o <code>import()</code> em <code>Promise.resolve().then(() =&gt; require(...))</code>, o que
+funciona mas perde o sentido de carregamento separado.</p>
+<p>O que o <code>import()</code> devolve é o objeto do módulo, com uma propriedade por export — o mesmo
+formato do <code>import * as</code>. Dá para desestruturar na hora
+(<code>const { gerarRelatorio } = await import('./relatorio')</code>) ou guardar o objeto para usar depois. No
+Vite, cada <code>import()</code> com caminho literal vira um arquivo separado no <code>dist</code>, e é
+assim que a tela de caixa deixa de baixar o gerador de relatório que só o fechamento do mês usa.</p>
+
+<h2>8. Top-level await</h2>
+<p>Em módulo ES, o <code>await</code> pode aparecer no topo do arquivo, fora de qualquer função. O módulo
+inteiro espera a promessa resolver antes de terminar a avaliação, e quem o importa espera junto. É o que
+permite ler um arquivo de configuração antes de montar o servidor, sem inventar uma função <code>main</code>
+só para isso.</p>
+<p>A restrição é que isso só existe em módulo. Num arquivo sem <code>import</code> nem <code>export</code>, o
+compilador recusa com <code>TS1375</code>, e a mensagem até sugere o conserto: “Consider adding an empty
+<code>export {}</code> to make this file a module”. No Node, além de módulo, o projeto precisa estar com
+<code>"type": "module"</code> no <code>package.json</code>; no <code>tsconfig.json</code>, o
+<code>target</code> precisa ser <code>es2017</code> ou maior e o <code>module</code>,
+<code>es2022</code> ou maior.</p>
+<p>O uso mais comum na loja é o carregamento de configuração e a espera de um recurso externo:
+<code>const config = await carregarConfig()</code> no topo de <code>main.ts</code>. O uso perigoso é o
+laço: um top-level <code>await</code> que espera outro módulo, que espera o primeiro. O motor detecta e
+recusa, mas a mensagem é críptica; se aparecer <em>deadlock</em> na conversa do time, é disso que estão
+falando.</p>
+
+<div class="tryts" data-goal="ok:;;js:async function lerPreco">
+  <p class="try-task">A caixa não é módulo — não tem <code>import</code> nem <code>export</code> — e por
+  isso o <code>await</code> no topo é recusado. Em vez de virar módulo, resolva do jeito clássico: envolva a
+  leitura numa função <code>async</code> e use <code>await</code> dentro dela. O painel mostra o
+  <code>async</code> aparecendo no JavaScript emitido; o <code>console.log</code> continua vazio porque a
+  resposta da promessa só chega depois que o painel já leu a saída.</p>
+<pre class="ts">const preco = await Promise.resolve(4.5);
+
+console.log(preco);
+</pre>
+<pre class="out">
+diagnósticos
+  TS1375 · linha 1, coluna 15 · 'await' expressions are only allowed at the top level of a file when that file is a module, but this file has no imports or exports. Consider adding an empty 'export {}' to make this file a module.
+js emitido
+  "use strict";
+  const preco = await Promise.resolve(4.5);
+  console.log(preco);
+rodou
+  ⨯ await is only valid in async functions and the top level bodies of modules
+</pre>
+<pre class="solucao">async function lerPreco(): Promise&lt;number&gt; {
+  return Promise.resolve(4.5);
+}
+
+lerPreco().then((preco) =&gt; console.log(preco));
+</pre>
+</div>
+
+<h2>9. Interop com CommonJS</h2>
+<p>Metade dos pacotes do npm ainda é CommonJS. O Node consegue importar os dois formatos, mas com regras
+diferentes, e o TypeScript tem uma opção só para suavizar isso: <code>esModuleInterop</code>. Ligada — e ela
+vem ligada em quase todo projeto moderno —, o compilador permite escrever
+<code>import express from 'express'</code> mesmo quando o pacote não tem exportação padrão de verdade, e
+gera o código auxiliar que faz essa ponte.</p>
+<p>Sem a opção, o <code>tsc</code> é literal. Para um pacote escrito com <code>export =</code>, o import
+padrão dá <code>TS1259</code>, “can only be default-imported using the ‘allowSyntheticDefaultImports’
+flag”, e o <code>import * as</code> dá erro de “namespace não chamável” quando você tenta usá-lo como
+função. A sopa de letrinhas tem três nomes — <code>esModuleInterop</code>,
+<code>allowSyntheticDefaultImports</code>, <code>__esModule</code> — que existem para resolver o mesmo
+problema: os dois formatos têm ideias diferentes do que é um “default”.</p>
+<p>O caminho inverso, ESM sendo exigido de dentro de CommonJS, é o que mais quebra hoje. Um pacote que virou
+“ESM only” na versão nova não pode ser carregado por <code>require</code>: o Node responde
+<code>ERR_REQUIRE_ESM</code>. As saídas são migrar o projeto, usar <code>await import()</code> no ponto de
+uso, ou ficar numa versão anterior do pacote.</p>
+
+<div class="table-wrap">
+<table class="ref">
+<thead><tr><th>Situação</th><th>O que acontece</th><th>Saída</th></tr></thead>
+<tbody>
+<tr><td><code>import x from 'cjs-com-export=</code></td><td><code>TS1259</code> sem interop</td><td>ligar <code>esModuleInterop</code></td></tr>
+<tr><td><code>import x from 'cjs'</code> em runtime</td><td>o Node entrega <code>module.exports</code> como default</td><td>funciona; o tipo é o do pacote</td></tr>
+<tr><td><code>require('pacote-esm')</code></td><td><code>ERR_REQUIRE_ESM</code></td><td><code>await import()</code> ou migrar</td></tr>
+<tr><td><code>export =</code> com <code>module: esnext</code></td><td><code>TS1203</code></td><td>usar <code>export default</code></td></tr>
+<tr><td><code>import()</code> com <code>module: commonjs</code></td><td>vira <code>require</code> embrulhado em Promise</td><td>usar <code>module: nodenext</code></td></tr>
+</tbody>
+</table>
+</div>
+
+<div class="cenario">
+<p class="cen-titulo">O pacote que virou ESM only na versão nova</p>
+<p>A Ana subiu a versão de uma biblioteca de datas e o fechamento de caixa parou com
+<code>ERR_REQUIRE_ESM</code>. A versão nova tinha abandonado o CommonJS, e o projeto dela — CommonJS,
+<code>module: "commonjs"</code> — não conseguia mais carregar o pacote com <code>require</code>. Voltar uma
+versão resolveu por um mês. A solução definitiva foi trocar o ponto de uso por
+<code>const lib = await import('data-lib')</code>, que funciona nos dois mundos.</p>
+</div>
+
+<pre class="term">$ npx tsc --noEmit
+lib.ts:2:1 - error TS1203: Export assignment cannot be used when targeting ECMAScript modules. Consider using 'export default' or another module format instead.
+
+2 export = dobro;
+  ~~~~~~~~~~~~~~~
+main.ts:1:8 - error TS1259: Module '"./lib"' can only be default-imported using the 'allowSyntheticDefaultImports' flag.
+
+1 import dobro from "./lib";
+         ~~~~~
+Found 2 errors.
+</pre>
+
+<h2>10. Escolhendo o formato no tsconfig</h2>
+<p>Duas opções andam juntas e vivem sendo confundidas. <code>module</code> decide o <em>formato do arquivo
+emitido</em>: <code>commonjs</code> gera <code>require</code>, <code>esnext</code> mantém
+<code>import</code>, <code>nodenext</code> decide arquivo por arquivo conforme o <code>package.json</code>.
+<code>moduleResolution</code> decide <em>como o compilador procura</em> o arquivo do import:
+<code>bundler</code> imita o bundler (sem extensão), <code>node16</code> e <code>nodenext</code> imitam o
+Node (com extensão).</p>
+<p>A regra prática que evita quase todo sofrimento: escolha pelo destino. Se o código vai para um bundler
+(Vite, esbuild, webpack), <code>module: "esnext"</code> com <code>moduleResolution: "bundler"</code>. Se vai
+rodar direto no Node, <code>module: "nodenext"</code> com <code>moduleResolution: "nodenext"</code> — o par
+que faz o compilador cobrar as mesmas extensões que o Node vai cobrar. Misturar <code>esnext</code> com
+<code>nodenext</code> funciona, mas cria um projeto que compila e não roda, ou roda e não compila.</p>
+<div class="table-wrap">
+<table class="ref">
+<thead><tr><th>Destino do código</th><th><code>module</code></th><th><code>moduleResolution</code></th></tr></thead>
+<tbody>
+<tr><td>bundler (Vite, esbuild, webpack)</td><td><code>esnext</code></td><td><code>bundler</code></td></tr>
+<tr><td>Node moderno, pacote ESM</td><td><code>nodenext</code></td><td><code>nodenext</code></td></tr>
+<tr><td>Node antigo, pacote CommonJS</td><td><code>commonjs</code></td><td><code>node10</code></td></tr>
+<tr><td>biblioteca publicada nos dois formatos</td><td><code>nodenext</code></td><td><code>nodenext</code></td></tr>
+</tbody>
+</table>
+</div>
+
+<p>Depois de escolher, confira dois pontos. O <code>target</code> precisa ser compatível com o que você usa:
+top-level <code>await</code> pede <code>es2017</code> para cima, e <code>import.meta</code> pede
+<code>es2020</code>. E o <code>package.json</code> precisa concordar com o <code>tsconfig.json</code>: se o
+emitido é ESM e o pacote não diz <code>"type": "module"</code>, o Node trata o arquivo como CommonJS e
+reclama do primeiro <code>import</code> que encontrar.</p>
+
+<pre class="term">$ node dist/main.js
+file:///home/ana/loja/dist/main.js:1
+import { taxa } from "./precos";
+^^^^^^
+
+SyntaxError: Cannot use import statement outside a module
+    at compileSourceTextModule (node:internal/modules/esm/utils:340:16)
+
+$ cat package.json
+{ "name": "loja", "version": "1.0.0", "type": "module" }
+
+$ node dist/main.js
+0.9
+</pre>
+
+<div class="mc" data-answer="3"><p class="mc-q">1. Por que o <code>import</code> não pode ficar dentro de um
+<code>if</code>?</p>
+<label><input type="radio" name="q1"> porque o Node só lê a primeira linha do arquivo</label>
+<label><input type="radio" name="q1"> porque o bundler não sabe lidar com condição</label>
+<label><input type="radio" name="q1"> porque o grafo de dependências é montado antes de qualquer código rodar</label>
+</div>
+<div class="mc" data-answer="1"><p class="mc-q">2. O que acontece com um módulo importado por dez arquivos?</p>
+<label><input type="radio" name="q2"> é avaliado uma vez, e todos veem o mesmo resultado</label>
+<label><input type="radio" name="q2"> é avaliado dez vezes, uma por importador</label>
+<label><input type="radio" name="q2"> é avaliado em paralelo, uma vez por núcleo do processador</label>
+</div>
+<div class="mc" data-answer="2"><p class="mc-q">3. Seu projeto roda o emitido direto no Node e você quer que o
+<code>tsc</code> cobre as mesmas extensões que o Node vai cobrar. Qual par usar?</p>
+<label><input type="radio" name="q3"> <code>module: "esnext"</code> e <code>moduleResolution: "bundler"</code></label>
+<label><input type="radio" name="q3"> <code>module: "nodenext"</code> e <code>moduleResolution: "nodenext"</code></label>
+<label><input type="radio" name="q3"> <code>module: "commonjs"</code> e <code>moduleResolution: "classic"</code></label>
+</div>
+
+<div class="exercise">
+<p class="ex-titulo">Complete as frases com o que o motor faz</p>
+<div class="ex-code">// a fase que casa cada import com um export
+// chama-se ligação, e vem antes da <input data-answer="avaliação|avaliacao">
+
+// módulo ES é sempre <input data-answer="estrito">, sem precisar da diretiva
+
+// carregar sob demanda: import(<input data-answer="'./relatorio'">).then(...)
+
+// a URL do módulo atual vem de import.<input data-answer="meta">.url</div>
+<p class="ex-dica">Dica: a fase que falta é a que executa o corpo do módulo, e ela acontece uma vez só. A
+palavra da segunda linha é o modo que proíbe variável não declarada. O terceiro campo é o caminho literal
+entre aspas. O quarto é a propriedade que só existe em módulo.</p>
+</div>
+
+<h2>Resumo</h2>
+<p>Módulo ES é o formato oficial do JavaScript: <code>import</code> e <code>export</code> declarativos, lidos
+antes de qualquer linha executar. Por serem estáticos, permitem montar o grafo de dependências, conferir
+nomes antes da execução e cortar código morto no build — e por isso não aceitam caminho calculado nem
+posição condicional; para isso existe o <code>import()</code> dinâmico, que devolve <code>Promise</code> e
+carrega na hora. O carregamento tem três fases: resolução dos caminhos, ligação dos nomes e avaliação, que
+acontece uma vez por módulo e na ordem das dependências. As ligações são vivas: quem importa enxerga o valor
+atual e não pode reatribuí-lo. Todo módulo roda em modo estrito, e o TypeScript liga o
+<code>alwaysStrict</code> junto com o <code>strict</code>, colocando <code>"use strict"</code> no arquivo
+emitido. O escopo é do arquivo, o que acaba com o global acidental e exige <code>globalThis</code> quando
+algo precisa mesmo ser global. <code>import.meta</code> e top-level <code>await</code> só existem em módulo,
+e o <code>tsconfig.json</code> precisa acompanhar com <code>module</code> e <code>moduleResolution</code>
+coerentes com o destino. Com CommonJS, <code>esModuleInterop</code> faz a ponte na entrada e
+<code>await import()</code> resolve o pacote que só existe em ESM. Na próxima aula, o assunto do dia a dia
+de quem organiza projeto: caminhos e atalhos no <code>tsconfig.json</code>.</p>
+
+<div class="pager"></div>
+</div>
+</main>
+</div>
+
+<script src="assets/site.js"></script>
+</body>
+</html>

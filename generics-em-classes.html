@@ -1,0 +1,543 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Generics em classes | Guia TypeScript</title>
+<meta name="description" content="Classes genéricas no TypeScript: class Estoque&lt;T&gt;, o T por instância, método genérico, membro estático, herança, implements e o erro TS2302 explicado.">
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="assets/style.css">
+<script>(function(){try{var t=localStorage.getItem("tema");if(t)document.documentElement.setAttribute("data-theme",t);}catch(e){}})();</script>
+</head>
+<body>
+<div class="layout">
+<nav class="sidebar" id="sidebar" aria-label="Tópicos"></nav>
+<main class="main">
+<div class="content">
+<div class="pager"></div>
+
+<h1>Generics em <span class="hl">classes</span></h1>
+<p class="intro">O estoque da Ana guarda produtos, mas ela também quer guardar clientes e pedidos na mesma
+estrutura: adicionar, listar, contar, pegar o primeiro. Copiar a classe três vezes é o caminho que ela já
+conheceu; usar <code>any[]</code> dentro é o caminho que ela já se arrependeu. A classe genérica resolve os
+dois: um <code>T</code> declarado no nome da classe, fixado uma vez na construção e usado por todos os
+métodos daquela instância. Nesta aula você vê onde o <code>T</code> aparece, por que membro estático não pode
+usá-lo, como herdar uma classe genérica e como implementar uma interface genérica sem perder o tipo no
+caminho.</p>
+
+<div class="note">
+<strong>Você vai aprender</strong>
+<ul>
+  <li>Como declarar <code>class Estoque&lt;T&gt;</code> e instanciar com <code>new Estoque&lt;Produto&gt;()</code>.</li>
+  <li>Por que o <code>T</code> da classe é um por instância, e não um por chamada.</li>
+  <li>Construtor com <code>T</code>, propriedades de parâmetro e valores padrão.</li>
+  <li>Método genérico com o próprio <code>&lt;U&gt;</code> dentro de uma classe genérica.</li>
+  <li>Por que membro estático não pode citar <code>T</code> — e o erro <code>TS2302</code>.</li>
+  <li>Herança: <code>extends Estoque&lt;T&gt;</code> e <code>extends Estoque&lt;Produto&gt;</code>.</li>
+  <li><code>implements</code> com interface genérica e o erro <code>TS2420</code>.</li>
+  <li>Como perceber que a classe genérica não valia a pena.</li>
+</ul>
+</div>
+
+<h2>1. Uma classe para cada tipo de coisa</h2>
+<p>Antes de generics, a Ana tem duas saídas ruins. A primeira é copiar a classe:
+<code>EstoqueProduto</code>, <code>EstoqueCliente</code>, <code>EstoquePedido</code> — três arquivos com o
+mesmo <code>push</code>, o mesmo <code>length</code> e o mesmo <code>return this.itens[0]</code>. A segunda é
+declarar <code>private itens: any[]</code> e aceitar o mundo: qualquer coisa entra, e o método
+<code>primeiro()</code> devolve <code>any</code>, o que joga fora toda a informação do tipo que estava
+guardado.</p>
+<p>Classe genérica é a terceira saída, e a única que mantém as duas pontas: uma classe só, e o tipo do
+conteúdo preservado. A declaração é <code>class Estoque&lt;T&gt;</code>, e o <code>T</code> passa a valer
+dentro do corpo inteiro — para os campos, para os parâmetros dos métodos, para os retornos. Quando alguém
+escreve <code>new Estoque&lt;Produto&gt;()</code>, o compilador gera na hora o contrato daquela instância:
+<code>adicionar(item: Produto)</code>, <code>primeiro(): Produto</code>.</p>
+<p>Um detalhe de vocabulário que ajuda: em TypeScript, uma classe é ao mesmo tempo um <em>valor</em> (o
+construtor que você chama com <code>new</code>) e um <em>tipo</em> (a forma da instância). O
+<code>&lt;T&gt;</code> da classe vive nos dois mundos, com uma diferença que a aula inteira vai explorar: no
+tipo, ele fica aberto; no valor, ele é apagado junto com o resto das anotações.</p>
+
+<h2>2. Declarar e instanciar</h2>
+<p>A forma canônica é curta: <code>class Estoque&lt;T&gt; { private itens: T[] = []; adicionar(item: T): void
+{ this.itens.push(item); } todos(): T[] { return this.itens; } }</code>. O <code>T</code> aparece no campo, no
+parâmetro e no retorno — três lugares que já vêm da mesma declaração. O corpo é escrito uma vez e continua
+válido para produto, cliente e pedido.</p>
+<p>Na construção, você escolhe o tipo: <code>const precos = new Estoque&lt;number&gt;()</code>. A partir daí,
+<code>precos.adicionar(32.9)</code> compila e <code>precos.adicionar('caro')</code> não. O tipo da variável é
+<code>Estoque&lt;number&gt;</code>, e é assim que ele aparece nas mensagens de erro e no editor. Se você
+escrever <code>new Estoque()</code> sem argumento, o compilador preenche com <code>unknown</code> — e a
+instância passa a não servir para nada, porque <code>primeiro()</code> devolve <code>unknown</code>.</p>
+<p>Como o tipo é escrito por extenso em cada construção, o hábito da Ana é ser explícita:
+<code>new Estoque&lt;Produto&gt;()</code>. Preguiça aqui custa caro, porque o erro aparece longe da causa — no
+ponto em que ela tenta usar o item, e não na construção em que esqueceu o argumento.</p>
+
+<dl class="anatomy">
+<dt>class Estoque&lt;T&gt;</dt>
+<dd>O parâmetro de tipo da classe, depois do nome. Vale no corpo inteiro: campos, métodos e construtor.</dd>
+<dt>private itens: T[] = []</dt>
+<dd>O campo usando o tipo em aberto. Cada instância tem o seu array, e o tipo dele é o da construção.</dd>
+<dt>adicionar(item: T): void</dt>
+<dd>Método que recebe o tipo da classe. Quem instanciou com <code>Produto</code> só consegue adicionar
+produto.</dd>
+<dt>todos(): T[]</dt>
+<dd>Retorno que também segue o tipo da classe. A informação atravessa o método sem <code>any</code>.</dd>
+<dt>new Estoque&lt;Produto&gt;()</dt>
+<dd>A instanciação, onde o <code>T</code> é fixado. Sem argumento, o tipo vira <code>unknown</code>.</dd>
+<dt>método&lt;U&gt;(f: (item: T) =&gt; U): U[]</dt>
+<dd>Método com parâmetro de tipo próprio, independente do <code>T</code> da classe.</dd>
+</dl>
+
+<div class="table-wrap">
+<table class="ref">
+<thead><tr><th>Parte da classe</th><th>Sem generics</th><th>Com <code>&lt;T&gt;</code></th></tr></thead>
+<tbody>
+<tr><td>campo</td><td><code>private itens: Produto[]</code></td><td><code>private itens: T[]</code></td></tr>
+<tr><td>método</td><td><code>adicionar(item: Produto)</code></td><td><code>adicionar(item: T)</code></td></tr>
+<tr><td>retorno</td><td><code>todos(): Produto[]</code></td><td><code>todos(): T[]</code></td></tr>
+<tr><td>construção</td><td><code>new EstoqueProduto()</code></td><td><code>new Estoque&lt;Produto&gt;()</code></td></tr>
+<tr><td>variável</td><td><code>const e: EstoqueProduto</code></td><td><code>const e: Estoque&lt;Produto&gt;</code></td></tr>
+</tbody>
+</table>
+</div>
+
+<div class="tryts" data-goal="ok:;;rodou:32.9">
+  <p class="try-task">O estoque nasceu preso a <code>string</code> e a loja quer guardar preço. Transforme a
+  classe em genérica e instancie com <code>number</code> para a caixa compilar e imprimir
+  <code>32.9</code>.</p>
+<pre class="ts">class Estoque {
+  private itens: string[] = [];
+
+  adicionar(item: string): void {
+    this.itens.push(item);
+  }
+
+  primeiro(): string {
+    return this.itens[0];
+  }
+}
+
+const precos = new Estoque();
+precos.adicionar(32.9);
+
+console.log(precos.primeiro());
+</pre>
+<pre class="out">
+diagnósticos
+  TS2345 · linha 14, coluna 18 · Argument of type 'number' is not assignable to parameter of type 'string'.
+js emitido
+  "use strict";
+  class Estoque {
+      itens = [];
+      adicionar(item) {
+          this.itens.push(item);
+      }
+      primeiro() {
+          return this.itens[0];
+      }
+  }
+  const precos = new Estoque();
+  precos.adicionar(32.9);
+  console.log(precos.primeiro());
+rodou
+  32.9
+</pre>
+<pre class="solucao">class Estoque&lt;T&gt; {
+  private itens: T[] = [];
+
+  adicionar(item: T): void {
+    this.itens.push(item);
+  }
+
+  primeiro(): T {
+    return this.itens[0];
+  }
+}
+
+const precos = new Estoque&lt;number&gt;();
+precos.adicionar(32.9);
+
+console.log(precos.primeiro());
+</pre>
+</div>
+
+<h2>3. Um <code>T</code> por instância, não por chamada</h2>
+<p>Aqui está a diferença conceitual em relação à função genérica. Em uma função, cada chamada fixa o
+<code>T</code> de novo: a mesma função chamada com número e depois com texto funciona nos dois casos. Em uma
+classe, o <code>T</code> é fixado na construção e vale para toda a vida daquele objeto. <code>precos</code> é
+um <code>Estoque&lt;number&gt;</code> para sempre; se você quiser um estoque de texto, cria outra instância
+com <code>new Estoque&lt;string&gt;()</code>.</p>
+<p>Isso é uma vantagem para o caso do estoque, porque é exatamente o comportamento que se espera de uma
+coleção tipada: um carrinho de produtos não deveria aceitar um cliente no meio. E é uma armadilha quando você
+quer o contrário — uma classe que sirva a qualquer tipo a cada método. Nesse caso, o parâmetro de tipo não
+deve estar na classe, e sim no método, como a seção 5 mostra.</p>
+<p>Consequência prática: dois objetos com o mesmo nome de classe e argumentos de tipo diferentes não são
+intercambiáveis. <code>Estoque&lt;Produto&gt;</code> não é <code>Estoque&lt;Cliente&gt;</code>, e passar um
+onde se espera o outro dá <code>TS2322</code>, com a mensagem citando os dois tipos completos. Isso confunde
+no começo, mas é o que impede que um produto entre no estoque de clientes.</p>
+
+<pre class="term">$ npx tsc --noEmit
+main.ts:9:13 - error TS2571: Object is of type 'unknown'.
+
+9 console.log(e.primeiro().toUpperCase());
+              ~~~~~~~~~~~~
+
+$ cat main.ts
+const e = new Estoque();        // sem &lt;Produto&gt;: T vira unknown
+e.adicionar('café');
+</pre>
+<p>Esse é o preço de omitir o argumento de tipo na construção. O compilador aceita, porque
+<code>unknown</code> aceita qualquer coisa na entrada, mas na saída ele não sabe nada — e o erro aparece
+onde o valor é usado, não onde o tipo foi esquecido. Anotar a variável, <code>const e: Estoque&lt;string&gt; =
+new Estoque()</code>, também resolve, porque a anotação dá ao compilador a informação que faltava.</p>
+
+<h2>4. Construtor, valores padrão e o atalho do construtor</h2>
+<p>O construtor de uma classe genérica pode receber o tipo em aberto como qualquer método:
+<code>constructor(private itens: T[] = []) {}</code>. A forma com <code>private</code> (ou
+<code>public</code>, <code>readonly</code>) declara o campo e o atribui na mesma linha, sem
+<code>this.itens = itens</code>. É a propriedade de parâmetro da aula de classes, agora com um tipo
+genérico.</p>
+<p>O valor padrão <code>= []</code> importa mais do que parece: sem ele, quem constrói é obrigado a passar uma
+lista. Com ele, <code>new Estoque&lt;Produto&gt;()</code> começa vazio e o campo tem o tipo
+<code>T[]</code> sem precisar de asserção. O compilador aceita a lista vazia porque o tipo declarado no
+parâmetro já diz do que ela é — o mesmo truque da anotação em lista vazia, aplicado dentro do construtor.</p>
+<p>Se o construtor recebe um valor do tipo <code>T</code> e o guarda em campo <code>readonly</code>, a classe
+fica imutável: <code>constructor(readonly valor: T) {}</code> cria uma caixa que não muda de conteúdo. É o
+formato da caixa que aparece em várias bibliotecas — e o tipo do valor sai direto no campo, sem getter
+artificial.</p>
+
+<p>Uma pegadinha do atalho: a visibilidade declarada no parâmetro é a do campo.
+<code>constructor(public itens: T[])</code> deixa <code>itens</code> acessível de fora, e quem tem acesso pode
+fazer <code>estoque.itens.push(qualquerCoisa)</code> sem passar pela validação do método. Se a intenção é
+encapsular, use <code>private</code> ou <code>protected</code> — o atalho copia a visibilidade, não esconde
+nada por conta própria.</p>
+
+<h2>5. Método genérico dentro de classe genérica</h2>
+<p>Um método pode ter o próprio parâmetro de tipo, independente do <code>T</code> da classe:
+<code>transformar&lt;U&gt;(f: (item: T) =&gt; U): U[]</code>. Aqui o <code>T</code> vem do estoque (fixado na
+construção) e o <code>U</code> vem do callback, resolvido a cada chamada. O resultado é uma lista de
+<code>U</code>, e o método é a versão tipada do <code>map</code> que você já conhece.</p>
+<p>A regra de decisão é simples: se o tipo aparece no estado da instância, ele é da classe; se aparece só na
+operação, é do método. O estoque guarda <code>Produto</code> — logo, <code>T</code> na classe. A conversão
+para etiqueta de texto depende da chamada — logo, <code>U</code> no método. Misturar as duas coisas gera
+classes que não guardam nada e só têm métodos genéricos: sinal de que você queria um objeto de utilitários,
+não uma instância.</p>
+<p>O perigo é o sombreamento. Se o método declarar <code>&lt;T&gt;</code> com o mesmo nome do parâmetro da
+classe, o de dentro ganha e o de fora fica inacessível naquele método — o compilador não avisa, e o código
+passa a se comportar de um jeito que o leitor não espera. Use letras diferentes para tipos de escopo
+diferente, como o time da Ana faz: <code>T</code> na classe, <code>U</code> no método.</p>
+
+<h2>6. Membro estático e o <code>T</code> que não existe lá</h2>
+<p>Esta é a surpresa número um de quem chega às classes genéricas: dentro de um método <code>static</code>,
+o <code>T</code> da classe não existe. Tentar usá-lo dá <code>TS2302: Static members cannot reference class
+type parameters</code>. O motivo é conceitual, não capricho da linguagem: um membro estático pertence à
+classe, ao passo que o <code>T</code> pertence à instância — e cada instância pode ter um <code>T</code>
+diferente. Não existe “o T do estático”.</p>
+<p>Chamar <code>Estoque.contar(itens)</code> não passa por construção nenhuma e, portanto, não tem tipo
+argumentado para usar. Se a operação precisa de um tipo em aberto, ela tem dois caminhos: virar função solta
+no módulo, com <code>&lt;T&gt;</code> próprio, ou virar método estático genérico,
+<code>static contar&lt;T&gt;(itens: T[]): number</code>, em que o <code>T</code> é resolvido na chamada como
+em qualquer função. O segundo é válido e comum em fábricas: <code>static criar&lt;T&gt;(valor: T):
+Estoque&lt;T&gt;</code>.</p>
+<p>É curioso que o compilador apague justamente essa distinção no JavaScript, onde estático também vira
+propriedade da função construtora. Mas em tempo de compilação a diferença é real e evita um problema de
+verdade: não há como saber qual <code>T</code> usar em um membro compartilhado por todas as instanciações.</p>
+
+<div class="tryts" data-goal="erro:TS2302;;texto:Static members cannot reference class type parameters">
+  <p class="try-task">Missão ao contrário: faça o método estático usar o <code>T</code> da classe, de
+  propósito, para ver o compilador recusar com <code>TS2302</code>. Leia a mensagem: ela diz que membro
+  estático não referencia parâmetro de tipo da classe.</p>
+<pre class="ts">class Estoque&lt;T&gt; {
+  private itens: T[] = [];
+
+  static contar(itens: unknown[]): number {
+    return itens.length;
+  }
+}
+
+console.log(Estoque.contar(['café', 'pão']));
+</pre>
+<pre class="out">
+diagnósticos
+  nenhum — compila sem erro
+js emitido
+  "use strict";
+  class Estoque {
+      itens = [];
+      static contar(itens) {
+          return itens.length;
+      }
+  }
+  console.log(Estoque.contar(['café', 'pão']));
+rodou
+  2
+</pre>
+<pre class="solucao">class Estoque&lt;T&gt; {
+  private itens: T[] = [];
+
+  static contar(itens: T[]): number {
+    return itens.length;
+  }
+}
+
+console.log(Estoque.contar(['café', 'pão']));
+</pre>
+</div>
+
+<h2>7. Classe genérica com restrição</h2>
+<p>Classe genérica aceita restrição como função: <code>class Repositorio&lt;T extends { id: number }&gt;</code>.
+Dentro do corpo, o <code>T</code> passa a garantir o <code>id</code>, e o método
+<code>buscarPorId(id: number): T | undefined</code> compila sem <code>as</code> nem <code>any</code>. A regra
+é a mesma da aula de constraints: declare o mínimo que a classe usa.</p>
+<p>Esse formato é a base de qualquer repositório de dados tipado. A loja da Ana tem
+<code>Repositorio&lt;Produto&gt;</code>, <code>Repositorio&lt;Cliente&gt;</code> e
+<code>Repositorio&lt;Pedido&gt;</code>, todos com a mesma implementação e sem repetir a busca. O campo
+<code>id</code> é o único exigido; nome, preço e o resto ficam por conta de cada tipo.</p>
+<p>Cuidado com a restrição que engessa: <code>class Estoque&lt;T extends Produto&gt;</code> não serve para
+cliente, e a classe deixa de ser reaproveitável — volta a ser a cópia que você queria evitar. Se a restrição
+existe, ela precisa ser o mínimo comum entre os usos reais, e não o tipo do primeiro caso que você
+resolveu.</p>
+
+<p>Na construção, a restrição é conferida como em qualquer genérico:
+<code>new Repositorio&lt;{ nome: string }&gt;()</code> dá <code>TS2344</code>, porque o tipo passado não tem
+<code>id</code>. E, como o <code>T</code> da classe é fixo, todos os métodos herdam a garantia de uma vez — é
+o ganho de pôr a restrição na classe em vez de repeti-la em cada assinatura.</p>
+
+<h2>8. Herdar uma classe genérica</h2>
+<p>Quando uma classe estende outra genérica, ela tem duas opções. A primeira é repassar o parâmetro:
+<code>class EstoqueComLog&lt;T&gt; extends Estoque&lt;T&gt;</code>. A segunda é fixar o argumento:
+<code>class EstoqueDeProdutos extends Estoque&lt;Produto&gt;</code>. Na primeira, a filha continua genérica e
+serve a qualquer tipo; na segunda, a filha já decidiu e é um tipo concreto.</p>
+<p>Esquecer o argumento no <code>extends</code> dá <code>TS2314</code>, o mesmo erro da interface genérica. E
+o compilador ainda acrescenta <code>TS2351</code> na hora de instanciar, porque uma classe que não fechou a
+herança não tem construtor utilizável — um efeito colateral que confunde se você ler só a segunda
+mensagem.</p>
+<p>O <code>T</code> apagado no JavaScript fica visível nesse ponto: a classe filha emitida é
+<code>class EstoqueComLog extends Estoque {}</code>, sem sinal do tipo. Herança genérica é açúcar de
+compilação; o protótipo em execução é o mesmo de sempre. E é por isso que a filha não pode “escolher”
+diferente da mãe em tempo de execução — não há execução de tipo nenhuma.</p>
+
+<div class="tryts" data-goal="ok:;;js:class EstoqueComLog extends Estoque {">
+  <p class="try-task">A classe filha esqueceu de dizer de que tipo é o estoque que ela estende. Passe o
+  parâmetro adiante e confira, no JavaScript emitido, que o <code>&lt;T&gt;</code> não aparece em
+  <code>extends</code>.</p>
+<pre class="ts">class Estoque&lt;T&gt; {
+  private itens: T[] = [];
+
+  adicionar(item: T): void {
+    this.itens.push(item);
+  }
+
+  todos(): T[] {
+    return this.itens;
+  }
+}
+
+class EstoqueComLog extends Estoque {
+  adicionar(item: string): void {
+    super.adicionar(item);
+  }
+}
+
+const estoque = new EstoqueComLog();
+estoque.adicionar('café');
+estoque.adicionar('pão');
+
+console.log(estoque.todos().join(' | '));
+</pre>
+<pre class="out">
+diagnósticos
+  TS2314 · linha 13, coluna 29 · Generic type 'Estoque&lt;T&gt;' requires 1 type argument(s).
+  TS2351 · linha 19, coluna 21 · This expression is not constructable. Type 'typeof EstoqueComLog' has no construct signatures.
+js emitido
+  "use strict";
+  class Estoque {
+      itens = [];
+      adicionar(item) {
+          this.itens.push(item);
+      }
+      todos() {
+          return this.itens;
+      }
+  }
+  class EstoqueComLog extends Estoque {
+      adicionar(item) {
+          super.adicionar(item);
+      }
+  }
+  const estoque = new EstoqueComLog();
+  estoque.adicionar('café');
+  estoque.adicionar('pão');
+  console.log(estoque.todos().join(' | '));
+rodou
+  café | pão
+</pre>
+<pre class="solucao">class Estoque&lt;T&gt; {
+  private itens: T[] = [];
+
+  adicionar(item: T): void {
+    this.itens.push(item);
+  }
+
+  todos(): T[] {
+    return this.itens;
+  }
+}
+
+class EstoqueComLog&lt;T&gt; extends Estoque&lt;T&gt; {
+  adicionar(item: T): void {
+    super.adicionar(item);
+  }
+}
+
+const estoque = new EstoqueComLog&lt;string&gt;();
+estoque.adicionar('café');
+estoque.adicionar('pão');
+
+console.log(estoque.todos().join(' | '));
+</pre>
+</div>
+
+<h2>9. Implementando uma interface genérica</h2>
+<p><code>implements</code> funciona com interface genérica: <code>class Pilha&lt;T&gt; implements
+Colecao&lt;T&gt;</code> promete que a instância satisfaz todos os membros de <code>Colecao</code>, com o
+<code>T</code> alinhado. Se faltar um membro ou o tipo não bater, o erro é <code>TS2420</code>, com a lista do
+que a interface exige. É um erro comprido, mas literal: ele diz o nome da interface e o membro
+faltante.</p>
+<p>A diferença em relação a <code>extends</code> é prática: <code>implements</code> não herda implementação
+nenhuma, só obriga a forma. A classe continua escrevendo cada método, e o compilador confere um por um. Em
+troca, você pode implementar várias interfaces ao mesmo tempo e escolher quais partes da sua classe expor
+como contrato.</p>
+<p>Na loja, a Ana usa isso para trocar a implementação de estoque sem mudar o resto do sistema: a interface
+<code>Colecao&lt;T&gt;</code> tem <code>adicionar</code>, <code>todos</code> e <code>tamanho</code>; a classe
+<code>EstoqueEmMemoria&lt;T&gt;</code> implementa hoje e a <code>EstoqueNoBanco&lt;T&gt;</code> implementará
+depois. O tipo genérico garante que as duas versões falam a mesma língua, e quem consome não percebe a
+troca.</p>
+
+<pre class="term">$ npx tsc --noEmit
+main.ts:6:7 - error TS2420: Class 'Pilha&lt;T&gt;' incorrectly implements interface 'Colecao&lt;T&gt;'.
+  Property 'tamanho' is missing in type 'Pilha&lt;T&gt;' but required in type 'Colecao&lt;T&gt;'.
+
+6 class Pilha&lt;T&gt; implements Colecao&lt;T&gt; {
+        ~~~~~~~~
+</pre>
+<p>A leitura é direta: a classe prometeu o contrato e não entregou o membro <code>tamanho</code>. Note que a
+mensagem traz os dois lados já com o <code>T</code> preenchido, o que ajuda a achar o desalinhamento quando
+os tipos são compostos.</p>
+
+<h2>10. Erros comuns e quando não usar classe genérica</h2>
+<p>Os erros desta aula têm assinatura própria. <code>TS2302</code> é o estático querendo usar o
+<code>T</code>. <code>TS2314</code> é o <code>extends</code> sem argumento. <code>TS2420</code> é o
+<code>implements</code> incompleto. E <code>TS2322</code> com dois tipos de classe na mensagem é a troca de
+instâncias — <code>Estoque&lt;Produto&gt;</code> onde se esperava <code>Estoque&lt;Cliente&gt;</code>. Todos
+apontam para a mesma pergunta: de que tipo é esta instância?</p>
+<p>Fica também o erro conceitual que nenhum código acusa: fazer uma classe genérica que só é usada com um
+tipo. Se <code>Estoque&lt;Produto&gt;</code> é a única instanciação do projeto, o parâmetro é cerimônia —
+uma classe comum com <code>Produto</code> cravado seria mais simples e legível. O genérico se paga quando há
+pelo menos dois usos reais, ou quando a classe é biblioteca e quem usa decide.</p>
+<p>E não tente usar o tipo em execução: <code>new T()</code> dentro de uma classe genérica não compila, pelo
+mesmo motivo de sempre. O caminho é receber o construtor — <code>constructor(private fabrica: new () =&gt;
+T)</code> — ou uma função fábrica. A classe genérica descreve; quem constrói é o código.</p>
+
+<div class="table-wrap">
+<table class="ref">
+<thead><tr><th>Erro</th><th>Causa</th><th>Conserto</th></tr></thead>
+<tbody>
+<tr><td><code>TS2302</code></td><td>estático usando o <code>T</code> da classe</td><td>estático genérico ou função solta</td></tr>
+<tr><td><code>TS2314</code></td><td><code>extends</code> sem argumento de tipo</td><td><code>extends Estoque&lt;T&gt;</code></td></tr>
+<tr><td><code>TS2420</code></td><td><code>implements</code> com membro faltando</td><td>implemente o membro ou ajuste a interface</td></tr>
+<tr><td><code>TS2322</code></td><td>instância de outro argumento</td><td>converter no ponto certo ou alinhar o tipo</td></tr>
+<tr><td><code>TS2571</code></td><td><code>new</code> sem argumento: <code>T</code> é <code>unknown</code></td><td>escreva <code>new Estoque&lt;Produto&gt;()</code></td></tr>
+</tbody>
+</table>
+</div>
+
+<div class="cenario">
+<p class="cen-titulo">O estoque que virou three-in-one</p>
+<p>A Ana tinha três classes de estoque, cada uma com trinta linhas idênticas. Migrou para
+<code>Estoque&lt;T&gt;</code> e ganhou um bug novo no mesmo dia: passou <code>Estoque&lt;Cliente&gt;</code>
+numa função que esperava <code>Estoque&lt;Produto&gt;</code>. O compilador recusou com <code>TS2322</code>,
+antes de qualquer teste. O bug existia nas três cópias antigas também; a diferença é que agora ele aparece no
+editor.</p>
+</div>
+
+<div class="cenario">
+<p class="cen-titulo">O estático que contava qualquer coisa</p>
+<p><code>Estoque.contar(itens)</code> era estático e recebia <code>unknown[]</code>, então aceitava lista de
+qualquer coisa e devolvia um número. A tentativa de usar <code>T</code> ali deu <code>TS2302</code>. A
+solução foi trocar por <code>static contar&lt;T&gt;(itens: T[])</code>, que é genérico no método e não na
+classe — o tipo é resolvido na chamada, como em qualquer função.</p>
+</div>
+
+<div class="cenario">
+<p class="cen-titulo">A herança sem argumento</p>
+<p><code>class EstoqueComLog extends Estoque</code> parecia natural e deu <code>TS2314</code>, seguido de
+<code>TS2351</code> na hora de instanciar. A correção foi declarar
+<code>class EstoqueComLog&lt;T&gt; extends Estoque&lt;T&gt;</code> e instanciar com
+<code>new EstoqueComLog&lt;string&gt;()</code>. Repare que a filha não escolhe o tipo: ela repassa, e quem
+constrói decide.</p>
+</div>
+
+<div class="exercise">
+<p class="ex-titulo">Complete a classe genérica</p>
+<div class="ex-code">class Estoque&lt;<input data-answer="T">&gt; {
+  private itens: <input data-answer="T[]"> = [];
+
+  adicionar(item: <input data-answer="T">): void {
+    this.itens.push(item);
+  }
+
+  todos(): <input data-answer="T[]"> {
+    return this.itens;
+  }
+}
+
+const precos = new Estoque&lt;<input data-answer="number">>();
+precos.adicionar(32.9);</div>
+<p class="ex-dica">Dica: o parâmetro de tipo é uma letra; o campo é uma lista desse tipo; o parâmetro do
+método é um item e o retorno é a lista. Na construção, o tipo escolhido é o que o valor <code>32.9</code>
+exige.</p>
+</div>
+
+<div class="mc" data-answer="1"><p class="mc-q">1. Quando o <code>T</code> de <code>class Estoque&lt;T&gt;</code>
+é escolhido?</p>
+<label><input type="radio" name="q1"> na construção da instância, e vale para a vida dela</label>
+<label><input type="radio" name="q1"> em cada chamada de método, como numa função genérica</label>
+<label><input type="radio" name="q1"> em tempo de execução, quando o primeiro item chega</label>
+</div>
+<div class="mc" data-answer="3"><p class="mc-q">2. Por que um método <code>static</code> não pode usar o
+<code>T</code> da classe?</p>
+<label><input type="radio" name="q2"> porque <code>static</code> só aceita tipos primitivos</label>
+<label><input type="radio" name="q2"> porque o <code>T</code> é apagado antes do estático ser criado</label>
+<label><input type="radio" name="q2"> porque o estático pertence à classe, e cada instância pode ter um
+<code>T</code> diferente</label>
+</div>
+<div class="mc" data-answer="2"><p class="mc-q">3. Qual é a diferença entre <code>extends Estoque&lt;T&gt;</code>
+e <code>extends Estoque&lt;Produto&gt;</code>?</p>
+<label><input type="radio" name="q3"> a primeira não compila porque falta a restrição</label>
+<label><input type="radio" name="q3"> a primeira mantém a filha genérica; a segunda fixa o tipo</label>
+<label><input type="radio" name="q3"> as duas são iguais quando o T tem valor padrão</label>
+</div>
+
+<h2>Resumo</h2>
+<p>Classe genérica declara o tipo em aberto no nome — <code>class Estoque&lt;T&gt;</code> — e o usa em campos,
+parâmetros e retornos. O tipo é fixado na construção, com <code>new Estoque&lt;Produto&gt;()</code>, e vale
+para toda a instância; sem argumento, ele vira <code>unknown</code> e a instância perde utilidade. O
+construtor aceita <code>T</code> normalmente, inclusive na forma de propriedade de parâmetro
+(<code>constructor(private itens: T[] = [])</code>). Métodos podem ter parâmetro de tipo próprio,
+<code>&lt;U&gt;</code>, resolvido a cada chamada; evite repetir a letra da classe para não sombrear. Membro
+<code>static</code> não pode citar o <code>T</code> da classe (<code>TS2302</code>), porque o estático é
+compartilhado entre instanciações de tipos diferentes — use função genérica ou estático genérico. Restrições
+funcionam como em funções, com o cuidado de não engessar a classe. Na herança, repasse
+(<code>extends Estoque&lt;T&gt;</code>) ou fixe (<code>extends Estoque&lt;Produto&gt;</code>); esquecer o
+argumento dá <code>TS2314</code>. <code>implements Colecao&lt;T&gt;</code> obriga a forma e reclama com
+<code>TS2420</code> quando falta membro. E classe genérica usada com um único tipo é cerimônia: nesse caso, o
+tipo concreto é melhor. Na próxima aula você aprende a dar valor padrão ao parâmetro de tipo, que resolve
+justamente o caso do <code>new</code> sem argumento.</p>
+
+<div class="pager"></div>
+</div>
+</main>
+</div>
+
+<script src="assets/site.js"></script>
+</body>
+</html>

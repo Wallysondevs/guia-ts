@@ -1,0 +1,391 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Glossário | Guia TypeScript</title>
+<meta name="description" content="Os termos do TypeScript explicados em uma frase e com exemplo: anotação, inferência, narrowing, genérico, declaration file, tsconfig e o vocabulário do compilador.">
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="assets/style.css">
+<script>(function(){try{var t=localStorage.getItem("tema");if(t)document.documentElement.setAttribute("data-theme",t);}catch(e){}})();</script>
+</head>
+<body>
+<div class="layout">
+<nav class="sidebar" id="sidebar" aria-label="Tópicos"></nav>
+<main class="main">
+<div class="content">
+<div class="pager"></div>
+
+<h1><span class="hl">Glossário</span></h1>
+<p class="intro">A Ana tem um caderno com o vocabulário da padaria: “descanso” é a pausa da massa,
+“fermentação” é o tempo em que ela cresce, “forno alto” é a temperatura que ela usa para o pão francês.
+Quem trabalha com TypeScript precisa do mesmo caderno, porque as palavras da área não são óbvias: narrowing,
+inferência, declaration file, asserção. Este glossário é o caderno da Ana para o TypeScript — cada termo em
+uma frase, com um exemplo curto, agrupado por assunto em vez de ordem alfabética, porque quem está
+aprendendo procura por assunto. As caixas no fim de duas seções mostram o termo funcionando de verdade, com
+o compilador respondendo no painel.</p>
+
+<h2>1. Como usar este glossário</h2>
+<p>Os termos estão agrupados em sete blocos, na ordem em que aparecem na vida de quem programa: o vocabulário
+do começo, uniões e estreitamento, objetos, funções e generics, classes, o compilador e as ferramentas. Se
+você já sabe o nome e quer a definição, procure no índice remissivo do guia, que lista tudo em ordem
+alfabética e aponta a página. Se você está lendo uma mensagem de erro e não entende uma palavra dela, comece
+pelo bloco do compilador: é ali que moram “diagnóstico”, “emissão” e “typecheck”.</p>
+<p>Cada verbete segue o mesmo formato: o termo em negrito ou em código, a definição em uma ou duas frases e,
+quando ajuda, um exemplo mínimo. O exemplo é sempre da loja — preço, pão, café, carrinho —, para você não
+precisar traduzir dois problemas ao mesmo tempo. Quando um termo tem um equivalente em inglês que aparece
+nas mensagens do compilador, os dois nomes vêm juntos: “estreitamento (narrowing)”. Isso não é preciosismo;
+é o que permite pesquisar a mensagem original.</p>
+<p>Uma advertência útil: muitos termos deste glossário descrevem coisas que só existem durante a compilação.
+“Anotação”, “tipo”, “genérico” e “interface” não estão no JavaScript que roda; “enum”, “parâmetro de
+construtor” e “decorator” estão. Quando a distinção importa, o verbete diz. E se você encontrar uma palavra
+que não está aqui, ela provavelmente é do JavaScript, não do TypeScript — e aí a documentação certa é outra.</p>
+
+<h2>2. O vocabulário do começo: tipo, anotação, inferência</h2>
+<p>O primeiro bloco é o que você precisa para ler qualquer arquivo <code>.ts</code>. <strong>Tipo</strong> é
+a descrição da forma de um valor: <code>string</code> descreve texto, <code>number</code> descreve número,
+<code>Produto</code> descreve um objeto com nome e preço. <strong>Anotação</strong> é o ato de escrever essa
+descrição ao lado de um nome, com dois pontos. <strong>Inferência</strong> é o compilador descobrindo o tipo
+sozinho, a partir do valor — e é o que explica por que TypeScript não é verboso quando você não quer.</p>
+<p><strong>Literal</strong> é o valor específico usado como tipo: <code>"pix"</code> é um tipo literal, e
+aceita exatamente esse texto. <strong>Primitivo</strong> é o tipo que não é feito de outros:
+<code>string</code>, <code>number</code>, <code>boolean</code>, <code>null</code>,
+<code>undefined</code>, <code>symbol</code> e <code>bigint</code>. <strong>Alargamento</strong> (widening) é
+o contrário de literal: o compilador pega <code>"pix"</code> e trata como <code>string</code>, porque
+variável pode receber outro texto depois. <strong>Asserção</strong> é você dizer o tipo por cima,
+<code>valor as Produto</code>, sem conversão nenhuma.</p>
+<p>Dois termos que as pessoas confundem sempre: <strong>tipo</strong> e <strong>valor</strong>. Tipo existe
+só na cabeça do compilador; valor existe na memória quando o programa roda. <code>Produto</code> é tipo e
+não pode aparecer em <code>console.log</code>; <code>{ nome: "Café" }</code> é valor e não pode ir onde se
+espera um tipo. A frase “isso é tipo ou valor?” resolve metade das dúvidas de sintaxe.</p>
+
+<div class="table-wrap">
+<table class="ref">
+<thead><tr><th>Termo</th><th>Definição em uma frase</th><th>Exemplo</th></tr></thead>
+<tbody>
+<tr><td>tipo</td><td>descrição da forma de um valor</td><td><code>string</code>, <code>Produto</code></td></tr>
+<tr><td>anotação</td><td>tipo escrito ao lado do nome, com dois pontos</td><td><code>const preco: number = 4.5</code></td></tr>
+<tr><td>inferência</td><td>o compilador deduzindo o tipo do valor</td><td><code>const preco = 4.5</code> vira <code>number</code></td></tr>
+<tr><td>literal</td><td>o valor específico usado como tipo</td><td><code>type Forma = "pix" | "cartao"</code></td></tr>
+<tr><td>primitivo</td><td>tipo que não é composto de outros</td><td><code>string</code>, <code>number</code>, <code>boolean</code></td></tr>
+<tr><td>alargamento</td><td>tratar um literal como o tipo geral dele</td><td><code>"pix"</code> virar <code>string</code></td></tr>
+<tr><td>asserção</td><td>dizer o tipo sem converter o valor</td><td><code>dado as Produto</code></td></tr>
+<tr><td><code>any</code></td><td>desligar a conferência de tipo</td><td><code>const x: any = "4.50"</code></td></tr>
+<tr><td><code>unknown</code></td><td>aceitar qualquer valor, exigindo checagem</td><td><code>const x: unknown = resposta</code></td></tr>
+</tbody>
+</table>
+</div>
+
+<h2>3. Uniões, estreitamento e guardas</h2>
+<p><strong>União</strong> é “um ou outro”: <code>string | number</code> aceita texto ou número, e nada
+mais. <strong>Interseção</strong> é “os dois ao mesmo tempo”: <code>Produto &amp; { torra: string }</code>
+exige todos os campos dos dois lados. A diferença é a mesma entre “ou” e “e”, e trocar os sinais é um erro
+que compila em alguns casos e confunde depois.</p>
+<p><strong>Estreitamento</strong> (narrowing) é o compilador reduzindo a união dentro de um bloco, com base
+em uma checagem. Se você escreve <code>typeof valor === "number"</code>, dentro do <code>if</code> o valor
+é <code>number</code>, e <code>toFixed</code> passa a existir. <strong>Guarda de tipo</strong> (type guard)
+é a função ou expressão que faz esse trabalho: <code>typeof</code>, <code>instanceof</code>,
+<code>in</code>, comparação com <code>null</code>, ou uma função com retorno <code>valor is Produto</code>.</p>
+<p><strong>União discriminada</strong> é o padrão em que cada alternativa tem um campo comum com valor
+literal — <code>{ tipo: "pix" } | { tipo: "cartao", parcelas: number }</code>. Com ela, o
+<code>switch</code> no campo <code>tipo</code> estreita cada caso sem esforço, e o compilador ainda avisa se
+você deixar uma alternativa sem tratar. É o recurso que mais muda a qualidade de código de formulário e de
+resposta de API. <strong>Opcional</strong> (<code>?</code>) é uma união disfarçada: <code>desconto?:
+number</code> é <code>number | undefined</code>, e <strong>nullish</strong> é o nome que se dá a
+<code>null</code> e <code>undefined</code> juntos, quando o assunto é qual operador os trata.</p>
+
+<div class="table-wrap">
+<table class="ref">
+<thead><tr><th>Termo</th><th>Definição em uma frase</th><th>Exemplo</th></tr></thead>
+<tbody>
+<tr><td>união</td><td>um tipo ou outro</td><td><code>string | number</code></td></tr>
+<tr><td>interseção</td><td>os dois tipos ao mesmo tempo</td><td><code>Produto &amp; { torra: string }</code></td></tr>
+<tr><td>estreitamento</td><td>reduzir a união dentro de um bloco</td><td><code>if (typeof v === "number")</code></td></tr>
+<tr><td>guarda de tipo</td><td>expressão que estreita com segurança</td><td><code>"preco" in item</code></td></tr>
+<tr><td>união discriminada</td><td>alternativas com um campo literal comum</td><td><code>{ tipo: "pix" } | { tipo: "cartao" }</code></td></tr>
+<tr><td>opcional</td><td>campo que pode faltar</td><td><code>desconto?: number</code></td></tr>
+<tr><td>nullish</td><td><code>null</code> e <code>undefined</code> juntos</td><td><code>a ?? b</code></td></tr>
+<tr><td><code>never</code></td><td>tipo que não tem valor possível</td><td>retorno de função que sempre lança</td></tr>
+</tbody>
+</table>
+</div>
+
+<div class="tryts" data-goal="ok:;;rodou:R$ 4.50">
+  <p class="try-task">A função recebe texto ou número e chama <code>toFixed</code> direto: em união, método
+  que só existe de um lado não pode ser usado, e o compilador responde <code>TS2339</code>. Faça o
+  estreitamento com <code>typeof</code> para a caixa compilar e imprimir <code>R$ 4.50</code>.</p>
+<pre class="ts">function formatar(valor: string | number): string {
+  return "R$ " + valor.toFixed(2);
+}
+
+console.log(formatar(4.5));
+</pre>
+<pre class="out">
+diagnósticos
+  TS2339 · linha 2, coluna 24 · Property 'toFixed' does not exist on type 'string | number'. Property 'toFixed' does not exist on type 'string'.
+js emitido
+  "use strict";
+  function formatar(valor) {
+      return "R$ " + valor.toFixed(2);
+  }
+  console.log(formatar(4.5));
+rodou
+  R$ 4.50
+</pre>
+<pre class="solucao">function formatar(valor: string | number): string {
+  const numero = typeof valor === "number" ? valor : Number(valor);
+  return "R$ " + numero.toFixed(2);
+}
+
+console.log(formatar("4.5"));
+</pre>
+</div>
+
+<h2>4. Objetos e formas: interface, type e readonly</h2>
+<p><strong>Interface</strong> é um nome para a forma de um objeto, declarado com <code>interface
+Produto { nome: string; preco: number }</code>. <strong>Type alias</strong> é o mesmo nome, com
+<code>type</code>, e serve para qualquer tipo — não só objeto. Em objeto os dois empatam; para união,
+tupla ou tipo derivado, só o <code>type</code> resolve. <strong>Tipagem estrutural</strong> é a regra que
+manda aqui: o que importa é a forma, não o nome. Um objeto com <code>nome</code> e <code>preco</code> é
+aceito em <code>Produto</code> mesmo tendo sido criado sem falar de <code>Produto</code>.</p>
+<p><strong>Checagem de propriedade excedente</strong> é a exceção a essa regra: quando você passa um objeto
+literal, campo que não está no tipo é recusado, para pegar erro de digitação. <strong>Assinatura de
+índice</strong> (index signature) é a forma de dizer que qualquer chave vale:
+<code>[codigo: string]: number</code> descreve um mapa de preço por código de barras.
+<strong>readonly</strong> impede reatribuir a propriedade depois de criada, e <strong>extends</strong> em
+interface copia os membros da outra e acrescenta os novos.</p>
+<p>Mais dois termos de leitura frequente: <strong>substituto estrutural</strong> é o motivo de uma função
+aceitar objeto com campos a mais, desde que venha de variável; e <strong>excesso de propriedade em
+variável</strong> não é erro, porque o compilador confia que a variável é o que a anotação diz. Quando
+alguém reclama que “o TypeScript deixa passar objeto com campo a mais”, está falando desta diferença entre
+literal e variável.</p>
+
+<h2>5. Funções e generics</h2>
+<p><strong>Parâmetro</strong> é o nome que a função recebe; <strong>argumento</strong> é o valor que você
+passa na chamada. Confundir os dois atrapalha a leitura de mensagem: “parameter of type 'number'” fala do
+lado da função, “argument of type 'string'” fala do lado de quem chamou. <strong>Retorno</strong> é o tipo
+do que sai, anotado depois dos parênteses; <strong>void</strong> quando não sai nada útil; e
+<strong>never</strong> quando a função nunca retorna, porque lança ou entra em laço infinito.</p>
+<p><strong>Sobrecarga</strong> (overload) é declarar várias assinaturas para a mesma função, com uma
+implementação que aceita todas: é o que <code>document.createElement</code> faz. <strong>Genérico</strong> é
+um tipo que recebe parâmetro, escrito entre sinais de menor e maior: <code>function primeiro&lt;T&gt;(lista:
+T[]): T</code>. <strong>Parâmetro de tipo</strong> é o <code>T</code>; <strong>argumento de tipo</strong> é o
+que você passa quando chama, <code>primeiro&lt;Produto&gt;(lista)</code>; <strong>constraint</strong> é a
+restrição que diz o mínimo que o <code>T</code> precisa ter — <code>&lt;T extends { preco: number
+}&gt;</code> permite usar <code>.preco</code> no corpo.</p>
+<p><strong>Tipo de retorno padrão</strong> e <strong>parâmetro padrão de tipo</strong> completam o bloco:
+<code>interface Caixa&lt;T = string&gt;</code> permite escrever <code>Caixa</code> sem argumento.
+<strong>Callback</strong> é a função passada como argumento, e o tipo dela se escreve com flecha:
+<code>(preco: number) =&gt; void</code>. E <strong>inferência de retorno</strong> é deixar o compilador
+descobrir o retorno pelo corpo — útil em função local, arriscado em função exportada, porque qualquer
+mudança no corpo muda o contrato de quem chama.</p>
+
+<div class="table-wrap">
+<table class="ref">
+<thead><tr><th>Termo</th><th>Definição em uma frase</th><th>Exemplo</th></tr></thead>
+<tbody>
+<tr><td>parâmetro</td><td>nome declarado na função</td><td><code>function somar(a: number)</code></td></tr>
+<tr><td>argumento</td><td>valor passado na chamada</td><td><code>somar(4)</code></td></tr>
+<tr><td>retorno</td><td>tipo do que a função devolve</td><td><code>function total(): number</code></td></tr>
+<tr><td>sobrecarga</td><td>várias assinaturas, uma implementação</td><td><code>function f(a: string): void;</code></td></tr>
+<tr><td>genérico</td><td>tipo que recebe tipo como parâmetro</td><td><code>function primeiro&lt;T&gt;(l: T[])</code></td></tr>
+<tr><td>constraint</td><td>o mínimo que o tipo genérico precisa ter</td><td><code>&lt;T extends { preco: number }&gt;</code></td></tr>
+<tr><td>callback</td><td>função passada como argumento</td><td><code>(preco: number) =&gt; void</code></td></tr>
+<tr><td>void</td><td>a função não devolve valor útil</td><td><code>function avisar(): void</code></td></tr>
+<tr><td>inferência de retorno</td><td>o retorno vem do corpo</td><td><code>function dobro(n: number) { return n * 2; }</code></td></tr>
+</tbody>
+</table>
+</div>
+
+<h2>6. Classes e membros</h2>
+<p><strong>Modificador de acesso</strong> é a palavra que declara quem enxerga o membro: <code>public</code>
+(todos), <code>private</code> (só a classe) e <code>protected</code> (a classe e as filhas). Os três existem
+só na compilação, e por isso não protegem nada em execução — quem protege de verdade é o
+<strong>campo privado</strong> com cerquilha, <code>#desconto</code>, que o JavaScript garante.</p>
+<p><strong>Parâmetro de construtor</strong> (parameter property) é o atalho em que o modificador no
+parâmetro cria o campo: <code>constructor(private readonly nome: string)</code> equivale a declarar
+<code>nome</code>, receber e atribuir. <strong>Abstract</strong> marca a classe que não pode ser instanciada
+ou o membro que as filhas são obrigadas a implementar. <strong>implements</strong> promete que a classe
+cumpre uma interface, sem herdar implementação; <strong>extends</strong> herda de verdade, com
+<code>super()</code> no construtor.</p>
+<p><strong>Getter</strong> e <strong>setter</strong> são métodos que se parecem com propriedade
+(<code>get total()</code>, <code>set total(v)</code>), usados para validar ou calcular no acesso.
+<strong>Estático</strong> (static) é o membro que pertence à classe e não à instância — bom para constante e
+fábrica, ruim para estado global. <strong>Inicialização de campo</strong> é a exigência de que o campo tenha
+valor no construtor ou na declaração, quando <code>strictPropertyInitialization</code> está ligado; o
+<code>!</code> no fim do nome (<code>nome!: string</code>) é a promessa de que ele será preenchido depois.</p>
+
+<div class="table-wrap">
+<table class="ref">
+<thead><tr><th>Termo</th><th>Definição em uma frase</th><th>Exemplo</th></tr></thead>
+<tbody>
+<tr><td><code>private</code></td><td>só a classe acessa, e só na compilação</td><td><code>private desconto = 0</code></td></tr>
+<tr><td><code>protected</code></td><td>a classe e as filhas acessam</td><td><code>protected total = 0</code></td></tr>
+<tr><td><code>readonly</code></td><td>não reatribui depois do construtor</td><td><code>readonly id: string</code></td></tr>
+<tr><td><code>#campo</code></td><td>privado de verdade, garantido em execução</td><td><code>#desconto = 0</code></td></tr>
+<tr><td>parâmetro de construtor</td><td>o modificador no parâmetro cria o campo</td><td><code>constructor(private nome: string)</code></td></tr>
+<tr><td><code>abstract</code></td><td>não instancia; as filhas implementam</td><td><code>abstract class Forma</code></td></tr>
+<tr><td><code>implements</code></td><td>promete cumprir uma interface</td><td><code>class Pix implements Pagamento</code></td></tr>
+<tr><td><code>static</code></td><td>membro da classe, não da instância</td><td><code>static taxa = 0.03</code></td></tr>
+</tbody>
+</table>
+</div>
+
+<h2>7. Compilador, build e arquivos</h2>
+<p><strong>tsc</strong> é o compilador, o programa que lê <code>.ts</code> e escreve <code>.js</code>.
+<strong>Diagnóstico</strong> é cada mensagem que ele emite, com código <code>TS</code>, arquivo, linha,
+coluna e texto. <strong>Emissão</strong> (emit) é o ato de escrever o JavaScript de saída.
+<strong>Typecheck</strong> é a conferência sem emissão, o que se roda com <code>--noEmit</code> no CI.
+<strong>Transpilação</strong> é o nome popular para “apagar os tipos e rebaixar a sintaxe”, e é o que
+ferramentas como esbuild e Babel fazem sem conferir tipo nenhum.</p>
+<p><strong>Declaration file</strong> é o arquivo <code>.d.ts</code>, que descreve os tipos de um código sem
+o código: é assim que uma biblioteca JavaScript informa suas formas. <strong>tsconfig.json</strong> é o
+arquivo de configuração do projeto; <strong>target</strong> diz para qual versão de JavaScript compilar;
+<strong>lib</strong> diz quais bibliotecas de tipos existem (<code>dom</code> para navegador,
+<code>es2022</code> para a linguagem); <strong>module</strong> escolhe o formato de módulo;
+<strong>strict</strong> liga o pacote de checagens rígidas de uma vez.</p>
+<p><strong>Source map</strong> é o arquivo que liga o JavaScript emitido de volta ao TypeScript, para o
+depurador mostrar a linha certa. <strong>Bundler</strong> é o empacotador que junta módulos em um arquivo —
+Vite, esbuild, webpack, Rollup. <strong>Compiler API</strong> é a interface programática do
+<code>tsc</code>: é com ela que o servidor do editor responde ao mouse e é com ela que as caixas deste guia
+compilam dentro do navegador. E <strong>type widening na emissão</strong> não existe: na hora de emitir, o
+tipo já foi embora.</p>
+
+<pre class="term">$ npx tsc -v
+Version 5.9.3
+
+$ npx tsc --showConfig
+{
+    "compilerOptions": {
+        "target": "es2022",
+        "module": "esnext",
+        "strict": true,
+        "lib": ["es2022", "dom", "dom.iterable"],
+        "noEmit": true,
+        "skipLibCheck": true
+    },
+    "files": ["./main.ts"]
+}
+</pre>
+
+<dl class="anatomy">
+<dt>Pick</dt>
+<dd>O nome do tipo utilitário, como qualquer tipo: aparece em contexto de tipo, nunca em
+<code>console.log</code>. A biblioteca padrão tem dezenas desses.</dd>
+<dt>&lt;</dt>
+<dd>O sinal que abre a lista de argumentos de tipo. É a mesma ideia de parâmetro de função, só que do lado
+dos tipos.</dd>
+<dt>Produto</dt>
+<dd>O tipo de origem, de onde as chaves serão escolhidas. Se ele não existir, o erro é
+<code>TS2304</code>.</dd>
+<dt>,</dt>
+<dd>Separa um argumento de tipo do próximo. Com mais de dois, a linha fica longa e o formatador quebra em
+várias.</dd>
+<dt>"nome" | "preco"</dt>
+<dd>As chaves escolhidas, em união de literais. Aqui é onde o editor completa os nomes das propriedades de
+<code>Produto</code>.</dd>
+<dt>&gt;</dt>
+<dd>Fecha a lista. Sem ele, o compilador responde <code>TS1005</code> e o erro parece estar na linha
+seguinte.</dd>
+</dl>
+
+<div class="tryts" data-goal="ok:;;js:function maisCaro(itens)">
+  <p class="try-task">O genérico <code>&lt;T&gt;</code> aceita qualquer tipo, então o corpo não pode usar
+  <code>a.preco</code> — o compilador avisa <code>TS2339</code>, “Property 'preco' does not exist on type
+  'T'”. Restrinja o <code>T</code> com <code>extends</code> para a caixa compilar, e repare no JavaScript
+  emitido: o genérico não aparece em lugar nenhum.</p>
+<pre class="ts">type Produto = { nome: string; preco: number };
+
+function maisCaro&lt;T&gt;(itens: T[]): T {
+  return itens.reduce((a, b) =&gt; (a.preco &gt; b.preco ? a : b));
+}
+
+const lista: Produto[] = [
+  { nome: "Café", preco: 32.9 },
+  { nome: "Bolo", preco: 18.5 }
+];
+
+console.log(maisCaro(lista).nome);
+</pre>
+<pre class="out">
+diagnósticos
+  TS2339 · linha 4, coluna 36 · Property 'preco' does not exist on type 'T'.
+  TS2339 · linha 4, coluna 46 · Property 'preco' does not exist on type 'T'.
+js emitido
+  "use strict";
+  function maisCaro(itens) {
+      return itens.reduce((a, b) =&gt; (a.preco &gt; b.preco ? a : b));
+  }
+  const lista = [
+      { nome: "Café", preco: 32.9 },
+      { nome: "Bolo", preco: 18.5 }
+  ];
+  console.log(maisCaro(lista).nome);
+rodou
+  Café
+</pre>
+<pre class="solucao">type Produto = { nome: string; preco: number };
+
+function maisCaro&lt;T extends { preco: number }&gt;(itens: T[]): T {
+  return itens.reduce((a, b) =&gt; (a.preco &gt; b.preco ? a : b));
+}
+
+const lista: Produto[] = [
+  { nome: "Café", preco: 32.9 },
+  { nome: "Bolo", preco: 18.5 }
+];
+
+console.log(maisCaro(lista).nome);
+</pre>
+</div>
+
+<h2>8. Ferramentas e o vocabulário da comunidade</h2>
+<p>Metade do vocabulário que aparece em conversa não é da linguagem, é do ecossistema.
+<strong>DefinitelyTyped</strong> é o repositório de declarações mantidas pela comunidade; você o consome como
+<code>@types/node</code>, <code>@types/react</code>, <code>@types/lodash</code>. Se um pacote JavaScript não
+traz tipos, é ali que eles estão — e se não estiverem, você declara um módulo no seu projeto.
+<strong>Módulo ambiente (ambient module)</strong> é exatamente isso: um <code>.d.ts</code> dizendo “este pacote existe e tem
+esta forma”.</p>
+<p><strong>Zod</strong> é a biblioteca de validação em execução que combina com tipos: você descreve a forma
+uma vez e ela serve para validar o dado e para inferir o tipo. <strong>ESLint</strong> é o analisador de
+estilo e de bug, que não sabe de tipos a menos que seja configurado com <code>typescript-eslint</code>;
+<strong>Prettier</strong> só formata, e não opina sobre tipo. <strong>Vite</strong> e
+<strong>esbuild</strong> empacotam e transpilam sem conferir tipos — por isso o <code>tsc --noEmit</code>
+continua sendo necessário no CI.</p>
+<p>Para rodar TypeScript direto no Node, <strong>ts-node</strong> e <strong>tsx</strong> fazem o papel de
+compilar e executar em um passo; o Node moderno também lê <code>.ts</code> com apagamento de tipos, com
+limitações. <strong>Monorepo</strong> é o repositório com vários pacotes, onde tipos compartilhados pedem
+<code>paths</code> ou referências de projeto. E <strong>brand type</strong> é o truque de marcar um tipo
+primitivo com uma etiqueta invisível (<code>type Centavos = number &amp; { __brand: "centavos" }</code>)
+para o compilador não confundir reais com centavos. Nenhum desses termos é pré-requisito para escrever a
+loja da Ana — são o vocabulário que você vai encontrar quando o projeto crescer.</p>
+
+<pre class="term">$ npx tsc --noEmit --pretty false
+main.ts(6,3): error TS2339: Property 'preco' does not exist on type 'T'.
+main.ts(12,18): error TS2345: Argument of type 'string' is not assignable to parameter of type 'number'.
+
+Found 2 errors in the same file.
+</pre>
+
+<h2>Resumo</h2>
+<p>O vocabulário do TypeScript se organiza em quatro camadas. A primeira é a do começo: tipo é a forma de um
+valor, anotação é escrevê-la com dois pontos, inferência é o compilador deduzindo sozinho, asserção é você
+afirmando o tipo sem converter nada. A segunda é a das uniões: <code>|</code> junta alternativas,
+<code>&amp;</code> junta exigências, estreitamento é reduzir a união dentro de um bloco e guarda de tipo é a
+expressão que faz isso — <code>typeof</code>, <code>instanceof</code>, <code>in</code>. A terceira é a dos
+objetos e funções: interface e type nomeiam formas, a tipagem é estrutural, <code>?</code> e
+<code>readonly</code> ajustam o contrato, genérico é tipo que recebe tipo e constraint é o mínimo que ele
+precisa ter. A quarta é a do build: <code>tsc</code> compila, diagnóstico é a mensagem, emissão é o arquivo
+gerado, typecheck é a conferência sem arquivo, <code>.d.ts</code> descreve sem implementar,
+<code>tsconfig</code> configura. Com esses nomes na mão, a mensagem em inglês deixa de assustar: “possibly
+undefined” é estreitamento pendente, “is not assignable” é forma incompatível, “implicitly has any” é
+anotação faltando.</p>
+
+<div class="pager"></div>
+</div>
+</main>
+</div>
+
+<script src="assets/site.js"></script>
+</body>
+</html>

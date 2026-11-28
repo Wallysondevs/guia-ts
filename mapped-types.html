@@ -1,0 +1,496 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Mapped types | Guia TypeScript</title>
+<meta name="description" content="Mapped types no TypeScript: a sintaxe [P in keyof T], os modificadores ? e readonly, o que é um mapped type homomórfico e como renomear chaves com as.">
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="assets/style.css">
+<script>(function(){try{var t=localStorage.getItem("tema");if(t)document.documentElement.setAttribute("data-theme",t);}catch(e){}})();</script>
+</head>
+<body>
+<div class="layout">
+<nav class="sidebar" id="sidebar" aria-label="Tópicos"></nav>
+<main class="main">
+<div class="content">
+<div class="pager"></div>
+
+<h1>Mapped <span class="hl">types</span>: tipos que percorrem tipos</h1>
+<p class="intro">Na última aula do bloco, a Ana descobriu o segredo dos utility types que vinha usando: por
+dentro, todos são a mesma construção de dez caracteres. O <code>Partial</code>, o <code>Required</code>, o
+<code>Readonly</code>, o <code>Pick</code> e o <code>Record</code> não são mágica da biblioteca — são mapped
+types, tipos que percorrem as propriedades de outro tipo e montam um novo. Nesta aula você escreve os seus: um
+que deixa tudo opcional, um que tira o <code>readonly</code>, um que transforma cada campo em função de escrita e
+outro que renomeia as chaves com prefixo. Depois disso, a biblioteca padrão deixa de ser uma lista de nomes para
+decorar e passa a ser código que você sabe ler.</p>
+
+<div class="note">
+<strong>Você vai aprender</strong>
+<ul>
+  <li>A sintaxe <code>{ [P in keyof T]: T[P] }</code> e o papel de cada pedaço.</li>
+  <li>Os modificadores <code>?</code>, <code>-?</code>, <code>readonly</code> e <code>-readonly</code>.</li>
+  <li>O que é um mapped type homomórfico e por que ele preserva modificadores.</li>
+  <li>Como reescrever o <code>Partial</code> e o <code>Required</code> com as próprias mãos.</li>
+  <li>Como renomear chaves com <code>as</code> e template literal types.</li>
+  <li>Os limites: não desce de nível, não distribui sobre união e não inventa chave sem <code>as</code>.</li>
+</ul>
+</div>
+
+<h2>1. Os utility types são todos o mesmo tipo</h2>
+<p>Quando você escreveu <code>Partial&lt;Produto&gt;</code> na primeira aula do bloco, aceitou um nome pronto: o
+tipo que deixa tudo opcional. O que ninguém contou naquela hora é que <code>Partial</code> não é um recurso
+especial da linguagem. Ele está escrito na biblioteca padrão do TypeScript, em uma linha, com a mesma sintaxe que
+qualquer pessoa pode usar no próprio arquivo. O mesmo vale para Required, Readonly, Pick e Record. A biblioteca
+padrão não tem superpoderes: tem cinco linhas que você ainda não sabia escrever.</p>
+<p>A Ana descobriu isso quando precisou de um tipo que a biblioteca não tem. A tela de edição do produto monta
+um formulário a partir da interface, e ela queria um tipo em que cada campo virasse uma função de escrita:
+<code>setNome(valor: string)</code>, <code>setPreco(valor: number)</code>. Não existe utility type para isso na
+biblioteca, e criar a interface à mão significa copiar os campos do produto e manter duas listas em sincronia pelo
+resto do projeto.</p>
+<p>A saída é um mapped type: um tipo que recebe outro tipo e percorre as propriedades dele, uma por uma, gerando
+uma propriedade nova para cada. O nome em inglês é literal — “tipo mapeado”. Com ele, a lista de campos continua
+morando em um lugar só, e o formulário acompanha qualquer mudança na interface sem uma linha de manutenção.</p>
+
+<h2>2. A sintaxe: um laço dentro do tipo</h2>
+<p>A forma básica é <code>{ [P in K]: V }</code>. Cada pedaço tem um papel. <code>K</code> é o conjunto de nomes
+por onde percorrer: quase sempre <code>keyof T</code>, a união das propriedades de T. <code>P</code> é a variável
+do laço, que assume um nome de cada vez. <code>V</code> é o tipo do valor daquela propriedade — em geral
+<code>T[P]</code>, o tipo que a propriedade tinha no original. Lê-se “para cada P em K, crie uma propriedade P com
+o valor deste tipo”.</p>
+<p>Com <code>interface Produto { nome: string; preco: number }</code>, o tipo
+<code>{ [P in keyof Produto]: Produto[P] }</code> é exatamente <code>{ nome: string; preco: number }</code>: um
+tipo novo, estruturalmente igual ao original. Parece inútil escrito assim, e é — o valor está em mudar o lado
+direito ou acrescentar modificadores. Trocar <code>Produto[P]</code> por <code>boolean</code> gera um tipo com as
+mesmas chaves e valores booleanos, que é o que o <code>Record</code> faria com a união de chaves.</p>
+<p>Duas regras de sintaxe que geram erro de leitura no começo. A primeira: <code>in</code> aparece aqui com
+significado diferente do <code>in</code> do JavaScript e do que você viu em narrowing. Dentro de um tipo, ele é o
+“para cada” do laço, e não uma verificação de propriedade. A segunda: o corpo do mapped type não aceita
+propriedades soltas. Tudo o que entra no tipo novo tem de sair do laço — não dá para escrever um
+<code>id: string</code> fixo ao lado de <code>[P in keyof T]</code> dentro do mesmo bloco. Se você precisa de
+campos extras, o caminho é interseção, e o assunto volta na seção 9.</p>
+
+<h2>3. Modificadores: acrescentar e remover</h2>
+<p>Antes do nome da propriedade, um mapped type aceita os mesmos modificadores de uma interface:
+<code>?</code> para opcional e <code>readonly</code> para somente leitura. E aceita também o sinal de menos na
+frente deles, que faz o contrário: <code>-?</code> remove a opcionalidade e <code>-readonly</code> remove o
+somente leitura. É por isso que o Required é <code>{ [P in keyof T]-?: T[P] }</code> e o Readonly é
+<code>{ readonly [P in keyof T]: T[P] }</code>.</p>
+<p>Sem modificador, o tipo gerado não herda nem <code>?</code> nem <code>readonly</code> — ou melhor, quase. A
+regra exata depende de o mapped type ser homomórfico, e a próxima seção trata disso. Antes dela, a imagem mental:
+pense no mapped type como uma fotocopiadora. Você escolhe quais chaves copiar, qual valor colocar em cada uma e
+quais etiquetas colar na cópia. Os quatro modificadores são as etiquetas.</p>
+<p>Dá para combinar: <code>{ readonly [P in keyof T]-?: T[P] }</code> gera tudo obrigatório e tudo somente
+leitura. A ordem entre eles não importa, e a leitura fica mais clara quando você põe o <code>?</code> ou o
+<code>-?</code> logo antes do nome, como se fosse a interrogação de uma propriedade opcional.</p>
+
+<dl class="anatomy">
+<dt>[P in keyof T]</dt>
+<dd>O laço: percorre cada propriedade de T. P assume o nome, e T[P] é o tipo do valor daquela propriedade.</dd>
+<dt>{ [P in keyof T]: T[P] }</dt>
+<dd>O mapped type neutro: mesma forma, mesmos tipos. É o ponto de partida de todos os outros.</dd>
+<dt>? / readonly</dt>
+<dd>Modificadores que acrescentam opcionalidade ou somente leitura a cada propriedade gerada.</dd>
+<dt>-? / -readonly</dt>
+<dd>Os mesmos modificadores com sinal de menos: removem a etiqueta em vez de acrescentar.</dd>
+<dt>[P in 'a' | 'b']</dt>
+<dd>Também funciona com uma união qualquer, e não só com <code>keyof</code>. Com valor fixo, é o que o Record
+faz.</dd>
+<dt>as `set${Capitalize&lt;string &amp; P&gt;}`</dt>
+<dd>Renomea a chave gerada. O <code>as</code> vem depois do laço e aceita qualquer tipo que seja nome de
+propriedade.</dd>
+</dl>
+
+<h2>4. Homomórfico: o que preserva modificadores</h2>
+<p>Quando o laço nasce de <code>keyof T</code>, com T sendo o parâmetro de tipo, o mapped type é chamado de
+homomórfico. Nesse caso, ele <strong>preserva</strong> os
+modificadores do tipo original: uma propriedade que era <code>readonly</code> continua <code>readonly</code>, uma
+que era opcional continua opcional, mesmo que o corpo do tipo não diga nada sobre isso. É um detalhe de
+implementação do compilador que virou contrato, porque sem ele os utility types da biblioteca não funcionariam
+como as pessoas esperam.</p>
+<p>É por isso que <code>{ [P in keyof T]: T[P] }</code> é de fato igual a T, e não apenas parecido. É também por
+isso que o trecho abaixo, que deveria tornar o produto mutável, continua barrando a escrita: o
+<code>readonly</code> veio de carona na cópia. Para remover, é preciso pedir explicitamente com
+<code>-readonly</code>.</p>
+<p>Duas nuances que a documentação explica de passagem. A primeira: renomear chaves com <code>as</code> não tira
+a qualidade homomórfica. Um tipo que percorre <code>keyof T</code> e gera <code>setNome</code> a partir de
+<code>nome</code> continua preservando <code>?</code> e <code>readonly</code> das propriedades de origem — a
+etiqueta viaja com a chave renomeada. A segunda: quem perde a preservação é o laço que não nasce de
+<code>keyof T</code>, como <code>{ [P in 'a' | 'b']: T[P] }</code>. Aí não existe propriedade original para copiar,
+e os modificadores são só os que você escreveu. Saber a diferença evita a surpresa de “eu copiei o tipo e o
+<code>readonly</code> sumiu”.</p>
+
+<div class="tryts" data-goal="texto:nenhum;;rodou:34.9">
+  <p class="try-task">O tipo <code>Mutavel</code> deveria tirar o <code>readonly</code> das propriedades, mas a
+  atribuição continua bloqueada. Acrescente <code>-readonly</code> no mapped type para a caixa compilar e
+  imprimir <code>34.9</code>.</p>
+<pre class="ts">interface Produto {
+  readonly nome: string;
+  readonly preco: number;
+}
+
+type Mutavel&lt;T&gt; = { [P in keyof T]: T[P] };
+
+const p: Mutavel&lt;Produto&gt; = { nome: 'Café', preco: 32.9 };
+p.preco = 34.9;
+
+console.log(p.preco);
+</pre>
+<pre class="out">
+diagnósticos
+  TS2540 · linha 9, coluna 3 · Cannot assign to 'preco' because it is a read-only property.
+js emitido
+  "use strict";
+  const p = { nome: 'Café', preco: 32.9 };
+  p.preco = 34.9;
+  console.log(p.preco);
+rodou
+  34.9
+</pre>
+<pre class="solucao">interface Produto {
+  readonly nome: string;
+  readonly preco: number;
+}
+
+type Mutavel&lt;T&gt; = { -readonly [P in keyof T]: T[P] };
+
+const p: Mutavel&lt;Produto&gt; = { nome: 'Café', preco: 32.9 };
+p.preco = 34.9;
+
+console.log(p.preco);
+</pre>
+</div>
+
+<p>O diagnóstico é <code>TS2540</code>, o mesmo da aula de Readonly: “cannot assign to 'preco' because it is a
+read-only property”. A mensagem cita a propriedade, e não o mapped type, o que faz o erro parecer do lugar errado.
+Ler a declaração de <code>Mutavel</code> resolve: a etiqueta <code>readonly</code> estava sendo copiada junto com
+o resto.</p>
+
+<h2>5. Reescrevendo o Partial e o Required</h2>
+<p>Com a sintaxe na mão, o Partial deixa de ser um nome e passa a ser uma linha. Veja a caixa: o tipo
+<code>Opcional</code> percorre as chaves do produto e monta um objeto com as mesmas propriedades. Só falta o
+<code>?</code>. Sem ele, o objeto com apenas <code>preco</code> é recusado com <code>TS2741</code>, “falta a
+propriedade nome” — exatamente o que o Partial fazia na primeira aula, agora com o mecanismo à vista.</p>
+<p>Esse exercício parece acadêmico e tem um efeito prático grande: quando você entende que o Partial é um laço com
+um <code>?</code>, para de tratá-lo como caixa-preta. Precisa de um tipo em que só o preço é opcional? Escreve
+<code>{ [P in keyof Produto]?: P extends 'preco' ? Produto[P] : Produto[P] }</code> — feio, mas possível. Precisa
+de opcional só nas chaves de texto? Filtrar com <code>as</code>. A biblioteca padrão atende 90% dos casos; os
+outros 10% pedem que você saiba o que está fazendo.</p>
+
+<div class="tryts" data-goal="js:const mudanca = { preco: 34.9 };;texto:nenhum">
+  <p class="try-task">O tipo <code>Opcional</code> copia as propriedades sem o ponto de interrogação, então o
+  objeto com só o preço é recusado. Acrescente <code>?</code> no mapped type para compilar e imprimir
+  <code>34.9</code>.</p>
+<pre class="ts">interface Produto {
+  nome: string;
+  preco: number;
+}
+
+type Opcional&lt;T&gt; = { [P in keyof T]: T[P] };
+
+const mudanca: Opcional&lt;Produto&gt; = { preco: 34.9 };
+
+console.log(mudanca.preco);
+</pre>
+<pre class="out">
+diagnósticos
+  TS2741 · linha 8, coluna 7 · Property 'nome' is missing in type '{ preco: number; }' but required in type 'Opcional&lt;Produto&gt;'.
+js emitido
+  "use strict";
+  const mudanca = { preco: 34.9 };
+  console.log(mudanca.preco);
+rodou
+  34.9
+</pre>
+<pre class="solucao">interface Produto {
+  nome: string;
+  preco: number;
+}
+
+type Opcional&lt;T&gt; = { [P in keyof T]?: T[P] };
+
+const mudanca: Opcional&lt;Produto&gt; = { preco: 34.9 };
+
+console.log(mudanca.preco);
+</pre>
+</div>
+
+<p>Uma vez entendido o <code>?</code>, os outros saem por simetria: <code>-?</code> obriga tudo (é o Required),
+<code>readonly</code> congela tudo (é o Readonly) e <code>P in K</code> com K sendo uma união de chaves é o Pick.
+O Record é o caso em que o valor é fixo: <code>{ [P in K]: V }</code>. Cinco utility types, uma sintaxe. Você já
+sabia usar os cinco; agora sabe escrever os cinco.</p>
+
+<h2>6. Renomeando chaves com as</h2>
+<p>O <code>as</code> dentro do mapped type permite transformar o nome de cada chave gerada. A forma é
+<code>{ [P in keyof T as NovoNome]: T[P] }</code>, em que <code>NovoNome</code> é um tipo que precisa ser
+<code>string</code>, <code>number</code> ou <code>symbol</code>. O uso mais comum é montar nomes derivados com
+template literal types: <code>`set${Capitalize&lt;string &amp; P&gt;}`</code> transforma <code>nome</code> em
+<code>setNome</code> e <code>preco</code> em <code>setPreco</code>.</p>
+<p>O <code>Capitalize</code> é um utility type de texto que sobe a primeira letra — ele merece uma aula própria,
+e aqui basta saber o que faz. O <code>string &amp; P</code> existe porque <code>P</code> pode ser número ou
+símbolo, e <code>Capitalize</code> só aceita texto; o cruzamento com <code>string</code> restringe sem mudar o
+valor. É o mesmo truque que você viu no NonNullable, agora com outro objetivo.</p>
+<p>O <code>as</code> também serve para filtrar: se o tipo do nome for <code>never</code>, a propriedade
+desaparece do resultado. Com isso dá para escrever tipos que mantêm só as chaves de um tipo — “as chaves cujo
+valor é função” — e é assim que bibliotecas de validação e de formulário constroem os tipos que você usa sem
+pensar.</p>
+
+<div class="tryts" data-goal="ok:;;rodou:34.9">
+  <p class="try-task">O tipo <code>Setters</code> mantém os nomes originais das propriedades, e o objeto com
+  <code>setNome</code> e <code>setPreco</code> é recusado. Renomeie as chaves com <code>as</code> e
+  <code>Capitalize</code> para a caixa compilar.</p>
+<pre class="ts">type Produto = { nome: string; preco: number };
+
+type Setters&lt;T&gt; = {
+  [P in keyof T]: (valor: T[P]) =&gt; void;
+};
+
+const s: Setters&lt;Produto&gt; = {
+  setNome: (v) =&gt; console.log(v),
+  setPreco: (v) =&gt; console.log(v),
+};
+
+s.setPreco(34.9);
+</pre>
+<pre class="out">
+diagnósticos
+  TS2353 · linha 8, coluna 3 · Object literal may only specify known properties, and 'setNome' does not exist in type 'Setters&lt;Produto&gt;'.
+  TS7006 · linha 8, coluna 13 · Parameter 'v' implicitly has an 'any' type.
+  TS7006 · linha 9, coluna 14 · Parameter 'v' implicitly has an 'any' type.
+  TS2339 · linha 12, coluna 3 · Property 'setPreco' does not exist on type 'Setters&lt;Produto&gt;'.
+js emitido
+  "use strict";
+  const s = {
+      setNome: (v) =&gt; console.log(v),
+      setPreco: (v) =&gt; console.log(v),
+  };
+  s.setPreco(34.9);
+rodou
+  34.9
+</pre>
+<pre class="solucao">type Produto = { nome: string; preco: number };
+
+type Setters&lt;T&gt; = {
+  [P in keyof T as `set${Capitalize&lt;string &amp; P&gt;}`]: (valor: T[P]) =&gt; void;
+};
+
+const s: Setters&lt;Produto&gt; = {
+  setNome: (v) =&gt; console.log(v),
+  setPreco: (v) =&gt; console.log(v),
+};
+
+s.setPreco(34.9);
+</pre>
+</div>
+
+<p>O código inicial tem quatro diagnósticos, e vale ler os quatro porque eles contam uma cascata. O primeiro é
+<code>TS2353</code>: <code>setNome</code> não existe no tipo. O segundo e o terceiro são <code>TS7006</code>: os
+parâmetros <code>v</code> não têm tipo, porque o compilador não conseguiu casar a propriedade do objeto com a
+propriedade do tipo — sem contexto, a arrow function fica com <code>any</code> implícito. O quarto é
+<code>TS2339</code> em <code>s.setPreco</code>. Um erro de nome derrubou a tipagem dos parâmetros e o acesso
+depois. Corrigido o <code>as</code>, os quatro somem juntos — e o <code>v</code> de cada setter passa a ser
+tipado pelo campo correspondente, sem anotação manual.</p>
+
+<pre class="term">$ npx tsc --noEmit
+
+main.ts:4:3 - error TS2353: Object literal may only specify known properties, and 'setNome' does not exist in type 'Setters&lt;Produto&gt;'.
+
+4   setNome: (v) =&gt; console.log(v),
+    ~~~~~~~
+
+Found 4 errors in the same file.
+</pre>
+<p>O terminal mostra o primeiro dos quatro, e o editor mostra todos. Quando o erro citar um tipo que você mesmo
+criou — <code>Setters&lt;Produto&gt;</code> —, passe o mouse sobre o tipo no editor: o TypeScript mostra a expansão,
+e ali você vê se as chaves são <code>nome</code> ou <code>setNome</code>. Essa é a forma mais rápida de depurar
+mapped type.</p>
+
+<h2>7. Percorrer uma união em vez de keyof</h2>
+<p>Nem todo mapped type começa em <code>keyof T</code>. O laço aceita qualquer união de nomes de propriedade, e o
+caso mais comum é uma união de literais: <code>{ [P in 'cafe' | 'pao']: number }</code> gera
+<code>{ cafe: number; pao: number }</code>, que é o Record da aula passada com outra roupa. A diferença é que aqui
+você pode variar o valor por chave com um condicional, coisa que o Record não permite.</p>
+<p>Também dá para percorrer uma união de objetos — mas com um cuidado importante: mapped types não distribuem
+sobre união. Se T é <code>A | B</code>, o <code>keyof T</code> é a interseção das chaves, e o resultado tem só o
+que existe nos dois. É exatamente a armadilha do Omit que você viu na aula de Pick e Omit, e ela reaparece em
+qualquer mapped type. Para aplicar variante por variante, o caminho é o tipo condicional distributivo, uma
+camada acima.</p>
+<p>Há ainda um uso elegante: mapear uma união de nomes para um objeto em que cada chave aponta para um valor
+relacionado àquela chave. É assim que se tipa um dicionário de validadores — <code>cafe</code> aponta para a
+função que valida café — sem perder o vínculo entre o nome e o tipo do valor. Você vai construir isso com
+condicionais; por ora, guarde a possibilidade.</p>
+
+<h2>8. Mapped types não descem de nível</h2>
+<p>Como o Partial e o Readonly, o mapped type é raso. Ele percorre as propriedades do primeiro nível e trata o
+valor de cada uma como um bloco. Se <code>Produto</code> tem <code>detalhes: { peso: number; origem: string }</code>,
+um mapped type sobre <code>Produto</code> vai copiar <code>detalhes</code> inteiro, com os dois campos
+obrigatórios, mesmo que você tenha pedido opcional em tudo.</p>
+<p>Para descer, é preciso recursão: um tipo que, ao encontrar um objeto, aplica a si mesmo no valor. É assim que
+se escreve <code>DeepPartial</code>, e é um dos assuntos da aula de tipos recursivos. A recursão em tipo tem
+limite de profundidade e pode explodir em estruturas grandes, então a recomendação é usar com parcimônia e
+preferir dois níveis explícitos quando o dado é conhecido.</p>
+<p>Um detalhe que ajuda a decidir: mapped type raso é previsível e barato; recursivo é poderoso e caro. Em código
+de aplicação, o raso resolve quase tudo, porque as atualizações parciais costumam ser de campos simples. O
+recursivo aparece em biblioteca e em tipagem de configuração aninhada.</p>
+
+<p>Há um segundo sentido em que ele não desce: o valor não é transformado em profundidade nem pode ser mapeado
+dentro de um array. <code>Produto[]</code> mapeado continua <code>Produto[]</code>, com o elemento intacto; para
+mudar o elemento, você mapeia <code>Produto</code> e monta o array de novo. E não existe sintaxe para dizer “aplique
+isto em cada folha da árvore” — quando muito, escreve-se um tipo que se aplica a si mesmo, com um caso base para os
+primitivos.</p>
+
+<h2>9. Limites e como contornar</h2>
+<p>Três limites merecem estar na cabeça. O primeiro: não dá para acrescentar propriedades fixas dentro do bloco
+do mapped type. Se você precisa de um campo <code>id</code> além das chaves mapeadas, o caminho é interseção —
+<code>{ [P in keyof T]: T[P] } &amp; { id: string }</code> — ou uma interface que estende o tipo mapeado. Os dois
+funcionam; a interface costuma dar mensagens melhores.</p>
+<p>O segundo: o valor de cada propriedade é calculado no laço, e não há acesso a outras propriedades do mesmo
+tipo em construção. Ou seja, você não consegue escrever “o tipo de <code>total</code> é o mesmo de
+<code>preco</code>” dentro do mapped type sem uma condicional que teste a chave. Quando o tipo de um campo depende
+de outro, o mapeamento não é a ferramenta — é caso de união discriminada ou de tipo escrito à mão.</p>
+<p>O terceiro: a legibilidade. Um mapped type com três condicionais dentro vira uma expressão que ninguém lê, e o
+erro gerado por ele tem o tamanho da expressão. Se o tipo derivado é usado em vários lugares, dê um nome e
+comente a intenção. O compilador não liga para nomes; quem mantém o código, sim.</p>
+
+<p>Um limite de ferramenta que vale saber: o nome da propriedade gerada depende só da chave, nunca do valor.
+Nome vem do <code>as</code>; valor vem de <code>T[P]</code>. Quem tenta derivar <code>totalDePreco</code> a partir
+do tipo do preço está pedindo ao compilador algo que ele não faz — e o sintoma é uma chave estranha ou um erro de
+sintaxe no meio do tipo.</p>
+
+<h2>10. Erros comuns e o que eles querem dizer</h2>
+<p><code>TS2741</code> aparece quando o mapped type não colocou <code>?</code> e você montou um objeto incompleto —
+é o erro do Partial escrito sem o ponto. <code>TS2540</code> aparece quando a etiqueta <code>readonly</code> foi
+copiada e você tentou escrever; o conserto é <code>-readonly</code>. <code>TS2353</code> aparece quando as chaves
+do objeto não batem com as chaves geradas, o que no caso do <code>as</code> significa que a expressão de
+renomeação não produziu o nome esperado. E <code>TS7006</code> costuma vir de carona: quando a chave não casa, o
+contexto some e os parâmetros ficam sem tipo.</p>
+<p>A leitura que resolve a maioria: compare o nome da propriedade no objeto com o nome que o mapped type gera.
+Passe o mouse sobre o tipo derivado no editor para ver a expansão, e olhe o nome exato — maiúsculas,
+minúsculas, prefixo. Mapped type com template literal erra por uma letra, e a mensagem não mostra o nome gerado;
+mostra só que o seu não existe.</p>
+
+<div class="table-wrap">
+<table class="ref">
+<thead><tr><th>Mapped type</th><th>Equivalente</th><th>O que muda</th></tr></thead>
+<tbody>
+<tr><td><code>{ [P in keyof T]: T[P] }</code></td><td>T</td><td>nada: é o neutro, homomórfico</td></tr>
+<tr><td><code>{ [P in keyof T]?: T[P] }</code></td><td><code>Partial&lt;T&gt;</code></td><td>tudo opcional</td></tr>
+<tr><td><code>{ [P in keyof T]-?: T[P] }</code></td><td><code>Required&lt;T&gt;</code></td><td>tudo obrigatório</td></tr>
+<tr><td><code>{ readonly [P in keyof T]: T[P] }</code></td><td><code>Readonly&lt;T&gt;</code></td><td>tudo somente leitura</td></tr>
+<tr><td><code>{ -readonly [P in keyof T]: T[P] }</code></td><td>—</td><td>remove o somente leitura</td></tr>
+<tr><td><code>{ [P in K]: V }</code></td><td><code>Record&lt;K, V&gt;</code></td><td>chaves de K, valor fixo V</td></tr>
+<tr><td><code>{ [P in keyof T as ...]: ... }</code></td><td>—</td><td>renomeia as chaves</td></tr>
+</tbody>
+</table>
+</div>
+<p>A antepenúltima linha não tem equivalente na biblioteca, e é justamente a que a Ana precisava. Isso mostra o
+valor real de aprender a sintaxe: a biblioteca padrão cobre o que o time do TypeScript considerou comum; o seu
+sistema quase sempre tem mais um caso.</p>
+
+<div class="table-wrap">
+<table class="ref">
+<thead><tr><th>Diagnóstico</th><th>O que quer dizer</th><th>Conserto</th></tr></thead>
+<tbody>
+<tr><td><code>TS2741</code></td><td>falta propriedade que o tipo gerado exige</td><td>acrescente <code>?</code> no mapped type ou preencha</td></tr>
+<tr><td><code>TS2540</code></td><td>a propriedade é somente leitura</td><td>use <code>-readonly</code> para remover a etiqueta</td></tr>
+<tr><td><code>TS2353</code></td><td>o objeto tem chave que o tipo não gerou</td><td>confira a expressão do <code>as</code></td></tr>
+<tr><td><code>TS7006</code></td><td>parâmetro sem tipo</td><td>efeito colateral de chave que não casou</td></tr>
+<tr><td><code>TS2322</code></td><td>o valor é de outro tipo</td><td>o corpo do mapped type não mudou o tipo, só a chave</td></tr>
+<tr><td><code>TS2313</code></td><td>erro de sintaxe no tipo</td><td>falta colchete ou o <code>in</code> está fora do lugar</td></tr>
+</tbody>
+</table>
+</div>
+<p>Os códigos das duas tabelas não esgotam o assunto, e não precisam. O que importa é reconhecer a origem: quase
+todo erro de mapped type é “o nome gerado não é o nome que você esperava” ou “a etiqueta que veio de carona não é
+a que você queria”. Duas perguntas, e a resposta está na expansão do tipo.</p>
+
+<pre class="term">$ npx tsc --noEmit &amp;&amp; node dist/main.js
+
+34.9
+</pre>
+<p>Terminal limpo e o valor na tela. Note que nenhum dos mapped types desta aula aparece no JavaScript emitido:
+eles são apagados como qualquer anotação. O que fica é o objeto literal e o console. Todo o trabalho aconteceu
+enquanto você escrevia — e o programa que roda é o mesmo JavaScript de sempre.</p>
+
+<div class="cenario">
+<p class="cen-titulo">O formulário que esquecia um campo</p>
+<p>A tela de edição tinha uma função de escrita declarada à mão para cada campo do produto. Quando o produto
+ganhou <code>validade</code>, a tela compilou e o campo ficou sem editor. Dois meses depois alguém notou que a
+validade não podia ser corrigida. O <code>Setters</code> mapeado teria exigido o campo novo no objeto, e o erro
+apareceria no dia da mudança.</p>
+</div>
+
+<div class="cenario">
+<p class="cen-titulo">O “mutável” que continuava congelado</p>
+<p>Uma cópia do tipo com <code>[P in keyof T]</code> foi batizada de <code>Mutavel</code> e não funcionou: o
+<code>readonly</code> veio junto, porque o mapped type homomórfico preserva modificadores. O conserto foi uma
+palavra, <code>-readonly</code>, e a lição foi entender o motivo em vez de decorar o remédio.</p>
+</div>
+
+<div class="cenario">
+<p class="cen-titulo">O DeepPartial que derrubou o editor</p>
+<p>Alguém escreveu um mapped type recursivo para deixar a configuração toda opcional, inclusive os objetos
+aninhados. Funcionou até a configuração ganhar uma referência circular: o tipo passou a estourar o limite de
+profundidade do compilador e o editor ficou lento em todo o projeto. Voltaram para dois níveis explícitos, que era
+o que o dado precisava.</p>
+</div>
+
+<div class="exercise">
+<p class="ex-titulo">Complete os mapped types</p>
+<div class="ex-code">interface Produto {
+  readonly nome: string;
+  preco: number;
+}
+
+// tudo opcional
+type Opcional&lt;T&gt; = { <input data-answer="[P in keyof T]?">: T[P] };
+
+// tudo obrigatório, mesmo o que era opcional
+type Completo&lt;T&gt; = { <input data-answer="[P in keyof T]-?">: T[P] };
+
+// sem readonly
+type Mutavel&lt;T&gt; = { <input data-answer="-readonly [P in keyof T]">: T[P] };</div>
+<p class="ex-dica">Dica: o laço é <code>[P in keyof T]</code> e os modificadores vêm antes dele: <code>?</code>
+acrescenta opcional, <code>-?</code> remove, <code>-readonly</code> remove o somente leitura.</p>
+</div>
+
+<div class="mc" data-answer="2"><p class="mc-q">1. O que <code>{ [P in keyof T]?: T[P] }</code> produz?</p>
+<label><input type="radio" name="q1"> um objeto com as mesmas chaves e todos os valores opcionais</label>
+<label><input type="radio" name="q1"> um array com as chaves de T</label>
+<label><input type="radio" name="q1"> uma união das propriedades de T</label>
+</div>
+<div class="mc" data-answer="3"><p class="mc-q">2. Por que <code>{ [P in keyof T]: T[P] }</code> mantém o
+<code>readonly</code> das propriedades?</p>
+<label><input type="radio" name="q2"> porque o compilador sempre copia modificadores</label>
+<label><input type="radio" name="q2"> porque o <code>readonly</code> é o padrão de propriedade</label>
+<label><input type="radio" name="q2"> porque é homomórfico e preserva os modificadores do original</label>
+</div>
+<div class="mc" data-answer="1"><p class="mc-q">3. Para que serve o <code>as</code> dentro de um mapped
+type?</p>
+<label><input type="radio" name="q3"> renomear ou filtrar as chaves geradas</label>
+<label><input type="radio" name="q3"> converter o valor de cada propriedade em tempo de execução</label>
+<label><input type="radio" name="q3"> declarar que o tipo é um alias e não uma interface</label>
+</div>
+
+<h2>Resumo</h2>
+<p>Mapped type é um tipo que percorre as propriedades de outro: <code>{ [P in K]: V }</code>, quase sempre com
+<code>K</code> sendo <code>keyof T</code> e <code>V</code> sendo <code>T[P]</code>. Os modificadores
+<code>?</code>, <code>readonly</code>, <code>-?</code> e <code>-readonly</code> acrescentam e removem etiquetas, e
+é com eles que se escrevem o Partial, o Required e o Readonly em uma linha cada. Quando o laço é exatamente
+<code>[P in keyof T]</code>, o tipo é homomórfico e preserva os modificadores do original — por isso o “mutável”
+ingênuo continua congelado, e o conserto é <code>-readonly</code>. O <code>as</code> renomeia chaves com template
+literal types, e é o que permite gerar <code>setNome</code> a partir de <code>nome</code>; errou uma letra, o
+compilador reclama de chave inexistente e ainda derruba a tipagem dos parâmetros. Mapped types não descem de
+nível: recursão é outro assunto. E como todo tipo, eles desaparecem do JavaScript emitido. Com isso o bloco de
+utility types fecha: você sabe usar e sabe construir. Na próxima parte do guia vêm os tipos avançados —
+conditional types, <code>infer</code>, template literal types e tipos recursivos, que é onde essas peças passam a
+trabalhar juntas.</p>
+
+<div class="pager"></div>
+</div>
+</main>
+</div>
+
+<script src="assets/site.js"></script>
+</body>
+</html>

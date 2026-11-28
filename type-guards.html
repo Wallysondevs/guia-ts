@@ -1,0 +1,512 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Type guards: funções que provam o tipo | Guia TypeScript</title>
+<meta name="description" content="Type guards no TypeScript: a assinatura valor is Produto, por que boolean não estreita, guards em arrow functions, filter tipado e o erro TS2677.">
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="assets/style.css">
+<script>(function(){try{var t=localStorage.getItem("tema");if(t)document.documentElement.setAttribute("data-theme",t);}catch(e){}})();</script>
+</head>
+<body>
+<div class="layout">
+<nav class="sidebar" id="sidebar" aria-label="Tópicos"></nav>
+<main class="main">
+<div class="content">
+<div class="pager"></div>
+
+<h1>Type <span class="hl">guards</span></h1>
+<p class="intro">A Ana já sabe estreitar com <code>typeof</code>, com igualdade e com <code>in</code>. O
+problema é que as três condições ficam espalhadas e repetidas em cada função que recebe o mesmo dado. Um
+type guard resolve isso dando <em>nome</em> à prova: uma função que recebe um valor desconhecido e devolve
+um booleano especial, escrito como <code>valor is Produto</code>, que o compilador interpreta como “se isso
+for verdade, o valor é um produto”. Nesta aula você vai ver a assinatura, por que <code>boolean</code> não
+basta, como usar guards em listas e como validar o dado que chega de fora antes de confiar nele.</p>
+
+<div class="note">
+<strong>Você vai aprender</strong>
+<ul>
+  <li>O que é um type guard e o que ele tem de diferente de uma função booleana.</li>
+  <li>A assinatura <code>valor is Produto</code> e o que o compilador faz com ela.</li>
+  <li>Por que <code>: boolean</code> não estreita nada — e o erro que isso produz.</li>
+  <li>Como escrever guards como arrow function com anotação de retorno explícita.</li>
+  <li>Guards em listas: o <code>filter</code> que devolve <code>Produto[]</code> em vez de <code>unknown[]</code>.</li>
+  <li>O guard que mente e o <code>asserts valor is T</code>, que lança em vez de devolver.</li>
+</ul>
+</div>
+
+<h2>1. Uma função que prova o tipo</h2>
+<p>Type guard é uma função cujo retorno não é um booleano comum, e sim uma afirmação sobre o parâmetro. Em
+vez de responder “sim, parece um produto”, ela responde “se eu devolver <code>true</code>, o valor é um
+<code>Produto</code>”. O compilador acredita nessa afirmação e estreita o tipo no bloco em que a função foi
+chamada. É a forma de empacotar as condições de <code>typeof</code>, <code>in</code> e comparação numa
+função com nome, que pode ser reutilizada e testada.</p>
+<p>O ganho prático é enorme em código que valida dado externo. Sem guard, a validação do produto aparece
+copiada em cinco lugares, e basta esquecer uma condição em um deles para o bug voltar. Com guard, existe
+uma função <code>ehProduto</code>, um lugar para consertar, um nome para citar em revisão de código. E o
+compilador passa a tratar o resultado da função como prova, não como palpite.</p>
+<p>Um guard não valida em tempo de execução mais do que o corpo dele escreve. Ele é uma função comum: se o
+corpo só confere <code>typeof valor === 'object'</code>, é isso que ele garante, e a promessa no retorno
+pode ser mentira. A segurança do type guard vem de duas coisas juntas: o compilador confia na assinatura, e
+você escreve o corpo com cuidado. É o único lugar do TypeScript em que essa confiança é explícita, e é por
+isso que ele merece testes.</p>
+
+<div class="cenario">
+<p class="cen-titulo">A validação copiada em cinco lugares</p>
+<p>A loja da Ana tinha a checagem do produto repetida na tela de listagem, no carrinho, no recibo, no
+relatório e na exportação. Um dia o campo <code>preco</code> passou a vir como texto do servidor, e só
+duas dessas cinco cópias foram corrigidas. As outras três continuaram imprimindo <code>undefined</code>.
+Depois do guard <code>ehProduto</code>, a correção passou a ser uma só — e o compilador avisava todas as
+telas de uma vez.</p>
+</div>
+
+<h2>2. A assinatura <code>valor is Produto</code></h2>
+<p>A sintaxe fica no lugar do tipo de retorno: <code>function ehProduto(valor: unknown): valor is
+Produto</code>. O nome antes do <code>is</code> precisa ser exatamente o nome do parâmetro; o tipo depois
+do <code>is</code> é o que o compilador vai assumir quando a função devolver <code>true</code>. Não é uma
+promessa sobre o valor em geral: é uma promessa condicional, que só vale no ramo em que o retorno foi
+<code>true</code>. No <code>else</code>, o compilador remove aquele tipo da união.</p>
+<p>O tipo depois do <code>is</code> precisa ser atribuível ao tipo do parâmetro. Se o parâmetro é
+<code>unknown</code>, qualquer tipo serve, porque tudo é atribuível a <code>unknown</code>. Se o parâmetro
+é <code>string</code>, o tipo prometido tem de ser um texto ou um subconjunto de texto — prometer
+<code>Produto</code> a partir de <code>string</code> dá <code>TS2677</code>, “A type predicate's type must
+be assignable to its parameter's type”. A regra existe para impedir promessas impossíveis.</p>
+<p>Dentro do corpo, o parâmetro continua sendo do tipo declarado — <code>unknown</code>, normalmente. Você
+precisa estreitar como em qualquer função: <code>typeof</code>, <code>!== null</code>, <code>in</code>.
+Isso é bom: o corpo do guard é o lugar em que o cuidado aparece, e a assinatura só colhe o resultado. Quem
+lê o guard entende a regra de validação em três linhas de código.</p>
+
+<div class="tryts" data-goal="erro:TS2677">
+  <p class="try-task">Este guard promete <code>Produto</code> a partir de <code>unknown</code> e compila.
+  Troque o tipo do parâmetro para <code>string</code> e rode: o painel mostra <code>TS2677</code>, porque o
+  tipo prometido não cabe no tipo do parâmetro.</p>
+<pre class="ts">type Produto = { nome: string; preco: number };
+
+function ehProduto(valor: unknown): valor is Produto {
+  return typeof valor === 'object' &amp;&amp; valor !== null &amp;&amp; 'preco' in valor;
+}
+
+console.log(ehProduto({ nome: 'Café', preco: 32.9 }));
+</pre>
+<pre class="out">
+diagnósticos
+  nenhum — compila sem erro
+js emitido
+  "use strict";
+  function ehProduto(valor) {
+      return typeof valor === 'object' &amp;&amp; valor !== null &amp;&amp; 'preco' in valor;
+  }
+  console.log(ehProduto({ nome: 'Café', preco: 32.9 }));
+rodou
+  true
+</pre>
+<pre class="solucao">type Produto = { nome: string; preco: number };
+
+function ehProduto(valor: string): valor is Produto {
+  return typeof valor === 'object';
+}
+
+console.log(ehProduto('Café'));
+</pre>
+</div>
+
+<dl class="anatomy">
+<dt>(valor: unknown): valor is Produto</dt>
+<dd>A forma completa. O parâmetro com tipo largo e o retorno com <code>is</code>. O nome antes do
+<code>is</code> é o do parâmetro; o tipo depois, o que será assumido quando o retorno for
+<code>true</code>.</dd>
+<dt>if (ehProduto(x)) { … }</dt>
+<dd>A chamada que estreita. Dentro do <code>if</code>, <code>x</code> é <code>Produto</code>; no
+<code>else</code>, é o resto do tipo. Funciona também com <code>&amp;&amp;</code> e com ternário.</dd>
+<dt>lista.filter(ehProduto)</dt>
+<dd>O guard como argumento do <code>filter</code>. O tipo do resultado passa a ser <code>Produto[]</code>,
+e não <code>unknown[]</code>.</dd>
+<dt>(p): p is Produto =&gt; …</dt>
+<dd>Guard em arrow function. A anotação de retorno é obrigatória: sem ela, a função devolve
+<code>boolean</code> e não estreita.</dd>
+<dt>asserts valor is Produto</dt>
+<dd>Função de asserção: em vez de devolver <code>true</code>/<code>false</code>, ela lança quando o valor
+não serve e, se retornar, o compilador assume o tipo. Assunto do nível 2, apresentado na seção 8.</dd>
+</dl>
+
+<h2>3. Por que <code>boolean</code> não estreita</h2>
+<p>Este é o erro mais comum com guards, e ele é silencioso. Você escreve
+<code>function ehProduto(valor: unknown): boolean</code>, com as checagens certinhas no corpo, e usa
+<code>if (ehProduto(resposta))</code>. O compilador não estreita nada: <code>resposta</code> continua
+<code>unknown</code> dentro do bloco, e cada acesso dá <code>TS18046</code>. Para o compilador, um retorno
+<code>boolean</code> diz apenas “sim ou não”; ele não sabe o que o “sim” significa.</p>
+<p>A troca de <code>: boolean</code> por <code>: valor is Produto</code> é de uma linha e muda tudo. A
+partir dali, o mesmo <code>if</code> estreita, o autocompletar funciona e o erro desaparece. A diferença é
+de informação: o <code>boolean</code> joga fora o que o corpo da função descobriu; o <code>is</code>
+preserva essa descoberta para quem chamou.</p>
+<p>Vale reconhecer o sintoma: quando o erro é <code>TS18046</code> ou <code>TS2571</code> dentro de um
+<code>if</code> que chama uma função claramente feita para validar, o problema é a assinatura do guard, não
+a lógica. É o tipo de diagnóstico que parece apontar para o lugar errado e, na verdade, está dizendo
+“ninguém me contou o que esse <code>true</code> significa”.</p>
+
+<div class="tryts" data-goal="ok:;;rodou:32.90">
+  <p class="try-task">O guard está certo no corpo, mas o retorno é <code>boolean</code> e
+  <code>filter</code> devolve <code>unknown[]</code>: o painel mostra <code>TS2571</code>. Troque o retorno
+  por <code>valor is Produto</code> para a caixa compilar e imprimir <code>32.90</code>.</p>
+<pre class="ts">type Produto = { nome: string; preco: number };
+
+function ehProduto(valor: unknown): boolean {
+  return typeof valor === 'object' &amp;&amp; valor !== null &amp;&amp; 'preco' in valor;
+}
+
+const lista: unknown[] = [{ nome: 'Café', preco: 32.9 }];
+const produtos = lista.filter(ehProduto);
+
+console.log(produtos[0].preco.toFixed(2));
+</pre>
+<pre class="out">
+diagnósticos
+  TS2571 · linha 10, coluna 13 · Object is of type 'unknown'.
+js emitido
+  "use strict";
+  function ehProduto(valor) {
+      return typeof valor === 'object' &amp;&amp; valor !== null &amp;&amp; 'preco' in valor;
+  }
+  const lista = [{ nome: 'Café', preco: 32.9 }];
+  const produtos = lista.filter(ehProduto);
+  console.log(produtos[0].preco.toFixed(2));
+rodou
+  32.90
+</pre>
+<pre class="solucao">type Produto = { nome: string; preco: number };
+
+function ehProduto(valor: unknown): valor is Produto {
+  return typeof valor === 'object' &amp;&amp; valor !== null &amp;&amp; 'preco' in valor;
+}
+
+const lista: unknown[] = [{ nome: 'Café', preco: 32.9 }];
+const produtos = lista.filter(ehProduto);
+
+console.log(produtos[0].preco.toFixed(2));
+</pre>
+</div>
+
+<h2>4. Guards como arrow function</h2>
+<p>Se você guarda o guard numa constante, a anotação de retorno deixa de ser opcional. Sem ela, o
+compilador infere <code>boolean</code> — o <code>is</code> não é inferido de forma automática — e o guard
+para de estreitar. O erro que aparece é <code>TS18046</code> no primeiro acesso dentro do
+<code>if</code>, e a correção é escrever <code>(valor: unknown): valor is Produto =&gt;</code> antes da
+seta.</p>
+<p>Com a anotação, a arrow funciona exatamente como a função declarada: estreita no <code>if</code>,
+estreita no <code>filter</code>, estreita em <code>&amp;&amp;</code>. A vantagem é poder criar guards com
+closure — um guard que fecha sobre a lista de campos obrigatórios, por exemplo. A desvantagem é que a
+anotação fica mais longa e fácil de esquecer; por isso, em time, muitos projetos escrevem guards como
+funções declaradas e só usam arrow quando precisam de parâmetro extra.</p>
+<p>Vale saber que um guard em arrow sem anotação não vira guard “mais ou menos”: vira uma função comum
+que devolve <code>boolean</code>. Não há aviso do compilador na declaração — o aviso aparece em cada uso,
+o que faz o erro parecer estar no lugar errado. Se você olhar o tipo inferido no editor, vai ver
+<code>(valor: unknown) =&gt; boolean</code>; é ali que a informação se perde, e é ali que a correção
+começa.</p>
+<p>Um detalhe de estilo que ajuda a revisão: dê ao guard um nome que comece com <code>eh</code>,
+<code>tem</code> ou <code>pode</code> — <code>ehProduto</code>, <code>temDesconto</code>,
+<code>podeSerEnviado</code>. O nome lido em voz alta dentro de um <code>if</code> já explica a intenção, e
+quem revisa sabe imediatamente que aquilo estreita o tipo.</p>
+
+<h2>5. Os guards que já vêm prontos</h2>
+<p>Alguns guards são do próprio TypeScript e você usa sem perceber. <code>typeof valor === 'string'</code>
+é um guard embutido; <code>Array.isArray(valor)</code> também, e ele estreita para o tipo de array de
+verdade. <code>'nome' in item</code> é um guard embutido para chave. E <code>valor instanceof
+Dinheiro</code> estreita para a classe, o que é útil quando a loja modela dinheiro como objeto em vez de
+número.</p>
+<p><code>instanceof</code> merece um parágrafo porque é o guard natural de classe. Ele confere a cadeia
+de protótipos em tempo de execução e o compilador usa a classe como tipo estreitado. Funciona bem com
+classes declaradas no mesmo projeto e mal com objetos que atravessam fronteiras — um objeto vindo de JSON
+nunca é instância de nada, então o teste dá <code>false</code> e o valor cai no outro ramo.</p>
+<p>Há um guard embutido que quase ninguém reconhece como tal: a comparação com <code>null</code> em uma
+união. <code>valor !== null</code> estreita, e é a forma mais curta de eliminar nulidade. Do mesmo jeito,
+<code>valor.tipo === 'produto'</code> estreita uma união discriminada. Todos eles têm em comum o que o
+compilador consegue analisar: uma condição escrita na hora, sobre a própria variável, sem função no meio.
+Quando a condição precisa de nome, ela vira guard escrito à mão.</p>
+<p>A diferença entre os guards prontos e os seus é só de autoria: os prontos já vêm com assinatura de
+predicado publicada na biblioteca de tipos, e os seus você escreve. Entender que
+<code>Array.isArray</code> é um type guard, e não uma função mágica, torna o conceito muito menos
+misterioso — e torna natural escrever o seu próprio quando a regra de validação for da loja.</p>
+
+<div class="cenario">
+<p class="cen-titulo">O instanceof que nunca dava true</p>
+<p>A Ana criou uma classe <code>Dinheiro</code> para os valores e usou <code>instanceof</code> para
+separá-la de número. Funcionava no código que criava os objetos, e falhava em todo objeto que vinha de
+<code>JSON.parse</code>: o parse devolve objeto simples, sem protótipo da classe, então o teste é sempre
+<code>false</code>. A lição é simples e vale para qualquer guard: ele confere o que o dado <em>é</em> no
+momento, não o que o tipo dizia no papel.</p>
+</div>
+
+<h2>6. Guards em listas</h2>
+<p>O lugar em que o guard mais aparece é dentro de <code>filter</code>. O <code>filter</code> tem uma
+assinatura especial no TypeScript: quando o retorno do callback é um predicado
+(<code>valor is Produto</code>), o tipo do array resultante muda de <code>unknown[]</code> para
+<code>Produto[]</code>. Com um guard booleano comum, o resultado continua <code>unknown[]</code> — e o
+acesso seguinte dá <code>TS2571</code>, “Object is of type 'unknown'”.</p>
+<p>Existem duas formas de escrever. A primeira usa um guard nomeado:
+<code>bruto.filter(ehProduto)</code>. A segunda usa uma arrow com predicado inline:
+<code>bruto.filter((p): p is Produto =&gt; p !== null)</code>. As duas funcionam, e a escolha depende de a
+regra ser reutilizada ou de aparecer uma vez só. O que não funciona é
+<code>filter((p) =&gt; p !== null)</code> sem a anotação: o resultado continua com <code>null</code> no
+tipo, e o compilador segue reclamando.</p>
+<p>Há um detalhe de tipagem que vale conhecer: o <code>filter</code> só aceita o predicado se o tipo
+prometido for atribuível ao tipo do item. Em <code>(Produto | null)[]</code>, prometer
+<code>Produto</code> funciona; prometer <code>string</code> daria <code>TS2677</code>, a mesma regra do
+guard nomeado. Ou seja: o predicado inline é um guard, com as mesmas obrigações e o mesmo poder.</p>
+<p>Esse é um dos poucos lugares em que a anotação no callback não é burocracia — é o que faz o
+<code>filter</code> devolver o tipo certo. Vale saber também que <code>filter</code> com predicado não
+valida nada em tempo de execução: quem remove os itens é a condição do corpo, e o predicado só informa o
+tipo. Guard errado aqui gera array com item inválido e nenhum aviso.</p>
+
+<h2>7. Validando o dado de fora</h2>
+<p>Todo dado que entra na loja por <code>JSON.parse</code>, resposta de API ou <code>localStorage</code>
+chega como <code>unknown</code> ou <code>any</code>. O guard é a peneira que transforma esse dado em algo
+tipado. O padrão é sempre o mesmo: uma função por formato aceito, cada uma com as checagens mínimas, e o
+código principal só trabalha depois que a peneira deixou passar. Se o dado não serve, a função devolve
+<code>false</code> e o código trata o caso com uma mensagem de erro compreensível.</p>
+<p>O guard honesto confere o tipo de cada campo que vai usar, não só a existência. Conferir
+<code>'preco' in valor</code> e não conferir que <code>preco</code> é número é a diferença entre validar e
+fingir que validou. Para listas, o cuidado é o mesmo com <code>Array.isArray</code> e um laço de
+verificação — ou um guard para o único item, aplicado com <code>filter</code> e um teste de tamanho.</p>
+<p>Esse é o caminho longo, e é o único que funciona de verdade. Escrever
+<code>const dados = resposta as Produto</code> é mais curto e não valida nada: se o servidor mandar outro
+formato, o erro estoura em tempo de execução, exatamente como em JavaScript puro. A diferença entre as duas
+abordagens aparece no dia em que a API muda — e ela sempre muda.</p>
+
+<div class="tryts" data-goal="rodou:ok Pão 8.50;;nao:TS18046">
+  <p class="try-task">O guard devolve <code>boolean</code>, então dentro do <code>if</code> a resposta
+  continua <code>unknown</code> e o painel mostra <code>TS18046</code>. Troque a assinatura para
+  <code>valor is Produto</code>: o código do erro sai do painel e o console imprime
+  <code>ok Pão 8.50</code>.</p>
+<pre class="ts">type Produto = { nome: string; preco: number };
+
+function ehProduto(valor: unknown): boolean {
+  return typeof valor === 'object' &amp;&amp; valor !== null &amp;&amp; 'preco' in valor;
+}
+
+const resposta: unknown = { nome: 'Pão', preco: 8.5 };
+
+if (ehProduto(resposta)) {
+  console.log('ok', resposta.nome, resposta.preco.toFixed(2));
+} else {
+  console.log('formato inesperado');
+}
+</pre>
+<pre class="out">
+diagnósticos
+  TS18046 · linha 10, coluna 21 · 'resposta' is of type 'unknown'.
+  TS18046 · linha 10, coluna 36 · 'resposta' is of type 'unknown'.
+js emitido
+  "use strict";
+  function ehProduto(valor) {
+      return typeof valor === 'object' &amp;&amp; valor !== null &amp;&amp; 'preco' in valor;
+  }
+  const resposta = { nome: 'Pão', preco: 8.5 };
+  if (ehProduto(resposta)) {
+      console.log('ok', resposta.nome, resposta.preco.toFixed(2));
+  }
+  else {
+      console.log('formato inesperado');
+  }
+rodou
+  ok Pão 8.50
+</pre>
+<pre class="solucao">type Produto = { nome: string; preco: number };
+
+function ehProduto(valor: unknown): valor is Produto {
+  return typeof valor === 'object' &amp;&amp; valor !== null &amp;&amp; 'preco' in valor;
+}
+
+const resposta: unknown = { nome: 'Pão', preco: 8.5 };
+
+if (ehProduto(resposta)) {
+  console.log('ok', resposta.nome, resposta.preco.toFixed(2));
+} else {
+  console.log('formato inesperado');
+}
+</pre>
+</div>
+
+<h2>8. <code>asserts</code>: o guard que lança em vez de devolver</h2>
+<p>Existe um segundo tipo de guard, chamado função de asserção, escrito
+<code>function exigirProduto(valor: unknown): asserts valor is Produto</code>. Ele não devolve
+<code>true</code>; ele lança uma exceção quando o valor não serve. Se a função retornar normalmente, o
+compilador assume que o valor é do tipo prometido dali para frente. O uso é
+<code>exigirProduto(bruto); bruto.preco</code> — sem <code>if</code>.</p>
+<p>É uma ferramenta elegante e com restrições. A principal: a função precisa ser declarada com anotação
+explícita e chamada pelo nome, porque o compilador só consegue analisar asserções nessa forma. Guardar a
+função numa variável sem tipo ou chamá-la como método de um objeto pode dar <code>TS2775</code>,
+“Assertions require every name in the call target to be declared with an explicit type annotation”. Outra
+restrição: só funciona com funções declaradas, não com arrows guardadas em <code>const</code> sem
+anotação.</p>
+<p>O corpo de uma função de asserção é o único lugar em que <code>throw</code> faz parte do contrato.
+Todo caminho que não lança precisa garantir o tipo prometido; se algum caminho sai sem lançar e sem
+garantir, o compilador não tem como perceber, e o guard mente do mesmo jeito que o booleano mentia. Em
+compensação, o uso fica limpo: uma chamada no topo da função e nenhum <code>if</code> depois.</p>
+<p>Quando usar? Em verificações de invariante no início de uma função que não pode continuar com dado
+inválido: configuração ausente, resposta fora do contrato, parâmetro obrigatório. Nesses casos, lançar é
+melhor do que devolver <code>false</code> e espalhar <code>if</code> por todo lado. O detalhe é que erro
+lançado precisa ser tratado em algum lugar — e a aula de tratamento de erros do nível 2 cobre isso.</p>
+
+<h2>9. O guard que mente</h2>
+<p>O compilador confia na assinatura, e é isso que dá poder ao guard. Também é o que o torna perigoso. Um
+guard que confere apenas <code>typeof valor === 'object'</code> e promete <code>valor is Produto</code>
+compila, estreita e passa no teste de tipos — e quebra em tempo de execução quando o objeto não tem
+<code>preco</code>. A mensagem é “Cannot read properties of undefined (reading 'toFixed')”, e o
+TypeScript não tem como evitar: a promessa era sua.</p>
+<p>Duas defesas funcionam. A primeira é escrever o guard conferindo exatamente os campos que o código vai
+usar depois — nada de campos “que sempre vêm”. A segunda é testar o guard com dado ruim, não só com dado
+bom: um caso com campo faltando, um com campo do tipo errado, um com <code>null</code>. Um guard sem teste
+é uma promessa sem fiador, e o preço aparece no dia em que a API muda.</p>
+<p>Vale lembrar que campo extra não invalida um guard: um objeto com <code>nome</code>,
+<code>preco</code> e <code>estoque</code> é um <code>Produto</code> válido, porque ter mais campos é
+compatível com o tipo. O guard precisa conferir os campos que ele promete, não proibir os outros. Quem
+quer proibir campo extra precisa de validação estrita, que é assunto de biblioteca de validação.</p>
+
+<pre class="term">$ npx tsc --noEmit
+
+main.ts:3:45 - error TS2677: A type predicate's type must be assignable to its parameter's type.
+  Type 'Produto' is not assignable to type 'string'.
+
+3 function ehProduto(valor: string): valor is Produto {
+                                              ~~~~~~~
+
+Found 1 error in the same file.
+</pre>
+<p>A segunda frase da mensagem é a que resolve: ela compara os dois tipos e mostra qual é o incompatível.
+Na prática, o conserto quase sempre é alargar o parâmetro — de <code>string</code> para
+<code>unknown</code> — em vez de estreitar o predicado. Guard que recebe <code>unknown</code> e promete um
+objeto é o formato padrão para dado de fora.</p>
+
+<pre class="term">$ npx tsc --noEmit
+
+main.ts:10:21 - error TS18046: 'resposta' is of type 'unknown'.
+
+10   console.log('ok', resposta.nome, resposta.preco.toFixed(2));
+                       ~~~~~~~~
+
+Found 1 error in the same file.
+</pre>
+<p>Duas coisas para reparar. Primeiro, o erro aparece na linha de dentro do <code>if</code>, não na
+chamada do guard: o compilador aceitou a chamada e recusou o uso, porque o retorno
+<code>boolean</code> não estreitou. Segundo, o mesmo erro aparece uma vez por acesso — se você acessar
+três campos, são três linhas na lista. Corrigir a assinatura do guard apaga todas de uma vez.</p>
+
+<h2>10. Regras práticas</h2>
+<p>Um guard por formato aceito, com nome que se lê em voz alta. Parâmetro sempre <code>unknown</code>
+quando o dado vem de fora, e tipo real quando o dado já é interno. Retorno sempre com <code>is</code>,
+nunca <code>boolean</code> — e, se for arrow, com a anotação explícita. Corpo conferindo exatamente os
+campos que o resto do código vai usar. Teste com dado bom e com dado ruim.</p>
+<p>Coloque os guards perto do tipo que eles provam, num arquivo compartilhado, para não haver duas versões
+da mesma regra. Quando a validação crescer — campo opcional, número com faixa, texto com formato —, é hora
+de considerar uma biblioteca de validação, que gera o guard e o tipo juntos. Até lá, o guard escrito à mão
+resolve com três linhas e zero dependências.</p>
+<p>E lembre a divisão de trabalho: os guards embutidos (<code>typeof</code>, <code>in</code>,
+<code>instanceof</code>, <code>Array.isArray</code>) conferem a forma; o seu guard confere a regra da loja.
+Um bom guard combina os dois — forma primeiro, regra depois — e é a única peça do sistema de tipos que roda
+de verdade em tempo de execução.</p>
+
+
+<div class="table-wrap">
+<table class="ref">
+<thead><tr><th>Código</th><th>O que significa</th><th>Conserto</th></tr></thead>
+<tbody>
+<tr><td><code>TS2677</code></td><td>o tipo do predicado não é atribuível ao do parâmetro</td><td>alargar o parâmetro (<code>unknown</code>) ou estreitar o predicado</td></tr>
+<tr><td><code>TS18046</code></td><td>o valor continua <code>unknown</code> depois do teste</td><td>trocar <code>boolean</code> por <code>valor is T</code></td></tr>
+<tr><td><code>TS2571</code></td><td>acesso em resultado de <code>filter</code> sem predicado</td><td>usar o guard no <code>filter</code></td></tr>
+<tr><td><code>TS2775</code></td><td>asserção chamada sem anotação explícita</td><td>declarar a função como <code>function</code> nomeada</td></tr>
+<tr><td><code>TS2345</code></td><td>argumento fora do tipo do parâmetro do guard</td><td>converter ou alargar o tipo antes da chamada</td></tr>
+</tbody>
+</table>
+</div>
+
+<div class="cenario">
+<p class="cen-titulo">O guard que só olhava o tipo</p>
+<p>O guard do carrinho conferia <code>typeof item === 'object'</code> e prometia <code>Produto</code>. Tudo
+compilou por meses, porque o servidor sempre mandava <code>preco</code>. No dia em que um produto entrou em
+promoção com outro formato, o console mostrou “Cannot read properties of undefined (reading 'toFixed')”.
+A correção foi acrescentar as conferências de <code>nome</code> e <code>preco</code> no corpo — e um teste
+com objeto incompleto, que hoje roda junto com os outros.</p>
+</div>
+
+<div class="table-wrap">
+<table class="ref">
+<thead><tr><th>Situação</th><th>Use</th><th>Por quê</th></tr></thead>
+<tbody>
+<tr><td>dado vindo de API ou JSON</td><td>guard com <code>valor is T</code></td><td>transforma <code>unknown</code> em tipo seguro</td></tr>
+<tr><td>guard guardado em <code>const</code></td><td>arrow com retorno anotado</td><td>sem anotação, o retorno infere <code>boolean</code></td></tr>
+<tr><td>remover nulos de uma lista</td><td><code>filter((p): p is Produto =&gt; p !== null)</code></td><td>o resultado perde o <code>null</code></td></tr>
+<tr><td>regra usada em várias telas</td><td>guard nomeado compartilhado</td><td>uma correção conserta todos os usos</td></tr>
+<tr><td>dado inválido não pode seguir</td><td><code>asserts valor is T</code></td><td>lança cedo, evita <code>if</code> em cascata</td></tr>
+<tr><td>garantia que o compilador não vê</td><td>último recurso: <code>as</code></td><td>desliga a conferência; documente o motivo</td></tr>
+</tbody>
+</table>
+</div>
+
+<div class="exercise">
+<p class="ex-titulo">Escreva o guard</p>
+<div class="ex-code">type Produto = { nome: string; preco: number };
+
+function ehProduto(valor: unknown): valor <input data-answer="is"> Produto {
+  return typeof valor === "object" &amp;&amp; valor !== null &amp;&amp; "preco" in valor;
+}
+
+const lista: unknown[] = [{ nome: "Café", preco: 32.9 }, null];
+
+const produtos = lista.filter(<input data-answer="ehProduto">);
+
+const nomes = lista
+  .filter((p): p is Produto =&gt; p !== <input data-answer="null">)
+  .map((p) =&gt; p.nome);
+
+console.log(produtos.length, nomes.join(", "));</div>
+<p class="ex-dica">Dica: a palavra que transforma o retorno em predicado é <code>is</code>, escrita entre o
+nome do parâmetro e o tipo. No <code>filter</code>, o guard pode ser passado pelo nome. E, na arrow com
+predicado, a condição que remove o nulo é a comparação com <code>null</code>.</p>
+</div>
+
+<div class="mc" data-answer="2"><p class="mc-q">1. O que a assinatura <code>valor is Produto</code> diz ao
+compilador?</p>
+<label><input type="radio" name="q1"> que a função sempre devolve <code>true</code> para produtos</label>
+<label><input type="radio" name="q1"> que, quando o retorno é <code>true</code>, o valor é do tipo
+<code>Produto</code></label>
+<label><input type="radio" name="q1"> que o parâmetro foi convertido para <code>Produto</code> dentro da
+função</label>
+</div>
+<div class="mc" data-answer="3"><p class="mc-q">2. Por que <code>function ehProduto(v: unknown):
+boolean</code> não estreita?</p>
+<label><input type="radio" name="q2"> porque <code>unknown</code> não aceita funções como parâmetro</label>
+<label><input type="radio" name="q2"> porque falta <code>as</code> na chamada</label>
+<label><input type="radio" name="q2"> porque <code>boolean</code> não carrega informação sobre o tipo</label>
+</div>
+<div class="mc" data-answer="1"><p class="mc-q">3. O que o <code>filter</code> devolve quando recebe um
+guard com predicado?</p>
+<label><input type="radio" name="q3"> um array do tipo estreitado, como <code>Produto[]</code></label>
+<label><input type="radio" name="q3"> um array de <code>unknown</code>, porque o filtro não muda o tipo</label>
+<label><input type="radio" name="q3"> um <code>boolean</code> por item que passou</label>
+</div>
+
+<h2>Resumo</h2>
+<p>Type guard é uma função que prova o tipo de um valor. A assinatura tem a forma
+<code>(valor: unknown): valor is Produto</code>, e o compilador estreita o valor para <code>Produto</code>
+no ramo em que a função devolve <code>true</code> — e o remove da união no <code>else</code>. O retorno
+<code>boolean</code> joga essa informação fora, e o sintoma é <code>TS18046</code> ou <code>TS2571</code>
+dentro de um <code>if</code> que parecia correto. Guards em arrow precisam de anotação de retorno
+explícita; guards nomeados com <code>eh</code>, <code>tem</code> ou <code>pode</code> são mais fáceis de
+revisar. No <code>filter</code>, um predicado muda o tipo do resultado de <code>unknown[]</code> para
+<code>Produto[]</code>. Os guards embutidos — <code>typeof</code>, <code>in</code>,
+<code>instanceof</code>, <code>Array.isArray</code> — conferem a forma; o seu guard confere a regra da
+loja, e precisa checar exatamente os campos que o código vai usar. O compilador confia na assinatura, então
+guard incompleto compila e quebra em tempo de execução: teste com dado ruim. Funções de asserção
+(<code>asserts valor is T</code>) lançam em vez de devolver e exigem declaração explícita. Com guards, a
+tríade do nível 1 fica completa: união de tipos, narrowing e uma função que junta as duas coisas com
+nome.</p>
+
+<div class="pager"></div>
+</div>
+</main>
+</div>
+
+<script src="assets/site.js"></script>
+</body>
+</html>

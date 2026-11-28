@@ -1,0 +1,487 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Generics | Guia TypeScript</title>
+<meta name="description" content="Generics no TypeScript: o parâmetro de tipo que faz uma função servir para café, pão e bolo sem perder a informação — com a inferência e os erros explicados.">
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="assets/style.css">
+<script>(function(){try{var t=localStorage.getItem("tema");if(t)document.documentElement.setAttribute("data-theme",t);}catch(e){}})();</script>
+</head>
+<body>
+<div class="layout">
+<nav class="sidebar" id="sidebar" aria-label="Tópicos"></nav>
+<main class="main">
+<div class="content">
+<div class="pager"></div>
+
+<h1><span class="hl">Generics</span></h1>
+<p class="intro">A Ana tem três funções na loja que fazem exatamente a mesma coisa: pegam o primeiro item de
+uma lista e devolvem esse item. Uma é para preços, outra é para nomes de produto, outra é para pedidos.
+Três cópias, três lugares para corrigir quando o bug aparecer. Nesta aula ela conhece o recurso que resolve
+isso de uma vez: o <strong>genérico</strong>, o parâmetro de tipo escrito entre sinais de menor e maior. Não
+é um tipo novo, é um buraco no tipo que quem chama preenche. Você vai ver o compilador de verdade escolhendo
+esse tipo sozinho e vai ler as mensagens dele sem susto.</p>
+
+<div class="note">
+<strong>Você vai aprender</strong>
+<ul>
+  <li>Que problema generics resolve — e por que <code>any</code> e união de tipos não resolvem.</li>
+  <li>A anatomia de <code>function primeiro&lt;T&gt;(lista: T[]): T</code>, peça por peça.</li>
+  <li>Como o compilador descobre o <code>T</code> sozinho, e como escrevê-lo à mão quando quiser.</li>
+  <li>Por que o genérico desaparece do JavaScript emitido — e o que isso impede você de fazer.</li>
+  <li>Onde os genéricos aparecem: funções, interfaces, classes e os tipos que você já usa, como
+  <code>Array&lt;T&gt;</code> e <code>Promise&lt;T&gt;</code>.</li>
+  <li>Quando um genérico é exagero, e como reconhecer isso no seu próprio código.</li>
+  <li>Como ler <code>TS2345</code> e <code>TS2314</code>, trocando o <code>T</code> pelo tipo que o
+  compilador escolheu.</li>
+</ul>
+</div>
+
+<h2>1. O problema: uma função para cada tipo</h2>
+<p>Quem começa a tipar a loja da Ana escreve a mesma função três vezes. Uma para preço,
+<code>function primeiroPreco(lista: number[]): number</code>. Outra para nome,
+<code>function primeiroNome(lista: string[]): string</code>. Outra para produto,
+<code>function primeiroProduto(lista: Produto[]): Produto</code>. O corpo é idêntico nas três:
+<code>return lista[0]</code>. A diferença está só na anotação — e é aí que mora o problema, porque três
+cópias significam três lugares para lembrar, três nomes para inventar e três chances de a segunda cópia
+ficar diferente da primeira depois de uma correção de sexta-feira.</p>
+<p>O atalho que todo mundo tenta primeiro é <code>function primeiro(lista: any): any</code>. Compila, aceita
+tudo, e o serviço parece feito. Só que ele não está: o <code>any</code> não é um tipo neutro, é um tipo que
+<em>desliga a conferência</em>. Dentro da função você perde a informação de que aquilo é uma lista, e quem
+chama recebe um valor sobre o qual o compilador não sabe nada. Se o preço vier como texto, ninguém avisa: o
+erro aparece só na hora de rodar, no <code>toFixed</code> que não existe. Trocar <code>number</code> por
+<code>any</code> é desistir do motivo pelo qual o TypeScript foi instalado.</p>
+<p>A segunda tentativa é a união: <code>function primeiro(lista: (string | number)[]): string | number</code>.
+Aqui o compilador ao menos sabe que o retorno é uma coisa ou outra. Mas ele não sabe <em>qual</em>. Se a Ana
+chama a função com uma lista de números, o resultado ainda é <code>string | number</code>, e qualquer conta
+que ela tente fazer esbarra em <code>TS2365</code>: o operador <code>+</code> não existe para essa mistura.
+A união é honesta, porém grosseira — ela descreve a função para todos os casos ao mesmo tempo, quando o que a
+Ana quer é a resposta certa para cada chamada. É exatamente esse buraco que o genérico preenche: uma função,
+um corpo, e o tipo decidido no momento da chamada.</p>
+<p>A ideia central, que vale a aula inteira: um genérico é uma <em>variável para tipos</em>. Onde você
+escreveria <code>number</code> cravado, você escreve <code>T</code>, e quem chama diz que <code>T</code> é
+<code>number</code> — ou <code>string</code>, ou <code>Produto</code>. O corpo é escrito uma vez, o
+compilador confere cada uso com o tipo real e ninguém precisa duplicar nada.</p>
+
+<h2>2. A anatomia de um genérico</h2>
+<p>Antes de rodar qualquer coisa, vale olhar a peça por peça, porque o genérico tem quatro partes e cada uma
+tem um nome. A declaração é <code>function primeiro&lt;T&gt;(lista: T[]): T</code>. O
+<code>&lt;T&gt;</code> logo depois do nome da função é a <em>lista de parâmetros de tipo</em>: é ali que você
+diz “esta função tem um tipo em aberto, e o nome dele aqui dentro é T”. O <code>T[]</code> no parâmetro usa
+esse tipo em aberto: uma lista de alguma coisa. O <code>: T</code> no retorno fecha o ciclo: sai a mesma coisa
+que entrou, e não “alguma coisa qualquer”.</p>
+<p>O ponto que separa quem entendeu de quem decorou é este: <code>T</code> não é <code>any</code> com outro
+nome. Ele é um tipo desconhecido <em>para quem escreve a função</em>, mas fixo <em>para cada chamada</em>.
+Quando a Ana chama <code>primeiro([4.5, 9])</code>, o compilador fixa <code>T = number</code> e verifica o
+corpo inteiro com essa escolha; quando chama <code>primeiro(['café'])</code>, fixa
+<code>T = string</code>. A função é a mesma; o contrato é reescrito a cada uso. É por isso que o
+<code>T</code> aparece duas vezes: se ele aparecesse só no retorno, o compilador não teria de onde tirar a
+informação.</p>
+<p>Você pode dar qualquer nome ao parâmetro: <code>&lt;Item&gt;</code>, <code>&lt;TProduto&gt;</code>,
+<code>&lt;X&gt;</code>. O nome é local à declaração, como o de um parâmetro comum — a seção 7 volta às
+convenções.</p>
+
+<dl class="anatomy">
+<dt>&lt;T&gt;</dt>
+<dd>A declaração do parâmetro de tipo, depois do nome da função (ou da interface, ou da classe). Sem ela,
+<code>T</code> não existe e o compilador responde <code>TS2304: Cannot find name 'T'</code>.</dd>
+<dt>T[]</dt>
+<dd>O tipo em aberto usado de verdade. <code>T[]</code> é “uma lista de T”; <code>T</code> é “um T”; a
+mesma letra pode aparecer em quantos lugares você quiser.</dd>
+<dt>): T</dt>
+<dd>O retorno amarrado ao parâmetro: sai o mesmo tipo que entrou. É a assinatura que faz o genérico valer
+alguma coisa para quem chama.</dd>
+<dt>primeiro&lt;number&gt;(…)</dt>
+<dd>O argumento de tipo, escrito na chamada. Serve para cravar o tipo quando a inferência não tem
+informação suficiente — ou para deixar explícito o que você quis dizer.</dd>
+<dt>&lt;T, U&gt;</dt>
+<dd>Dois parâmetros de tipo, separados por vírgula. Cada um é independente; a ordem importa quando você
+escreve os argumentos à mão.</dd>
+<dt>&lt;T extends X&gt;</dt>
+<dd>O parâmetro com restrição: só vale um tipo que satisfaça <code>X</code>. É o assunto da aula de
+constraints, e a solução para o erro “Property does not exist on type 'T'”.</dd>
+</dl>
+
+<h2>3. Como o compilador escolhe o T</h2>
+<p>Na prática você quase nunca escreve <code>&lt;number&gt;</code>. O compilador olha os argumentos da
+chamada e deduz o parâmetro de tipo — o nome técnico é <em>inferência de argumento de tipo</em>. Chamou
+<code>primeiro([4.5, 9])</code>, o argumento é <code>number[]</code>, logo <code>T</code> é
+<code>number</code> e o retorno é <code>number</code>. Chamou <code>primeiro(['café', 'pão'])</code>, o
+argumento é <code>string[]</code>, logo <code>T</code> é <code>string</code>. A mesma declaração, dois
+contratos diferentes, nenhum <code>any</code> no meio.</p>
+<p>A inferência também funciona com objetos, e é aí que ela impressiona. Em
+<code>ultimo([{ nome: 'Bolo', preco: 39.9 }])</code>, o compilador infere
+<code>T = { nome: string; preco: number }</code> e o retorno tem as duas propriedades, com os tipos certos.
+Se você trocar <code>39.9</code> por <code>'39.90'</code>, o <code>T</code> inferido muda junto e a chamada
+de <code>preco.toFixed(2)</code> passa a ser erro — sem que você tenha anotado nada. Esse é o efeito
+colateral mais útil do genérico: ele propaga o tipo que existe no dado, em vez de apagá-lo.</p>
+<p>Quando a inferência não tem de onde tirar o tipo, ela falha. Uma função
+<code>function vazio&lt;T&gt;(): T[]</code> chamada como <code>vazio()</code> não recebe argumento nenhum,
+então não há pista: o compilador devolve <code>unknown[]</code> e você precisa escrever
+<code>vazio&lt;Produto&gt;()</code>. O mesmo acontece quando um argumento é <code>[]</code> literal: a lista
+vazia não diz nada sobre o item, e <code>T</code> vira <code>never</code>. Nesses dois casos o argumento
+explícito não é enfeite, é a única informação disponível.</p>
+<p>Um detalhe que confunde: o argumento de tipo é um <em>tipo</em>, não um valor. <code>primeiro&lt;4.5&gt;(…)</code>
+é erro; <code>primeiro&lt;number&gt;(…)</code> é o certo. E a inferência nunca olha o corpo da função: ela
+olha só os argumentos que você passou. Se a resposta que você quer não está nos argumentos, escreva.</p>
+
+<div class="tryts" data-goal="ok:;;rodou:5.5">
+  <p class="try-task">A função <code>identidade</code> aceita texto ou número e devolve a mesma coisa, mas o
+  retorno ficou <code>string | number</code> e a conta não compila. Troque o parâmetro e o retorno por um
+  genérico <code>&lt;T&gt;</code> e veja <code>5.5</code> aparecer no painel.</p>
+<pre class="ts">function identidade(valor: string | number): string | number {
+  return valor;
+}
+
+const preco = identidade(4.5);
+
+console.log(preco + 1);
+</pre>
+<pre class="out">
+diagnósticos
+  TS2365 · linha 7, coluna 13 · Operator '+' cannot be applied to types 'string | number' and 'number'.
+js emitido
+  "use strict";
+  function identidade(valor) {
+      return valor;
+  }
+  const preco = identidade(4.5);
+  console.log(preco + 1);
+rodou
+  5.5
+</pre>
+<pre class="solucao">function identidade&lt;T&gt;(valor: T): T {
+  return valor;
+}
+
+const preco = identidade(4.5);
+
+console.log(preco + 1);
+</pre>
+</div>
+
+<h2>4. O genérico desaparece do JavaScript</h2>
+<p>Rode a caixa com a solução e olhe com atenção a seção “js emitido”. O que sai é
+<code>function identidade(valor) { return valor; }</code> — sem o <code>&lt;T&gt;</code>, sem
+<code>T</code> nenhum, sem checagem. Generics são uma ferramenta de tempo de compilação, exatamente como as
+anotações da aula anterior. O compilador usa o <code>T</code> para conferir o seu arquivo inteiro e depois
+apaga tudo. No JavaScript final, a função genérica e a função escrita com <code>any</code> são idênticas,
+letra por letra.</p>
+<p>Isso tem consequências práticas que valem decorar, porque são a origem de metade das perguntas de fórum.
+Você não pode fazer <code>new T()</code> — não existe construtor de <code>T</code> em tempo de execução.
+Não pode usar <code>typeof T</code> para decidir o que fazer: em execução, <code>T</code> não existe. Não
+pode fazer <code>if (valor instanceof T)</code> nem montar um objeto a partir do tipo. Se a sua função
+precisa saber, em execução, qual é o tipo, o genérico sozinho não resolve: você passa o construtor como
+argumento (<code>function criar&lt;T&gt;(construtor: new () =&gt; T)</code>) ou passa uma função que sabe
+construir. O tipo descreve; ele não executa.</p>
+<p>A outra consequência é boa: como nada sobra, genérico não custa nada em tamanho de arquivo nem em
+velocidade — não há embrulho nem verificação escondida. O JavaScript que chega ao cliente é o mesmo que a
+Ana escreveria à mão.</p>
+
+<pre class="term">$ ls
+main.js  main.ts
+$ cat main.js
+"use strict";
+function primeiro(lista) {
+    return lista[0];
+}
+const precos = primeiro([4.5, 9]);
+console.log(precos.toFixed(2));
+</pre>
+<p>Repare que a anotação do parâmetro, a do retorno e o <code>&lt;T&gt;</code> sumiram todos. O
+<code>"use strict"</code> no topo vem do módulo, e o resto é JavaScript comum. Quando o coordenador do guia
+abre o <code>dist/</code> da loja para investigar um bug, é nesse arquivo que ele olha — e ali não há
+genérico nenhum para atrapalhar a leitura, só o código que roda.</p>
+
+<h2>5. Genérico, any e união: três jeitos de “serve para tudo”</h2>
+<p>Os três resolvem o mesmo problema de superfície — uma função que serve para vários tipos —, mas com
+efeitos opostos na conferência. Com <code>any</code>, o compilador desiste: aceita qualquer chamada e não
+sabe nada do retorno. Com união, o compilador sabe demais e de menos ao mesmo tempo: sabe o conjunto das
+possibilidades, não sabe qual delas vale naquela chamada, e obriga você a estreitar o tipo antes de usar. Com
+genérico, o compilador sabe exatamente o tipo daquela chamada, e a informação atravessa a função de ida e de
+volta.</p>
+<p>Vale olhar o mesmo código nos três estilos para sentir a diferença. Em <code>any</code>, um erro dentro
+da função nunca aparece. Em união, você escreve <code>if (typeof valor === 'number')</code> para poder somar
+— narrowing que existe só porque o tipo é grosseiro. Com genérico, a função é escrita uma vez e cada chamada
+sai com o tipo certo; nenhum <code>if</code> de tipo é necessário dentro dela.</p>
+
+<div class="table-wrap">
+<table class="ref">
+<thead><tr><th>Abordagem</th><th>Quem chama recebe</th><th>Compilador confere?</th><th>Problema</th></tr></thead>
+<tbody>
+<tr><td><code>any</code></td><td><code>any</code></td><td>nada</td><td>o erro só aparece em execução</td></tr>
+<tr><td><code>string | number</code></td><td>a união inteira</td><td>sim, mas grosseiro</td><td>obriga narrowing em toda chamada</td></tr>
+<tr><td><code>&lt;T&gt;</code></td><td>o tipo da chamada</td><td>sim, exato</td><td>não serve para lógica de execução</td></tr>
+</tbody>
+</table>
+</div>
+<p>Existe um quarto caminho: aceitar <code>unknown</code> em vez de <code>any</code>. Melhor que
+<code>any</code>, porque obriga a estreitar antes de usar, mas continua sem devolver informação a quem chama.
+Para “entra um tipo e sai o mesmo tipo”, a ferramenta é o genérico.</p>
+
+<h2>6. Onde os genéricos aparecem</h2>
+<p>A forma <code>&lt;T&gt;</code> não é exclusiva de função. Ela aparece depois do nome de uma interface,
+de um type alias, de uma classe, de um método — e sempre com o mesmo significado: um tipo em aberto, que
+será preenchido no uso. As outras aulas deste bloco cobrem cada lugar em detalhe; aqui o objetivo é você
+reconhecer o padrão em qualquer lugar onde ele apareça, inclusive no código que você já escreve e nem sabia
+que era genérico.</p>
+<p>Porque você já usa generics todos os dias. <code>Array&lt;number&gt;</code> é a forma genérica de
+<code>number[]</code>, e ela existe porque a interface <code>Array</code> declara um parâmetro de tipo:
+<code>interface Array&lt;T&gt;</code>. <code>Promise&lt;Produto&gt;</code> é uma promessa cujo resultado é
+um produto. <code>Map&lt;string, number&gt;</code> tem dois parâmetros: o da chave e o do valor. Quando você
+escreve <code>const nomes: string[] = []</code>, está usando a forma curta de <code>Array&lt;string&gt;</code>.</p>
+<p>Genérico não é um recurso exótico de biblioteca: é o mecanismo com que o TypeScript descreve “uma caixa
+de alguma coisa”. Na maior parte do tempo você só <em>preenche</em> o buraco; declarar é o passo seguinte, e é
+o que as caixas desta página treinam.</p>
+
+<div class="table-wrap">
+<table class="ref">
+<thead><tr><th>Onde</th><th>Forma</th><th>Você preenche com</th></tr></thead>
+<tbody>
+<tr><td>função</td><td><code>function f&lt;T&gt;(x: T): T</code></td><td>argumento explícito ou inferência</td></tr>
+<tr><td>interface</td><td><code>interface Caixa&lt;T&gt; { valor: T }</code></td><td><code>Caixa&lt;Produto&gt;</code></td></tr>
+<tr><td>type alias</td><td><code>type Par&lt;A, B&gt; = [A, B]</code></td><td><code>Par&lt;string, number&gt;</code></td></tr>
+<tr><td>classe</td><td><code>class Estoque&lt;T&gt;</code></td><td><code>new Estoque&lt;Produto&gt;()</code></td></tr>
+<tr><td>método</td><td><code>adicionar&lt;U&gt;(item: U)</code></td><td>inferência na chamada</td></tr>
+<tr><td>tipo embutido</td><td><code>Array&lt;T&gt;</code>, <code>Promise&lt;T&gt;</code></td><td>o tipo do conteúdo</td></tr>
+</tbody>
+</table>
+</div>
+
+<h2>7. Nomes para o parâmetro de tipo</h2>
+<p>A letra <code>T</code> é tradição, não regra. Ela vem de <em>type</em> e existe desde os primeiros
+exemplos de linguagens com tipos genéricos. O compilador aceita qualquer identificador válido, e a escolha do
+nome é uma decisão de legibilidade — a mesma que você toma ao nomear uma variável. Em uma função de três
+linhas, <code>T</code> basta. Em uma função com três parâmetros de tipo, letras soltas viram adivinhação e o
+leitor precisa voltar à declaração para saber o que é o quê.</p>
+<p>As convenções que você vai encontrar em código alheio são poucas e vale reconhecer: <code>T</code> para o
+tipo principal, <code>U</code> e <code>V</code> para os seguintes, <code>K</code> para chave
+(<em>key</em>), <code>V</code> para valor, <code>E</code> para elemento ou erro. Quando o tipo tem um papel
+específico, o time troca a letra por um nome: <code>&lt;TProduto&gt;</code>, <code>&lt;TResposta&gt;</code>,
+<code>&lt;TEstado&gt;</code>. O prefixo <code>T</code> é um truque para o leitor não confundir o parâmetro de
+tipo com uma interface de verdade — útil em código que usa as duas coisas lado a lado.</p>
+<p>Duas armadilhas de nome. A primeira é o sombreamento: um <code>T</code> declarado dentro de algo que já
+tem um <code>T</code> ganha, e o leitor se perde. A segunda é usar um nome que já é um tipo do projeto, como
+<code>&lt;Produto&gt;</code>: compila, mas passam a existir dois <code>Produto</code> no mesmo arquivo. O time
+da Ana combinou o prefixo <code>T</code> em qualquer genérico com mais de uma linha.</p>
+
+<h2>8. Os erros que todo mundo comete no começo</h2>
+<p>O primeiro é declarar o genérico e não usá-lo. <code>function log&lt;T&gt;(msg: string)</code> tem um
+<code>T</code> que não aparece em lugar nenhum: o compilador aceita, mas o parâmetro não serve para nada e
+confunde quem lê. Se o tipo não aparece em dois lugares, ele não está ligando nada — apague.</p>
+<p>O segundo é usar o parâmetro fora do escopo. O <code>T</code> existe só dentro da declaração que o
+criou: na função, na interface, na classe. Escrever <code>const p: T = ...</code> no corpo do arquivo, fora
+de uma declaração genérica, dá <code>TS2304: Cannot find name 'T'</code>. Se você precisa do mesmo tipo em
+dois lugares independentes, declare-o numa variável de tipo: <code>type TProduto = Produto</code>.</p>
+<p>O terceiro é esquecer o argumento de tipo numa interface genérica e receber
+<code>TS2314: Generic type 'Caixa' requires 1 type argument(s)</code>. A mensagem é literalmente um lembrete
+de sintaxe: falta <code>&lt;Produto&gt;</code> depois do nome. O quarto é tentar usar o tipo em execução,
+como <code>new T()</code> ou <code>typeof T</code> — a seção 4 explica por que não dá.</p>
+<p>O quinto é o mais sutil: escrever arrow function genérica em arquivo <code>.tsx</code>. A forma
+<code>const f = &lt;T&gt;(x: T) =&gt; x</code> é lida pelo compilador como um elemento JSX, porque
+<code>&lt;T&gt;</code> parece uma tag. O conserto é a vírgula: <code>const f = &lt;T,&gt;(x: T) =&gt; x</code>.
+Em arquivo <code>.ts</code> comum o problema não existe; em React, existe sempre.</p>
+
+<div class="tryts" data-goal="ok:;;js:const precos = primeiro([4.5, 9])">
+  <p class="try-task">A chamada pediu explicitamente <code>number</code>, mas a lista é de texto — o
+  compilador recusa. Corrija a lista para números e confira, no JavaScript emitido, que o
+  <code>&lt;number&gt;</code> não aparece em lugar nenhum.</p>
+<pre class="ts">function primeiro&lt;T&gt;(lista: T[]): T {
+  return lista[0];
+}
+
+const precos = primeiro&lt;number&gt;(['café', 'pão']);
+
+console.log(precos.toFixed(2));
+</pre>
+<pre class="out">
+diagnósticos
+  TS2322 · linha 5, coluna 34 · Type 'string' is not assignable to type 'number'.
+  TS2322 · linha 5, coluna 42 · Type 'string' is not assignable to type 'number'.
+js emitido
+  "use strict";
+  function primeiro(lista) {
+      return lista[0];
+  }
+  const precos = primeiro(['café', 'pão']);
+  console.log(precos.toFixed(2));
+rodou
+  ⨯ precos.toFixed is not a function
+</pre>
+<pre class="solucao">function primeiro&lt;T&gt;(lista: T[]): T {
+  return lista[0];
+}
+
+const precos = primeiro&lt;number&gt;([4.5, 9]);
+
+console.log(precos.toFixed(2));
+</pre>
+</div>
+
+<h2>9. Quando um genérico é exagero</h2>
+<p>Genérico é uma ferramenta de generalização, e generalizar cedo demais custa caro. O sintoma clássico é a
+função que aceita <code>&lt;T&gt;</code> mas só é chamada com um tipo — e o corpo dela tem de fazer
+<code>as T</code> para compilar. Se você precisa de asserção para o <code>T</code> caber, o tipo em aberto
+está mentindo: você está dizendo que aceita qualquer coisa e, na prática, só funciona com uma.</p>
+<p>Um teste simples e honesto: conte quantas vezes o parâmetro de tipo aparece na assinatura. Duas é o
+mínimo para ele ligar entrada e saída — <code>(lista: T[]): T</code> liga. Três ou mais é ótimo. Uma vez só,
+como em <code>function f&lt;T&gt;(x: T): void</code>, quer dizer que o tipo não liga nada: o parâmetro
+poderia ser <code>unknown</code> e a assinatura ficaria mais clara. Zero vezes é enfeite puro.</p>
+<p>Outro sinal é o genérico que só existe para preencher um campo de interface usada uma única vez: escrever
+o tipo concreto deixa o leitor saber o que tem dentro sem abrir outra aba. E se a solução genérica ficou mais
+difícil de ler que a duplicação, a duplicação era melhor. Código é lido muito mais vezes do que escrito.</p>
+<p>A regra que este guia segue: use genérico quando o tipo <em>varia entre chamadas</em> e a informação
+precisa atravessar a função; use tipo concreto quando o tipo é sempre o mesmo. Flexibilidade sem uso é só
+uma camada a mais para depurar.</p>
+
+<div class="tryts" data-goal="rodou:Bolo 39.90;;nao:TS2551">
+  <p class="try-task">O preço do bolo chega como texto e a formatação quebra. Deixe o preço como número:
+  a meta é o painel imprimir <code>Bolo 39.90</code> e não exibir mais o <code>TS2551</code>.</p>
+<pre class="ts">function ultimo&lt;T&gt;(lista: T[]): T {
+  return lista[lista.length - 1];
+}
+
+const bolo = ultimo([{ nome: 'Bolo', preco: '39.90' }]);
+
+console.log(bolo.nome, bolo.preco.toFixed(2));
+</pre>
+<pre class="out">
+diagnósticos
+  TS2551 · linha 7, coluna 35 · Property 'toFixed' does not exist on type 'string'. Did you mean 'fixed'?
+js emitido
+  "use strict";
+  function ultimo(lista) {
+      return lista[lista.length - 1];
+  }
+  const bolo = ultimo([{ nome: 'Bolo', preco: '39.90' }]);
+  console.log(bolo.nome, bolo.preco.toFixed(2));
+rodou
+  ⨯ bolo.preco.toFixed is not a function
+</pre>
+<pre class="solucao">function ultimo&lt;T&gt;(lista: T[]): T {
+  return lista[lista.length - 1];
+}
+
+const bolo = ultimo([{ nome: 'Bolo', preco: 39.9 }]);
+
+console.log(bolo.nome, bolo.preco.toFixed(2));
+</pre>
+</div>
+
+<h2>10. Ler o erro de um genérico</h2>
+<p>A leitura fica fácil quando você aceita uma regra: <strong>troque o <code>T</code> pelo tipo que o
+compilador escolheu</strong> e a mensagem vira uma frase normal. Em “Argument of type 'string' is not
+assignable to parameter of type 'number'”, o compilador está dizendo que, naquela chamada,
+<code>T</code> foi fixado como <code>number</code> por causa do argumento explícito e o texto não cabe. A
+mensagem não menciona <code>T</code> porque, para ele, o tipo já está resolvido — e é isso que você precisa
+saber para consertar.</p>
+<p>O código <code>TS2345</code> aparece no argumento: o valor que você passou não serve ao que a função
+espera. O <code>TS2322</code> aparece na atribuição: o retorno do genérico não cabe na variável que o
+recebe. Esses dois cobrem quase tudo. O <code>TS2314</code> é sintaxe — falta o argumento de tipo na
+interface ou na classe. E há um quarto, que anuncia a próxima aula: “Property 'x' does not exist on type
+'T'”, quando você tenta acessar um campo de um tipo que, para o compilador, pode ser qualquer coisa. Esse
+não se resolve trocando o valor; resolve-se restringindo o <code>T</code>.</p>
+<p>A dica de leitura que mais ajuda: em vez de decorar códigos, olhe a linha e a coluna e pergunte “qual tipo
+o compilador achou que era aqui?”. No painel da caixa, a seção de diagnósticos mostra a linha exata; no
+terminal, o <code>tsc</code> desenha o trecho com <code>~~~~</code> embaixo. Quase sempre a resposta está na
+diferença entre o tipo que você imaginou e o tipo que a inferência escolheu.</p>
+
+<pre class="term">$ npx tsc --noEmit main.ts
+main.ts:5:34 - error TS2322: Type 'string' is not assignable to type 'number'.
+
+5 const precos = primeiro&lt;number&gt;(['café', 'pão']);
+                                   ~~~~~~
+                                   'café' é string, e T foi fixado como number
+
+Found 1 error in main.ts:5
+</pre>
+<p>O desenho muda entre o terminal e o painel; a frase é a mesma. O hábito que vale construir: traduzir a
+mensagem para “o tipo X não cabe onde se espera Y” e achar de onde veio o Y. Com genérico, o Y quase sempre
+vem dos argumentos da chamada.</p>
+
+<div class="cenario">
+<p class="cen-titulo">A função “genérica” que só aceitava número</p>
+<p>A Ana escreveu <code>function calcular&lt;T&gt;(valor: number): T</code> e passou a receber
+<code>TS2322</code> em todo <code>return</code>. O <code>T</code> não tinha relação nenhuma com o
+parâmetro: o compilador não tinha como saber o que devolver. Trocar a assinatura para
+<code>(valor: number): number</code> resolveu — e o código ficou mais legível do que com o genérico
+decorativo.</p>
+</div>
+
+<div class="cenario">
+<p class="cen-titulo">A lista vazia que virou never</p>
+<p><code>const carrinho: Produto[] = [];</code> funcionava. Quando ela trocou para
+<code>const carrinho = ultimo([])</code>, o tipo saiu <code>never</code> e todo acesso a propriedade
+passou a ser erro. A lista vazia não informa o tipo do item, então a inferência do <code>T</code> não tinha
+o que escolher. O conserto é dar a informação: <code>ultimo&lt;Produto&gt;([])</code>, ou anotar a lista
+antes de passar.</p>
+</div>
+
+<div class="cenario">
+<p class="cen-titulo">O genérico que não existe em execução</p>
+<p>Ela quis montar um objeto novo dentro da função: <code>const item = new T()</code>. Não compila, e a
+mensagem fala de construtor. O <code>T</code> é apagado no JavaScript emitido — não há classe para
+instanciar. A saída é receber o construtor como parâmetro
+(<code>function criar&lt;T&gt;(construtor: new () =&gt; T): T</code>) ou receber uma função que já monta o
+objeto. O tipo é informação de compilação, não fábrica de valores.</p>
+</div>
+
+<div class="exercise">
+<p class="ex-titulo">Complete a função genérica</p>
+<div class="ex-code">function primeiro&lt;<input data-answer="T">&gt;(lista: <input data-answer="T[]">): <input data-answer="T"> {
+  return lista[0];
+}
+
+const precos = primeiro([4.5, 9]);
+
+console.log(precos.<input data-answer="toFixed">(2));</div>
+<p class="ex-dica">Dica: o parâmetro de tipo é uma letra só; a lista é uma lista desse tipo; o retorno é o
+mesmo tipo que entrou. O último campo é o método de número que formata com duas casas — ele só existe
+porque o <code>T</code> da chamada foi inferido como <code>number</code>.</p>
+</div>
+
+<div class="mc" data-answer="2"><p class="mc-q">1. O que significa o <code>T</code> em
+<code>function primeiro&lt;T&gt;(lista: T[]): T</code>?</p>
+<label><input type="radio" name="q1"> um apelido para <code>any</code>, que aceita qualquer valor</label>
+<label><input type="radio" name="q1"> um parâmetro de tipo, preenchido a cada chamada</label>
+<label><input type="radio" name="q1"> uma variável de execução que guarda o tipo</label>
+</div>
+<div class="mc" data-answer="3"><p class="mc-q">2. Por que <code>new T()</code> não compila dentro de uma
+função genérica?</p>
+<label><input type="radio" name="q2"> porque o construtor não foi declarado com <code>public</code></label>
+<label><input type="radio" name="q2"> porque falta anotar o retorno como <code>T</code></label>
+<label><input type="radio" name="q2"> porque o genérico é apagado no JavaScript: não existe <code>T</code>
+em execução</label>
+</div>
+<div class="mc" data-answer="1"><p class="mc-q">3. Você chamou <code>primeiro&lt;number&gt;(['café'])</code>
+e recebeu <code>TS2322</code>. Qual é o conserto?</p>
+<label><input type="radio" name="q1"> passar uma lista de números, ou remover o <code>&lt;number&gt;</code>
+e deixar a inferência escolher</label>
+<label><input type="radio" name="q1"> trocar o <code>T</code> da declaração por <code>string</code> em todos
+os lugares</label>
+<label><input type="radio" name="q1"> escrever <code>as any</code> no fim da chamada</label>
+</div>
+
+<h2>Resumo</h2>
+<p>Generics resolvem um problema específico: a mesma lógica serve para vários tipos, e você não quer
+duplicar a função nem perder a informação trocando tudo por <code>any</code>. O parâmetro de tipo é uma
+variável para tipos: <code>function primeiro&lt;T&gt;(lista: T[]): T</code> liga entrada e saída, e cada
+chamada fixa o <code>T</code> com o tipo real. O compilador faz isso sozinho na maioria das vezes, olhando os
+argumentos — você só escreve <code>&lt;Produto&gt;</code> quando não há informação suficiente, como numa
+lista vazia. Como todo recurso de tipo, o genérico é apagado no JavaScript emitido: não existe
+<code>new T()</code>, <code>typeof T</code> nem verificação em execução, e é por isso que ele não custa nada
+no arquivo final. Os mesmos sinais aparecem em interfaces, type aliases, classes e métodos, e nos tipos que
+você já usa, como <code>Array&lt;T&gt;</code>. Um genérico só se paga quando o tipo aparece em dois lugares e
+varia entre chamadas; fora disso, é ruído. Quando o erro aparecer, troque o <code>T</code> pelo tipo que o
+compilador escolheu e leia a frase em voz alta. Na próxima aula você vai fundo nas funções genéricas.</p>
+
+<div class="pager"></div>
+</div>
+</main>
+</div>
+
+<script src="assets/site.js"></script>
+</body>
+</html>

@@ -1,0 +1,457 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>TS18048: possivelmente undefined | Guia TypeScript</title>
+<meta name="description" content="TS18048 no TypeScript: por que o valor pode ser undefined, de onde ele vem, como resolver com ?? e com if, e quando o certo é optional chaining.">
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="assets/style.css">
+<script>(function(){try{var t=localStorage.getItem("tema");if(t)document.documentElement.setAttribute("data-theme",t);}catch(e){}})();</script>
+</head>
+<body>
+<div class="layout">
+<nav class="sidebar" id="sidebar" aria-label="Tópicos"></nav>
+<main class="main">
+<div class="content">
+<div class="pager"></div>
+
+<h1>TS18048: possivelmente <span class="hl">undefined</span></h1>
+<p class="intro">O bolo acabou às onze da manhã, e o código da Ana não sabia disso. Ela procurou o bolo na
+lista de produtos e mandou imprimir o preço: <code>TS18048 · 'bolo' is possibly 'undefined'</code>. O
+<code>find</code> devolve o item quando acha e <code>undefined</code> quando não acha, e o compilador —
+desde que o <code>strict</code> está ligado — exige que você trate o caso “não achou” antes de usar o
+resultado. Esta aula é sobre esse aviso de ausência possível: de onde vem o <code>undefined</code>, como
+resolver com valor padrão, como resolver com checagem e quando o certo é não usar nada e deixar faltar.</p>
+
+<div class="note">
+<strong>Você vai aprender</strong>
+<ul>
+  <li>O que a mensagem “is possibly 'undefined'” quer dizer e onde ela aponta.</li>
+  <li>As seis fontes mais comuns de <code>undefined</code> em código de loja.</li>
+  <li>Como resolver com <code>??</code>, com <code>if</code> e com <code>?.</code> — e quando cada um serve.</li>
+  <li>Por que o TS18048 cita às vezes uma propriedade, como <code>'item.preco'</code>.</li>
+  <li>A família dos erros de nulidade: 18048, 18047, 2531, 2532 e 18046.</li>
+  <li>Por que o <code>!</code> resolve o diagnóstico e piora o programa.</li>
+</ul>
+</div>
+
+<h2>1. O que o TS18048 está dizendo</h2>
+<p>“<code>bolo</code> is possibly 'undefined'” quer dizer que o tipo daquela variável inclui
+<code>undefined</code> — algo como <code>Produto | undefined</code> — e você tentou usar o valor como se ele
+existisse sempre. Não é um erro de digitação nem de contrato: é um erro de <em>possibilidade</em>. O
+compilador não está afirmando que o bolo não existe; está dizendo que ele pode não existir, e que o seu
+código não previu esse caso.</p>
+<p>Isso só acontece porque o <code>strictNullChecks</code> está ligado, e ele vem no pacote
+<code>strict</code>. Com a opção desligada, <code>undefined</code> é atribuível a tudo e o TS18048 não
+existe: o programa compila, roda, e na primeira vez que o produto não é encontrado o caixa imprime
+<code>NaN</code> ou quebra com “cannot read properties of undefined”. O erro não foi inventado pelo
+TypeScript; ele sempre existiu em JavaScript. O que mudou é que agora alguém avisa antes.</p>
+<p>Vale reparar numa coisa: o TS18048 aparece no <em>uso</em>, não na declaração. Declarar
+<code>preco?: number</code> é legítimo e não gera erro nenhum. O erro nasce no momento em que você chama
+<code>.toFixed(2)</code> num valor que pode não estar lá. É por isso que o conserto nunca é “tirar o
+opcional do tipo” às cegas, e sim decidir o que fazer quando o valor faltar.</p>
+
+<h2>2. A mensagem e onde ela aponta</h2>
+<p>A mensagem tem sempre a mesma forma: o nome entre aspas simples, o verbo <code>is</code> e
+<code>possibly 'undefined'</code>. O nome entre aspas é a <em>expressão</em> inteira, e isso explica por que
+às vezes ele vem composto: em <code>item.preco.toFixed(2)</code>, dentro de um laço, a mensagem diz
+<code>'item.preco' is possibly 'undefined'</code>. O compilador está nomeando o pedaço da expressão que pode
+faltar, não o objeto inteiro.</p>
+<p>A coluna aponta para o começo do uso. Em <code>const preco = tabela.get('pao')</code> seguido de
+<code>preco.toFixed(2)</code>, a sublinha cobre <code>preco</code> na segunda linha. Isso é útil porque o
+erro está sempre no consumidor: a linha que produziu o <code>undefined</code> está acima e está correta. Você
+não vai consertar <code>find</code> nem <code>get</code>; vai consertar o lugar que usou o resultado sem
+checar.</p>
+
+<pre class="term">$ npx tsc --noEmit
+
+main.ts:5:13 - error TS18048: 'bolo' is possibly 'undefined'.
+
+5 console.log(bolo.preco);
+              ~~~~
+
+Found 1 error in main.ts:5
+</pre>
+<p>Antes do TypeScript 4.8, esse mesmo caso saía como <strong>TS2532</strong>, “object is possibly
+'undefined'”. Você ainda encontra o 2532 em respostas antigas de fórum e em projetos com versão velha do
+compilador. A mudança foi de redação, não de comportamento: hoje o compilador prefere citar o nome da
+variável quando conhece, e reserva a frase genérica “object is possibly” para expressões sem nome — como uma
+chamada de função ou um acesso por índice, que é exatamente o assunto da aula de TS2531.</p>
+
+<dl class="anatomy">
+<dt>'bolo'</dt>
+<dd>A expressão que pode faltar, entre aspas simples. Pode ser o nome de uma variável
+(<code>'preco'</code>) ou uma cadeia (<code>'item.preco'</code>).</dd>
+<dt>is possibly</dt>
+<dd>“é possivelmente”. A palavra é possibilidade, não certeza: o tipo tem <code>undefined</code> na união, e
+o compilador não sabe se neste caso específico ele veio.</dd>
+<dt>'undefined'</dt>
+<dd>O tipo que entrou na união sem ser tratado. Diferente de <code>null</code>, que é ausência explícita e
+aparece em outro diagnóstico; <code>undefined</code> costuma ser ausência silenciosa.</dd>
+<dt>main.ts:5:13</dt>
+<dd>Linha e coluna do uso, não da produção do valor. Consertar aqui, no ponto de uso, é sempre o caminho
+curto.</dd>
+<dt>~~~~ (tils)</dt>
+<dd>Cobrem a expressão problemática. Em cadeias longas (<code>a.b.c</code>), a marca mostra qual elo é o
+opcional.</dd>
+<dt>TS18048</dt>
+<dd>O número que você busca. Antes da versão 4.8, o mesmo caso podia aparecer como TS2532; a mensagem nova
+diz o nome em vez de “object”.</dd>
+</dl>
+
+<h2>3. De onde vem o <code>undefined</code></h2>
+<p>Na loja da Ana, seis lugares produzem esse tipo, e reconhecê-los economiza muita leitura. O primeiro é a
+<strong>propriedade opcional</strong>: <code>preco?: number</code> significa “pode não estar preenchido”, e
+usar <code>cafe.preco</code> direto é convite ao TS18048. O segundo é o <strong>parâmetro opcional</strong>:
+<code>function etiqueta(nome: string, desconto?: number)</code> — dentro da função, <code>desconto</code>
+pode ser <code>undefined</code> mesmo que o chamador sempre passe valor.</p>
+<p>O terceiro é o <strong><code>find</code></strong>, que devolve o item ou <code>undefined</code>, e é a
+fonte mais comum de todas. O quarto é o <strong><code>pop</code></strong> e parentes, que devolvem
+<code>undefined</code> quando o array está vazio. O quinto é o <strong><code>Map.get</code></strong>, que
+devolve <code>undefined</code> quando a chave não existe. O sexto é a
+<strong><code>desestruturação</code></strong> de um objeto com campo opcional:
+<code>const { preco } = cafe</code> deixa <code>preco</code> com o mesmo tipo opcional do original.</p>
+<p>Em todos os seis, a leitura é a mesma: alguém antes de você decidiu que o valor podia faltar, e essa
+decisão está escrita no tipo. Discutir com o compilador não adianta — ele vai insistir que a possibilidade
+existe. O que resolve é dar uma resposta para o caso ausente: um valor padrão, uma checagem ou uma
+propagação consciente.</p>
+
+<div class="table-wrap">
+<table class="ref">
+<thead><tr><th>Fonte</th><th>Tipo que sai</th><th>O que fazer</th></tr></thead>
+<tbody>
+<tr><td><code>preco?: number</code></td><td><code>number | undefined</code></td><td><code>cafe.preco ?? 0</code></td></tr>
+<tr><td><code>itens.find(...)</code></td><td><code>Item | undefined</code></td><td><code>if (!item) return</code></td></tr>
+<tr><td><code>precos.pop()</code></td><td><code>number | undefined</code></td><td>checar antes de usar</td></tr>
+<tr><td><code>tabela.get(chave)</code></td><td><code>number | undefined</code></td><td><code>?? 0</code> ou erro explícito</td></tr>
+<tr><td><code>const { preco } = cafe</code></td><td><code>number | undefined</code></td><td>checar o campo antes</td></tr>
+<tr><td><code>desconto?: number</code></td><td><code>number | undefined</code></td><td><code>desconto ?? 0</code> no corpo</td></tr>
+<tr><td><code>precos[0]</code></td><td><code>number</code> (por padrão)</td><td>só dá erro com <code>noUncheckedIndexedAccess</code></td></tr>
+</tbody>
+</table>
+</div>
+
+<div class="tryts" data-goal="erro:TS18048;;js:console.log(bolo.preco)">
+  <p class="try-task">Aqui o resultado do <code>find</code> é tratado com um ternário, e o código compila.
+  Provoque o erro: troque o ternário por um acesso direto a <code>bolo.preco</code> e confirme o TS18048 no
+  painel, citando o nome da variável.</p>
+<pre class="ts">const produtos = [
+  { nome: 'Café', preco: 32.9 },
+  { nome: 'Pão', preco: 0.5 }
+];
+
+const bolo = produtos.find((p) =&gt; p.nome === 'Bolo');
+
+console.log(bolo ? bolo.preco : 'não tem bolo');
+</pre>
+<pre class="out">
+diagnósticos
+  nenhum — compila sem erro
+js emitido
+  "use strict";
+  const produtos = [
+      { nome: 'Café', preco: 32.9 },
+      { nome: 'Pão', preco: 0.5 }
+  ];
+  const bolo = produtos.find((p) =&gt; p.nome === 'Bolo');
+  console.log(bolo ? bolo.preco : 'não tem bolo');
+rodou
+  não tem bolo
+</pre>
+<pre class="solucao">const produtos = [
+  { nome: 'Café', preco: 32.9 },
+  { nome: 'Pão', preco: 0.5 }
+];
+
+const bolo = produtos.find((p) =&gt; p.nome === 'Bolo');
+
+console.log(bolo.preco);
+</pre>
+</div>
+
+<div class="cenario">
+<p class="cen-titulo">O campo que a API não mandou</p>
+<p>O cadastro de produtos da Ana passou a vir com <code>estoque</code> só quando havia estoque. O relatório
+lia <code>produto.estoque</code> e somava — e o total virou <code>NaN</code> em metade dos itens. Com o tipo
+<code>estoque?: number</code> declarado, o compilador avisaria no primeiro acesso. Sem a declaração, ninguém
+avisou: a API não é conferida por TypeScript, e o campo opcional só existe no tipo que você escreveu.</p>
+</div>
+
+<h2>4. Conserto com valor padrão: <code>??</code></h2>
+<p>O operador <code>??</code> se chama <em>nullish coalescing</em> e faz uma coisa simples: devolve o valor da
+esquerda, a menos que ele seja <code>null</code> ou <code>undefined</code>; nesse caso, devolve o da direita.
+<code>cafe.preco ?? 0</code> tem tipo <code>number</code> — o <code>undefined</code> foi embora — e o
+TS18048 desaparece no uso seguinte. É o conserto mais curto e o mais comum em código de loja.</p>
+<p>A diferença em relação a <code>||</code> é o motivo de o <code>??</code> existir. <code>preco || 0</code>
+troca qualquer valor falsy por zero, e <code>0</code> é falsy: um desconto de zero vira zero, um preço zero
+vira zero, mas também <code>''</code> vira zero e <code>false</code> vira zero. Com <code>??</code>, só
+<code>null</code> e <code>undefined</code> são substituídos. Para preço e quantidade, onde zero é um valor
+legítimo, essa diferença evitar salário errado.</p>
+<p>Cuidado com um detalhe: <code>??</code> resolve o diagnóstico, mas não necessariamente a regra de negócio.
+Se o preço do bolo não foi cadastrado, usar <code>?? 0</code> faz o bolo sair de graça. Em relatório isso é
+aceitável; no caixa, não. Aí o padrão não é zero: é uma checagem que impede a venda, ou um erro explícito.
+O operador é o mesmo; a decisão é de negócio.</p>
+
+<div class="tryts" data-goal="ok:;;rodou:0.00">
+  <p class="try-task">O café foi cadastrado sem preço e o código chama <code>toFixed</code> direto no campo
+  opcional. Dê um valor padrão ao preço antes de formatar: o painel deve ficar sem diagnóstico e imprimir
+  <code>0.00</code>.</p>
+<pre class="ts">interface Item {
+  nome: string;
+  preco?: number;
+}
+
+const cafe: Item = { nome: 'Café' };
+
+console.log(cafe.preco.toFixed(2));
+</pre>
+<pre class="out">
+diagnósticos
+  TS18048 · linha 8, coluna 13 · 'cafe.preco' is possibly 'undefined'.
+js emitido
+  "use strict";
+  const cafe = { nome: 'Café' };
+  console.log(cafe.preco.toFixed(2));
+rodou
+  ⨯ Cannot read properties of undefined (reading 'toFixed')
+</pre>
+<pre class="solucao">interface Item {
+  nome: string;
+  preco?: number;
+}
+
+const cafe: Item = { nome: 'Café' };
+
+const preco = cafe.preco ?? 0;
+
+console.log(preco.toFixed(2));
+</pre>
+</div>
+
+<h2>5. Conserto com checagem: <code>if</code> e retorno antecipado</h2>
+<p>Quando a ausência é um caso real que muda o fluxo, o conserto é <code>if</code>. O compilador entende
+checagens simples: depois de <code>if (bolo === undefined) { return 'não tem bolo'; }</code>, o tipo de
+<code>bolo</code> na linha seguinte é <code>Produto</code>, sem <code>undefined</code>. Isso se chama
+estreitamento de tipo, e funciona com <code>!</code>, <code>=== undefined</code>, <code>typeof</code> e com
+verdade/falsidade — com uma ressalva importante sobre o último, que a próxima seção explica.</p>
+<p>O padrão de retorno antecipado é o que deixa o código mais legível: você trata os casos impossíveis no
+topo da função e segue com o valor garantido. A Ana usa isso no relatório de vendas: para cada item, se o
+preço não existe, registra “pendente” e continua; o resto da função trabalha com números de verdade, sem
+<code>??</code> espalhado em cada conta.</p>
+<p>Uma armadilha clássica: <code>if (preco)</code> não é a mesma coisa que <code>if (preco !== undefined)</code>
+quando o valor pode ser zero. Como <code>0</code> é falsy, o <code>if (preco)</code> trata preço zero como
+ausente — e a promoção de pão a R$ 0,00 some do relatório. Para número que pode ser zero, compare
+explicitamente com <code>undefined</code>.</p>
+
+<h2>6. Conserto com <code>?.</code>: quando faltar é aceitável</h2>
+<p>O <em>optional chaining</em> resolve o caminho oposto. <code>cafe.preco?.toFixed(2)</code> devolve o texto
+formatado ou <code>undefined</code>, sem erro — o tipo do resultado é <code>string | undefined</code>. Você
+não Some com o <code>undefined</code>: assume que ele pode ir adiante. Isso é útil quando quem consome já
+sabe lidar com ausência, como uma função de formatação que devolve “—” para valor vazio.</p>
+<p>A diferença prática entre <code>??</code> e <code>?.</code> é o que fica do outro lado. Com
+<code>??</code> você entrega um valor concreto e o tipo deixa de ter <code>undefined</code>. Com
+<code>?.</code> você entrega a possibilidade, e o próximo uso vai precisar da mesma decisão. Encadear
+<code>?.</code> em dez lugares costuma ser sinal de que faltou decidir o caso ausente em um lugar só.</p>
+<p>Existe ainda a combinação dos dois, que é o que aparece em código real:
+<code>cafe.preco?.toFixed(2) ?? 'sem preço'</code>. Aí o resultado é sempre <code>string</code> e o painel
+não reclama de nada. Ler de trás para frente ajuda: “se não houver preço, use o texto sem preço”.</p>
+
+<div class="tryts" data-goal="nao:TS18048;;rodou:5">
+  <p class="try-task">O acumulador soma <code>item.preco</code> sem considerar os itens sem preço — o painel
+  mostra o TS18048 e a conta sai errada. Trate o campo opcional dentro do laço para ficar sem diagnóstico e
+  imprimir <code>5</code>.</p>
+<pre class="ts">function total(itens: { preco?: number }[]): number {
+  let soma = 0;
+  for (const item of itens) {
+    soma += item.preco;
+  }
+  return soma;
+}
+
+console.log(total([{ preco: 4.5 }, { preco: 0.5 }, {}]));
+</pre>
+<pre class="out">
+diagnósticos
+  TS18048 · linha 4, coluna 13 · 'item.preco' is possibly 'undefined'.
+js emitido
+  "use strict";
+  function total(itens) {
+      let soma = 0;
+      for (const item of itens) {
+          soma += item.preco;
+      }
+      return soma;
+  }
+  console.log(total([{ preco: 4.5 }, { preco: 0.5 }, {}]));
+rodou
+  null
+</pre>
+<pre class="solucao">function total(itens: { preco?: number }[]): number {
+  let soma = 0;
+  for (const item of itens) {
+    soma += item.preco ?? 0;
+  }
+  return soma;
+}
+
+console.log(total([{ preco: 4.5 }, { preco: 0.5 }, {}]));
+</pre>
+</div>
+
+<h2>7. Por que a mensagem às vezes cita <code>item.preco</code></h2>
+<p>Quando o acesso acontece dentro de um laço ou de uma cadeia, o nome citado é o do pedaço opcional, e não o
+da variável do laço. <code>item</code> é <code>{ preco?: number }</code>, então <code>item</code> nunca é
+<code>undefined</code> — o que pode faltar é a propriedade. A mensagem <code>'item.preco' is possibly
+'undefined'</code> está dizendo exatamente isso, e o conserto é no valor, não no laço.</p>
+<p>Isso ajuda a não consertar no lugar errado. Um erro comum é checar <code>if (!item) continue</code>,
+achando que resolve — não resolve, porque o problema não é o item faltar, é o preço dele faltar. Outro é
+marcar o array como opcional, ou o item como <code>any</code>, o que apaga o aviso e mantém a soma furada.</p>
+<p>A leitura correta é sempre: qual é o tipo do último pedaço antes do ponto final que falhou? Se a mensagem
+tem um ponto, o opcional está na propriedade; se tem só um nome, está na variável. Duas letras de diferença,
+dois consertos diferentes.</p>
+
+<h2>8. A família dos erros de nulidade</h2>
+<p>Cinco códigos vivem juntos e trocam de nome conforme a versão do compilador. O
+<strong>TS18048</strong> é o de hoje para “possivelmente <code>undefined</code>” com nome conhecido. O
+<strong>TS18047</strong> é o irmão de <code>null</code>: “'cupom' is possibly 'null'”. O
+<strong>TS2531</strong> e o <strong>TS2532</strong> são as versões de texto antigo — “object is possibly
+'null'” e “object is possibly 'undefined'” — usadas quando a expressão não tem nome para citar. E o
+<strong>TS18046</strong> é “é do tipo <code>unknown</code>”, que aparece quando o valor nem tipo tem.</p>
+<p>Na prática, saber o nome exato só ajuda a pesquisar. O que muda o conserto é saber se o valor é
+<code>undefined</code> ou <code>null</code>: <code>??</code> trata os dois, <code>?.</code> trata os dois,
+mas comparações explícitas precisam do valor certo. <code>if (x == null)</code>, com igualdade frouxa, pega
+os dois casos de uma vez — é a única vez em que o guia recomenda <code>==</code> no lugar de
+<code>===</code>.</p>
+
+<div class="table-wrap">
+<table class="ref">
+<thead><tr><th>Código</th><th>Mensagem</th><th>Onde aparece</th></tr></thead>
+<tbody>
+<tr><td><code>TS18048</code></td><td>'x' is possibly 'undefined'</td><td>nome conhecido com <code>undefined</code> na união</td></tr>
+<tr><td><code>TS18047</code></td><td>'x' is possibly 'null'</td><td>nome conhecido com <code>null</code> na união</td></tr>
+<tr><td><code>TS2532</code></td><td>object is possibly 'undefined'</td><td>texto antigo, ou expressão sem nome</td></tr>
+<tr><td><code>TS2531</code></td><td>object is possibly 'null'</td><td>chamada ou índice que devolve <code>| null</code></td></tr>
+<tr><td><code>TS18046</code></td><td>'x' is of type 'unknown'</td><td>valor sem tipo, como <code>catch (e)</code></td></tr>
+<tr><td><code>TS2322</code></td><td>type 'undefined' is not assignable…</td><td>tentativa de guardar <code>undefined</code> onde não cabe</td></tr>
+</tbody>
+</table>
+</div>
+
+<div class="cenario">
+<p class="cen-titulo">O relatório com <code>find</code> e o preço que sumiu</p>
+<p>O relatório de vendas percorria os códigos de produto e buscava o cadastro com
+<code>estoque.find(...)</code>. Nos dias em que um produto não estava cadastrado, o <code>find</code>
+devolvia <code>undefined</code> e o relatório inteiro quebrava na linha seguinte. O conserto foi um
+<code>if (!produto) continue</code> de duas linhas, com uma contagem de “pendentes” no fim — que descobriu
+três produtos fora do cadastro, um deles o bolo de cenoura que a Ana vendia havia seis meses.</p>
+</div>
+
+<h2>9. O <code>!</code> resolve o diagnóstico e piora o programa</h2>
+<p>O operador de asserção não nula — <code>bolo!</code> — diz ao compilador “confie em mim, não é
+<code>undefined</code>”. O TS18048 desaparece na hora. O problema é que ele desaparece sem que nada tenha
+mudado: se o bolo não estiver na lista, a linha seguinte quebra em tempo de execução com “cannot read
+properties of undefined”. Você trocou um aviso de compilação por um erro de produção.</p>
+<p>O <code>as</code> tem o mesmo efeito e é ainda mais enganoso, porque muda o tipo aparente do valor e
+esconde o <code>undefined</code> de todo mundo que usa a variável depois. E o <code>@ts-ignore</code> apaga
+o diagnóstico da linha sem mudar tipo nenhum. Três formas de calar, nenhuma de consertar.</p>
+<p>Existe um uso defensável do <code>!</code>: quando você acabou de provar, numa linha que o compilador não
+consegue analisar, que o valor existe — depois de um <code>findIndex</code> e um <code>splice</code>, por
+exemplo. Aí ele documenta uma certeza que você tem e o compilador não. Fora disso, é dívida.</p>
+
+<div class="cenario">
+<p class="cen-titulo">O <code>!</code> que virou <code>NaN</code></p>
+<p>Para fechar a conta do dia, a Ana usou <code>totalDia!</code> e seguiu. Nos dias sem venda, o total era
+<code>undefined</code> e o <code>!</code> não fez nada: a soma virou <code>NaN</code>, o relatório imprimiu
+“NaN” e ninguém percebeu até o contador reclamar. Hoje ela usa <code>totalDia ?? 0</code>, que é uma linha
+mais longa e não mente em nenhum dia do ano.</p>
+</div>
+
+<h2>10. Um roteiro de trinta segundos</h2>
+<p>Pergunta um: qual é a expressão que a mensagem citou? Se tem ponto, o opcional está na propriedade; se é
+um nome só, está na variável. Pergunta dois: de onde vem esse <code>undefined</code> — opcional, <code>find</code>,
+<code>get</code>, <code>pop</code>? Isso diz se a ausência é esperada ou é bug de dado. Pergunta três: qual é
+a resposta de negócio para a ausência — zero, texto alternativo, pular o item ou interromper com erro?</p>
+<p>Com as três respostas, o código quase se escreve sozinho: <code>??</code> para valor padrão,
+<code>if</code> mais retorno antecipado para pular ou interromper, <code>?.</code> mais <code>??</code> para
+formatar sem quebrar. O que nunca entra na lista é <code>!</code> como primeira opção — se você não sabe se
+o valor existe, o programa também não sabe.</p>
+
+<pre class="term">$ npx tsc --noEmit && node main.js
+0.00
+5
+não tem bolo
+</pre>
+<p>Três linhas de saída e nenhum diagnóstico: é o formato do código que trata ausência em vez de fingir que
+ela não existe. Repare que o programa continua fazendo a mesma coisa nos casos em que o dado existe; o que
+mudou foi o comportamento quando ele falta — que é exatamente o caso que o TS18048 estava pedindo para você
+decidir.</p>
+
+<div class="exercise">
+<p class="ex-titulo">Trate a ausência</p>
+<div class="ex-code">interface Item {
+  nome: string;
+  preco?: number;
+}
+
+const cafe: Item = { nome: 'Café' };
+
+const preco = cafe.preco <input data-answer="?? 0">;
+
+console.log(preco.toFixed(2));
+
+const produtos: Item[] = [cafe];
+const bolo = produtos.find((p) => p.nome === 'Bolo');
+
+if (<input data-answer="!bolo">) {
+  console.log('não tem bolo');
+} else {
+  console.log(bolo.nome);
+}
+
+const etiqueta = cafe.preco<input data-answer="?">.toFixed(2) ?? 'sem preço';</div>
+<p class="ex-dica">Dica: o valor padrão vem com <code>??</code>, não com <code>||</code>, porque zero é um
+preço válido. Depois do <code>if</code> que trata o <code>undefined</code>, o compilador sabe que
+<code>bolo</code> existe no <code>else</code>. E o optional chaining é o ponto de interrogação antes do
+ponto, que deixa o resultado ser <code>undefined</code> — e por isso o <code>??</code> no fim.</p>
+</div>
+
+<div class="mc" data-answer="3"><p class="mc-q">1. O que <code>'bolo' is possibly 'undefined'</code> está
+dizendo?</p>
+<label><input type="radio" name="q1"> que o bolo não existe na lista</label>
+<label><input type="radio" name="q1"> que a variável <code>bolo</code> precisa ser apagada</label>
+<label><input type="radio" name="q1"> que o tipo de <code>bolo</code> inclui <code>undefined</code> e o uso não tratou isso</label>
+</div>
+<div class="mc" data-answer="1"><p class="mc-q">2. Por que <code>preco ?? 0</code> é melhor que
+<code>preco || 0</code> para preço?</p>
+<label><input type="radio" name="q2"> porque <code>??</code> só troca <code>null</code> e <code>undefined</code>, e zero é preço válido</label>
+<label><input type="radio" name="q2"> porque <code>||</code> não funciona com números</label>
+<label><input type="radio" name="q2"> porque <code>??</code> converte texto em número</label>
+</div>
+<div class="mc" data-answer="2"><p class="mc-q">3. O que o <code>!</code> faz com o TS18048?</p>
+<label><input type="radio" name="q3"> verifica em tempo de execução se o valor existe</label>
+<label><input type="radio" name="q3"> apaga o diagnóstico sem mudar o valor nem o tipo real</label>
+<label><input type="radio" name="q3"> transforma <code>undefined</code> em <code>0</code></label>
+</div>
+
+<h2>Resumo</h2>
+<p>TS18048 é “este valor pode ser <code>undefined</code> e você usou como se não fosse”. Aparece no uso, não
+na declaração, e só existe porque o <code>strictNullChecks</code> está ligado — desligado, o aviso some e o
+erro vai para a produção. As fontes mais comuns são propriedade opcional, parâmetro opcional,
+<code>find</code>, <code>pop</code>, <code>Map.get</code> e desestruturação; todas dizem a mesma coisa no
+tipo e pedem uma decisão no uso. As decisões possíveis são três: valor padrão com <code>??</code> (lembrando
+que zero é valor válido, ao contrário do que <code>||</code> supõe), checagem com <code>if</code> e retorno
+antecipado quando a ausência muda o fluxo, e optional chaining com <code>?.</code> quando faz sentido
+propagar a ausência adiante. O <code>!</code> e o <code>as</code> apenas apagam o aviso. Guarde a família:
+18048 para <code>undefined</code>, 18047 para <code>null</code>, 2531 e 2532 para o texto antigo e para
+expressões sem nome, 18046 para <code>unknown</code>. Na próxima aula você vê o caso do <code>null</code> em
+detalhe, com o TS2531.</p>
+
+<div class="pager"></div>
+</div>
+</main>
+</div>
+
+<script src="assets/site.js"></script>
+</body>
+</html>

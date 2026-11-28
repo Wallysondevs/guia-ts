@@ -1,0 +1,370 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Quem vem do JavaScript | Guia TypeScript</title>
+<meta name="description" content="O que muda para quem já escreve JavaScript: os tipos somem na execução, as armadilhas de JSON.parse, find e this, os módulos e um roteiro para migrar arquivo por arquivo.">
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="assets/style.css">
+<script>(function(){try{var t=localStorage.getItem("tema");if(t)document.documentElement.setAttribute("data-theme",t);}catch(e){}})();</script>
+</head>
+<body>
+<div class="layout">
+<nav class="sidebar" id="sidebar" aria-label="Tópicos"></nav>
+<main class="main">
+<div class="content">
+<div class="pager"></div>
+
+<h1>Quem vem do <span class="hl">JavaScript</span></h1>
+<p class="intro">A Ana escreve JavaScript desde antes de o café custar quatro reais. O arquivo da loja
+funciona: calcula total, formata preço, monta a lista de pedidos. Ela não quer aprender outra linguagem, e a
+boa notícia é que não precisa — o TypeScript é o mesmo JavaScript com uma camada de conferência em cima, que
+some antes de o programa rodar. A má notícia é que essa camada acusa hábitos que o JavaScript deixava
+passar, e os primeiros dias parecem uma lista de reclamações. Esta página é o mapa para quem chega de
+fora: o que muda de verdade, o que muda só na aparência, quais armadilhas morderam a Ana e em que ordem
+migrar um arquivo por vez sem parar a loja.</p>
+
+<h2>1. O que muda de verdade: nada no JavaScript que sai</h2>
+<p>O TypeScript não roda. Quem roda é o JavaScript que ele emite, e esse JavaScript é praticamente o mesmo
+que você escreveria à mão: <code>const preco: number = 4.5</code> vira <code>const preco = 4.5</code>; a
+função tipada vira a mesma função sem anotações; a interface desaparece inteira. Se você apagar todos os
+tipos de um arquivo <code>.ts</code> bem comportado, o resultado é o <code>.js</code> que o compilador
+geraria, com uma diferença de estilo aqui e ali e um <code>"use strict"</code> no topo.</p>
+<p>Isso quer dizer que o comportamento em execução é o do JavaScript: <code>"4.50" + 1</code> continua
+dando <code>"4.501"</code>, <code>NaN</code> continua existindo, <code>null</code> continua estourando
+quando você acessa propriedade. O compilador não injeta verificação nenhuma no arquivo final — não há
+<code>if (typeof preco !== "number") throw</code> escondido. Toda a proteção acontece antes, no momento em
+que você escreve, e a troca é justamente essa: erro na sua tela em vez de erro no caixa da loja.</p>
+<p>Existem três exceções que valem saber, porque contradizem a frase “os tipos somem”. <code>enum</code>
+vira um objeto de verdade no JavaScript gerado; <code>namespace</code> vira função; e campo declarado no
+construtor com <code>private nome: string</code> vira uma atribuição <code>this.nome = nome</code>. Também
+mudam de forma os decorators e certos recursos que o <code>target</code> reescreve: <code>?.</code> e
+<code>??</code> viram <code>if</code> aninhado quando o alvo é ES5, classe vira função. Ou seja: não é que
+o TypeScript minta, é que ele também <em>rebaixa</em> sintaxe nova para o alvo que você pediu.</p>
+
+<div class="table-wrap">
+<table class="ref">
+<thead><tr><th>O que você escreve</th><th>O que sai no JavaScript</th><th>Por quê</th></tr></thead>
+<tbody>
+<tr><td><code>const preco: number = 4.5</code></td><td><code>const preco = 4.5;</code></td><td>a anotação é só conferência</td></tr>
+<tr><td><code>interface Produto { ... }</code></td><td>nada</td><td>tipo não existe em execução</td></tr>
+<tr><td><code>enum Forma { Pix, Cartao }</code></td><td>um objeto com as chaves</td><td><code>enum</code> é valor também</td></tr>
+<tr><td><code>constructor(private nome: string)</code></td><td><code>this.nome = nome;</code></td><td>o modificador virou atribuição</td></tr>
+<tr><td><code>filial?.bairro</code> com <code>target</code> ES5</td><td><code>filial === null || filial === void 0 ? ...</code></td><td>sintaxe nova rebaixada</td></tr>
+<tr><td><code>class Caixa { }</code> com <code>target</code> ES5</td><td>função construtora com <code>prototype</code></td><td>o alvo manda no formato</td></tr>
+</tbody>
+</table>
+</div>
+
+<h2>2. Os hábitos de JavaScript que o modo estrito cobra</h2>
+<p>Quase toda reclamação de quem chega de JavaScript tem o mesmo formato: um código que rodava passa a
+aparecer sublinhado. Raramente é o TypeScript sendo chato; é o modo estrito ligando verificações que o
+JavaScript deixava para o acaso. <code>var</code> ainda compila, mas o hábito de declarar variável sem
+<code>let</code> e sem <code>const</code> — criando global sem querer — agora é <code>TS2304</code> ou
+<code>TS2552</code>, dependendo do caso.</p>
+<p>Parâmetro sem anotação vira <code>any</code> implícito e o compilador reclama com <code>TS7006</code>.
+Desestruturar sem tipo dá <code>TS7031</code>. Acessar propriedade de algo que pode ser nulo dá
+<code>TS18048</code>. Chamar função com o argumento errado dá <code>TS2345</code>. Nenhum desses erros é
+novidade de linguagem: são os mesmos bugs de sempre, só que encontrados antes. O <code>==</code> é o único
+que o TypeScript <em>não</em> proíbe — quem implicou com ele foi o ESLint, e é por isso que a regra
+<code>eqeqeq</code> continua valendo a pena.</p>
+<p>Duas diferenças de comportamento merecem atenção porque mudam o resultado, não só o aviso. A primeira é
+o <code>this</code>: função declarada com <code>function</code> usada como callback de
+<code>setTimeout</code> perde o <code>this</code> do objeto, e arrow function o mantém. O TypeScript avisa
+em alguns casos, mas não em todos. A segunda é a inicialização de campo de classe: com
+<code>strictPropertyInitialization</code> ligado, campo declarado sem valor e sem atribuição no construtor
+é erro — o compilador está dizendo que aquele campo pode estar <code>undefined</code> na primeira leitura.</p>
+
+<div class="table-wrap">
+<table class="ref">
+<thead><tr><th>Hábito de JavaScript</th><th>O que acontece no TypeScript</th><th>Saída</th></tr></thead>
+<tbody>
+<tr><td><code>x = 1</code> sem declarar</td><td><code>TS2304</code>: nome não existe</td><td><code>const</code> ou <code>let</code></td></tr>
+<tr><td>parâmetro sem tipo</td><td><code>TS7006</code>: any implícito</td><td>anotar o parâmetro</td></tr>
+<tr><td><code>JSON.parse(texto)</code></td><td>devolve <code>any</code>, compila sempre</td><td>validar antes de confiar</td></tr>
+<tr><td><code>lista.find(...)</code></td><td><code>T | undefined</code></td><td><code>if</code>, <code>?.</code> ou <code>??</code></td></tr>
+<tr><td><code>function</code> como callback</td><td><code>this</code> pode ser <code>undefined</code></td><td>arrow function</td></tr>
+<tr><td><code>==</code> entre tipos diferentes</td><td>compila; o linter reclama</td><td><code>===</code></td></tr>
+</tbody>
+</table>
+</div>
+
+<h2>3. <code>JSON.parse</code> devolve <code>any</code> — e <code>any</code> não protege ninguém</h2>
+<p>Esta é a armadilha que mais machuca quem vem de JavaScript, porque é invisível: o compilador não reclama
+de nada e o programa faz a coisa errada. <code>JSON.parse</code> não tem como saber a forma do que vem no
+texto, então devolve <code>any</code>, e <code>any</code> desliga a conferência dali para baixo. A Ana
+recebeu <code>{"cafe": "32.90", "frete": "4.50"}</code> da API, somou os dois campos, e o total virou
+<code>32.904.50</code>. O compilador olhou e disse “tudo certo”.</p>
+<p>Existem três formas de lidar, e só uma é honesta. A primeira é não fazer nada: <code>any</code> segue
+circulando e o bug aparece longe. A segunda é a asserção, <code>as { cafe: string; frete: string }</code>,
+que documenta a forma mas não confere nada — se o servidor mandar outra coisa, o erro continua em execução.
+A terceira é converter e validar na fronteira: <code>Number()</code> nos campos numéricos, checagem de
+existência nos obrigatórios, e um validador de verdade (o guia vê Zod no nível 3) quando o dado vem de
+fora.</p>
+<p>A regra que resolve 90% dos casos: <strong>dado de fora entra como <code>unknown</code> e sai tipado
+depois de uma checagem</strong>. <code>unknown</code> é o primo seguro do <code>any</code> — ele aceita
+qualquer valor, mas não deixa você usar nada sem estreitar antes. O compilador vai te obrigar a escrever
+<code>typeof</code>, <code>in</code> ou uma função de validação, e é exatamente esse trabalho que você
+estava tentando pular.</p>
+
+<dl class="anatomy">
+<dt>const dados</dt>
+<dd>O nome que recebe o resultado. Continua sendo a variável que você usaria em JavaScript.</dd>
+<dt>=</dt>
+<dd>Atribuição. Nada de especial: o valor da direita é o que vai para a esquerda.</dd>
+<dt>JSON.parse(</dt>
+<dd>A função da biblioteca padrão que transforma texto em objeto. O tipo de retorno declarado é
+<code>any</code>, e é daí que vem todo o problema.</dd>
+<dt>texto</dt>
+<dd>O texto que veio da rede, do arquivo ou do <code>localStorage</code>. O compilador confia que é
+<code>string</code> e não tem como saber o que há dentro.</dd>
+<dt>) as</dt>
+<dd>A asserção: você diz “trate como”. Não converte, não confere, não valida — só reetiqueta.</dd>
+<dt>{ cafe: string }</dt>
+<dd>A forma prometida. Se o JSON real não tiver <code>cafe</code> com texto, o TypeScript não vai
+descobrir: quem descobre é o seu código de validação, ou o cliente reclamando.</dd>
+</dl>
+
+<div class="tryts" data-goal="rodou:R$ 37.4">
+  <p class="try-task">A caixa compila sem um único diagnóstico e mesmo assim erra a conta: os dois campos
+  chegam como texto e o <code>+</code> concatena. Converta cada campo com <code>Number</code> para o console
+  imprimir <code>Total: R$ 37.4</code>. Repare que a meta não pede “compilar sem erro” — compilar já
+  compila.</p>
+<pre class="ts">const texto = '{"cafe": "32.90", "frete": "4.50"}';
+const pedido = JSON.parse(texto);
+
+const total = pedido.cafe + pedido.frete;
+
+console.log("Total: R$ " + total);
+</pre>
+<pre class="out">
+diagnósticos
+  nenhum — compila sem erro
+js emitido
+  "use strict";
+  const texto = '{"cafe": "32.90", "frete": "4.50"}';
+  const pedido = JSON.parse(texto);
+  const total = pedido.cafe + pedido.frete;
+  console.log("Total: R$ " + total);
+rodou
+  Total: R$ 32.904.50
+</pre>
+<pre class="solucao">const texto = '{"cafe": "32.90", "frete": "4.50"}';
+const pedido = JSON.parse(texto) as { cafe: string; frete: string };
+
+const total = Number(pedido.cafe) + Number(pedido.frete);
+
+console.log("Total: R$ " + total);
+</pre>
+</div>
+
+<h2>4. <code>find</code>, índice e o <code>undefined</code> que aparecia de noite</h2>
+<p>Em JavaScript, <code>lista.find()</code> devolve o item ou <code>undefined</code>, e a gente aprende a
+ignorar isso até o dia em que o produto não existe e a tela quebra. O TypeScript não deixa ignorar: o tipo
+de retorno é <code>Produto | undefined</code>, e acessar <code>.preco</code> direto dá
+<code>TS18048</code>, “‘bolo’ is possibly ‘undefined’”. O mesmo vale para o resultado de
+<code>document.getElementById</code>, para <code>Map.get</code>, para <code>pop()</code> em array vazio e
+para o índice de um array que talvez não exista.</p>
+<p>Há três saídas, e escolher a certa é parte do ofício. Se o item tem de existir, falhe cedo:
+<code>if (!bolo) throw new Error("Bolo não cadastrado")</code>, e o compilador entende que depois do
+<code>if</code> o valor é seguro. Se pode não existir e o código tolera, use <code>?.</code> com
+<code>??</code> para dar um padrão. Se você acabou de criar o item, talvez seja hora de trocar
+<code>find</code> por uma estrutura em que ele exista por construção. O que não vale é o
+<code>!</code>: ele desliga a checagem e devolve o problema para o runtime, com juros.</p>
+<p>Um detalhe que confunde: acessar <code>lista[10]</code> <em>não</em> dá <code>undefined</code> no tipo,
+a não ser que você ligue <code>noUncheckedIndexedAccess</code>. É uma opção mais rígida que o
+<code>strict</code> e que muita gente liga em projeto novo — ela torna o retorno
+<code>Produto | undefined</code> e obriga a tratar o índice. Custa um pouco de código e economiza um
+<code>TypeError: Cannot read properties of undefined</code> em produção.</p>
+
+<div class="tryts" data-goal="ok:;;rodou:0.00">
+  <p class="try-task">O bolo não está no catálogo, então <code>find</code> devolve <code>undefined</code> e
+  o acesso a <code>.preco</code> estoura — o compilador avisa com <code>TS18048</code>. Trate o caso que
+  falta: a caixa tem de compilar sem diagnóstico e imprimir <code>0.00</code>.</p>
+<pre class="ts">type Produto = { nome: string; preco: number };
+
+const produtos: Produto[] = [
+  { nome: "Café", preco: 32.9 },
+  { nome: "Pão", preco: 0.9 }
+];
+
+const bolo = produtos.find((p) =&gt; p.nome === "Bolo");
+const precoBolo = bolo.preco.toFixed(2);
+
+console.log(precoBolo);
+</pre>
+<pre class="out">
+diagnósticos
+  TS18048 · linha 9, coluna 19 · 'bolo' is possibly 'undefined'.
+js emitido
+  "use strict";
+  const produtos = [
+      { nome: "Café", preco: 32.9 },
+      { nome: "Pão", preco: 0.9 }
+  ];
+  const bolo = produtos.find((p) =&gt; p.nome === "Bolo");
+  const precoBolo = bolo.preco.toFixed(2);
+  console.log(precoBolo);
+rodou
+  ⨯ Cannot read properties of undefined (reading 'preco')
+</pre>
+<pre class="solucao">type Produto = { nome: string; preco: number };
+
+const produtos: Produto[] = [
+  { nome: "Café", preco: 32.9 },
+  { nome: "Pão", preco: 0.9 }
+];
+
+const bolo = produtos.find((p) =&gt; p.nome === "Bolo");
+const precoBolo = bolo ? bolo.preco.toFixed(2) : "0.00";
+
+console.log(precoBolo);
+</pre>
+</div>
+
+<h2>5. Objetos: propriedades opcionais e a checagem de excedente</h2>
+<p>Duas surpresas esperam quem monta objeto do jeito antigo. A primeira é a propriedade opcional: em
+JavaScript, objeto sem um campo é normal; em TypeScript, ou o tipo diz que o campo pode faltar
+(<code>telefone?: string</code>), ou a falta é erro. A segunda é a checagem de propriedade excedente: passar
+um objeto literal com campo a mais para uma função recusa na hora, mesmo que o tipo aceite objetos com
+campos extras vindos de variáveis. Parece incoerente, mas o motivo é bom: no literal, o campo extra é quase
+sempre erro de digitação.</p>
+<p>Os métodos de objeto também mudam de tipo. <code>Object.keys(produto)</code> devolve
+<code>string[]</code>, não <code>("nome" | "preco")[]</code>, porque em tempo de execução o JavaScript não
+sabe quais chaves existem. Se você precisa das chaves tipadas, use <code>keyof typeof produto</code> em um
+contexto de tipo, ou declare a lista como tupla com <code>as const</code>. Já
+<code>Object.entries</code> devolve <code>[string, T][]</code>, e acessar <code>obj[chave]</code> com
+<code>chave: string</code> em um objeto fechado dá <code>TS7053</code> — o conserto é indexar com
+<code>keyof</code> ou aceitar que ali existe um mapa (index signature).</p>
+<p>Desestruturação com valor padrão continua igual e agora fica documentada:
+<code>const { nome, preco = 0 } = produto</code>. E o espalhamento de objeto preserva o tipo:
+<code>const promo = { ...produto, preco: 2.9 }</code> continua sendo <code>Produto</code>, com o campo
+trocado. Quem vem de JavaScript costuma estranhar que a ordem das propriedades não importa para
+compatibilidade — o que importa é o nome e o tipo de cada uma, e sobra de campo é permitida quando o valor
+vem de variável.</p>
+
+<h2>6. Classes, <code>this</code> e o prototype</h2>
+<p>A classe em TypeScript é a classe do JavaScript, mais declarações. Campo precisa ser declarado antes de
+ser usado — não existe criar <code>this.desconto</code> no meio de um método sem avisar. O construtor aceita
+modificador no parâmetro, <code>constructor(private readonly nome: string)</code>, que declara o campo,
+recebe o valor e atribui em uma linha. E <code>implements</code> verifica que a classe cumpre a interface,
+coisa que o JavaScript nunca sonhou em conferir.</p>
+<p>O <code>this</code> é a fonte dos bugs mais silenciosos da migração. Método passado como callback perde o
+vínculo: <code>setTimeout(this.fecharCaixa, 1000)</code> roda com <code>this</code> indefinido. As saídas
+são as mesmas de antes — <code>bind</code>, arrow function no <code>useEffect</code> ou campo de classe com
+arrow, <code>fecharCaixa = () =&gt; { ... }</code>, que já nasce amarrado. O que muda é que o TypeScript
+reclama em alguns desses casos com <code>TS2683</code>, “‘this’ implicitly has type ‘any’”, e você ganha a
+pista antes de rodar.</p>
+<p>Sobre privacidade, escolha com consciência. <code>private</code> é verificado só na compilação e some do
+JavaScript: em execução, qualquer um acessa. <code>#campo</code> é privacidade de verdade, garantida pela
+linguagem que roda, e o compilador respeita as duas. Em código de biblioteca, prefira <code>#</code>; em
+código de aplicação com equipe pequena, <code>private</code> já evita a maior parte dos acidentes.</p>
+
+<h2>7. Módulos: <code>import</code>, <code>export</code> e o <code>import type</code></h2>
+<p>Se o seu JavaScript já usa <code>import</code> e <code>export</code>, quase nada muda — mas dois detalhes
+aparecem. O primeiro é o caminho: ao importar um arquivo <code>.ts</code>, você escreve
+<code>"./loja.js"</code>, com a extensão do arquivo que vai existir depois do build. O segundo é separar o
+que é valor do que é só tipo: <code>import type { Produto } from "./tipos.js"</code> diz ao empacotador que
+aquela importação pode ser apagada inteira, e evita que o bundler tente carregar um módulo que só existia
+na conferência.</p>
+<p>Em projeto CommonJS antigo, é comum ver <code>require</code> e <code>module.exports</code> convivendo com
+<code>import</code>. Para o TypeScript aceitar <code>import</code> sobre módulo CommonJS, ligue
+<code>esModuleInterop</code>; para usar <code>require</code> com tipos, instale <code>@types/node</code>.
+Sem os tipos do Node, <code>process</code>, <code>path</code> e <code>fs</code> não existem para o
+compilador e o erro é <code>TS2580</code>, que assusta e tem conserto de uma linha.</p>
+<p>Uma limitação prática das caixas deste guia vale registrar: um arquivo com <code>import</code> ou
+<code>export</code> é um módulo, e módulo precisa de um carregador para executar. Por isso os exemplos de
+importação aparecem no terminal, e as caixas ficam com o código que compila e roda sozinho. É a mesma
+situação do seu editor quando você abre um módulo solto: ele compila, mas não roda até alguém montar o
+pacote.</p>
+
+<pre class="term">$ npx tsc --allowJs --checkJs --noEmit
+main.js(7,19): error TS7006: Parameter 'item' implicitly has an 'any' type.
+main.js(12,3): error TS2322: Type 'string' is not assignable to type 'number'.
+
+Found 2 errors in the same file.
+</pre>
+
+<h2>8. Roteiro de migração em seis passos</h2>
+<p>Migrar de uma vez um projeto que funciona é a receita para uma semana sem deploy. O caminho que dá certo é
+incremental. Primeiro, instale o TypeScript e crie o <code>tsconfig.json</code> com
+<code>allowJs: true</code> e <code>checkJs: false</code>: agora arquivos <code>.js</code> convivem com
+<code>.ts</code>, e nada quebra. Segundo, renomeie um arquivo por vez, começando pelo que tem menos
+dependências — no caso da Ana, o de formatação de preço. Terceiro, ligue <code>strict</code> só no arquivo
+novo, com um <code>tsconfig</code> separado ou com <code>// @ts-check</code> nos antigos.</p>
+<p>Quarto, resolva os <code>any</code> implícitos com anotação de parâmetro: são os <code>TS7006</code> e
+<code>TS7031</code>, os mais numerosos e os mais fáceis. Quinto, coloque <code>npx tsc --noEmit</code> no CI
+antes de ligar <code>strict</code> no projeto inteiro, para não misturar a discussão de tipos com a
+discussão de build. Sexto, ligue <code>strict</code> em uma branch, conserte o que aparecer, e só então
+mescle — é o passo mais barulhento e o mais valioso, porque é ali que os <code>null</code> aparecem.</p>
+<p>Um atalho honesto para código legado que você não vai tocar: deixe em <code>.js</code> com
+<code>// @ts-check</code> e tipos em comentário JSDoc. O editor confere, o build ignora, e ninguém precisa
+reescrever 3 mil linhas para ganhar autocompletar. Muitos times ficam nesse meio-termo por anos, e está
+tudo bem: o objetivo é ter erro na sua tela, não ter 100% de arquivos <code>.ts</code>.</p>
+
+<div class="table-wrap">
+<table class="ref">
+<thead><tr><th>Opção do <code>tsconfig</code></th><th>O que faz</th><th>Quando ligar</th></tr></thead>
+<tbody>
+<tr><td><code>allowJs</code></td><td>deixa <code>.js</code> no projeto</td><td>no primeiro dia da migração</td></tr>
+<tr><td><code>checkJs</code></td><td>confere os <code>.js</code> também</td><td>quando quiser achar bug no legado</td></tr>
+<tr><td><code>strict</code></td><td>liga as checagens rígidas de uma vez</td><td>em projeto novo, desde o começo</td></tr>
+<tr><td><code>noImplicitAny</code></td><td>proíbe <code>any</code> sem querer</td><td>primeiro passo de quem tem legado</td></tr>
+<tr><td><code>noUncheckedIndexedAccess</code></td><td>índice de array vira <code>T | undefined</code></td><td>em código que lê lista por posição</td></tr>
+<tr><td><code>noEmit</code></td><td>compila sem escrever arquivo</td><td>no CI e no <code>typecheck</code></td></tr>
+</tbody>
+</table>
+</div>
+
+<pre class="term">$ npx tsc --init
+
+Created a new tsconfig.json with:
+
+  target: es2016
+  module: commonjs
+  strict: true
+  esModuleInterop: true
+  skipLibCheck: true
+  forceConsistentCasingInFileNames: true
+
+You can learn more about this file at:
+  https://www.typescriptlang.org/docs/handbook/tsconfig-json.html
+</pre>
+
+<div class="table-wrap">
+<table class="ref">
+<thead><tr><th>Diagnóstico</th><th>Mensagem em inglês</th><th>Tradução para o seu dia</th></tr></thead>
+<tbody>
+<tr><td><code>TS7006</code></td><td><code>Parameter 'item' implicitly has an 'any' type.</code></td><td>anote o parâmetro</td></tr>
+<tr><td><code>TS7031</code></td><td><code>Binding element 'preco' implicitly has an 'any' type.</code></td><td>anote o objeto desestruturado</td></tr>
+<tr><td><code>TS18048</code></td><td><code>'bolo' is possibly 'undefined'.</code></td><td>o valor pode faltar: trate</td></tr>
+<tr><td><code>TS2339</code></td><td><code>Property 'prec' does not exist on type 'Produto'.</code></td><td>nome errado ou campo fora do tipo</td></tr>
+<tr><td><code>TS2345</code></td><td><code>Argument of type 'string' is not assignable…</code></td><td>converter antes de passar</td></tr>
+<tr><td><code>TS2580</code></td><td><code>Cannot find name 'process'.</code></td><td>faltam os tipos do Node</td></tr>
+<tr><td><code>TS2307</code></td><td><code>Cannot find module './loja' or its type declarations.</code></td><td>caminho ou declaração de tipos</td></tr>
+</tbody>
+</table>
+</div>
+
+<h2>Resumo</h2>
+<p>O TypeScript não muda o comportamento do JavaScript que sai: ele apaga as anotações, rebaixa sintaxe
+conforme o <code>target</code> e, fora <code>enum</code>, <code>namespace</code> e campo de construtor,
+não acrescenta nada ao arquivo final. O que muda é quando o erro aparece. Os hábitos que mais rendem
+diagnóstico são os previsíveis: variável sem declaração, parâmetro sem tipo, acesso a algo que pode ser
+<code>null</code>, argumento com o tipo trocado. <code>JSON.parse</code> devolve <code>any</code> e é a
+armadilha número um: compila sempre e erra em execução, e a defesa é converter e validar na fronteira.
+<code>find</code>, <code>getElementById</code> e <code>Map.get</code> devolvem <code>undefined</code> e o
+compilador exige tratamento. Em classes, cuidado com o <code>this</code> e com a diferença entre
+<code>private</code> e <code>#</code>. Em módulos, escreva o caminho com <code>.js</code> e use
+<code>import type</code> para o que é só tipo. E migre em etapas: <code>allowJs</code>, um arquivo por vez,
+<code>noImplicitAny</code>, <code>--noEmit</code> no CI e <code>strict</code> por último.</p>
+
+<div class="pager"></div>
+</div>
+</main>
+</div>
+
+<script src="assets/site.js"></script>
+</body>
+</html>

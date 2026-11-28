@@ -1,0 +1,488 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Monorepo | Guia TypeScript</title>
+<meta name="description" content="Monorepo na loja da Ana: workspaces do npm, pacote de tipos compartilhado, tsconfig base, fronteira de unidade, typecheck por pacote e quando vale juntar tudo num repositório só.">
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="assets/style.css">
+<script>(function(){try{var t=localStorage.getItem("tema");if(t){document.documentElement.setAttribute("data-theme",t);}catch(e){}})();</script>
+</head>
+<body>
+<div class="layout">
+<nav class="sidebar" id="sidebar" aria-label="Tópicos"></nav>
+<main class="main">
+<div class="content">
+<div class="pager"></div>
+
+<h1><span class="hl">Monorepo</span></h1>
+<p class="intro">A loja da Ana cresceu e virou três projetos: o site da loja, o painel do balcão e o serviço de
+pedidos. Cada um tinha a sua cópia da função de desconto e do tipo <code>Pedido</code>, porque copiar era mais
+rápido que conversar. Na terça-feira o painel aplicou 15% de desconto e o site aplicou 10%, e o cliente viu dois
+preços diferentes no mesmo pedido. O <strong>monorepo</strong> é a resposta a esse tipo de problema: vários
+projetos num repositório só, com as peças compartilhadas em pastas que todo mundo importa, e uma única versão da
+verdade. Nesta aula a Ana monta esse repositório, aprende o que o TypeScript ganha e o que ele não resolve, e
+decide com critério se vale a pena.</p>
+
+<div class="note">
+<strong>Você vai aprender</strong>
+<ul>
+  <li>O que é um monorepo e o que ele não é.</li>
+  <li>Como funcionam os <em>workspaces</em> do npm: pastas, links e instalção única.</li>
+  <li>Como criar um pacote de tipos compartilhado e o que ele protege.</li>
+  <li>Por que um tipo compartilhado força unidade (reais contra centavos).</li>
+  <li>Como conferir tipos em cada pacote e em que ordem.</li>
+  <li>Por que typecheck depende de o pacote ter sido construído.</li>
+  <li>Quando juntar tudo num repositório só custa mais do que economiza.</li>
+</ul>
+</div>
+
+<h2>1. O código que virou três cópias</h2>
+<p>O problema da Ana não era técnico, foi de vizinhança. Quando o painel precisou calcular desconto, a pessoa
+que escreveu abriu o site, copiou a função e colou no painel. Funcionou. Seis meses depois, a regra mudou — o
+desconto passou a ser por categoria de produto — e só o site foi atualizado, porque ninguém lembrou que havia
+outra cópia. O painel continuou com a regra velha, e a divergência só apareceu num relatório de fechamento de
+caixa.</p>
+<p>Código duplicado em projetos separados não parece duplicado: parece conveniência. O sintoma sempre chega
+tarde, na forma de dois números que deveriam ser iguais e não são. A causa é simples de enunciar: a regra de
+negócio existia em dois lugares e nada obrigava os dois a concordarem. Tipo não resolve isso sozinho, mas ajuda
+muito quando a regra mora num pacote só e todo mundo importa de lá.</p>
+<p>Há três saídas clássicas para esse cenário. A primeira é publicar um pacote no registro e consumir por
+versão: funciona, exige versionamento e um ciclo de publicação para cada mudança. A segunda é continuar
+copiando e rezar. A terceira é o monorepo: os três projetos passam a morar no mesmo repositório, e o código
+compartilhado vira uma pasta que os três importam diretamente — sem publicar, sem versão nova, sem cópia.</p>
+<p>É importante separar duas ideias que costumam andar juntas mas não são a mesma. “Monorepo” é um repositório
+com vários projetos. “Monólito” é uma aplicação só, com tudo dentro. Um monorepo pode ser bem modular, com
+fronteiras claras e projetos pequenos; um monólito pode estar em três repositórios e continuar acoplado. O
+ganho do monorepo é de coordenação, não de arquitetura: mudar uma regra passa a ser uma alteração só, revisada
+e testada num lugar só.</p>
+
+<h2>2. As peças de um monorepo</h2>
+<p>Um monorepo bem arrumado tem poucas peças, e cada uma tem um papel. Os aplicativos ficam separados dos
+pacotes porque a diferença é de responsabilidade: aplicativo é o que roda, pacote é o que serve de base. A
+listagem abaixo é a que a Ana montou, e é um bom ponto de partida para qualquer projeto pequeno.</p>
+
+<dl class="anatomy">
+<dt>apps/loja</dt>
+<dd>O site que o cliente usa. Depende de <code>@loja/tipos</code> e <code>@loja/calculos</code>; nunca de
+outro aplicativo.</dd>
+<dt>apps/painel</dt>
+<dd>O sistema do balcão. Reaproveita as mesmas regras do site e acrescenta as telas de gestão.</dd>
+<dt>packages/tipos</dt>
+<dd>Os tipos compartilhados: <code>Pedido</code>, <code>ItemPedido</code>, <code>StatusDoPedido</code>.
+Quase sempre é um pacote só de declaração.</dd>
+<dt>packages/calculos</dt>
+<dd>As regras de negócio: total, desconto, frete. Depende de <code>@loja/tipos</code> e de nada mais.
+É o lugar onde a conta mora.</dd>
+<dt>package.json da raiz</dt>
+<dd>Declara os workspaces (<code>"workspaces": ["apps/*", "packages/*"]</code>) e tem os scripts que
+rodam em todos. É o arquivo que faz do repositório um monorepo.</dd>
+<dt>tsconfig.base.json</dt>
+<dd>As opções comuns: <code>strict</code>, <code>target</code>, <code>lib</code>. Cada pacote estende este
+arquivo e acrescenta o que é específico dele, como <code>DOM</code> no app do navegador.</dd>
+</dl>
+
+<p>Essa separação não é estética. Ela cria uma direção de dependência que o TypeScript pode verificar: os
+aplicativos podem importar pacotes, os pacotes não podem importar aplicativos, e pacote de tipos não deveria
+importar nada. Se você conseguir manter essa seta num sentido só, o acoplamento fica baixo mesmo com tudo no
+mesmo repositório.</p>
+<p>O nome do pacote importa mais do que parece. Usar o nome do pacote (<code>@loja/tipos</code>) em vez de
+caminho relativo (<code>../../packages/tipos</code>) deixa claro, em cada arquivo, quando você está atravessando
+uma fronteira. Caminho relativo atravessando pastas é o jeito mais rápido de criar um emaranhado que ninguém
+desata depois.</p>
+
+<h2>3. O workspace na prática</h2>
+<p>O npm tem suporte a vários pacotes num repositório desde a versão 7, e o mecanismo se chama
+<em>workspaces</em>. Você declara as pastas no <code>package.json</code> da raiz, roda <code>npm install</code>
+uma vez e o npm instala as dependências de todos, hoistando o que puder para <code>node_modules</code> da raiz e
+criando atalhos para os pacotes internos.</p>
+
+<pre class="term">ana@notebook:~/loja-repo$ cat package.json
+{
+  "name": "loja",
+  "private": true,
+  "workspaces": ["apps/*", "packages/*"],
+  "scripts": {
+    "typecheck": "npm run typecheck --workspaces --if-present"
+  }
+}
+
+ana@notebook:~/loja-repo$ npm install
+
+added 412 packages, and audited 413 packages in 6s
+
+ana@notebook:~/loja-repo$ ls -l node_modules/@loja
+lrwxrwxrwx 1 ana ana 24 tipo -> ../../packages/tipos
+lrwxrwxrwx 1 ana ana 26 calculos -> ../../packages/calculos</pre>
+
+<p>Leia o <code>ls</code> com atenção: os pacotes internos aparecem em <code>node_modules</code> como atalhos
+para as pastas do repositório. É isso que faz <code>import { Pedido } from '@loja/tipos'</code> funcionar sem
+publicar nada. O npm não copia; ele aponta. E como aponta para a pasta, qualquer alteração em
+<code>packages/tipos</code> é vista imediatamente pelo app — desde que o ponto de entrada do pacote aponte para
+o fonte, e não para um <code>dist</code> antigo.</p>
+<p>O <code>"private": true</code> na raiz não é detalhe: ele impede que alguém publique o repositório inteiro
+no registro por acidente. Cada pacote que deve ser publicado tem o seu próprio <code>package.json</code> sem
+essa marca, e o nome com escopo (<code>@loja/</code>) ajuda a organizar.</p>
+<p>Uma decisão que vale tomar cedo: apontar o ponto de entrada do pacote para o <code>src</code> ou para o
+<code>dist</code>. Apontar para o <code>src</code> faz o editor e o typecheck verem a mudança na hora, e é o que
+os projetos modernos fazem em desenvolvimento. Apontar para o <code>dist</code> é o que será publicado, e aí é
+preciso construir antes de conferir — origem do problema da seção 6. O caminho comum é ter os dois: o
+<code>package.json</code> do pacote aponta para o <code>dist</code>, e o tsconfig do app usa
+<code>paths</code> para o <code>src</code> enquanto você desenvolve.</p>
+
+<h2>4. Um tipo, três consumidores</h2>
+<p>O primeiro ganho visível do monorepo aparece no pacote de tipos. Quando existe uma definição só de
+<code>Pedido</code>, apertar essa definição faz o erro aparecer em todos os consumidores de uma vez — e é
+exatamente o que se quer. No projeto com três cópias, apertar o tipo em um lugar não muda nada nos outros, e a
+divergência continua.</p>
+<p>Na caixa abaixo, o status do pedido é <code>string</code>. Um erro de digitação — um espaço sobrando em
+<code>'pago '</code> — não gera diagnóstico nenhum e o programa segue comparando com <code>'pago'</code>, que
+nunca é igual. A missão pede que você troque o tipo por uma união de valores possíveis e mantenha o valor
+errado, para ver o compilador apontar o typo com a sugestão “Did you mean 'pago'?”.</p>
+
+<div class="tryts" data-goal="erro:TS2820;;texto:Did you mean">
+  <p class="try-task">O tipo compartilhado aceita qualquer texto no status, e um espaço sobrando passa batido.
+  Troque <code>status</code> por uma união de valores válidos e mantenha o valor atual, até o painel mostrar
+  <code>TS2820</code> com a sugestão do valor certo.</p>
+<pre class="ts">interface Pedido {
+  id: number;
+  status: string;
+}
+
+const pedido: Pedido = { id: 1, status: 'pago ' };
+
+console.log(pedido.status === 'pago');
+</pre>
+<pre class="out">
+diagnósticos
+  nenhum — compila sem erro
+js emitido
+  "use strict";
+  const pedido = { id: 1, status: 'pago ' };
+  console.log(pedido.status === 'pago');
+rodou
+  false
+</pre>
+<pre class="solucao">type StatusDoPedido = 'novo' | 'pago' | 'entregue';
+
+interface Pedido {
+  id: number;
+  status: StatusDoPedido;
+}
+
+const pedido: Pedido = { id: 1, status: 'pago ' };
+
+console.log(pedido.status === 'pago');
+</pre>
+</div>
+
+<p>O diagnóstico <code>TS2820</code> é uma variação de <code>TS2322</code> com sugestão: “Type '\"pago \"' is
+not assignable to type 'StatusDoPedido'. Did you mean '\"pago\"'?”. Ele só existe porque a união é pequena o
+bastante para o compilador comparar os literais. É um dos poucos casos em que o compilador adivinha a sua
+intenção, e vale aproveitar.</p>
+<p>O efeito no monorepo é o que faz a pena: o mesmo <code>StatusDoPedido</code> é usado pelo site, pelo painel
+e pelo serviço. Apertar a união num lugar faz os três passarem a rejeitar 'pago ' — e o time inteiro descobre
+o problema no mesmo dia, no build, e não no fechamento do caixa.</p>
+
+<h2>5. A fronteira que o tipo protege</h2>
+<p>O segundo ganho é mais sutil e mais valioso: tipo compartilhado força acordo de unidade. Quando cada projeto
+tem a sua definição de item de pedido, um usa preço em reais e o outro em centavos, e ninguém percebe até a
+conta sair errada por um fator de cem. Com uma definição só, o tipo diz a unidade no nome do campo e o
+compilador recusa o objeto que não bate.</p>
+<p>Na caixa abaixo, o pacote de tipos declara <code>ItemPedido</code> com <code>precoCentavos</code>, e o app
+ainda monta o objeto com <code>preco</code> em reais. O compilador responde <code>TS2741</code>, apontando que
+falta a propriedade obrigatória. A missão é converter na fronteira: o app pode ter preço em reais na tela, mas
+o que atravessa para o pacote comum é centavo inteiro.</p>
+
+<div class="tryts" data-goal="ok:;;rodou:3290">
+  <p class="try-task">O item do app usa <code>preco</code> em reais, e o tipo compartilhado exige
+  <code>precoCentavos</code>. Ajuste o objeto para a unidade do contrato, até a caixa compilar e imprimir
+  <code>3290</code>.</p>
+<pre class="ts">interface ItemPedido {
+  nome: string;
+  precoCentavos: number;
+}
+
+const item = { nome: 'Café', preco: 32.9 };
+
+const linha: ItemPedido = item;
+
+console.log(linha.precoCentavos);
+</pre>
+<pre class="out">
+diagnósticos
+  TS2741 · linha 8, coluna 7 · Property 'precoCentavos' is missing in type '{ nome: string; preco: number; }' but required in type 'ItemPedido'.
+js emitido
+  "use strict";
+  const item = { nome: 'Café', preco: 32.9 };
+  const linha = item;
+  console.log(linha.precoCentavos);
+rodou
+  (sem saída no console)
+</pre>
+<pre class="solucao">interface ItemPedido {
+  nome: string;
+  precoCentavos: number;
+}
+
+const item = { nome: 'Café', precoCentavos: 3290 };
+
+const linha: ItemPedido = item;
+
+console.log(linha.precoCentavos);
+</pre>
+</div>
+
+<p>O erro é chato e é bom que seja. Ele obriga a conversão a acontecer num lugar visível, em vez de o número
+certo aparecer por sorte. Numa loja, centavo inteiro é a escolha mais comum para dinheiro porque evita erro de
+ponto flutuante: <code>0.1 + 0.2</code> não é <code>0.3</code> em JavaScript, e num fechamento de caixa isso
+aparece.</p>
+<p>A conversão, no código real, vira uma função do pacote de cálculo — <code>paraCentavos(32.9)</code> devolve
+<code>3290</code> — e a formatação para a tela fica no app. Assim a regra de arredondamento mora num lugar só,
+e o app só decide onde mostrar.</p>
+
+<div class="cenario">
+<p class="cen-titulo">Um centavo de diferença no fechamento</p>
+<p>O site arredondava o total com <code>Math.round</code> e o painel truncava com <code>Math.floor</code>. Em
+pedido de R$ 44,10, o painel fechava R$ 44,09 e o relatório do dia nunca batia. Nenhuma das duas funções
+estava “errada”; o problema é que havia duas. Depois do monorepo, a conversão e o arredondamento passaram a
+morar em <code>@loja/calculos</code>, com teste sobre os centavos, e a diferença sumiu. Unidade compartilhada é
+o primeiro passo para número que bate.</p>
+</div>
+
+<h2>6. Conferir cada pacote, na ordem certa</h2>
+<p>Typecheck em monorepo tem uma pegadinha de ordem. Se o app importa <code>@loja/tipos</code> e o
+<code>package.json</code> do pacote aponta <code>types</code> para <code>dist/index.d.ts</code>, então conferir
+os tipos do app exige que o <code>dist</code> do pacote exista e esteja atualizado. Rodar o typecheck do app
+antes de construir o pacote dá erro de módulo não encontrado, ou pior, dá sucesso com tipos velhos.</p>
+<p>Duas estratégias resolvem. A primeira é apontar <code>paths</code> do tsconfig para o <code>src</code> dos
+pacotes internos: o editor e o typecheck leem o fonte, e a ordem deixa de importar. A segunda é construir antes
+de conferir, com um pipeline que sabe a ordem — o assunto da próxima aula, referências de projeto. As duas
+funcionam; misturar as duas sem critério é o que gera confusão.</p>
+<p>Os scripts ajudam a não esquecer. <code>npm run typecheck --workspaces --if-present</code> roda o script em
+cada pacote que o tiver, e o <code>--if-present</code> evita erro em pacote que não declara o script. Para CI,
+é comum rodar primeiro o build de todos e depois o typecheck de todos, ou usar ferramenta de pipeline que
+entende a dependência entre pacotes.</p>
+
+<div class="cenario">
+<p class="cen-titulo">O tipo novo não aparecia no app</p>
+<p>A Ana acrescentou <code>cupom</code> ao <code>Pedido</code> no pacote de tipos e foi direto para o app. O
+editor mostrou <code>TS2339</code>: “Property 'cupom' does not exist on type 'Pedido'”. O tipo novo estava
+escrito, salvo e commitado — mas o app lia o <code>.d.ts</code> antigo de <code>dist</code>, porque ninguém
+tinha reconstruído o pacote. Reconstruir <code>packages/tipos</code> resolveu na hora. O sintoma é sempre o
+mesmo: o código está certo e o tipo que chega é velho. Antes de duvidar do editor, olhe o horário do
+<code>dist</code>.</p>
+</div>
+
+<h2>7. O helper compartilhado que mentiu</h2>
+<p>Compartilhar código aumenta a responsabilidade de quem escreve o helper. Uma função que dois aplicativos
+usam precisa ser honesta sobre os casos de borda, porque o erro aparece nos dois. O caso clássico é a função que
+devolve o primeiro item de uma lista: se a lista estiver vazia, o valor é <code>undefined</code>, e o tipo
+<code>string</code> mente sobre isso.</p>
+<p>O <code>strict</code> do TypeScript não cobre esse caso por padrão. A opção que cobre é
+<code>noUncheckedIndexedAccess</code>, que nem sempre está ligada; sem ela, <code>lista[0]</code> é
+<code>string</code> para o compilador, mesmo que a lista esteja vazia. Numa função local o problema é pequeno;
+num pacote compartilhado, ele vira bug nos dois aplicativos ao mesmo tempo.</p>
+<p>A caixa abaixo mostra o estrago. O helper promete <code>string</code>, o app passa um array vazio e chama
+<code>toUpperCase</code> no <code>undefined</code>. A missão é corrigir o contrato: devolver
+<code>string | undefined</code> e tratar o caso no ponto de uso.</p>
+
+<div class="tryts" data-goal="rodou:NENHUM">
+  <p class="try-task">O helper <code>primeiro</code> promete uma string, mas devolve <code>undefined</code> com
+  lista vazia e o app estoura. Torne o retorno honesto e trate o caso vazio até o painel imprimir
+  <code>NENHUM</code>.</p>
+<pre class="ts">function primeiro(nomes: string[]): string {
+  return nomes[0];
+}
+
+const emPromocao: string[] = [];
+
+console.log(primeiro(emPromocao).toUpperCase());
+</pre>
+<pre class="out">
+diagnósticos
+  nenhum — compila sem erro
+js emitido
+  "use strict";
+  function primeiro(nomes) {
+      return nomes[0];
+  }
+  const emPromocao = [];
+  console.log(primeiro(emPromocao).toUpperCase());
+rodou
+  ⨯ Cannot read properties of undefined (reading 'toUpperCase')
+</pre>
+<pre class="solucao">function primeiro(nomes: string[]): string | undefined {
+  return nomes[0];
+}
+
+const emPromocao: string[] = [];
+const destaque = primeiro(emPromocao) ?? 'nenhum';
+
+console.log(destaque.toUpperCase());
+</pre>
+</div>
+
+<p>Repare que a correção tem duas partes: o tipo de retorno e o ponto de uso. Só mudar o tipo não compila,
+porque o <code>.toUpperCase()</code> passa a reclamar de possível <code>undefined</code> — e é exatamente esse
+o serviço que o compilador presta. Só mudar o ponto de uso não protege os outros consumidores. As duas juntas
+fazem o contrato ficar verdadeiro.</p>
+<p>Se o pacote tiver teste, esse é o caso que merece um: array com item, array vazio, e o que o app espera em
+cada situação. Helper compartilhado sem teste é aposta com dinheiro dos outros.</p>
+
+<h2>8. Rodar tarefas em ordem</h2>
+<p>Com cinco pacotes, alguém precisa saber que <code>calculos</code> depende de <code>tipos</code> e que os dois
+apps dependem dos dois. Rodar os scripts na ordem alfabética funciona por sorte até o dia em que não funciona.
+Existem duas famílias de solução: as ferramentas de workspace do próprio gerenciador de pacotes e os
+orquestradores de tarefa.</p>
+<p>Na primeira família, o pnpm tem filtros muito práticos: <code>pnpm --filter @loja/tipos build</code> roda o
+build de um pacote, e <code>pnpm --filter ...@loja/tipos build</code> roda o build dos dependentes dele. O npm
+tem <code>--workspaces</code> e o <code>--if-present</code>, menos expressivos, mas suficientes para projeto
+pequeno. Na segunda família estão o Turborepo e o Nx, que entendem o grafo de dependências, rodam tarefas em
+paralelo e guardam cache do resultado.</p>
+
+<pre class="term">ana@notebook:~/loja-repo$ pnpm --filter @loja/tipos build
+
+> @loja/tipos@1.0.0 build /home/ana/loja-repo/packages/tipos
+> tsc -p tsconfig.build.json
+
+ana@notebook:~/loja-repo$ pnpm -r typecheck
+
+@loja/tipos:typecheck: Done
+@loja/calculos:typecheck: Done
+@loja/loja:typecheck: Done
+@loja/painel:typecheck: Done</pre>
+
+<p>O <code>-r</code> significa “recursivo”: roda o script em todos os pacotes que o têm. É a versão pnpm do
+<code>--workspaces</code> do npm. O ponto importante não é o comando, é a ideia: as tarefas precisam de uma
+ordem derivada do grafo, e não de uma lista escrita à mão no README.</p>
+<p>Quando o repositório passar de uns dez pacotes, o cache compensa. O Turborepo guarda o resultado por hash de
+entrada e, no CI, só roda o que mudou — o que costuma cortar mais da metade do tempo. Antes disso, o custo de
+configurar e manter o pipeline é maior que o ganho; cinco pacotes compilam em segundos.</p>
+
+<div class="table-wrap">
+<table class="ref">
+<thead><tr><th>Comando</th><th>O que faz</th><th>Quando usar</th></tr></thead>
+<tbody>
+<tr><td><code>npm install</code></td><td>instala tudo e cria os atalhos dos workspaces</td><td>uma vez, na raiz</td></tr>
+<tr><td><code>npm run build --workspaces</code></td><td>roda o script em cada pacote</td><td>build simples, ordem alfabética</td></tr>
+<tr><td><code>npm run x --workspaces --if-present</code></td><td>ignora pacote sem o script</td><td>typecheck, lint, teste</td></tr>
+<tr><td><code>pnpm --filter @loja/tipos build</code></td><td>roda só num pacote</td><td>durante o desenvolvimento</td></tr>
+<tr><td><code>turbo run build</code></td><td>respeita o grafo e usa cache</td><td>repositório grande e CI</td></tr>
+</tbody>
+</table>
+</div>
+
+<h2>9. Quando um monorepo não vale a pena</h2>
+<p>Monorepo tem custo, e o custo principal é coordenação. Todo mundo passa a depender do mesmo histórico, do
+mesmo CI e das mesmas decisões de configuração. Um ajuste no tsconfig base afeta cinco projetos; um build
+quebrado bloqueia os cinco. Em time pequeno, com um produto só, isso é complexidade sem retorno.</p>
+<p>Também não vale a pena quando os projetos têm ciclos de vida independentes de verdade: um time que publica
+toda semana e outro que publica a cada trimestre, com regras e prazos próprios. Aí o repositório separado com
+pacote versionado é mais honesto, porque a fronteira fica no registro, com número de versão.</p>
+<p>O critério que a Ana usou cabe numa frase: se as peças mudam juntas com frequência, junto; se mudam
+separadas, separado. No caso dela, a regra de desconto muda junto com as três telas, então monorepo. Se um dia
+o serviço de pedidos for para outro time e outro ritmo, ele sai — e o pacote publicado mantém a ponte.</p>
+<p>Existe ainda um custo escondido: permissão e revisão. Num repositório só, qualquer pessoa com acesso pode
+mexer em qualquer pacote. Se você precisa de isolamento de acesso por projeto, monorepo não é a ferramenta —
+ou precisa de regra de revisão por pasta, o que é trabalho de processo, não de TypeScript.</p>
+
+<div class="cenario">
+<p class="cen-titulo">O CI ficou dez minutos mais lento</p>
+<p>Depois de juntar os três projetos, o CI da Ana passou a rodar tudo em todo commit: instalar, construir e
+testar cinco pacotes, mesmo quando a mudança era um texto no rodapé do site. Dez minutos de espera por
+alteração. A correção veio em duas partes: <code>--if-present</code> para não rodar script que não existe e um
+pipeline com cache que só executa o que mudou. Monorepo sem orquestração de tarefas cobra caro no CI.</p>
+</div>
+
+<h2>10. Erros comuns em monorepo</h2>
+<p>O primeiro é importar pacote interno por caminho relativo. Funciona até a pasta mudar de lugar, e aí quebra
+em vinte arquivos de uma vez; o nome do pacote é estável. O segundo é esquecer de construir o pacote antes de
+conferir o app, já tratado na seção 6 e sempre presente em repositório que aponta <code>types</code> para
+<code>dist</code>.</p>
+<p>O terceiro é duplicar dependência de terceiro por versão diferente em cada pacote: dois Reacts, dois
+formatadores, dois clientes HTTP. O sintoma é erro de identidade — <code>instanceof</code> que retorna
+<code>false</code> — e o conserto é alinhar a versão na raiz, usando <code>overrides</code> (npm) ou
+<code>resolutions</code> (yarn). O quarto é deixar o <code>tsconfig</code> base frouxo e cada pacote com
+regras próprias: aí o <code>strict</code> vale em um e não vale em outro, e o tipo compartilhado atravessa
+mundos diferentes.</p>
+<p>O quinto é publicar pacote interno sem querer. <code>"private": true</code> na raiz protege o repositório,
+não os pacotes; cada pacote que não deve ir ao registro precisa da própria marca. O sexto é confundir monorepo
+com “tudo dentro de um pacote”: se a fronteira não existe, o repositório só facilitou o acoplamento.</p>
+<p>Vale ter na cabeça o mapa entre sintoma e causa, porque em monorepo o erro costuma aparecer longe de onde
+foi criado — no app, e não no pacote que mudou.</p>
+
+<div class="table-wrap">
+<table class="ref">
+<thead><tr><th>Sintoma</th><th>Causa</th><th>Conserto</th></tr></thead>
+<tbody>
+<tr><td><code>TS2339</code> em campo novo</td><td><code>.d.ts</code> velho no <code>dist</code></td><td>construir o pacote ou apontar <code>paths</code> para o <code>src</code></td></tr>
+<tr><td>dois Reacts na árvore</td><td>versões diferentes por pacote</td><td>alinhar na raiz com <code>overrides</code></td></tr>
+<tr><td><code>Cannot find module '@loja/x'</code></td><td>falta <code>npm install</code> na raiz</td><td>instalar uma vez, na raiz</td></tr>
+<tr><td>regra diferente em dois apps</td><td>cópia local do helper</td><td>mover para <code>packages/</code> e importar</td></tr>
+</tbody>
+</table>
+</div>
+
+<h2>Resumo</h2>
+<p>Monorepo é um repositório com vários projetos, ligados por <em>workspaces</em>: o <code>npm install</code> na
+raiz instala tudo e cria atalhos em <code>node_modules</code> para os pacotes internos, o que faz
+<code>@loja/tipos</code> funcionar sem publicar nada. A arrumação típica separa <code>apps/</code> de
+<code>packages/</code>, com o <code>tsconfig.base.json</code> guardando o que é comum. O ganho maior é ter uma
+definição só de cada tipo: apertar uma união de status faz o erro aparecer em todos os consumidores no mesmo
+build, e declarar a unidade no nome do campo (<code>precoCentavos</code>) força a conversão a acontecer num
+lugar visível. Typecheck em monorepo depende de ordem: se o pacote publica <code>types</code> apontando para
+<code>dist</code>, o app só vê o tipo novo depois do build do pacote — e o sintoma é o <code>TS2339</code> de
+propriedade que existe no fonte e não no <code>.d.ts</code>. Rodar tarefas em ordem é trabalho de workspace
+(<code>--workspaces</code>, <code>--filter</code>) ou de orquestrador com cache, não de lista no README. E
+monorepo tem custo de coordenação: vale quando as peças mudam juntas com frequência, não quando o time e o
+ritmo são separados. Na próxima aula, a Ana liga os pacotes de um jeito que o TypeScript entende melhor do que
+pipeline de script: referências de projeto.</p>
+
+<div class="exercise">
+<p class="ex-titulo">Complete a configuração do monorepo</p>
+<div class="ex-code">// package.json da raiz
+{
+  "private": <input data-answer="true">,
+  "workspaces": ["apps/*", "<input data-answer="packages/*">"]
+}
+
+// importar o pacote interno pelo nome, não pelo caminho
+import { Pedido } from '<input data-answer="@loja/tipos">';
+
+// rodar o typecheck em todos os pacotes que o têm
+npm run typecheck --workspaces <input data-answer="--if-present"></div>
+<p class="ex-dica">Dica: a marca que impede publicar o repositório é booleana e vale <code>true</code>. A
+segunda lacuna é o padrão de pasta dos pacotes compartilhados. O import usa o nome com escopo do pacote. E a
+opção que ignora pacote sem o script tem “if-present” no nome.</p>
+</div>
+
+<div class="mc" data-answer="2"><p class="mc-q">1. O que o <code>npm install</code> na raiz faz com os pacotes
+internos?</p>
+<label><input type="radio" name="q1"> publica cada um no registro local do npm</label>
+<label><input type="radio" name="q1"> copia o <code>src</code> de cada um para dentro dos apps</label>
+<label><input type="radio" name="q1"> cria atalhos em <code>node_modules</code> apontando para as pastas</label>
+</div>
+
+<div class="mc" data-answer="3"><p class="mc-q">2. O app reclama que <code>cupom</code> não existe no
+<code>Pedido</code>, mas o campo está no pacote de tipos. O que provavelmente aconteceu?</p>
+<label><input type="radio" name="q2"> o TypeScript não suporta campo novo em pacote</label>
+<label><input type="radio" name="q2"> o pacote foi publicado no registro errado</label>
+<label><input type="radio" name="q2"> o app lê o <code>.d.ts</code> antigo do <code>dist</code> do pacote</label>
+</div>
+
+<div class="mc" data-answer="1"><p class="mc-q">3. Quando o monorepo costuma não valer a pena?</p>
+<label><input type="radio" name="q3"> quando as peças têm times e ritmos independentes e mudam separadas</label>
+<label><input type="radio" name="q3"> quando o projeto usa TypeScript em modo estrito</label>
+<label><input type="radio" name="q3"> quando o repositório passa de cem arquivos</label>
+</div>
+
+<div class="pager"></div>
+</div>
+</main>
+</div>
+
+<script src="assets/site.js"></script>
+</body>
+</html>

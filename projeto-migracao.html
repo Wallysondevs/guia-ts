@@ -1,0 +1,470 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Projeto: migrando a loja | Guia TypeScript</title>
+<meta name="description" content="Migração de uma loja em JavaScript para TypeScript sem parar o sistema: allowJs, checkJs, JSDoc, modo estrito aos poucos, dinheiro, datas e a rede de testes.">
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="assets/style.css">
+<script>(function(){try{var t=localStorage.getItem("tema");if(t)document.documentElement.setAttribute("data-theme",t);}catch(e){}})();</script>
+</head>
+<body>
+<div class="layout">
+<nav class="sidebar" id="sidebar" aria-label="Tópicos"></nav>
+<main class="main">
+<div class="content">
+<div class="pager"></div>
+
+<h1>Projeto: migrando a <span class="hl">loja</span></h1>
+<p class="intro">O sistema da Ana tem quatro anos, trinta e dois arquivos JavaScript e nenhum tipo. Ele vende
+todos os dias, então a migração não pode ser um fim de semana de coragem: tem de acontecer com a loja aberta,
+um arquivo por vez, sem quebrar o caixa. Nesta aula ela faz o que dá certo nesse cenário — começa lendo o
+código como ele está com <code>allowJs</code> e <code>checkJs</code>, usa JSDoc como degrau intermediário,
+renomeia arquivo por arquivo e liga o modo estrito em ordem, começando por <code>strictNullChecks</code>. O
+dinheiro e as datas, que são os dois pontos de dor de qualquer migração, ganham seção própria. As caixas rodam
+no compilador de verdade e mostram os erros que a Ana viu na tela.</p>
+
+<div class="note">
+<strong>Você vai aprender</strong>
+<ul>
+  <li>Como conferir JavaScript puro com o <code>tsc</code> sem converter nada ainda.</li>
+  <li>O que <code>allowJs</code>, <code>checkJs</code> e <code>noEmit</code> fazem num projeto legado.</li>
+  <li>JSDoc como ponte: <code>@param</code>, <code>@returns</code> e <code>@typedef</code>.</li>
+  <li>A ordem segura para ligar as opções do modo estrito.</li>
+  <li>Como tratar dinheiro vindo de JSON e datas guardadas como texto.</li>
+  <li>O que fazer com biblioteca que não tem pacote de tipos.</li>
+</ul>
+</div>
+
+<h2>1. O inventário antes da primeira linha</h2>
+<p>Migração começa com contagem, não com código. A Ana rodou um comando para saber com o que estava lidando, e
+o resultado mudou o plano dela: trinta e dois arquivos, dos quais oito concentravam quase todo o dinheiro.
+Nesses oito, a regra passou a ser conversão com teste; nos outros, dava para ir mais rápido.</p>
+<p>O inventário tem quatro colunas úteis: quantas linhas, quantas dependências externas o arquivo usa, se ele
+roda no navegador ou no servidor, e quantos outros arquivos dependem dele. Arquivo muito usado é arquivo que
+precisa ser migrado primeiro — não porque seja mais fácil, mas porque é o que mais ganha com tipo e o que mais
+impede o resto de avançar. Arquivo com biblioteca sem tipos vai para o fim, porque o retorno é menor.</p>
+<p>Vale também decidir o que <em>não</em> vai migrar. Um script de importação que roda uma vez por mês, tem
+vinte linhas e nunca deu problema pode ficar em JavaScript para sempre. Migração não é penitência: é alocação de
+esforço. O time da Ana escolheu deixar dois scripts de planilha como estão e concentrar o trabalho no fluxo de
+venda.</p>
+
+<div class="table-wrap">
+<table class="ref">
+<thead><tr><th>Arquivo</th><th>Linhas</th><th>Situação</th><th>Ordem</th></tr></thead>
+<tbody>
+<tr><td><code>caixa/centavos.js</code></td><td>34</td><td>função pura, sem DOM</td><td>1º</td></tr>
+<tr><td><code>nota/imprimir.js</code></td><td>210</td><td>DOM e formatação de preço</td><td>2º</td></tr>
+<tr><td><code>relatorio/vendas.js</code></td><td>480</td><td>datas e somas, muito usado</td><td>3º</td></tr>
+<tr><td><code>importar/planilha.js</code></td><td>90</td><td>roda uma vez por mês</td><td>não migra</td></tr>
+<tr><td><code>legado/jquery.js</code></td><td>620</td><td>biblioteca sem tipos</td><td>último</td></tr>
+</tbody>
+</table>
+</div>
+
+<pre class="term">$ cd /home/ana/loja &amp;&amp; find src -name "*.js" | wc -l
+32
+
+$ cd /home/ana/loja &amp;&amp; wc -l src/caixa/*.js src/nota/*.js src/relatorio/*.js | tail -1
+  2841 total
+
+$ cd /home/ana/loja &amp;&amp; grep -rl "R\$" src --include=*.js | wc -l
+8
+</pre>
+
+<h2>2. O primeiro degrau: ler o JavaScript como ele está</h2>
+<p>Nada de renomear arquivo no primeiro dia. O <code>tsc</code> consegue ler <code>.js</code> e apontar
+problemas, e isso dá um mapa do terreno sem tocar em uma linha de código. Duas opções fazem esse trabalho:
+<code>allowJs</code> deixa o compilador aceitar arquivos <code>.js</code> no programa, e <code>checkJs</code>
+manda conferir o que ele leria de qualquer jeito.</p>
+<p>Com <code>checkJs</code> ligado, o editor passa a mostrar erro em JavaScript. É estranho no começo — arquivos
+que «funcionavam» ficam cheios de rabisco vermelho —, mas é exatamente o diagnóstico que se quer: o que o
+compilador consegue ver sem nenhum tipo declarado é o que está errado de forma objetiva. E como nesse modo o
+<code>tsc</code> ainda não escreve nada (<code>noEmit: true</code>), o risco é zero.</p>
+<p>Existe também a versão arquivo por arquivo: colocar <code>// @ts-check</code> na primeira linha de um
+<code>.js</code> faz o compilador conferir só aquele. É útil para escolher onde começar sem assustar o time com
+mil erros de uma vez — um arquivo conferido por semana é progresso visível, e ninguém precisa desligar o
+recurso por causa do volume.</p>
+
+<div class="tryts" data-goal="rodou:total 32.9">
+  <p class="try-task">O JSON traz o preço como texto e o tipo anotado é <code>number</code>: o compilador aceita,
+  porque <code>JSON.parse</code> devolve <code>any</code>, e o programa concatena. Converta na fronteira com
+  <code>Number</code> até o painel imprimir <code>total 32.9</code>.</p>
+<pre class="ts">type Item = { nome: string; preco: number };
+
+const bruto = '[{"nome":"Café","preco":"32.9"}]';
+const itens: Item[] = JSON.parse(bruto);
+
+const total = itens.reduce((soma, item) =&gt; soma + item.preco, 0);
+
+console.log('total', total);
+</pre>
+<pre class="out">
+diagnósticos
+  nenhum — compila sem erro
+js emitido
+  "use strict";
+  const bruto = '[{"nome":"Café","preco":"32.9"}]';
+  const itens = JSON.parse(bruto);
+  const total = itens.reduce((soma, item) =&gt; soma + item.preco, 0);
+  console.log('total', total);
+rodou
+  total 032.9
+</pre>
+<pre class="solucao">type Item = { nome: string; preco: number };
+type ItemBruto = { nome: string; preco: string };
+
+const bruto = '[{"nome":"Café","preco":"32.9"}]';
+const itens: Item[] = (JSON.parse(bruto) as ItemBruto[]).map((item) =&gt; ({
+  nome: item.nome,
+  preco: Number(item.preco),
+}));
+
+const total = itens.reduce((soma, item) =&gt; soma + item.preco, 0);
+
+console.log('total', total);
+</pre>
+</div>
+
+<p>Este é o erro mais instrutivo da migração inteira, e ele ensina duas coisas. A primeira é que
+<code>checkJs</code> e tipos não salvam ninguém de <code>any</code>: <code>JSON.parse</code> devolve
+<code>any</code>, <code>any</code> é atribuível a <code>Item[]</code>, e o compilador acredita. A segunda é que
+o bug não aparece como erro — aparece como <code>032.9</code> na nota. Por isso a conversão na fronteira entra
+no mesmo pull request em que o arquivo passa a ser conferido, e não «numa próxima etapa».</p>
+
+<h2>3. JSDoc como degrau intermediário</h2>
+<p>Entre o JavaScript sem tipo e o TypeScript completo existe um degrau que muita gente pula: JSDoc. Uma
+anotação <code>/** @param {number} valor */</code> em cima de um <code>.js</code> faz o compilador tratar
+aquele parâmetro como número, com todas as consequências. Sem mudar extensão, sem build novo, sem discussão de
+time — e com o ganho de tipo já disponível no editor.</p>
+<p>JSDoc serve especialmente para código antigo que ninguém quer reescrever. Um arquivo de 600 linhas com
+jQuery pode ganhar <code>@typedef</code> para descrever o objeto do pedido e, a partir daí, todo uso de
+<code>pedido.total</code> fica conferido. A sintaxe é chata de digitar e o resultado é o mesmo que uma
+interface — a diferença é que você não precisa mexer na estrutura do arquivo.</p>
+<p>O limite é claro: JSDoc é mais verboso, não permite genérico com a mesma clareza e não deixa você usar
+<code>enum</code>, <code>namespace</code> ou assinatura de índice avançada. Ele é ponte, não destino. Na
+migração da Ana, cada arquivo ficou em JSDoc por uma ou duas semanas e depois virou <code>.ts</code> — sem
+pressa, mas sem parar no meio do caminho.</p>
+
+<dl class="anatomy">
+<dt>// @ts-check</dt>
+<dd>A primeira linha do <code>.js</code>. Liga a conferência só naquele arquivo, sem mexer no
+<code>tsconfig.json</code> e sem afetar o resto do projeto.</dd>
+<dt>@param {number} valor</dt>
+<dd>O tipo do parâmetro. Aceita união (<code>{number | null}</code>), literal e o nome de um
+<code>@typedef</code> declarado no mesmo arquivo.</dd>
+<dt>@returns {string}</dt>
+<dd>O tipo de retorno. Sem ele, o retorno é inferido do corpo — e no código legado o corpo costuma devolver
+coisas diferentes em caminhos diferentes.</dd>
+<dt>@typedef {Object} Pedido</dt>
+<dd>Cria um tipo nomeado a partir de propriedades listadas com <code>@property</code>. É o jeito de descrever
+objeto no JavaScript sem escrever interface.</dd>
+<dt>/// &lt;reference path="tipos.d.ts" /&gt;</dt>
+<dd>Diretiva de arquivo para carregar declarações escritas à mão. Cuidado: ela é antiga e não combina bem com
+módulo; prefira <code>declare module</code> no <code>.d.ts</code> do projeto.</dd>
+</dl>
+
+<h2>4. De <code>.js</code> para <code>.ts</code>, arquivo por arquivo</h2>
+<p>Renomear é fácil; renomear com segurança exige ordem. O procedimento que funcionou na loja foi sempre o
+mesmo: escolher um arquivo, renomear, corrigir os erros que aparecem, rodar os testes, comitar. Um arquivo por
+commit, sem misturar. Quando o build quebra, o culpado está a uma revisão de distância — o que não acontece no
+commit que renomeia trinta arquivos de uma vez.</p>
+<p>O primeiro arquivo deve ser um que só tenha tipos e funções puras: nenhum DOM, nenhuma chamada de rede,
+nenhuma dependência. Um <code>centavos.ts</code> de trinta linhas é o começo ideal. Ele não pode quebrar nada, e
+o time vê o ganho na hora, porque a função passa a recusar texto.</p>
+<p>Arquivos com DOM vêm depois e trazem um custo extra: <code>document.querySelector</code> devolve
+<code>Element | null</code> e devolve <code>Element</code>, não <code>HTMLInputElement</code>. Você vai
+escrever <code>const campo = document.querySelector&lt;HTMLInputElement&gt;('#preco')</code> e conferir o
+<code>null</code>. É chato uma vez e paga para sempre.</p>
+
+<pre class="term">$ cd /home/ana/loja &amp;&amp; mv src/caixa/centavos.js src/caixa/centavos.ts
+$ npx tsc --noEmit
+
+src/caixa/centavos.ts:3:30 - error TS7006: Parameter 'valor' implicitly has an 'any' type.
+
+3 export function paraCentavos(valor) {
+                                ~~~~~
+Found 1 error.
+</pre>
+
+<p>Um erro, um parágrafo de conserto, um commit. É esse tamanho de passo que permite migrar em dia útil, com a
+loja vendendo. Quando o arquivo passa a compilar, o próximo começa — e o histórico do repositório conta a
+história da migração, o que ajuda muito quem entra no time depois.</p>
+
+<div class="cenario">
+<p class="cen-titulo">O commit que renomeou trinta arquivos</p>
+<p>Um sábado, o time resolveu «acabar logo»: <code>for f in *.js; do mv "$f" "${f%.js}.ts"; done</code> e um
+<code>git commit</code>. O build quebrou com 412 erros, ninguém sabia por onde começar e o deploy da segunda
+ficou travado. Na terça desfizeram o commit. A lição ficou registrada no README: um arquivo por vez, com teste
+verde entre um e outro — e nunca renomear arquivo em sexta-feira à noite.</p>
+</div>
+
+<h2>5. Ligar o modo estrito em ordem</h2>
+<p>O <code>strict: true</code> do <code>tsconfig.json</code> não é uma opção: é um pacote de umas oito, e cada
+uma liga uma conferência diferente. Ligar todas de uma vez num projeto legado é o caminho mais curto para
+desistir. A ordem que a Ana usou, e que este guia recomenda, começa pela que mais pega bug real:
+<code>strictNullChecks</code>.</p>
+<p>Com <code>strictNullChecks</code>, <code>null</code> e <code>undefined</code> deixam de ser atribuíveis a
+todo mundo. É a opção que expõe «esse campo pode não existir e você está lendo direto». Do lado dela vêm
+<code>strictFunctionTypes</code> e <code>strictBindCallApply</code>, que raramente dão trabalho.
+<code>noImplicitAny</code> vem depois, e é a que mais linhas mexe — cada parâmetro sem anotação vira erro, e
+cada erro é uma decisão de tipo que ninguém tomou ainda.</p>
+<p>Uma opção por vez, um pull request por opção, build verde no fim de cada um. Em seis semanas a loja chegou
+em <code>strict: true</code> com histórico limpo, e — detalhe importante — sem nenhum arquivo com
+<code>// @ts-nocheck</code> esquecido no topo.</p>
+
+<div class="tryts" data-goal="ok:;;rodou:SEM TELEFONE">
+  <p class="try-task">Com <code>strictNullChecks</code> ligado, o telefone opcional do cliente pode não existir
+  e o código lê <code>.toUpperCase()</code> direto. Trate o <code>undefined</code> com <code>??</code> até o
+  painel imprimir <code>SEM TELEFONE</code>.</p>
+<pre class="ts">type Cliente = { nome: string; telefone?: string };
+
+const cliente: Cliente = { nome: 'Maria' };
+
+console.log(cliente.telefone.toUpperCase());
+</pre>
+<pre class="out">
+diagnósticos
+  TS18048 · linha 5, coluna 13 · 'cliente.telefone' is possibly 'undefined'.
+js emitido
+  "use strict";
+  const cliente = { nome: 'Maria' };
+  console.log(cliente.telefone.toUpperCase());
+rodou
+  ⨯ Cannot read properties of undefined (reading 'toUpperCase')
+</pre>
+<pre class="solucao">type Cliente = { nome: string; telefone?: string };
+
+const cliente: Cliente = { nome: 'Maria' };
+
+console.log((cliente.telefone ?? 'sem telefone').toUpperCase());
+</pre>
+</div>
+
+<p><code>TS18048</code> é «possivelmente indefinido» e é o diagnóstico mais frequente de qualquer migração.
+A boa notícia é que ele quase sempre tem conserto de uma linha e a decisão é sempre a mesma pergunta: se o valor
+não veio, o que o programa deve fazer? Pular o cliente, mostrar «sem telefone», usar um padrão da loja. O que
+não pode é ler direto e deixar o <code>undefined</code> explodir na tela do caixa.</p>
+
+<div class="table-wrap">
+<table class="ref">
+<thead><tr><th>Opção do <code>tsconfig.json</code></th><th>O que ela liga</th><th>Quando ligar na migração</th></tr></thead>
+<tbody>
+<tr><td><code>allowJs</code></td><td>aceita <code>.js</code> junto com <code>.ts</code></td><td>primeiro dia</td></tr>
+<tr><td><code>checkJs</code></td><td>confere os <code>.js</code> também</td><td>depois do inventário</td></tr>
+<tr><td><code>noEmit</code></td><td>não escreve arquivo, só confere</td><td>enquanto o build for por fora</td></tr>
+<tr><td><code>strictNullChecks</code></td><td><code>null</code> deixa de valer como tudo</td><td>primeira opção estrita</td></tr>
+<tr><td><code>noImplicitAny</code></td><td>exige anotação em todo parâmetro</td><td>por último, arquivo por arquivo</td></tr>
+<tr><td><code>noUncheckedIndexedAccess</code></td><td>índice de lista devolve <code>T | undefined</code></td><td>só em projeto já estável</td></tr>
+</tbody>
+</table>
+</div>
+
+<h2>6. Dinheiro, datas e o <code>localStorage</code></h2>
+<p>Os três pontos de dor da migração da loja têm a mesma raiz: dado que vem de fora e chega sem tipo. Dinheiro
+chega como texto de JSON, de planilha e de formulário; datas chegam como texto ISO, como
+<code>"01/03/2024"</code> e como número de milissegundos, dependendo de quem gravou; e o
+<code>localStorage</code> devolve <code>string | null</code>, sempre, mesmo quando o que foi guardado era um
+objeto.</p>
+<p>A regra que resolve os três é a mesma: converter na borda, com o tipo declarado na função que converte. Uma
+função <code>paraReais(texto: string): number</code> e outra <code>paraData(iso: string): Date</code> ficam num
+arquivo <code>conversoes.ts</code> com teste, e o resto do programa só chama essas funções. Quando aparece um
+formato novo — planilha com vírgula, data com fuso —, o conserto é num lugar só.</p>
+<p>Datas merecem um cuidado extra: o tipo <code>Date</code> do JavaScript é um instante, não uma data de
+calendário. <code>new Date('2024-03-01')</code> é meia-noite UTC, e em São Paulo isso é nove da noite do dia
+anterior. Em cálculo de atraso, essa diferença de horas vira um dia inteiro de multa errada. Guardar como texto
+ISO e converter só na hora de comparar é o que mantém o resultado previsível.</p>
+
+<dl class="anatomy">
+<dt>paraReais(texto: string): number</dt>
+<dd>A conversão de dinheiro. Troca vírgula por ponto, chama <code>Number</code> e recusa o que não for finito.
+Uma função, um teste, um lugar para consertar formato novo.</dd>
+<dt>paraData(iso: string): Date</dt>
+<dd>A conversão de data a partir do texto ISO que o banco guarda. Nada de <code>split('/')</code> espalhado
+pelo código.</dd>
+<dt>lerCarrinho(texto: string | null): Item[]</dt>
+<dd>A leitura do <code>localStorage</code>: confere o nulo, faz <code>JSON.parse</code> e valida o resultado
+com guarda antes de devolver a lista.</dd>
+<dt>Item</dt>
+<dd>O tipo do domínio da loja — <code>nome</code>, <code>preco</code> e <code>quantidade</code> —, usado por
+todas as funções de conversão. É o alvo de todo dado que entra.</dd>
+</dl>
+
+<div class="tryts" data-goal="ok:;;rodou:3">
+  <p class="try-task">A data do pagamento veio do banco como texto e o código chama <code>.getTime()</code>
+  nela. Converta com <code>new Date(...)</code> até o painel calcular <code>3</code> dias de atraso.</p>
+<pre class="ts">type Pedido = { id: number; pagoEm: string };
+
+function diasAtraso(pedido: Pedido, hoje: Date): number {
+  const diff = hoje.getTime() - pedido.pagoEm.getTime();
+  return Math.floor(diff / 86400000);
+}
+
+const pedido: Pedido = { id: 901, pagoEm: '2024-03-01' };
+
+console.log(diasAtraso(pedido, new Date('2024-03-04')));
+</pre>
+<pre class="out">
+diagnósticos
+  TS2339 · linha 4, coluna 47 · Property 'getTime' does not exist on type 'string'.
+js emitido
+  "use strict";
+  function diasAtraso(pedido, hoje) {
+      const diff = hoje.getTime() - pedido.pagoEm.getTime();
+      return Math.floor(diff / 86400000);
+  }
+  const pedido = { id: 901, pagoEm: '2024-03-01' };
+  console.log(diasAtraso(pedido, new Date('2024-03-04')));
+rodou
+  ⨯ pedido.pagoEm.getTime is not a function
+</pre>
+<pre class="solucao">type Pedido = { id: number; pagoEm: string };
+
+function diasAtraso(pedido: Pedido, hoje: Date): number {
+  const diff = hoje.getTime() - new Date(pedido.pagoEm).getTime();
+  return Math.floor(diff / 86400000);
+}
+
+const pedido: Pedido = { id: 901, pagoEm: '2024-03-01' };
+
+console.log(diasAtraso(pedido, new Date('2024-03-04')));
+</pre>
+</div>
+
+<p>Anotar <code>pagoEm: string</code> é o que torna o erro possível. Se o campo tivesse ficado com
+<code>any</code> — como estava no JavaScript antigo —, o código compilaria e o erro só apareceria no cálculo, já
+em produção. Esse é o valor prático de uma anotação honesta: ela não impede o dado de estar no formato errado,
+mas impede que o formato errado passe despercebido.</p>
+
+<div class="cenario">
+<p class="cen-titulo">O carrinho que voltou do <code>localStorage</code> como texto</p>
+<p>O código antigo fazia <code>localStorage.setItem('carrinho', JSON.stringify(itens))</code> e depois
+<code>const itens = localStorage.getItem('carrinho')</code>, usando o resultado direto como lista. Em
+JavaScript, <code>itens.length</code> funcionava por acidente (o tamanho do texto) e o primeiro
+<code>itens.map</code> estourava. Na migração, o retorno virou <code>string | null</code> e o conserto ficou
+óbvio: ler, conferir nulo, fazer <code>JSON.parse</code> e validar com guarda antes de usar.</p>
+</div>
+
+<h2>7. Biblioteca sem tipos</h2>
+<p>Toda migração esbarra numa dependência que não tem declaração. O primeiro lugar a procurar é o pacote
+<code>@types/nome-da-biblioteca</code> no npm — muita biblioteca publica os tipos separados do código. Se
+existir, instalar como dependência de desenvolvimento resolve; o <code>tsc</code> passa a achar as declarações
+sozinho.</p>
+<p>Se não existir, a saída é escrever um <code>.d.ts</code> mínimo com <code>declare module</code>. Você não
+precisa descrever a biblioteca inteira: descreva a parte que a loja usa. Três funções declaradas valem mais que
+nenhuma, e o resto fica como <code>any</code> explícito, dentro de um arquivo que qualquer pessoa pode abrir e
+melhorar depois.</p>
+<p>O último recurso é <code>// @ts-ignore</code>, e ele tem regra: só com um comentário na linha de cima
+explicando por quê, e nunca em arquivo novo. Ignorar sem explicar é a forma mais rápida de a migração virar
+teatro — o build fica verde e a dívida fica escondida.</p>
+
+<h2>8. Os erros comuns de quem migra</h2>
+<p>O primeiro é o <code>any</code> em massa para fazer o build parar de reclamar. Compila, e o projeto perde
+exatamente o benefício que foi buscar. Se o prazo aperta, prefira <code>unknown</code> com guarda na borda a
+<code>any</code> em todo lugar — <code>unknown</code> pelo menos obriga a conferir antes de usar.</p>
+<p>O segundo é o <code>as</code> como solução. Converter tipo de objeto que você mesmo acabou de criar é
+desnecessário; converter objeto que veio de fora é mentira. O terceiro é o <code>!</code> (não nulo) em tudo
+que reclama de <code>undefined</code>. Ele cala o compilador e mantém o erro, só que mais tarde e com stack
+trace pior.</p>
+<p>O quarto é misturar migração com refatoração. Renomear arquivo e mudar a estrutura da função no mesmo commit
+deixa a revisão impossível e o culpado indeterminado. Um commit para a extensão, outro para a correção de
+tipos, outro para a melhoria que você já queria fazer.</p>
+
+<div class="table-wrap">
+<table class="ref">
+<thead><tr><th>Erro comum</th><th>O que aparece</th><th>O que fazer</th></tr></thead>
+<tbody>
+<tr><td><code>any</code> em massa</td><td>build verde, bugs iguais</td><td><code>unknown</code> e guarda na borda</td></tr>
+<tr><td><code>as</code> para calar erro</td><td>compila e quebra ao usar</td><td>converter o dado de verdade</td></tr>
+<tr><td><code>!</code> em todo <code>undefined</code></td><td>erro adiado para produção</td><td><code>??</code> com padrão explícito</td></tr>
+<tr><td>renomear tudo de uma vez</td><td>centenas de erros sem prioridade</td><td>um arquivo por commit</td></tr>
+<tr><td>migrar e refatorar junto</td><td>revisão impossível</td><td>commits separados</td></tr>
+</tbody>
+</table>
+</div>
+
+<h2>9. A rede de segurança: teste, build e integração</h2>
+<p>Migração sem teste é aposta. O mínimo viável é um teste por função de conversão (dinheiro, data, centavos) e
+um teste de fumaça que abre a tela principal e confere que o total aparece. Não precisa de framework elaborado:
+o <code>node --test</code> que já vem no Node resolve, e não acrescenta dependência ao projeto.</p>
+<p>O build é a segunda rede. Rodar <code>tsc --noEmit</code> no pipeline, antes do empacotamento, garante que
+nenhum pull request entre com tipo errado. Se o projeto ainda emite JavaScript com o <code>tsc</code>, use
+<code>noEmitOnError</code> para não gravar arquivo quando houver diagnóstico — assim o deploy para em vez de
+publicar código suspeito.</p>
+<p>A terceira rede é cultural: a regra de que todo arquivo novo nasce <code>.ts</code>. Sem isso, a migração
+nunca termina — cada semana entra um <code>.js</code> novo e o número final volta a subir. Na loja da Ana, essa
+regra entrou no checklist do pull request, ao lado de «tem teste» e «sem <code>@ts-ignore</code> novo».</p>
+
+<pre class="term">$ cd /home/ana/loja &amp;&amp; npm run build
+
+&gt; tsc --noEmit &amp;&amp; node --test
+
+ok 1 - centavos: converte 32.9
+ok 2 - centavos: recusa texto
+ok 3 - datas: converte ISO
+ok 4 - tela: mostra o total do carrinho
+
+src/relatorio/vendas.ts:22:18 - error TS18048: 'periodo.fim' is possibly 'undefined'.
+Found 1 error.
+</pre>
+
+<p>Repare na ordem: os testes passaram e o build falhou depois. Isso é normal quando o <code>tsc</code> roda em
+segundo lugar; o importante é que o processo termina com código de saída diferente de zero e o pull request não
+entra. O erro aponta exatamente o campo que o JavaScript antigo lia sem conferir — e que agora, com
+<code>strictNullChecks</code>, não passa mais.</p>
+
+<div class="exercise">
+<p class="ex-titulo">Complete a conversão da fronteira</p>
+<div class="ex-code">type ItemBruto = { nome: string; preco: <input data-answer="string"> };
+type Item = { nome: string; preco: <input data-answer="number"> };
+
+function paraData(iso: string): <input data-answer="Date"> {
+  return new Date(iso);
+}
+
+type Cliente = { nome: string; telefone<input data-answer="?">: string };</div>
+<p class="ex-dica">Dica: na borda, tudo é texto — o JSON antigo guardou o preço como <code>string</code>. Dentro
+do programa, preço é <code>number</code>, porque é número que soma. A data volta como <code>Date</code>, e o
+telefone é opcional justamente para o compilador cobrar o tratamento do <code>undefined</code>.</p>
+</div>
+
+<div class="mc" data-answer="3"><p class="mc-q">1. O que <code>checkJs</code> faz num projeto legado?</p>
+<label><input type="radio" name="q1"> converte os arquivos <code>.js</code> em <code>.ts</code></label>
+<label><input type="radio" name="q1"> impede que arquivos <code>.js</code> sejam executados</label>
+<label><input type="radio" name="q1"> confere os <code>.js</code> e mostra os erros no editor</label>
+</div>
+<div class="mc" data-answer="1"><p class="mc-q">2. Qual opção estrita vale ligar primeiro na migração?</p>
+<label><input type="radio" name="q2"> <code>strictNullChecks</code>, que expõe leitura de valor ausente</label>
+<label><input type="radio" name="q2"> <code>noImplicitAny</code>, que mexe em todas as funções</label>
+<label><input type="radio" name="q2"> <code>noUncheckedIndexedAccess</code>, que vale para listas</label>
+</div>
+<div class="mc" data-answer="2"><p class="mc-q">3. Por que o <code>JSON.parse</code> não protege o preço que
+veio como texto?</p>
+<label><input type="radio" name="q3"> porque ele recusa JSON inválido e para o programa</label>
+<label><input type="radio" name="q3"> porque devolve <code>any</code> e o tipo anotado não é conferido</label>
+<label><input type="radio" name="q3"> porque converte todo número em texto automaticamente</label>
+</div>
+
+<h2>Resumo</h2>
+<p>Migrar a loja é um projeto de paciência com método. Começa com inventário: quantos arquivos, quais concentram
+dinheiro, quais ninguém usa. Depois vem o degrau que não muda nada — <code>allowJs</code>,
+<code>checkJs</code> e <code>noEmit</code> —, que já mostra os erros objetivos do código antigo. JSDoc
+(<code>@param</code>, <code>@returns</code>, <code>@typedef</code>) serve de ponte para os arquivos que não
+podem ser reescritos ainda. A conversão para <code>.ts</code> vai um arquivo por commit, sempre com teste verde
+entre um e outro, e a ordem importa: primeiro funções puras, depois DOM, por último quem depende de biblioteca
+sem tipos. O modo estrito liga em sequência, começando por <code>strictNullChecks</code> — o
+<code>TS18048</code> vira rotina e cada um é uma decisão de produto: o que fazer quando o valor não veio. As
+três fronteiras (dinheiro, datas e <code>localStorage</code>) ganham funções de conversão com teste, e o
+<code>JSON.parse</code> nunca é confiado sem <code>Number</code> ou guarda. Por fim, as redes de segurança:
+teste, <code>tsc --noEmit</code> no pipeline e a regra de que arquivo novo nasce <code>.ts</code>. Na última
+página deste nível, a biblioteca fica pronta para o mundo: publicação no npm.</p>
+
+<div class="pager"></div>
+</div>
+</main>
+</div>
+
+<script src="assets/site.js"></script>
+</body>
+</html>

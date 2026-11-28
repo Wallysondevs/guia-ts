@@ -1,0 +1,426 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>TS2345: argumento inválido | Guia TypeScript</title>
+<meta name="description" content="TS2345 no TypeScript: por que o argumento não serve ao parâmetro, onde a mensagem aponta, o conserto com conversão, callbacks e como ler a frase comprida.">
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="assets/style.css">
+<script>(function(){try{var t=localStorage.getItem("tema");if(t)document.documentElement.setAttribute("data-theme",t);}catch(e){}})();</script>
+</head>
+<body>
+<div class="layout">
+<nav class="sidebar" id="sidebar" aria-label="Tópicos"></nav>
+<main class="main">
+<div class="content">
+<div class="pager"></div>
+
+<h1>TS2345: <span class="hl">argumento</span> inválido</h1>
+<p class="intro">A loja da Ana ganhou um relatório: toda noite o programa soma as vendas e imprime o total
+do dia. Numa quinta, a Ana resolveu puxar o número de um campo de texto e o terminal respondeu
+<code>TS2345 · Argument of type 'string' is not assignable to parameter of type 'number'</code>. O erro não
+está na função que soma — ela está certa desde o primeiro dia. Está na <em>chamada</em>: o valor que ela
+entregou na hora de pedir a conta não serve para aquele lugar. Esta aula é sobre esse erro de porta de
+entrada, o segundo mais comum do compilador, e sobre a diferença entre o valor que você passa e o tipo que a
+função declara receber.</p>
+
+<div class="note">
+<strong>Você vai aprender</strong>
+<ul>
+  <li>A diferença entre argumento e parâmetro — e por que a mensagem cita os dois.</li>
+  <li>Onde o compilador aponta o dedo quando reclama de um argumento.</li>
+  <li>Como consertar convertendo o valor antes de chamar a função.</li>
+  <li>Por que callback dá TS2345 com uma frase três vezes maior.</li>
+  <li>Quando o conserto é mudar a assinatura, e não o valor.</li>
+  <li>Como separar TS2345 de TS2322, TS2769 e TS2554 sem decorar.</li>
+</ul>
+</div>
+
+<h2>1. O que o TS2345 está dizendo</h2>
+<p>O TS2345 é o diagnóstico de argumento incompatível. Sempre que uma função é chamada, o compilador
+confere, um por um, se cada valor passado entre parênteses cabe no tipo do parâmetro correspondente na
+declaração. Se um deles não cabe, ele emite o 2345 e nomeia os dois lados: o tipo do argumento que chegou e
+o tipo do parâmetro que a função espera. É o mesmo raciocínio do TS2322 — um valor não cabe num lugar —, só
+que o lugar agora é a porta de uma função em vez de uma variável.</p>
+<p>Vale fixar o vocabulário, porque ele confunde muita gente em português. <strong>Parâmetro</strong> é o
+nome que aparece na declaração: em <code>function somar(a: number, b: number)</code>, são <code>a</code> e
+<code>b</code> com seus tipos. <strong>Argumento</strong> é o valor que você passa na chamada:
+<code>somar('1', 2)</code> passa dois argumentos. A mensagem fala do argumento (o intruso) e do parâmetro (o
+dono da casa). Guardar essa distinção resolve metade das dúvidas, porque ela diz de que lado do código está
+o problema: o erro mora na chamada, e a chamada é sua.</p>
+<p>Tem uma consequência prática nisso. O TS2345 nunca aparece dentro do corpo da função — ele aparece em
+quem chama. Se a Ana tem dez lugares que chamam <code>somar</code>, e um deles manda texto, o erro sai
+naquele um. Consertar a função para aceitar texto espalharia a bagunça para os outros nove; consertar a
+chamada mantém a conferência acesa.</p>
+
+<h2>2. A mensagem e onde ela aponta</h2>
+<p>A frase tem a mesma estrutura do TS2322, trocando “type” por “argument” de um lado e “parameter” do
+outro: <code>Argument of type 'string' is not assignable to parameter of type 'number'</code>. Lendo em
+português: “o argumento de tipo texto não pode ser atribuído ao parâmetro de tipo número”. O primeiro tipo é
+o que você mandou; o segundo é o que a função pediu. Se a mensagem citar <code>undefined</code> na segunda
+posição, é sinal de que o parâmetro é opcional e alguém passou algo que não é do tipo certo.</p>
+<p>A coluna aponta para o argumento, não para o nome da função. Em <code>console.log(somar('1', 2))</code>,
+a seta cai em cima do <code>'1'</code>. É a melhor dica que o diagnóstico pode dar, porque o erro está
+exatamente ali: o valor. Nas chamadas de método, a mesma coisa: em <code>nomes.push(42)</code>, a coluna
+aponta o <code>42</code>, e a mensagem diz que o parâmetro do <code>push</code> de um <code>string[]</code>
+espera <code>string</code>.</p>
+
+<pre class="term">$ npx tsc --noEmit
+
+main.ts:5:19 - error TS2345: Argument of type 'string' is not
+assignable to parameter of type 'number'.
+
+5 console.log(somar('1', 2));
+                    ~~~
+
+Found 1 error in main.ts:5
+</pre>
+<p>A sublinha cobre só o argumento culpado. Se a chamada tem três parâmetros e o erro é no terceiro, a
+marca aparece no terceiro — e isso economiza tempo em funções com muitos parâmetros, como as de
+configuração. No VS Code, o mesmo mouse que mostra o tipo da variável mostra a assinatura da função: passar
+o cursor sobre <code>somar</code> exibe <code>(a: number, b: number) =&gt; number</code>, que é o contrato
+inteiro resumido numa linha.</p>
+
+<dl class="anatomy">
+<dt>main.ts:5:19</dt>
+<dd>Arquivo, linha e coluna do <em>argumento</em> recusado. Não é a linha da declaração da função: é a
+linha da chamada.</dd>
+<dt>Argument of type 'string'</dt>
+<dd>O tipo do valor que você passou. Se veio de um campo de formulário, será <code>string</code> quase
+sempre — mesmo que o campo seja <code>type="number"</code>.</dd>
+<dt>is not assignable to parameter of type 'number'</dt>
+<dd>O tipo declarado no parâmetro da função. É o contrato que ela publicou e que você está tentando burlar
+sem converter.</dd>
+<dt>~~~ (circunflexos)</dt>
+<dd>Cobrem apenas o argumento. Em chamadas longas, é o que diferencia “o primeiro argumento está errado” de
+“a chamada toda está errada”.</dd>
+<dt>(a: number, b: number) =&gt; number</dt>
+<dd>A assinatura que aparece ao passar o mouse na função. Lê-se: recebe dois números, devolve um número.
+Comparar com o que você mandou resolve o mistério.</dd>
+<dt>Found 1 error</dt>
+<dd>A contagem final. Dez TS2345 iguais costumam ser um único dado mal tipado circulando por dez
+chamadas.</dd>
+</dl>
+
+<h2>3. Onde o TS2345 aparece</h2>
+<p>São quatro famílias, e reconhecer a família encurta o conserto. A primeira é a <strong>função
+própria</strong>: você declarou <code>somar(a: number, b: number)</code> e chamou com texto. A segunda são os
+<strong>métodos de biblioteca</strong>, como <code>push</code>, <code>includes</code>, <code>padStart</code>,
+<code>slice</code>: eles já vêm tipados, e o argumento é comparado com o tipo do array ou do texto.</p>
+<p>A terceira é o <strong>callback</strong> — a função que você passa como argumento —, que tem uma
+conferência de duas camadas e por isso gera a mensagem comprida que assusta. A quarta é o <strong>construtor
+com sobrecargas</strong>, como <code>new Date(2024, 'janeiro', 1)</code>, em que o erro pode vir como 2345
+ou como 2769 dependendo de quantas assinaturas a função tem. Nesta página você vê as duas primeiras em
+detalhe; as outras aparecem nas seções 5 e 8.</p>
+
+<div class="table-wrap">
+<table class="ref">
+<thead><tr><th>Família</th><th>Exemplo</th><th>Quem define o tipo esperado</th></tr></thead>
+<tbody>
+<tr><td>função própria</td><td><code>somar('1', 2)</code></td><td>o parâmetro que você anotou</td></tr>
+<tr><td>método de array</td><td><code>nomes.push(42)</code></td><td>o tipo do array (<code>string[]</code>)</td></tr>
+<tr><td>método de texto</td><td><code>'Café'.padStart('dez')</code></td><td>a assinatura da biblioteca</td></tr>
+<tr><td>callback</td><td><code>forEach((n: number) =&gt; …)</code></td><td>o que o método passa para o callback</td></tr>
+<tr><td>construtor</td><td><code>new Date(2024, 'janeiro')</code></td><td>a sobrecarga escolhida</td></tr>
+<tr><td>objeto na chamada</td><td><code>total([{ preco: '4.50' }])</code></td><td>o campo do tipo, e aí o erro vira TS2322</td></tr>
+</tbody>
+</table>
+</div>
+
+<div class="tryts" data-goal="erro:TS2345;;js:nomes.push(42)">
+  <p class="try-task">Aqui a lista aceita texto e a chamada está certa. Agora provoque o erro: troque o
+  argumento do <code>push</code> pelo número <code>42</code> e confirme no painel o TS2345 apontando o
+  argumento. É o mesmo erro que apareceria se o dado viesse errado do banco.</p>
+<pre class="ts">const nomes: string[] = ['Café', 'Pão'];
+
+nomes.push('Bolo');
+
+console.log(nomes);
+</pre>
+<pre class="out">
+diagnósticos
+  nenhum — compila sem erro
+js emitido
+  "use strict";
+  const nomes = ['Café', 'Pão'];
+  nomes.push('Bolo');
+  console.log(nomes);
+rodou
+  ["Café","Pão","Bolo"]
+</pre>
+<pre class="solucao">const nomes: string[] = ['Café', 'Pão'];
+
+nomes.push(42);
+
+console.log(nomes);
+</pre>
+</div>
+
+<div class="cenario">
+<p class="cen-titulo">O cupom de desconto veio do teclado</p>
+<p>A Ana leu o cupom com <code>prompt</code> e mandou direto para <code>aplicarDesconto(total, cupom)</code>,
+que espera <code>number</code>. O compilador recusou na chamada. O conserto foi converter ali mesmo, na
+fronteira, e tratar o caso de o cliente fechar a caixinha sem digitar nada — que devolve
+<code>null</code> e não <code>'0'</code>.</p>
+</div>
+
+<h2>4. O conserto básico: converter antes de chamar</h2>
+<p>Quando o valor vem como texto e a função pede número, o conserto é converter no argumento. Pode ser na
+hora da chamada — <code>somar(Number(campo), 2)</code> — ou antes, guardando o valor já convertido numa
+variável com nome decente, o que costuma ser melhor porque permite validar. Converter dentro da função é a
+opção que parece elegante e não é: ela empurra para dentro da regra de negócio um problema que é de
+transporte de dado, e ainda obriga a função a duvidar de todos os que a chamam.</p>
+<p>Cuidado com a família de conversões. <code>Number('4,50')</code> devolve <code>NaN</code>, porque a
+vírgula não é separador decimal para o JavaScript. <code>Number('')</code> devolve <code>0</code> — e é aí
+que nasce o bug do pedido com preço zero. <code>Number.parseInt('12abc', 10)</code> devolve
+<code>12</code>, engolindo o resto. Nenhuma dessas funções avisa o que fez; quem avisa é você, com uma
+checagem depois da conversão.</p>
+<p>Existe ainda um caminho que não é conversão: mudar o tipo do parâmetro. Se a função realmente trabalha
+com texto (CEP, telefone, código de barras), o parâmetro tem de ser <code>string</code>, e aí o TS2345
+desaparece porque o contrato ficou verdadeiro. Código de barras com zero à esquerda é o exemplo perfeito:
+como número, <code>0012345</code> vira <code>12345</code> e o produto deixa de existir no sistema.</p>
+
+<div class="tryts" data-goal="ok:;;rodou:total 3">
+  <p class="try-task">O total chegou do campo como texto e a função <code>somar</code> só aceita números. O
+  painel mostra o TS2345 na chamada. Converta o argumento na hora de chamar a função e veja o painel
+  imprimir <code>total 3</code> sem nenhum diagnóstico.</p>
+<pre class="ts">function somar(a: number, b: number): number {
+  return a + b;
+}
+
+const total = somar('1', 2);
+
+console.log('total', total);
+</pre>
+<pre class="out">
+diagnósticos
+  TS2345 · linha 5, coluna 21 · Argument of type 'string' is not assignable to parameter of type 'number'.
+js emitido
+  "use strict";
+  function somar(a, b) {
+      return a + b;
+  }
+  const total = somar('1', 2);
+  console.log('total', total);
+rodou
+  total 12
+</pre>
+<pre class="solucao">function somar(a: number, b: number): number {
+  return a + b;
+}
+
+const total = somar(Number('1'), 2);
+
+console.log('total', total);
+</pre>
+</div>
+
+<h2>5. Callback: a conferência olha o parâmetro de dentro</h2>
+<p>Callback é a função passada como argumento, e o TS2345 que ela produz é o mais comprido de todos. Isso
+acontece porque o compilador confere duas coisas: se o callback cabe no parâmetro do método e se os
+parâmetros do callback cabem no que o método vai entregar. O <code>forEach</code> de um
+<code>string[]</code> chama o callback com <code>(value: string, index: number, array: string[])</code>; se
+você anotou <code>n: number</code>, os dois lados brigam e a mensagem conta a briga inteira.</p>
+<p>Na prática você quase nunca precisa anotar o parâmetro do callback: o compilador infere pelo contexto, e
+é justamente o que a seção 5 da aula de anotações chama de tipagem contextual. O TS2345 do callback aparece
+quando você anota contra o contexto — <code>(n: number)</code> numa lista de texto — ou quando usa um
+callback antigo, tipado para outro formato de dado. Tirar a anotação costuma ser o conserto mais rápido:
+<code>(n) =&gt; n.toUpperCase()</code> funciona e continua conferido.</p>
+<p>O erro também aparece ao contrário, quando o callback devolve algo que o método não espera — um
+<code>filter</code> cujo corpo devolve texto em vez de booleano, por exemplo. A leitura é a mesma: o que você
+mandou para dentro não bate com o que o método declara receber. E o conserto também: ajuste a função que
+você passa, não o método da biblioteca.</p>
+
+<div class="tryts" data-goal="ok:;;rodou:PÃO">
+  <p class="try-task">A lista tem nomes de produto e o callback está anotado como número: dois erros de uma
+  vez, e o segundo estoura no caos do caixa. Corrija o tipo do parâmetro e o corpo para imprimir os nomes
+  em maiúsculas — a meta pede <code>PÃO</code> no painel e nenhum diagnóstico.</p>
+<pre class="ts">const etiquetas: string[] = ['café', 'pão'];
+
+etiquetas.forEach((nome: number) =&gt; {
+  console.log(nome.toFixed(2));
+});
+</pre>
+<pre class="out">
+diagnósticos
+  TS2345 · linha 3, coluna 19 · Argument of type '(nome: number) =&gt; void' is not assignable to parameter of type '(value: string, index: number, array: string[]) =&gt; void'. Types of parameters 'nome' and 'value' are incompatible. Type 'string' is not assignable to type 'number'.
+js emitido
+  "use strict";
+  const etiquetas = ['café', 'pão'];
+  etiquetas.forEach((nome) =&gt; {
+      console.log(nome.toFixed(2));
+  });
+rodou
+  ⨯ nome.toFixed is not a function
+</pre>
+<pre class="solucao">const etiquetas: string[] = ['café', 'pão'];
+
+etiquetas.forEach((nome: string) =&gt; {
+  console.log(nome.toUpperCase());
+});
+</pre>
+</div>
+
+<h2>6. Alargar o parâmetro quando os dois valores são legítimos</h2>
+<p>Nem todo TS2345 é valor errado. Se a Ana aceita desconto em reais (10) ou em porcentagem
+(<code>'10%'</code>), a função de desconto pode receber <code>number | string</code> de propósito. O
+conserto é alargar o parâmetro e, dentro da função, separar os dois casos com <code>typeof</code> — o mesmo
+movimento de narrowing que você usou com union em variável. A função fica maior, mas o contrato passa a
+descrever a realidade da loja.</p>
+<p>O que não funciona é alargar o parâmetro e esquecer de estreitar dentro. Se você aceita
+<code>string | number</code> e chama <code>.toFixed(2)</code> direto, o TypeScript troca o TS2345 por um
+TS2339 na linha do método — porque <code>toFixed</code> não existe no <code>string</code>. Alargar é uma
+promessa dupla: “aceito os dois” e “trato os dois”.</p>
+<p>Também existe o alargamento disfarçado, que é o parâmetro opcional. <code>function etiqueta(nome: string,
+desconto?: number)</code> aceita chamada com um argumento só. Se o valor do desconto pode faltar, essa é a
+assinatura honesta — e o corpo precisa lidar com <code>desconto === undefined</code>. É a página do TS18048
+que aprofunda esse caso; aqui basta saber que o TS2345 nunca pede para você afrouxar o tipo sem motivo.</p>
+
+<div class="cenario">
+<p class="cen-titulo">O desconto que ora é número, ora é texto</p>
+<p>O cupom de fidelidade da Ana dá 10%. O cupom de aniversário dá R$ 5. A função recebia
+<code>number</code> e o segundo cupom começou a dar TS2345. O conserto foi tipar o parâmetro como
+<code>number | string</code> e, dentro, checar com <code>typeof desconto === 'number'</code> antes de
+subtrair. Cada caso virou uma linha clara, e o compilador voltou a conferir os dois.</p>
+</div>
+
+<h2>7. Quando o erro é a assinatura, não o argumento</h2>
+<p>Existe uma família de casos em que o argumento está certo e o parâmetro está errado. Telefone, CEP, CPF,
+código de barras e número de pedido são dados que parecem número e são texto: eles têm zeros à esquerda,
+hífens e às vezes letras. Se a função foi declarada com <code>number</code>, todo chamador correto vai dar
+TS2345. O conserto é mudar a declaração para <code>string</code> e, se precisar validar, validar com
+expressão regular.</p>
+<p>O mesmo raciocínio vale para função que recebe objeto. Se você passa um objeto com campo faltando, o
+diagnóstico é TS2345 e a mensagem acrescenta a nota do campo: “property 'preco' is missing in type '{ nome:
+string; }' but required in type 'Produto'”. Se o campo existe mas veio com o tipo trocado, o código muda para
+TS2322 e a coluna cai no valor da propriedade. E se o objeto estiver dentro de um array literal, o mesmo caso
+pode sair como TS2741. Ler a mensagem com calma compensa: ela diz qual campo faltou, ou qual veio errado.</p>
+<p>Há ainda um caso que confunde por parecer o contrário do erro: função que declara parâmetro
+<code>unknown</code>. Ela aceita qualquer argumento, então não dá TS2345 — e cobra a conta dentro do corpo,
+obrigando você a provar o tipo antes de usar. É o preço justo: quem quer aceitar tudo precisa saber lidar
+com tudo.</p>
+
+<h2>8. TS2345 e os vizinhos</h2>
+<p>Quatro códigos parecem iguais e não são. O <strong>TS2345</strong> é argumento com tipo errado numa
+chamada que existe. O <strong>TS2322</strong> é atribuição com tipo errado, sem chamada nenhuma. O
+<strong>TS2554</strong> é número de argumentos errado: faltou ou sobrou um, e a mensagem fala em
+“expected 2 arguments, but got 1”. O <strong>TS2769</strong> é “nenhuma sobrecarga serviu”: a função tem
+várias assinaturas e o compilador tentou todas, mostrando o erro da última.</p>
+<p>A diferença prática é o caminho do conserto. No 2345 você olha o argumento. No 2322 você olha a variável
+ou a propriedade. No 2554 você olha a quantidade. No 2769 você olha qual sobrecarga deveria valer e por que
+os tipos não encaixaram nela. Errar essa classificação custa caro: tem gente que passa meia hora tentando
+converter um argumento quando, na verdade, faltava um parâmetro.</p>
+
+<div class="table-wrap">
+<table class="ref">
+<thead><tr><th>Código</th><th>O que está errado</th><th>Primeira pergunta a fazer</th></tr></thead>
+<tbody>
+<tr><td><code>TS2322</code></td><td>o tipo do valor não cabe na variável</td><td>qual dos dois tipos está errado?</td></tr>
+<tr><td><code>TS2345</code></td><td>o tipo do argumento não cabe no parâmetro</td><td>de onde veio esse valor?</td></tr>
+<tr><td><code>TS2554</code></td><td>quantidade de argumentos diferente da assinatura</td><td>falta ou sobra argumento?</td></tr>
+<tr><td><code>TS2769</code></td><td>nenhuma sobrecarga aceita esta chamada</td><td>qual assinatura eu queria usar?</td></tr>
+<tr><td><code>TS2339</code></td><td>propriedade que não existe no tipo</td><td>o tipo é o certo? a propriedade existe?</td></tr>
+</tbody>
+</table>
+</div>
+
+<h2>9. <code>as</code> no argumento não conserta nada</h2>
+<p>A tentação é imediata: <code>somar(campo as any, 2)</code> e o painel fica limpo. Funciona — e é
+exatamente o problema. O argumento continua sendo texto, a função continua somando com concatenação e o
+total continua errado, só que agora sem a mensagem que dizia onde olhar. <code>campo as unknown as
+number</code> faz o mesmo em duas etapas, e é ainda mais difícil de achar depois.</p>
+<p>O compilador até protege você da versão preguiçosa. <code>campo as number</code>, direto, não compila:
+os tipos não se sobrepõem e ele responde TS2352, “essa conversão pode ser engano”. O <code>unknown</code> no
+meio existe justamente para atravessar essa proteção, e quem escreve isso assume o risco. Em código novo, o
+padrão é não usar.</p>
+<p>O que resolve de verdade quando o valor é irregular é validar. Se o texto pode vir vazio, com vírgula,
+com “R$” colado, a conversão precisa de um passo de limpeza antes do <code>Number</code>; se o dado vem de
+uma API, a validação é o que separa “tem cara de número” de “é número”. TypeScript não faz isso por você e
+nunca prometeu fazer.</p>
+
+<div class="cenario">
+<p class="cen-titulo">O carrinho com <code>as any</code> no meio</p>
+<p>Para calar um TS2345, a Ana escreveu <code>adicionarItem(item as any)</code>. Três semanas depois, o
+carrinho passou a somar <code>"3"</code> com <code>2</code> e a dar <code>"32"</code>. A busca pelo
+<code>as any</code> levou uma tarde, porque o erro que apontava o lugar tinha sido apagado. Hoje ela tem uma
+regra: <code>any</code> só com um comentário dizendo por quê — e o comentário nunca diz “para parar de
+reclamar”.</p>
+</div>
+
+<h2>10. Um roteiro de trinta segundos</h2>
+<p>Três perguntas resolvem quase todo TS2345. Primeira: qual é a função chamada e qual o tipo do parâmetro
+que o compilador citou? Passe o mouse no nome e leia a assinatura. Segunda: qual é o tipo do valor que você
+mandou, e de onde ele veio? Se veio do DOM, de JSON ou de <code>prompt</code>, é texto. Terceira: os dois
+podem ser reconciliados convertendo o valor, alargando o parâmetro ou mudando a assinatura?</p>
+<p>Se a resposta for “convertendo”, faça isso na variável, antes da chamada, e valide o resultado. Se for
+“alargando”, lembre de estreitar dentro da função. Se for “mudando a assinatura”, mude também a documentação
+e os outros chamadores — o compilador vai listar todos para você, um por um, e é assim que se descobre
+quanta bagunça um parâmetro mal tipado já fez.</p>
+
+<pre class="term">$ npx tsc --noEmit && node main.js
+total 3
+</pre>
+<p>Sem nenhuma linha de diagnóstico e com o total certo: é o estado normal depois do conserto. O terminal
+só mostra o que o programa imprimiu, porque compilador sem erro é compilador calado. Se você rodar
+<code>npx tsc --noEmit</code> e não vir nada, não se preocupe: silêncio é aprovação.</p>
+
+<div class="exercise">
+<p class="ex-titulo">Complete as chamadas</p>
+<div class="ex-code">function somar(a: number, b: <input data-answer="number">): number {
+  return a + b;
+}
+
+const campo = '4.50';
+const total = somar(<input data-answer="Number(campo)">, 2);
+
+function aplicar(total: number, desconto: <input data-answer="number | string">): number {
+  return typeof desconto === 'number' ? total - desconto : total;
+}
+
+const nomes: string[] = ['café'];
+nomes.push(<input data-answer="'pão'">);</div>
+<p class="ex-dica">Dica: o segundo parâmetro de <code>somar</code> é número, igual ao primeiro. Na chamada, o
+texto precisa virar número antes de entrar — <code>Number(campo)</code>. O desconto aceita as duas formas,
+então o tipo é a união. E no array de texto só entra texto: a aspa é obrigatória.</p>
+</div>
+
+<div class="mc" data-answer="3"><p class="mc-q">1. <code>somar('1', 2)</code> dá TS2345. Onde está o
+problema?</p>
+<label><input type="radio" name="q1"> na declaração de <code>somar</code>, que deveria aceitar texto</label>
+<label><input type="radio" name="q1"> no segundo argumento, que é número</label>
+<label><input type="radio" name="q1"> no primeiro argumento, que é texto onde se espera número</label>
+</div>
+<div class="mc" data-answer="2"><p class="mc-q">2. O que a coluna do TS2345 aponta numa chamada como
+<code>nomes.push(42)</code>?</p>
+<label><input type="radio" name="q2"> o nome do método</label>
+<label><input type="radio" name="q2"> o argumento recusado, <code>42</code></label>
+<label><input type="radio" name="q2"> a declaração do array, no topo do arquivo</label>
+</div>
+<div class="mc" data-answer="1"><p class="mc-q">3. Qual é a diferença entre TS2345 e TS2554?</p>
+<label><input type="radio" name="q3"> o 2345 é tipo de argumento errado; o 2554 é quantidade errada</label>
+<label><input type="radio" name="q3"> o 2345 é exclusivo de callbacks e o 2554 de métodos de array</label>
+<label><input type="radio" name="q3"> nenhuma: são o mesmo erro com números diferentes</label>
+</div>
+
+<h2>Resumo</h2>
+<p>TS2345 é argumento com tipo errado numa chamada: o valor que você passou não cabe no parâmetro que a
+função declarou receber. A mensagem nomeia o argumento (o intruso) e o parâmetro (o esperado), e a coluna
+aponta o valor recusado — não a declaração. O conserto mais comum é converter na fronteira, com
+<code>Number</code> e uma checagem de <code>NaN</code>, ou antes de chamar, guardando o valor já no tipo
+certo. Callbacks geram mensagens compridas porque o compilador confere o callback contra o que o método
+entrega; quase sempre a saída é não anotar o parâmetro e deixar a inferência trabalhar. Alargar o parâmetro
+(<code>number | string</code>, parâmetro opcional) é legítimo quando os dois valores são reais, mas cobra o
+estreitamento dentro da função. E <code>as any</code> no argumento apenas apaga a pista: o valor continua
+errado. Guarde a separação dos quatro códigos — 2322 é atribuição, 2345 é argumento, 2554 é quantidade,
+2769 é sobrecarga — porque classificar o erro certo é metade do conserto. Na próxima aula, o TS2339: quando
+o problema não é o valor, e sim uma propriedade que o tipo não conhece.</p>
+
+<div class="pager"></div>
+</div>
+</main>
+</div>
+
+<script src="assets/site.js"></script>
+</body>
+</html>

@@ -1,0 +1,525 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Empacotando uma lib | Guia TypeScript</title>
+<meta name="description" content="Empacotando uma lib TypeScript na loja da Ana: declarações .d.ts, mapa exports com import e require, readonly na API pública, peerDependencies e a conferência antes de publicar.">
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="assets/style.css">
+<script>(function(){try{var t=localStorage.getItem("tema");if(t){document.documentElement.setAttribute("data-theme",t);}catch(e){}})();</script>
+</head>
+<body>
+<div class="layout">
+<nav class="sidebar" id="sidebar" aria-label="Tópicos"></nav>
+<main class="main">
+<div class="content">
+<div class="pager"></div>
+
+<h1>Empacotando uma <span class="hl">lib</span></h1>
+<p class="intro">A Ana escreveu um pacote pequeno para a loja: cálculo de total, desconto e frete, com os tipos
+bem feitos. Publicou no registro interno da empresa e mandou o link para o time do aplicativo. Na primeira
+tentativa de uso, o editor do outro time mostrou <code>any</code> em todas as funções; na segunda, o Node
+recusou o pacote com um erro de módulo. O código estava certo — o empacotamento, não. Empacotar uma
+biblioteca é diferente de empacotar um site: o site tem um consumidor, o navegador; a biblioteca tem vários,
+com versões diferentes de Node, de empacotador e de TypeScript. Nesta aula a Ana prepara o pacote para esse
+público.</p>
+
+<div class="note">
+<strong>Você vai aprender</strong>
+<ul>
+  <li>Os três artefatos de uma biblioteca: JavaScript, declarações e o mapa do pacote.</li>
+  <li>O que <code>main</code>, <code>module</code>, <code>types</code> e <code>exports</code> fazem.</li>
+  <li>Por que a ordem das condições do <code>exports</code> importa.</li>
+  <li>Como gerar ESM e CommonJS a partir do mesmo código-fonte.</li>
+  <li>Como marcar a superfície pública como somente leitura e por que isso é gentileza.</li>
+  <li>Como aceitar <code>readonly</code> nos parâmetros e não devolver array mutável por acidente.</li>
+  <li>Como conferir o pacote antes de publicar, com <code>npm pack</code> e as ferramentas de lint de pacote.</li>
+</ul>
+</div>
+
+<h2>1. O pacote que ninguém conseguiu usar</h2>
+<p>O primeiro problema do time da Ana foi silencioso. O pacote tinha sido publicado com <code>main:
+"dist/index.js"</code> e sem <code>types</code>. Quem instalou recebeu o JavaScript, mas o TypeScript não
+achou declaração nenhuma e aplicou a regra padrão para pacote sem tipo: importar vira <code>any</code>. As
+funções funcionavam, e o compilador do consumidor parava de ajudar exatamente nas funções que existiam para
+ajudar. Nenhum erro apareceu; o que apareceu foi indiferença — o time usou uma vez e voltou a copiar a conta
+para dentro do app.</p>
+<p>O segundo problema foi barulhento. O pacote saiu só em ESM, com <code>"type": "module"</code>, e o serviço
+de outra equipe, que ainda é CommonJS, tentou <code>require</code>. O Node respondeu com
+<code>ERR_REQUIRE_ESM</code> e o serviço não subiu. Duas falhas opostas, do mesmo pacote pequeno, e nenhuma
+delas era de lógica: eram de formato.</p>
+<p>A diferença de mentalidade que resolve: ao empacotar um site, você otimiza para um consumidor que você
+controla; ao empacotar uma biblioteca, você otimiza para consumidores que não controla — Node 18 e Node 22,
+empacotador e execução direta, TypeScript estrito e projeto sem tipos. O pacote precisa ser previsível em
+todos esses ambientes, e “funciona na minha máquina” não é evidência suficiente.</p>
+<p>É por isso que a aula trata empacotamento como contrato. Cada arquivo que você publica diz algo a quem vai
+consumir; cada campo do <code>package.json</code> é uma promessa. Promessa errada gera erro no editor do
+outro, e o seu código leva a culpa.</p>
+
+<h2>2. Os três artefatos e o mapa do pacote</h2>
+<p>Biblioteca TypeScript publica três coisas, e as três precisam estar certas. A primeira é o JavaScript, em um
+ou dois formatos. A segunda é a declaração <code>.d.ts</code>, que é o que o consumidor realmente lê. A
+terceira é o mapa do pacote: os campos do <code>package.json</code> que dizem onde cada arquivo está e em que
+condição ele deve ser carregado. O quadro abaixo é a anatomia desse mapa.</p>
+
+<dl class="anatomy">
+<dt>main</dt>
+<dd>O JavaScript de entrada para quem usa <code>require</code>. Campo antigo, ainda respeitado por todo
+mundo. Aponte para o arquivo CommonJS, com extensão <code>.cjs</code> se o pacote for
+<code>"type": "module"</code>.</dd>
+<dt>module</dt>
+<dd>O JavaScript de entrada para empacotadores que entendem ESM. Não é campo oficial do Node; é convenção
+respeitada por webpack, Rollup, Vite e esbuild.</dd>
+<dt>types</dt>
+<dd>A declaração de entrada. Sem esse campo, o TypeScript procura <code>index.d.ts</code> ao lado do
+<code>main</code> e, se não achar, trata o pacote como <code>any</code>.</dd>
+<dt>exports</dt>
+<dd>O mapa moderno, que substitui os três anteriores quando presente. Cada chave é um ponto de entrada
+(<code>"."</code>, <code>"./utils"</code>) e cada condição diz qual arquivo servir àquele ambiente.</dd>
+<dt>files</dt>
+<dd>A lista do que entra no pacote publicado. Sem ela, o npm publica o projeto inteiro —
+<code>src</code>, teste, configuração e tudo o mais.</dd>
+<dt>peerDependencies</dt>
+<dd>O que o consumidor deve instalar por conta própria, como React. Dependência de par não é baixada
+junto; ela é exigida do projeto que consome.</dd>
+<dt>sideEffects</dt>
+<dd>Diz ao empacotador se importar um módulo pode ter efeito colateral. Com <code>false</code>, ele pode
+descartar imports não usados — o que faz a árvore encolher.</dd>
+</dl>
+
+<p>O campo <code>exports</code> é o que mais confunde, e o motivo é que ele é uma árvore de condições
+avaliadas em ordem. A primeira condição que casa vence; não existe “todas as condições”. A ordem recomendada é
+<code>types</code>, depois <code>import</code>, depois <code>require</code>, e por último
+<code>default</code>. Inverter <code>types</code> e <code>import</code> faz o TypeScript escolher o arquivo
+de JavaScript como se fosse declaração — e você recebe erro de sintaxe ao importar um pacote que funciona em
+JavaScript.</p>
+
+<h2>3. O pacote mínimo, no terminal</h2>
+<p>A Ana partiu de um <code>package.json</code> curto, com <code>type: "module"</code> e o mapa completo. Ele é
+o contrato do pacote, e vale ler linha por linha pensando em quem instala: um serviço Node 20 em CommonJS, um
+app Vite em ESM, um editor em TypeScript 5.</p>
+
+<pre class="term">{
+  "name": "@loja/calculos",
+  "version": "1.2.0",
+  "type": "module",
+  "files": ["dist"],
+  "main": "./dist/index.cjs",
+  "module": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.js",
+      "require": "./dist/index.cjs"
+    }
+  },
+  "sideEffects": false,
+  "peerDependencies": {
+    "decimal.js": "^10.0.0"
+  }
+}</pre>
+
+<p>Repare em três decisões. A primeira é a extensão: com <code>"type": "module"</code>, todo
+<code>.js</code> é ESM, então o arquivo CommonJS precisa se chamar <code>.cjs</code> — não é capricho, é a
+única forma de o Node saber o formato sem ler o conteúdo. A segunda é manter <code>main</code>,
+<code>module</code> e <code>types</code> junto do <code>exports</code>: ferramenta antiga lê os campos
+antigos, e você não quer perder usuário por causa de versão de ferramenta.</p>
+<p>A terceira é <code>files</code>. Com <code>["dist"]</code>, o npm publica só a pasta de saída — mais o
+<code>package.json</code> e o <code>README</code>, que ele sempre inclui. Se você precisa do
+<code>src</code> para o mapa de declaração funcionar, acrescente <code>"src"</code> à lista; caso contrário,
+deixe de fora e o pacote fica menor.</p>
+<p>O <code>version</code> não é enfeite: quem consome trava versão e espera que <code>1.2.1</code> não quebre
+nada. Mudança de tipo visível — renomear campo, mudar assinatura, transformar parâmetro opcional em
+obrigatório — é mudança incompatível, e pede <code>major</code>. O versionamento semântico é parte do
+empacotamento, não burocracia.</p>
+
+<h2>4. Os tipos são a API, e a API merece readonly</h2>
+<p>Quando alguém instala a sua biblioteca, o que ele lê é o <code>.d.ts</code>. O corpo das funções não
+importa; importa a assinatura. Isso muda o que você deve anotar: retorno de função pública merece tipo
+explícito, objeto público merece interface nomeada, e tudo que o consumidor não deve alterar merece
+<code>readonly</code>.</p>
+<p>O exemplo clássico é o objeto de configuração ou de constantes que a biblioteca expõe. Sem
+<code>readonly</code>, o consumidor pode escrever nele — e o efeito vaza para todos os outros consumidores do
+mesmo processo, porque o objeto é único. Com <code>readonly</code>, a tentativa de escrita vira
+<code>TS2540</code>, “Cannot assign to 'versao' because it is a read-only property”, e o erro aparece no
+código de quem tentou, não numa reunião seis meses depois.</p>
+<p>A caixa abaixo mostra a diferença. O código inicial compila e imprime <code>2.0.0</code> — porque nada
+impede a troca de versão do objeto exportado. A missão pede que você marque o campo como
+<code>readonly</code> e mantenha a atribuição, para ver o erro aparecer no lugar exato onde o consumidor
+abusaria da API.</p>
+
+<div class="tryts" data-goal="erro:TS2540;;js:api.versao = '2.0.0'">
+  <p class="try-task">O objeto <code>api</code> representa o que a biblioteca expõe e hoje aceita que qualquer
+  um troque a versão. Marque <code>versao</code> como <code>readonly</code> e mantenha a atribuição, até o
+  painel mostrar <code>TS2540</code> — o erro que o consumidor vai ver em vez de corromper o objeto.</p>
+<pre class="ts">interface ApiDaLoja {
+  nome: string;
+  versao: string;
+  total(precos: number[]): number;
+}
+
+const api: ApiDaLoja = {
+  nome: 'loja',
+  versao: '1.0.0',
+  total: (precos) =&gt; precos.reduce((soma, p) =&gt; soma + p, 0),
+};
+
+api.versao = '2.0.0';
+
+console.log(api.versao);
+</pre>
+<pre class="out">
+diagnósticos
+  nenhum — compila sem erro
+js emitido
+  "use strict";
+  const api = {
+      nome: 'loja',
+      versao: '1.0.0',
+      total: (precos) =&gt; precos.reduce((soma, p) =&gt; soma + p, 0),
+  };
+  api.versao = '2.0.0';
+  console.log(api.versao);
+rodou
+  2.0.0
+</pre>
+<pre class="solucao">interface ApiDaLoja {
+  nome: string;
+  readonly versao: string;
+  total(precos: number[]): number;
+}
+
+const api: ApiDaLoja = {
+  nome: 'loja',
+  versao: '1.0.0',
+  total: (precos) =&gt; precos.reduce((soma, p) =&gt; soma + p, 0),
+};
+
+api.versao = '2.0.0';
+
+console.log(api.versao);
+</pre>
+</div>
+
+<p>Uma observação sobre a solução: <code>readonly</code> em interface marca propriedade, e não método. A
+mudança é só em <code>versao</code>; o método <code>total</code> continua chamável. Marcar um método como
+<code>readonly</code> impediria reatribuir a referência da função, não impediria chamá-la — e esse nível de
+proteção raramente vale a confusão.</p>
+<p>Vale também pensar na direção contrária: o que a sua função devolve. Se você retorna o array interno da
+biblioteca, o consumidor pode dar <code>push</code> nele e corromper o seu estado. Devolver
+<code>readonly Item[]</code> ou uma cópia é a defesa; o tipo é o aviso.</p>
+
+<h2>5. O mapa de exports e as condições</h2>
+<p>O campo <code>exports</code> é onde a maior parte dos erros de pacote acontece, e quase sempre por causa de
+uma chave escrita errado. O TypeScript ajuda nisso se você tipar o mapa: uma união literal com as condições
+válidas faz o compilador reclamar de <code>typs</code> em vez de servir o arquivo errado em silêncio. Na caixa
+abaixo, o mapa está tipado e a chave está com erro de digitação; a mensagem do compilador é
+<code>TS2561</code>, com a sugestão “Did you mean to write 'types'?”.</p>
+<p>A missão é consertar a chave e reparar no JavaScript emitido: o objeto final tem a chave certa, e é ele que
+o empacotador vai ler. Se você publicasse com a chave errada, o TypeScript do consumidor não acharia a
+declaração e cairia no <code>any</code> — o primeiro problema da seção 1, reproduzido em dez segundos.</p>
+
+<div class="tryts" data-goal="ok:;;js:types: './dist/index.d.ts'">
+  <p class="try-task">O mapa de saídas do pacote tem uma chave com erro de digitação e o compilador avisa. Troque
+  pela condição correta — a que aponta para a declaração — até o painel compilar sem erro e o JavaScript
+  emitido mostrar a chave certa.</p>
+<pre class="ts">type Condicao = 'import' | 'require' | 'types' | 'default';
+
+type MapaDeSaidas = Record&lt;string, Partial&lt;Record&lt;Condicao, string&gt;&gt;&gt;;
+
+const exports: MapaDeSaidas = {
+  '.': {
+    typs: './dist/index.d.ts',
+    import: './dist/index.js',
+  },
+};
+
+console.log(Object.keys(exports['.']).join(','));
+</pre>
+<pre class="out">
+diagnósticos
+  TS2561 · linha 7, coluna 5 · Object literal may only specify known properties, but 'typs' does not exist in type 'Partial&lt;Record&lt;Condicao, string&gt;&gt;'. Did you mean to write 'types'?
+js emitido
+  "use strict";
+  const exports = {
+      '.': {
+          typs: './dist/index.d.ts',
+          import: './dist/index.js',
+      },
+  };
+  console.log(Object.keys(exports['.']).join(','));
+rodou
+  typs,import
+</pre>
+<pre class="solucao">type Condicao = 'import' | 'require' | 'types' | 'default';
+
+type MapaDeSaidas = Record&lt;string, Partial&lt;Record&lt;Condicao, string&gt;&gt;&gt;;
+
+const exports: MapaDeSaidas = {
+  '.': {
+    types: './dist/index.d.ts',
+    import: './dist/index.js',
+  },
+};
+
+console.log(Object.keys(exports['.']).join(','));
+</pre>
+</div>
+
+<p>Duas regras práticas saem daqui. Primeiro: <code>types</code> vem antes de <code>import</code> e
+<code>require</code> em cada bloco, porque a primeira condição que casa vence e o TypeScript procura a
+condição <code>types</code> primeiro. Segundo: cada caminho começa com <code>./</code> e aponta para um arquivo
+que realmente está em <code>dist</code>. Caminho relativo sem <code>./</code> é aceito por alguns
+empacotadores e recusado por outros; caminho para arquivo inexistente é erro garantido no consumidor.</p>
+<p>Existe também a condição <code>default</code>, que serve de último recurso para qualquer ambiente não
+previsto. Usar <code>default</code> no fim do bloco é bom; usar <code>default</code> no lugar de
+<code>types</code> é armadilha, porque o TypeScript pode escolher o JavaScript como declaração.</p>
+
+<h2>6. Duas saídas, um fonte</h2>
+<p>Publicar ESM e CommonJS ao mesmo tempo é o padrão para biblioteca que quer atender todo mundo — e é também
+a origem de um problema conhecido como “pacote duplo”: o consumidor que mistura <code>import</code> e
+<code>require</code> carrega duas cópias da biblioteca, com dois estados separados. Se a sua biblioteca guarda
+estado em módulo (um contador, um cache, um registro), isso é bug garantido.</p>
+<p>A regra que evita: não guarde estado global na biblioteca, ou garanta que o estado more num objeto que o
+consumidor passa. A segunda regra: exporte nomes, não um <code>default</code> que muda de forma entre os
+formatos. O clássico “default export vira objeto com <code>.default</code> em CommonJS” é a versão JavaScript
+do mesmo problema.</p>
+
+<pre class="term">ana@notebook:~/lib-cobranca$ npx tsc -p tsconfig.build.json
+
+ana@notebook:~/lib-cobranca$ npx esbuild src/index.ts --bundle --format=esm --outfile=dist/index.js --packages=external --sourcemap
+
+ana@notebook:~/lib-cobranca$ npx esbuild src/index.ts --bundle --format=cjs --outfile=dist/index.cjs --packages=external --sourcemap
+
+  dist/index.js    9.1kb
+  dist/index.cjs   9.3kb</pre>
+
+<p>Repare no <code>--packages=external</code>: as dependências ficam fora do pacote. Uma biblioteca não
+empacota <code>decimal.js</code>; ela declara que precisa dele. Empacotar dependência em biblioteca é o motivo
+número um de “dois Reacts” e de erros de identidade de classe que ninguém consegue explicar. O
+<code>tsc</code> roda antes só para gerar os <code>.d.ts</code>; o esbuild cuida do JavaScript.</p>
+<p>Se você usa Vite, existe o modo biblioteca: <code>build.lib</code> com <code>entry</code> e
+<code>formats: ['es', 'cjs']</code>, mais <code>rollupOptions.external</code> listando as dependências. O
+resultado é o mesmo, com o nome do arquivo que você escolher. O importante é que os dois formatos saiam do
+mesmo fonte, na mesma versão, e que as declarações acompanhem.</p>
+<p>Um detalhe que economiza suporte: declare no <code>README</code> qual formato é o principal e como
+importar. Metade das dúvidas de consumidor é sobre qual caminho usar, e uma linha de documentação resolve mais
+que qualquer configuração.</p>
+
+<div class="cenario">
+<p class="cen-titulo">O serviço CommonJS não conseguia importar</p>
+<p>O pacote da Ana saiu só em ESM. O serviço de faturamento, que roda em CommonJS, tentou
+<code>require('@loja/calculos')</code> e recebeu <code>ERR_REQUIRE_ESM</code>. A solução não foi reescrever o
+serviço: foi gerar a segunda saída em <code>.cjs</code>, apontar <code>require</code> para ela no
+<code>exports</code> e publicar um patch. O consumidor não precisou mudar uma linha. Biblioteca boa é
+biblioteca que não obriga o consumidor a mudar.</p>
+</div>
+
+<h2>7. Aceitar readonly é gentileza com quem chama</h2>
+<p>Uma função de biblioteca que recebe <code>number[]</code> recusa um <code>readonly number[]</code>. Pode
+parecer detalhe de tipo, mas o efeito prático é grande: o consumidor que guarda preços numa constante
+congelada, ou que recebe um array somente leitura de outra biblioteca, precisa copiar o array só para chamar a
+sua função. A cópia custa memória e polui o código dele.</p>
+<p>A correção é declarar <code>readonly number[]</code> no parâmetro. Isso promete o que a sua função
+realmente faz — ler — e aceita mais coisas: array comum, array congelado, tupla. É a mesma lógica de aceitar
+<code>Iterable</code> em vez de <code>Array</code>: quanto menos você exigir, mais gente consegue usar.</p>
+<p>Na caixa abaixo, a função recebe <code>number[]</code> e a chamada passa um array congelado com
+<code>Object.freeze</code>, que o TypeScript tipa como <code>readonly number[]</code>. O compilador recusa,
+e a mensagem fala de <code>readonly</code>. A missão é ajustar o parâmetro.</p>
+
+<div class="tryts" data-goal="ok:;;rodou:44.10">
+  <p class="try-task">A vitrine passa um array congelado para <code>totalDosItens</code>, e o compilador recusa
+  porque o parâmetro promete um array mutável. Aceite <code>readonly number[]</code> até a caixa compilar e
+  imprimir <code>44.10</code>.</p>
+<pre class="ts">function totalDosItens(itens: number[]): number {
+  return itens.reduce((soma, preco) =&gt; soma + preco, 0);
+}
+
+const precosDaVitrine = Object.freeze([32.9, 11.2]);
+
+console.log(totalDosItens(precosDaVitrine).toFixed(2));
+</pre>
+<pre class="out">
+diagnósticos
+  TS2345 · linha 7, coluna 27 · Argument of type 'readonly number[]' is not assignable to parameter of type 'number[]'. The type 'readonly number[]' is 'readonly' and cannot be assigned to the mutable type 'number[]'.
+js emitido
+  "use strict";
+  function totalDosItens(itens) {
+      return itens.reduce((soma, preco) =&gt; soma + preco, 0);
+  }
+  const precosDaVitrine = Object.freeze([32.9, 11.2]);
+  console.log(totalDosItens(precosDaVitrine).toFixed(2));
+rodou
+  44.10
+</pre>
+<pre class="solucao">function totalDosItens(itens: readonly number[]): number {
+  return itens.reduce((soma, preco) =&gt; soma + preco, 0);
+}
+
+const precosDaVitrine = Object.freeze([32.9, 11.2]);
+
+console.log(totalDosItens(precosDaVitrine).toFixed(2));
+</pre>
+</div>
+
+<p>Note que <code>readonly number[]</code> não impede a função de criar um array novo: ela pode fazer
+<code>[...itens]</code> e mexer à vontade na cópia. O que ela não pode é chamar <code>push</code> no array
+recebido. É exatamente a promessa que o consumidor quer ouvir.</p>
+<p>O inverso também vale: se a sua função devolve um array que o consumidor pode alterar, devolva uma cópia.
+Se devolve o array interno, declare o retorno como <code>readonly</code> e documente. Quem escreve biblioteca
+aprende rápido que tipo é contrato, e contrato quebrado custa mais caro que código feio.</p>
+
+<h2>8. Não empacote o que não é seu</h2>
+<p>A regra de ouro: biblioteca empacota o próprio código e declara o resto. Dependência que o consumidor
+também usa — React, Vue, uma biblioteca de data — vira <code>peerDependencies</code> e sai do pacote. Dependência
+que só a sua biblioteca usa pode ficar em <code>dependencies</code> e ser instalada junto. Empacotar qualquer
+uma das duas no seu <code>dist</code> cria a segunda cópia que causa erro de identidade.</p>
+<p><code>sideEffects: false</code> é o segundo item. Com ele, o empacotador do consumidor pode remover
+imports que não são usados, o que reduz o pacote final dele. Só use <code>false</code> se for verdade: se
+algum módulo seu registra algo ao ser importado, liste-o numa exceção, como
+<code>"sideEffects": ["./dist/registro.js"]</code>. Mentir aqui produz bug que só aparece em produção,
+depois de o minificador remover o efeito que você precisava.</p>
+<p>O terceiro item é a não duplicação de dependência interna: se a sua biblioteca depende de
+<code>decimal.js</code>, declare a faixa de versão compatível em <code>peerDependencies</code> e deixe o app
+resolver. É assim que se evita ter duas versões da mesma biblioteca na árvore — com dois comportamentos
+diferentes e um bug impossível.</p>
+<p>Um teste rápido de que a sua lista de externos está certa: instale o pacote num projeto vazio com
+<code>npm i</code> e veja a árvore de <code>node_modules</code>. Se a sua biblioteca trouxe uma cópia de algo
+que o app já tem, revise <code>peerDependencies</code>. Se faltou algo que ela usa, a instalação quebra — e é
+melhor quebrar aí do que no navegador do cliente.</p>
+
+<div class="cenario">
+<p class="cen-titulo">O registro sumiu do pacote final</p>
+<p>A biblioteca da Ana registrava um formatador de moeda num mapa global quando era importada. Alguém marcou
+<code>"sideEffects": false</code> para “melhorar o tree-shaking”, e o empacotador do consumidor passou a
+remover o import que ninguém usava diretamente — junto com o registro. O erro só apareceu em produção, com
+<code>formatter is not defined</code>. A correção foi listar o arquivo em
+<code>"sideEffects": ["./dist/registro.js"]</code>. <code>sideEffects</code> é uma afirmação sobre o seu
+código; se ela for falsa, quem paga é o cliente.</p>
+</div>
+
+<h2>9. Conferir antes de publicar</h2>
+<p>Três conferências resolvem a maior parte dos problemas, e todas rodam antes do <code>npm publish</code>. A
+primeira é <code>npm pack --dry-run</code>, que lista os arquivos e os tamanhos: é onde você vê se o
+<code>dist</code> entrou, se o <code>src</code> não entrou sem querer e se o <code>.d.ts</code> está lá. A
+segunda é instalar o pacote gerado num projeto de teste e importar de verdade, com
+<code>moduleResolution: "bundler"</code> e com <code>"nodenext"</code> — os dois se comportam diferente e é
+comum funcionar num e não no outro.</p>
+<p>A terceira é rodar um verificador de pacote. O <code>publint</code> confere campos, caminhos e ordem de
+condições; o <code>@arethetypeswrong/cli</code> (comando <code>attw</code>) confere se o JavaScript e as
+declarações combinam em cada modo de resolução. Os dois são rápidos, dão mensagem específica e evitam a pior
+situação possível: descobrir o problema no editor de outra pessoa.</p>
+
+<div class="table-wrap">
+<table class="ref">
+<thead><tr><th>Sintoma no consumidor</th><th>Causa provável</th><th>Conserto</th></tr></thead>
+<tbody>
+<tr><td>tudo vira <code>any</code></td><td>sem <code>types</code> ou sem <code>.d.ts</code> no <code>files</code></td><td>gerar declaração e apontar a condição <code>types</code></td></tr>
+<tr><td><code>ERR_REQUIRE_ESM</code></td><td>pacote só com saída ESM</td><td>gerar <code>.cjs</code> e condição <code>require</code></td></tr>
+<tr><td><code>Cannot find module</code></td><td>caminho do <code>exports</code> errado ou sem <code>./</code></td><td>conferir arquivo e prefixo</td></tr>
+<tr><td>dois estados diferentes</td><td>pacote duplo carregado por ESM e CJS</td><td>não guardar estado em módulo</td></tr>
+<tr><td>erro de sintaxe ao importar</td><td><code>types</code> depois de <code>import</code></td><td>reordenar as condições</td></tr>
+</tbody>
+</table>
+</div>
+
+<div class="cenario">
+<p class="cen-titulo">O tipo existia e ninguém achava</p>
+<p>A Ana gerou os <code>.d.ts</code>, mas o <code>exports</code> tinha só <code>import</code> e
+<code>require</code>. O Node moderno carregava o pacote normalmente; o TypeScript do consumidor, com
+<code>moduleResolution: "nodenext"</code>, procurava a condição <code>types</code>, não achava, e caía no
+<code>any</code>. O arquivo estava em <code>dist</code>, a declaração estava correta, e o pacote era inútil
+para quem mais precisava de tipo. Acrescentar a condição <code>types</code> na primeira posição resolveu sem
+mudar uma linha de código.</p>
+</div>
+
+<h2>10. Erros comuns ao publicar uma biblioteca</h2>
+<p>O primeiro é publicar sem declaração. Todo projeto TypeScript que se preze gera <code>.d.ts</code> com
+<code>declaration: true</code>, e a declaração precisa estar em <code>files</code>. O segundo é apontar
+<code>types</code> para um arquivo que não foi gerado, o que é pior que não ter o campo: o editor reclama de
+um caminho quebrado. O terceiro é usar <code>default export</code> como único caminho, o que produz
+incompatibilidade entre ESM e CommonJS dependendo de como o consumidor importa.</p>
+<p>O quarto é deixar o <code>src</code> de fora e ao mesmo tempo usar <code>declarationMap</code>: o mapa
+aponta para arquivo inexistente e o “ir para a definição” abre uma aba vazia. O quinto é empacotar a
+dependência: o pacote dobra de tamanho e o consumidor ganha uma cópia que ele não pediu. O sexto é publicar
+sem testar a instalação — o pacote que funciona na pasta do projeto pode falhar na primeira instalação limpa,
+porque <code>node_modules</code> local esconde dependência não declarada.</p>
+<div class="table-wrap">
+<table class="ref">
+<thead><tr><th>O que conferir</th><th>Como</th><th>Sinal de problema</th></tr></thead>
+<tbody>
+<tr><td>conteúdo do pacote</td><td><code>npm pack --dry-run</code></td><td>falta <code>.d.ts</code> ou aparece <code>src</code> inteiro</td></tr>
+<tr><td>campos e caminhos</td><td><code>npx publint</code></td><td>condição sem <code>./</code> ou ordem errada</td></tr>
+<tr><td>tipos em cada modo</td><td><code>npx attw --pack</code></td><td>funciona com <code>bundler</code> e falha com <code>node16</code></td></tr>
+<tr><td>instalação limpa</td><td>projeto novo com <code>npm i</code> do arquivo</td><td><code>Cannot find module</code> só fora do projeto</td></tr>
+</tbody>
+</table>
+</div>
+
+<p>O sétimo é de processo: publicar sempre com a mesma versão, ou com versão que não muda. O npm recusa a
+repetição, mas a esteira mal feita acaba publicando <code>1.0.0-beta</code> sete vezes com conteúdos
+diferentes, e aí o problema deixa de ser técnico. Automatize versão e publicação num script, e trate o
+<code>npm publish</code> como um evento — não como um comando de terminal qualquer.</p>
+
+<h2>Resumo</h2>
+<p>Empacotar biblioteca é preparar um pacote para consumidores que você não controla. Os três artefatos são o
+JavaScript (idealmente em ESM e CommonJS), as declarações <code>.d.ts</code> e o mapa do pacote no
+<code>package.json</code>. O campo <code>exports</code> substitui <code>main</code>, <code>module</code> e
+<code>types</code> quando presente, e a ordem das condições decide qual arquivo cada ambiente recebe —
+<code>types</code> primeiro, sempre. A superfície pública merece <code>readonly</code>: campo que o consumidor
+não deve trocar vira erro <code>TS2540</code> em vez de bug silencioso, e parâmetro declarado
+<code>readonly</code> aceita mais arrays sem obrigar cópia. A biblioteca empacota o próprio código e declara o
+resto: <code>peerDependencies</code> para o que o consumidor já tem, <code>sideEffects: false</code> só quando
+é verdade. Antes de publicar, <code>npm pack --dry-run</code>, instalação limpa num projeto de teste e um
+verificador de pacote — porque o erro que aparece no editor de outra pessoa custa muito mais que o minuto de
+conferência. Na próxima aula, a Ana junta vários pacotes como esse num repositório só e descobre o que muda
+quando o código da casa passa a morar junto num monorepo.</p>
+
+<div class="exercise">
+<p class="ex-titulo">Complete o package.json da biblioteca</p>
+<div class="ex-code">"files": ["<input data-answer="dist">"],
+"exports": {
+  ".": {
+    "<input data-answer="types">": "./dist/index.d.ts",
+    "import": "./dist/index.js",
+    "require": "./dist/index.<input data-answer="cjs">"
+  }
+},
+"<input data-answer="sideEffects">": false</div>
+<p class="ex-dica">Dica: o campo de arquivos lista a pasta gerada pelo build. A primeira condição do mapa é a
+que o TypeScript procura primeiro e aponta para a declaração. Com <code>"type": "module"</code>, o arquivo
+CommonJS recebe a extensão de três letras. E o campo que autoriza o empacotador a descartar import não usado
+se chama justamente efeitos colaterais.</p>
+</div>
+
+<div class="mc" data-answer="1"><p class="mc-q">1. Por que a condição <code>types</code> vem antes de
+<code>import</code> no mapa <code>exports</code>?</p>
+<label><input type="radio" name="q1"> porque a primeira condição que casa vence, e o TypeScript procura <code>types</code></label>
+<label><input type="radio" name="q1"> porque o Node exige ordem alfabética nas condições</label>
+<label><input type="radio" name="q1"> porque <code>import</code> só funciona depois de <code>require</code></label>
+</div>
+
+<div class="mc" data-answer="3"><p class="mc-q">2. Qual é o efeito de empacotar <code>react</code> dentro de
+uma biblioteca de componentes?</p>
+<label><input type="radio" name="q2"> o pacote fica mais rápido de instalar</label>
+<label><input type="radio" name="q2"> o React passa a ser atualizado automaticamente</label>
+<label><input type="radio" name="q2"> o consumidor pode acabar com duas cópias e erro de identidade</label>
+</div>
+
+<div class="mc" data-answer="2"><p class="mc-q">3. O que <code>readonly number[]</code> no parâmetro diz ao
+consumidor?</p>
+<label><input type="radio" name="q3"> que o array será congelado em tempo de execução</label>
+<label><input type="radio" name="q3"> que a função não altera o array, então ele pode passar um congelado</label>
+<label><input type="radio" name="q3"> que o array não pode ter mais de mil itens</label>
+</div>
+
+<div class="pager"></div>
+</div>
+</main>
+</div>
+
+<script src="assets/site.js"></script>
+</body>
+</html>

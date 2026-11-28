@@ -1,0 +1,457 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Arrow functions tipadas: parâmetro, retorno e a seta do tipo | Guia TypeScript</title>
+<meta name="description" content="Arrow functions tipadas no TypeScript: anotar parâmetro e retorno na seta, corpo de expressão e de bloco, o parâmetro tipado pelo contexto e as duas flechas diferentes.">
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="assets/style.css">
+<script>(function(){try{var t=localStorage.getItem("tema");if(t)document.documentElement.setAttribute("data-theme",t);}catch(e){}})();</script>
+</head>
+<body>
+<div class="layout">
+<nav class="sidebar" id="sidebar" aria-label="Tópicos"></nav>
+<main class="main">
+<div class="content">
+<div class="pager"></div>
+
+<h1>Arrow functions <span class="hl">tipadas</span>: a seta que também é tipo</h1>
+<p class="intro">A Ana escreve função curta o dia inteiro: uma arrow no <code>map</code> para aplicar aumento,
+outra no <code>filter</code> para tirar o que acabou, outra no <code>reduce</code> para somar o carrinho. Em
+JavaScript isso cabe numa linha e ninguém pensa muito. Em TypeScript, a mesma seta aparece em dois papéis
+diferentes — como código, montando a função, e como tipo, descrevendo o formato dela — e essa confusão é a
+origem de metade dos erros de quem começa. Nesta aula a Ana aprende a anotar arrow, a escolher entre corpo de
+expressão e corpo de bloco e a deixar o contexto fazer o trabalho. O compilador roda de verdade na caixa.</p>
+
+<div class="note">
+<strong>Você vai aprender</strong>
+<ul>
+  <li>A forma completa de uma arrow tipada: parâmetros, retorno e corpo.</li>
+  <li>A diferença entre a seta do código e a seta do tipo de função.</li>
+  <li>Por que o parâmetro sem anotação dá <code>TS7006</code> e quando o contexto dispensa a anotação.</li>
+  <li>Corpo de expressão e corpo de bloco: por que um devolve valor e o outro não.</li>
+  <li>Como tipar uma arrow com um <code>type</code> e o ganho disso em tabelas de funções.</li>
+  <li>Por que arrow não tem <code>this</code> próprio e quando isso importa na loja.</li>
+</ul>
+</div>
+
+<h2>1. A seta no lugar de function</h2>
+<p>Arrow function é a forma curta de escrever função: <code>(preco) =&gt; preco * 1.1</code>. Ela não tem a
+palavra <code>function</code>, não tem nome e, quando o corpo é uma expressão só, dispensa as chaves e o
+<code>return</code>. Em TypeScript, a anotação entra nos mesmos lugares de sempre: no parâmetro, depois do
+nome, e no retorno, depois dos parênteses e antes da seta. Uma arrow tipada completa fica assim:
+<code>const comAumento = (preco: number): number =&gt; preco * 1.1;</code>.</p>
+<p>A ordem assusta na primeira vez, porque tem dois-pontos e seta na mesma linha. Lendo da esquerda:
+<code>const comAumento</code> é a variável, <code>=</code> é a atribuição, <code>(preco: number)</code> são os
+parâmetros com tipo, <code>: number</code> é o retorno, <code>=&gt;</code> é a seta do código e
+<code>preco * 1.1</code> é o corpo. Não há mistério; é só muita informação junta. Com o hábito, você lê em
+voz alta: "recebe preço número, devolve número, multiplica por um vírgula um".</p>
+<p>Na loja, arrow é a escolha natural para função de uma linha usada como valor: o aumento no
+<code>map</code>, o filtro do estoque, a soma do carrinho. Para função com nome, documentação e várias linhas,
+a declaração <code>function</code> continua melhor — ela aparece no rastro de erro com nome, e não como
+<code>&lt;anonymous&gt;</code>. As duas formas são equivalentes em tipo; a escolha é de legibilidade.</p>
+<p>Há uma diferença de hábito entre as duas que vale conhecer desde já. A declaração
+<code>function</code> é içada para o topo do escopo, então pode ser chamada antes de aparecer no arquivo. A
+arrow é uma constante: só existe depois da linha que a define. Se a loja chama uma função no topo do módulo e
+define a arrow no fim, o erro é de execução, e o TypeScript aponta variável usada antes da declaração em
+alguns casos.</p>
+
+<h2>2. As duas setas: código e tipo</h2>
+<p>Aqui está a confusão que vale a aula inteira. Em TypeScript, <code>=&gt;</code> aparece em dois contextos
+que não têm nada a ver um com o outro. No código, ela monta uma função:
+<code>const dobro = (n: number) =&gt; n * 2</code>. No tipo, ela descreve o formato de uma função:
+<code>type Dobro = (n: number) =&gt; number</code>. Na primeira, existe um corpo; na segunda, existe só a
+promessa. Reconhecer qual é qual resolve a leitura de quase toda assinatura que você vai encontrar.</p>
+<p>Um jeito de diferenciar: a seta de tipo nunca tem chaves nem corpo, e sempre aparece à direita de dois
+pontos, dentro de uma anotação. A seta de código aparece à direita de um <code>=</code> (ou logo depois dos
+parâmetros, em arrow solta) e tem uma expressão ou um bloco do outro lado. Se você vir
+<code>(a: number) =&gt; number</code> numa variável, é tipo; se vir
+<code>(a: number) =&gt; a * 2</code>, é código.</p>
+<p>Há ainda um terceiro lugar, mais raro: a arrow dentro de outra arrow. <code>const somar = (a: number) =&gt;
+(b: number) =&gt; a + b</code> devolve uma função que devolve número. O tipo disso é
+<code>(a: number) =&gt; (b: number) =&gt; number</code>. É curry, aparece em bibliotecas funcionais e não é
+necessário no dia a dia da loja — mas reconhecer o padrão evita achar que o compilador enlouqueceu.</p>
+
+<div class="table-wrap">
+<table class="ref">
+<thead><tr><th>Onde</th><th>Exemplo</th><th>O que é</th></tr></thead>
+<tbody>
+<tr><td>código</td><td><code>const f = (n: number) =&gt; n * 2;</code></td><td>monta a função, tem corpo</td></tr>
+<tr><td>tipo</td><td><code>type F = (n: number) =&gt; number;</code></td><td>descreve a função, não tem corpo</td></tr>
+<tr><td>parâmetro</td><td><code>function x(cb: (n: number) =&gt; void)</code></td><td>tipo do callback</td></tr>
+<tr><td>retorno</td><td><code>function y(): (n: number) =&gt; number</code></td><td>função que devolve função</td></tr>
+<tr><td>variável</td><td><code>const g: (n: number) =&gt; number = (n) =&gt; n;</code></td><td>tipo antes, corpo depois</td></tr>
+</tbody>
+</table>
+</div>
+<p>A última linha é a mais instrutiva: o tipo aparece antes do corpo, e o parâmetro do corpo fica sem
+anotação porque herda o tipo da variável. Esse é o mecanismo de tipagem contextual, que a seção 5 explora
+com calma. Por enquanto, guarde a ideia: quando existe um tipo do lado esquerdo, o corpo não precisa repetir
+as anotações.</p>
+
+<dl class="anatomy">
+<dt>(preco: number, taxa: number)</dt>
+<dd>Os parâmetros entre parênteses, cada um com a sua anotação. Com um parâmetro só, os parênteses podem ser
+omitidos — mas o guia mantém, porque fica uniforme e aceita anotação sem ambiguidade.</dd>
+<dt>: number =&gt;</dt>
+<dd>O retorno, depois dos parênteses e antes da seta. É o mesmo lugar do retorno em <code>function</code>,
+só que em vez de chave vem a flecha.</dd>
+<dt>=&gt; expressão</dt>
+<dd>Corpo de expressão: o valor da expressão é o retorno, sem <code>return</code> e sem chaves. Forma curta
+para uma conta ou uma comparação.</dd>
+<dt>=&gt; { instruções }</dt>
+<dd>Corpo de bloco: precisa de <code>return</code> para devolver valor. Sem <code>return</code>, a função
+devolve <code>void</code>.</dd>
+<dt>=&gt; ({ chave: valor })</dt>
+<dd>Objeto literal devolvido por arrow. Os parênteses são obrigatórios: sem eles, as chaves viram bloco e a
+função devolve <code>void</code>.</dd>
+<dt>type Formatar = (valor: number) =&gt; string</dt>
+<dd>A seta do tipo. Descreve o formato da função e não tem corpo. Usada para anotar variáveis, parâmetros e
+retornos.</dd>
+</dl>
+
+<h2>3. Parâmetro sem tipo dá TS7006</h2>
+<p>Uma arrow sozinha, sem tipo nenhum por perto, não tem de onde tirar o tipo do parâmetro. O compilador não
+adivinha, e no modo estrito responde <code>TS7006</code> para cada parâmetro sem anotação: "Parameter 'preco'
+implicitly has an 'any' type". O erro é o mesmo que aparece em <code>function</code>, e a cura também: anotar
+o parâmetro. Não existe atalho, e usar <code>any</code> explícito é pior — você troca um erro por uma
+checagem desligada.</p>
+<p>O jeito mais comum de resolver é anotar todos os parâmetros da arrow e, se a função for usada como valor,
+anotar o retorno também. No começo dá preguiça; depois de duas semanas, você anota sem pensar. O ganho
+aparece no dia em que alguém passa um texto para uma função que espera número: o erro sai na chamada, com
+linha e coluna, em vez de virar <code>NaN</code> no total do pedido.</p>
+<p>Existe um caso em que a arrow não precisa de anotação nenhuma: quando ela é passada direto para uma função
+que já declara o tipo do callback. <code>precos.map((preco) =&gt; preco * 1.1)</code> compila limpo, porque o
+<code>map</code> de <code>number[]</code> promete passar <code>number</code>. O compilador usa o contexto da
+chamada para tipar o parâmetro, e esse é o assunto da seção 5. A regra prática: se a arrow tem tipo por
+perto, deixe inferir; se está solta numa variável, anote.</p>
+
+<pre class="term">$ npx tsc --noEmit
+
+main.ts:1:22 - error TS7006: Parameter 'preco' implicitly has an 'any' type.
+main.ts:1:29 - error TS7006: Parameter 'percentual' implicitly has an 'any' type.
+
+1 const comDesconto = (preco, percentual) =&gt; preco - (preco * percentual) / 100;
+                       ~~~~~  ~~~~~~~~~~
+
+Found 2 errors.
+</pre>
+<p>Dois erros para dois parâmetros, um por linha, na mesma coluna do respectivo parâmetro. A leitura é
+direta: cada parâmetro precisa de tipo, e o compilador lista todos de uma vez em vez de parar no primeiro.
+Quando você anota os dois, os dois erros somem juntos — e a arrow passa a recusar chamada com texto, o que
+antes passava batido.</p>
+
+<div class="tryts" data-goal="ok:;;js:const comDesconto = (preco, percentual) =&gt;">
+  <p class="try-task">A arrow está solta numa variável e nenhum parâmetro tem tipo: dois erros
+  <code>TS7006</code>. Anote os parâmetros e o retorno para a caixa compilar limpa, e repare no JavaScript
+  emitido que a seta continua lá, só sem as anotações.</p>
+<pre class="ts">const comDesconto = (preco, percentual) =&gt; preco - (preco * percentual) / 100;
+
+console.log(comDesconto(32.9, 10).toFixed(2));
+</pre>
+<pre class="out">
+diagnósticos
+  TS7006 · linha 1, coluna 22 · Parameter 'preco' implicitly has an 'any' type.
+  TS7006 · linha 1, coluna 29 · Parameter 'percentual' implicitly has an 'any' type.
+js emitido
+  "use strict";
+  const comDesconto = (preco, percentual) =&gt; preco - (preco * percentual) / 100;
+  console.log(comDesconto(32.9, 10).toFixed(2));
+rodou
+  29.61
+</pre>
+<pre class="solucao">const comDesconto = (preco: number, percentual: number): number =&gt;
+  preco - (preco * percentual) / 100;
+
+console.log(comDesconto(32.9, 10).toFixed(2));
+</pre>
+</div>
+
+<h2>4. Corpo de expressão e corpo de bloco</h2>
+<p>Arrow tem duas formas de corpo. A primeira é a expressão: <code>(valor) =&gt; valor * 1.1</code>. O valor
+da expressão é o retorno, sem <code>return</code>. A segunda é o bloco: <code>(valor) =&gt; { valor * 1.1;
+}</code>. Aqui as chaves fazem o papel de corpo de função, e sem <code>return</code> a função devolve
+<code>void</code> — o cálculo roda e o resultado é jogado fora. Essa diferença de uma chave para outra é o
+erro mais comum de quem vem de JavaScript e escreve arrow no piloto automático.</p>
+<p>O compilador não reclama do bloco sem <code>return</code>, porque tecnicamente está certo: função que
+devolve <code>void</code> é válida. O erro aparece no uso, quando você tenta guardar o resultado numa variável
+tipada como número, ou quando o <code>map</code> devolve uma lista de <code>void</code> e o próximo passo
+reclama. A mensagem é <code>TS2322</code>, "Type 'void' is not assignable to type 'number'", e não fala nada
+de chaves — cabe a você lembrar que as chaves mudaram o tipo.</p>
+<p>A escolha entre as duas formas é de legibilidade. Expressão para uma conta, uma comparação, uma
+propriedade. Bloco para duas ou três instruções, ou quando você precisa de <code>if</code> no meio. Se usar
+bloco, não esqueça o <code>return</code> — e, se a função é longa, prefira <code>function</code> com nome, que
+aparece melhor nos rastros de erro.</p>
+
+<div class="tryts" data-goal="ok:;;nao:undefined;;rodou:36.19">
+  <p class="try-task">A arrow interna usa corpo de bloco e esquece o <code>return</code>: ela devolve
+  <code>void</code> e a função externa devolve <code>undefined</code>. Tire as chaves para o corpo virar
+  expressão e o painel mostrar <code>36.19</code>, sem a palavra <code>undefined</code>.</p>
+<pre class="ts">function comAumento(preco: number): number {
+  const aplicar = (valor: number) =&gt; {
+    valor * 1.1;
+  };
+  return aplicar(preco);
+}
+
+console.log(comAumento(32.9).toFixed(2));
+</pre>
+<pre class="out">
+diagnósticos
+  TS2322 · linha 5, coluna 3 · Type 'void' is not assignable to type 'number'.
+js emitido
+  "use strict";
+  function comAumento(preco) {
+      const aplicar = (valor) =&gt; {
+          valor * 1.1;
+      };
+      return aplicar(preco);
+  }
+  console.log(comAumento(32.9).toFixed(2));
+rodou
+  ⨯ Cannot read properties of undefined (reading 'toFixed')
+</pre>
+<pre class="solucao">function comAumento(preco: number): number {
+  const aplicar = (valor: number) =&gt; valor * 1.1;
+  return aplicar(preco);
+}
+
+console.log(comAumento(32.9).toFixed(2));
+</pre>
+</div>
+
+<h2>5. O contexto tipa o parâmetro</h2>
+<p>Quando a arrow é passada como argumento, o tipo do parâmetro vem de graça. O compilador olha a assinatura da
+função que recebe o callback e usa aquela informação para tipar os parâmetros da arrow. É por isso que
+<code>precos.map((preco) =&gt; preco * 1.1)</code> compila sem anotação: o <code>map</code> de
+<code>number[]</code> promete passar <code>number</code>. O mesmo vale para <code>filter</code>,
+<code>reduce</code>, <code>forEach</code>, ouvintes de evento e qualquer função que receba callback.</p>
+<p>Essa tipagem contextual é o que faz TypeScript parecer JavaScript na maior parte do tempo. Você escreve
+arrow curta, sem tipo nenhum, e o editor ainda assim acusa <code>preco.toUpperCase()</code> como erro, porque
+sabe que <code>preco</code> é número. Se você anotar por cima, com um tipo incompatível, o compilador
+reclama — anotação em posição contextual precisa bater com o que o contexto promete.</p>
+<p>O limite aparece quando a arrow sai do contexto. Se você guarda em variável, devolve de função ou coloca
+num objeto sem tipo declarado, o contexto desaparece e o parâmetro volta a ser <code>any</code> implícito.
+Por isso a regra prática da seção 3: contexto por perto, deixe inferir; sem contexto, anote. É a mesma regra
+da inferência de variável, aplicada a função.</p>
+<p>Um exemplo de cada lado. Dentro de <code>carrinho.map((item) =&gt; item.preco)</code>, o
+<code>item</code> já é <code>Item</code> e o retorno já é <code>number</code>, porque o
+<code>carrinho</code> é <code>Item[]</code>. Já em
+<code>const pegarPreco = (item) =&gt; item.preco</code> não há contexto nenhum: o compilador não tem como saber
+o que é <code>item</code> e responde <code>TS7006</code>. A diferença entre as duas linhas não é estilo, é
+informação disponível.</p>
+
+<h2>6. Tipar a arrow com um type</h2>
+<p>Quando a mesma forma de função aparece em vários lugares, dê um nome a ela com <code>type</code>:
+<code>type Formatar = (valor: number) =&gt; string</code>. Depois, anote as arrows com esse nome:
+<code>const formatar: Formatar = (valor) =&gt; "R$ " + valor.toFixed(2)</code>. A anotação vale para os
+parâmetros e para o retorno de uma vez, e o corpo fica limpo. Além disso, o erro passa a falar
+<code>Formatar</code> em vez de recitar a assinatura inteira.</p>
+<p>O ganho maior é em tabela de funções. A loja da Ana tem um mapa de formatadores por tipo de documento:
+nota, recibo, orçamento. Sem tipo, cada entrada é uma arrow solta e o compilador não confere nada; com
+<code>Record&lt;string, Formatar&gt;</code>, todas são conferidas, e uma arrow que devolve número num mapa de
+função que devolve texto vira erro na hora de escrever. É a mesma ideia de dar nome à forma do objeto,
+aplicada a função.</p>
+<p>Cuidado com uma armadilha de leitura: o <code>type</code> descreve a função, então o nome do parâmetro no
+tipo não precisa bater com o nome no corpo. <code>type F = (v: number) =&gt; string</code> e
+<code>const f: F = (valor) =&gt; ...</code> são compatíveis, porque o que importa é a ordem e o tipo, não o
+nome. Os nomes no tipo servem para documentar; o compilador não os usa para conferir.</p>
+
+<div class="tryts" data-goal="ok:;;rodou:R$ 32.90;;nao:65.8">
+  <p class="try-task">O tipo <code>Formatar</code> promete devolver texto, mas a arrow devolve número. Corrija
+  o corpo para produzir o texto formatado: a saída tem de ser <code>R$ 32.90</code> e o painel não pode
+  mostrar o número cru <code>65.8</code>.</p>
+<pre class="ts">type Formatar = (valor: number) =&gt; string;
+
+const formatar: Formatar = (valor) =&gt; valor * 2;
+
+console.log(formatar(32.9));
+</pre>
+<pre class="out">
+diagnósticos
+  TS2322 · linha 3, coluna 39 · Type 'number' is not assignable to type 'string'.
+js emitido
+  "use strict";
+  const formatar = (valor) =&gt; valor * 2;
+  console.log(formatar(32.9));
+rodou
+  65.8
+</pre>
+<pre class="solucao">type Formatar = (valor: number) =&gt; string;
+
+const formatar: Formatar = (valor) =&gt; 'R$ ' + valor.toFixed(2);
+
+console.log(formatar(32.9));
+</pre>
+</div>
+
+<h2>7. Arrow e this</h2>
+<p>A diferença mais importante entre arrow e <code>function</code> não tem nada a ver com tipo: é o
+<code>this</code>. Arrow não cria <code>this</code> próprio; ela usa o <code>this</code> do lugar onde foi
+escrita. Isso a torna previsível dentro de método e inútil como método. Se você escrever
+<code>{ nome: "Café", etiqueta: () =&gt; this.nome }</code>, o <code>this</code> não é o objeto — é o escopo
+externo, e o resultado é <code>undefined</code>.</p>
+<p>Na prática, a regra é curta. Arrow brilha em callback: dentro de um <code>map</code> de itens, você pode
+usar <code>this.taxa</code> e a arrow captura o <code>this</code> do método que a contém. Arrow fracassa como
+método de objeto: ali o certo é <code>function</code> ou a forma curta de método, que tem
+<code>this</code> próprio. Se você precisa de um método que possa ser passado como valor sem perder o
+contexto, o caminho é <code>bind</code> ou receber o objeto como parâmetro.</p>
+<p>O TypeScript ajuda a pegar parte desses casos, apontando <code>this</code> implicitamente
+<code>any</code> quando não há anotação, mas não pega todos. Compilar não garante que o
+<code>this</code> está certo; garante só que os tipos batem onde ele consegue ver. A aula de
+<code>this</code> em funções entra em detalhe; aqui o que importa é não escolher arrow por ser mais curta
+quando o assunto é método.</p>
+
+<pre class="term">$ node -e "const cafe = { nome: 'Café', etiqueta: () =&gt; this.nome }; console.log(cafe.etiqueta())"
+undefined
+
+$ node -e "const cafe = { nome: 'Café', etiqueta() { return this.nome } }; console.log(cafe.etiqueta())"
+Café
+</pre>
+<p>Duas linhas de terminal, dois resultados. A primeira usa arrow como método e imprime
+<code>undefined</code>, porque <code>this</code> não é o objeto. A segunda usa a forma curta de método e
+imprime <code>Café</code>. O compilador não impede o primeiro caso, e é por isso que esse erro continua
+frequente: ele compila, roda e devolve a coisa errada.</p>
+
+<h2>8. Arrow dentro de objeto</h2>
+<p>Objeto pode guardar arrow em propriedade: <code>{ dobrar: (n: number) =&gt; n * 2 }</code>. Aqui a arrow
+funciona bem, porque ela não depende de <code>this</code> — recebe tudo por parâmetro. É o formato ideal para
+objeto de utilidades: um mapa de operações, uma tabela de formatadores, um conjunto de validadores. A
+interface descreve cada propriedade como função, e o compilador confere as duas pontas.</p>
+<p>O problema aparece quando a propriedade precisa do estado do objeto. Se a arrow lê
+<code>this.preco</code>, ela não vai achar; o valor chega como <code>undefined</code>. Para isso existe
+método, que a aula de objetos mostrou. A escolha, então, é: propriedade com arrow para função pura; método
+para função que usa o estado do objeto.</p>
+<p>Um detalhe de tipo: numa interface, método e propriedade com função são quase equivalentes, mas não
+idênticos. <code>etiqueta(): string</code> e <code>etiqueta: () =&gt; string</code> descrevem funções
+parecidas, com diferenças de variância que só aparecem em casos avançados. Para a loja, o critério é o
+<code>this</code>: método se precisa do objeto, propriedade se não precisa.</p>
+<p>Na prática, a Ana usa objeto de funções puras em dois lugares. O primeiro é a tabela de formatadores:
+<code>{ moeda: (v: number) =&gt; 'R$ ' + v.toFixed(2), quilo: (v: number) =&gt; v.toFixed(3) + ' kg' }</code>,
+toda entrada com o mesmo formato. O segundo é o mapa de validações, em que cada função recebe o texto do campo
+e devolve booleano. Nos dois, arrow em propriedade é a escolha certa: não há estado e cada função recebe tudo
+o que precisa por parâmetro.</p>
+
+<h2>9. Anotar o retorno da arrow</h2>
+<p>Vale anotar o retorno de arrow? Depende do lugar. Arrow curta passada para <code>map</code> não precisa: o
+contexto já define o retorno, e a anotação vira ruído. Arrow guardada em variável exportada, que outra parte
+do programa chama, merece anotação, pela mesma razão da aula de funções tipadas: é contrato, e contrato se
+escreve.</p>
+<p>Existe um caso em que a anotação salva o dia: arrow com corpo de bloco e <code>if</code> dentro. Sem
+anotação, um caminho sem <code>return</code> devolve <code>undefined</code> e o tipo inferido ganha
+<code>| undefined</code>; com anotação, o compilador recusa e você conserta na hora. É o
+<code>TS2366</code> aparecendo em forma de seta, e o conserto é o mesmo: devolver em todos os caminhos.</p>
+<p>Uma assinatura de retorno em arrow longa também serve de documentação. Ler
+<code>(preco: number): number =&gt;</code> antes de abrir o corpo economiza tempo de leitura, e o editor
+mostra essa informação no <em>hover</em> mesmo quando o corpo tem vinte linhas.</p>
+<p>Um detalhe do dia a dia: em arrow com corpo de bloco, o TypeScript não avisa se você esquecer o
+<code>return</code> quando o retorno anotado é <code>void</code> — e nesse caso esquecer é o certo. Já com
+retorno anotado como número, esquecer dá <code>TS2366</code>, e o compilador aponta o fim da arrow. É a
+anotação que transforma um esquecimento silencioso em erro visível.</p>
+<p>Há um caso em que anotar o retorno é obrigatório na prática: função recursiva. Sem anotação, o compilador
+não consegue inferir o tipo da chamada dentro do próprio corpo e responde com erro de tipo circular. A
+anotação quebra o ciclo: ela diz o resultado antes de o corpo ser analisado. Se você escrever uma arrow
+recursiva — raro, mas acontece em percurso de árvore —, anote o retorno sem pensar duas vezes.</p>
+
+<h2>10. Erros comuns com arrow tipada</h2>
+<p>Quatro erros cobrem quase tudo. O primeiro é parâmetro sem tipo em arrow solta, <code>TS7006</code>. O
+segundo é corpo de bloco sem <code>return</code>, que devolve <code>void</code> e explode no uso com
+<code>TS2322</code>. O terceiro é anotar o retorno errado achando que a seta de tipo é a de código — trocar
+<code>(n: number) =&gt; number</code> por <code>(n: number): number</code> no lugar de tipo dá erro de
+sintaxe. O quarto é usar arrow como método e perder o <code>this</code>, que o compilador não pega.</p>
+<p>Há um quinto, mais sutil: arrow que devolve objeto literal sem parênteses. <code>(n) =&gt; { preco: n }</code>
+é lido como bloco, não como objeto; o resultado é <code>void</code>. O conserto é envolver em parênteses:
+<code>(n) =&gt; ({ preco: n })</code>. É a mesma ambiguidade de chaves da seção 4, agora com um caso ainda
+mais confuso, e vale reconhecer pela mensagem de <code>void</code> aparecendo onde você esperava um
+objeto.</p>
+
+<div class="table-wrap">
+<table class="ref">
+<thead><tr><th>Código</th><th>Onde aparece</th><th>Conserto</th></tr></thead>
+<tbody>
+<tr><td><code>TS7006</code></td><td>parâmetro de arrow sem tipo</td><td>anotar ou dar contexto</td></tr>
+<tr><td><code>TS2322</code></td><td><code>void</code> onde se espera valor</td><td>tirar as chaves ou pôr <code>return</code></td></tr>
+<tr><td><code>TS2366</code></td><td>bloco com caminho sem <code>return</code></td><td>devolver em todos os caminhos</td></tr>
+<tr><td><code>TS1005</code></td><td>sintaxe na seta</td><td>conferir parênteses e dois-pontos</td></tr>
+</tbody>
+</table>
+</div>
+
+<div class="cenario">
+<p class="cen-titulo">A lista de preços virou lista de nada</p>
+<p>O <code>map</code> usava corpo de bloco e esquecia o <code>return</code>. O resultado foi um array de
+<code>void</code>, e o próximo <code>map</code> que chamava <code>toFixed</code> estourou. O conserto foi tirar
+as chaves. Em JavaScript puro, o mesmo código teria produzido uma lista de <code>undefined</code> e o erro
+apareceria só na chamada seguinte — com TypeScript, o erro apareceu no <code>map</code> e a causa ficou
+óbvia.</p>
+</div>
+
+<div class="cenario">
+<p class="cen-titulo">O botão chamou o método e o this sumiu</p>
+<p>A Ana guardou <code>botao.onclick = objeto.fecharPedido</code> e o método usava <code>this</code>. Ao ser
+chamado pelo navegador, o <code>this</code> virou o elemento do botão, e o pedido não fechou. A correção foi
+trocar por arrow que chama o método com o objeto certo:
+<code>botao.onclick = () =&gt; objeto.fecharPedido()</code>. Arrow resolve <code>this</code> quando envolve a
+chamada, não quando é o método.</p>
+</div>
+
+<div class="cenario">
+<p class="cen-titulo">A anotação no callback não batia com o contexto</p>
+<p>Alguém anotou <code>(item: string) =&gt; item.preco</code> dentro de um <code>map</code> de produtos. O
+compilador recusou o parâmetro, porque o <code>map</code> passa <code>Produto</code>, não texto. A lição:
+em posição contextual, a anotação precisa bater com o que a função receptora promete. Se a intenção era
+trabalhar com texto, o <code>map</code> anterior deveria ter produzido texto.</p>
+</div>
+
+<h2>Resumo</h2>
+<p>Arrow tipada é <code>(a: Tipo): Retorno =&gt; corpo</code>, e a seta aparece duas vezes na vida: no
+código, montando a função, e no tipo, descrevendo o formato dela. Parâmetro de arrow solta precisa de
+anotação, senão <code>TS7006</code>; parâmetro de arrow passada como argumento herda o tipo do contexto, e aí
+anotar é opcional. Corpo de expressão devolve o valor da expressão; corpo de bloco precisa de
+<code>return</code>, senão a função devolve <code>void</code> e o erro aparece no uso, como
+<code>TS2322</code>. Um <code>type</code> com a assinatura deixa o corpo limpo, confere todos os usos e faz a
+mensagem de erro falar a sua língua. Arrow não tem <code>this</code> próprio: use em callback, evite como
+método de objeto, e lembre que objeto literal devolvido por arrow precisa de parênteses. A próxima aula
+aprofunda o assunto que mais aparece no dia a dia: passar função como argumento e receber callback tipado.</p>
+
+<div class="exercise">
+<p class="ex-titulo">Complete a arrow</p>
+<div class="ex-code">const comAumento = (preco: <input data-answer="number">): <input data-answer="number"> =&gt;
+  preco * 1.1;
+
+const rotulo = (preco: number): string =&gt;
+  'R$ ' + preco.toFixed(<input data-answer="2">);
+
+console.log(rotulo(comAumento(32.9)));</div>
+<p class="ex-dica">Dica: a primeira arrow recebe e devolve número, porque a conta é numérica. O número dentro
+de <code>toFixed</code> é a quantidade de casas decimais do preço em reais.</p>
+</div>
+
+<div class="mc" data-answer="3"><p class="mc-q">1. O que <code>(n: number) =&gt; number</code> representa
+numa anotação?</p>
+<label><input type="radio" name="q1"> uma função chamada <code>number</code> que recebe <code>n</code></label>
+<label><input type="radio" name="q1"> uma arrow com corpo vazio que devolve <code>n</code></label>
+<label><input type="radio" name="q1"> o tipo de uma função que recebe número e devolve número</label>
+</div>
+<div class="mc" data-answer="1"><p class="mc-q">2. O que a arrow <code>(n: number) =&gt; { n * 2 }</code>
+devolve?</p>
+<label><input type="radio" name="q2"> <code>void</code>, porque o bloco não tem <code>return</code></label>
+<label><input type="radio" name="q2"> o dobro de <code>n</code>, porque a expressão é o retorno</label>
+<label><input type="radio" name="q2"> <code>undefined</code> tipado como <code>number</code></label>
+</div>
+<div class="mc" data-answer="2"><p class="mc-q">3. Por que <code>precos.map((preco) =&gt; preco * 1.1)</code>
+compila sem anotação?</p>
+<label><input type="radio" name="q3"> porque o <code>map</code> desliga a checagem de tipos</label>
+<label><input type="radio" name="q3"> porque o contexto do <code>map</code> tipa o parâmetro</label>
+<label><input type="radio" name="q3"> porque <code>preco</code> é sempre <code>any</code> em callback</label>
+</div>
+
+<div class="pager"></div>
+</div>
+</main>
+</div>
+
+<script src="assets/site.js"></script>
+</body>
+</html>

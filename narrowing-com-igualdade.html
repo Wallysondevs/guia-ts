@@ -1,0 +1,481 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Narrowing com igualdade: separar os casos com === | Guia TypeScript</title>
+<meta name="description" content="Narrowing com igualdade no TypeScript: comparar com literais, tratar null e undefined com ===, a exceção do == null, truthiness e os erros TS18047 e TS18048.">
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="assets/style.css">
+<script>(function(){try{var t=localStorage.getItem("tema");if(t)document.documentElement.setAttribute("data-theme",t);}catch(e){}})();</script>
+</head>
+<body>
+<div class="layout">
+<nav class="sidebar" id="sidebar" aria-label="Tópicos"></nav>
+<main class="main">
+<div class="content">
+<div class="pager"></div>
+
+<h1>Narrowing com <span class="hl">igualdade</span></h1>
+<p class="intro">A Ana descobriu que <code>typeof</code> separa número de texto, mas travou num caso mais
+simples: o nome do cliente pode ser <code>null</code>. Não há tipo para perguntar, há só uma comparação —
+<code>nome === null</code> — e é com ela que o compilador entende o resto da função. Igualdade é o
+narrowing mais antigo e o mais usado: <code>===</code> e <code>!==</code> separam os membros de uma união,
+tratam <code>null</code> e <code>undefined</code> e fecham os casos de um <code>switch</code>. Nesta aula
+você vai ver quando a comparação estreita, quando ela mente, e por que o <code>== null</code> é a única
+comparação frouxa que sobreviveu no código moderno.</p>
+
+<div class="note">
+<strong>Você vai aprender</strong>
+<ul>
+  <li>Como <code>===</code> e <code>!==</code> com literais separam os membros de uma união.</li>
+  <li>Os dois testes do dia a dia: <code>!== null</code> e <code>!== undefined</code>.</li>
+  <li>Por que <code>== null</code> pega os dois casos e quando isso ajuda.</li>
+  <li>O que a truthiness (<code>if (valor)</code>) estreita — e os valores que ela confunde.</li>
+  <li>O estreitamento pelo <code>else</code>, que trata “o resto” sem escrever o tipo.</li>
+  <li>Por que <code>===</code> não compara o conteúdo de objetos, e o que fazer no lugar.</li>
+</ul>
+</div>
+
+<h2>1. Comparar é estreitar</h2>
+<p>Toda comparação com <code>===</code> ou <code>!==</code> é uma oportunidade de estreitar. O compilador
+olha os dois lados, descobre quais valores podem satisfazer a igualdade e remove da união tudo o que não
+pode. Dentro do <code>if</code>, o tipo é o resultado dessa conta; no <code>else</code>, é o que sobrou. Não
+é mágica nem análise sofisticada: é uma conta de conjuntos que o compilador faz linha por linha, e a mesma
+conta vale para <code>switch</code>, para o ternário e para os operadores lógicos.</p>
+<p>Isso significa que a comparação precisa ser <em>específica</em>. <code>if (valor === valor)</code> não
+estreita nada, porque é sempre verdadeiro. <code>if (preco === 0)</code> estreita só quando
+<code>0</code> é um dos membros do tipo. A comparação útil é aquela que distingue: um literal contra uma
+união de literais, <code>null</code> contra uma união que tem <code>null</code>, um membro contra o
+resto.</p>
+<p>Há também um efeito colateral bom: quando a comparação não pode ser verdadeira, o compilador avisa com
+<code>TS2367</code>. Ele só consegue isso porque conhece os dois lados. Ou seja, escrever comparações
+específicas não serve só para estreitar — serve também para o compilador provar que aquele trecho nunca
+executa, o que é a definição de código morto.</p>
+
+<div class="cenario">
+<p class="cen-titulo">O <code>if</code> que nunca entrava</p>
+<p>No código da Ana havia <code>if (forma === 'correio')</code> para calcular um frete especial. O tipo
+<code>Forma</code> era <code>'entrega' | 'retirada'</code>, e o compilador avisou com
+<code>TS2367</code>: os dois lados não têm interseção. O trecho era resto de uma versão antiga em que a
+loja trabalhava com Correios. O aviso não era implicância de tipo: era um pedaço de código que jamais
+executou desde a mudança, e que ninguém tinha coragem de apagar sem prova.</p>
+</div>
+
+<h2>2. <code>===</code> com literais separa os membros</h2>
+<p>Quando o tipo é uma união de literais, a igualdade é a faca mais afiada que existe. Em
+<code>status === 'pago'</code>, dentro do <code>if</code> o tipo é <code>"pago"</code>; no
+<code>else</code>, é o resto da união. Com <code>switch</code> a mesma coisa acontece em cada
+<code>case</code>, e o compilador ainda aproveita para cobrar os casos esquecidos quando o retorno é
+obrigatório. É por isso que a dupla “união de literais + comparação” resolve tanta coisa sem nenhuma
+biblioteca.</p>
+<p>Um cuidado: a comparação com literal só estreita se o literal fizer parte do tipo. Comparar
+<code>status === 'cancelado'</code> num tipo que não tem <code>'cancelado'</code> dá
+<code>TS2367</code>, e não estreitamento. Se você quer acrescentar um estado novo, acrescente na união
+primeiro; o compilador então aponta todos os lugares que precisam tratá-lo.</p>
+<p>Há um efeito interessante quando a união tem dois membros e você trata um deles: o
+<code>else</code> fica com o outro, e o compilador passa a tratá-lo como aquele tipo exato. Em
+<code>forma === 'entrega'</code> sobre <code>'entrega' | 'retirada'</code>, o <code>else</code> é
+<code>"retirada"</code>. Isso significa que você pode escrever a lógica de cada caso sem anotar nada e sem
+testar de novo — o estreitamento já fez o trabalho. E se amanhã a união ganhar um terceiro membro, o
+<code>else</code> passa a ser <code>"retirada" | "correio"</code>, e qualquer acesso que só exista em
+<code>retirada</code> começa a dar erro. O compilador avisa a mudança de contrato sem você pedir.</p>
+<p>Comparar dois literais diferentes também é erro previsível:
+<code>'pago' === 'pendente'</code> nunca é verdade, e o compilador sabe. Já comparar <code>string</code>
+com um literal é permitido, porque um texto qualquer <em>pode</em> ser igual àquele valor. A diferença
+parece sutil e é a razão de o <code>TS2367</code> só aparecer quando há certeza — nunca por palpite.</p>
+
+<dl class="anatomy">
+<dt>v === 'pago'</dt>
+<dd>Igualdade estrita com literal. No <code>if</code>, o tipo vira <code>"pago"</code>; no
+<code>else</code>, o resto da união. O literal precisa existir no tipo, senão vem <code>TS2367</code>.</dd>
+<dt>v !== null</dt>
+<dd>Desigualdade com <code>null</code>. Remove o nulo no <code>if</code> e deixa só ele no
+<code>else</code>. É o teste de nulidade canônico, o mais legível dos três.</dd>
+<dt>v == null</dt>
+<dd>A comparação frouxa que continua útil: verdadeira para <code>null</code> e <code>undefined</code>.
+Depois do <code>if</code>, o tipo perde os dois de uma vez.</dd>
+<dt>if (v)</dt>
+<dd>Truthiness. Estreita pelos valores falsos do tipo: remove <code>null</code>, <code>undefined</code>,
+<code>''</code>, <code>0</code> e <code>NaN</code>. Útil para booleano; traiçoeira para número.</dd>
+<dt>switch (v) { case … }</dt>
+<dd>Cada <code>case</code> estreita como um <code>if</code>. Com união de literais, o compilador confere
+se todos os casos foram tratados quando a função precisa devolver valor.</dd>
+</dl>
+
+<h2>3. <code>null</code>: o teste que resolve metade dos bugs</h2>
+<p>Com <code>strictNullChecks</code>, <code>null</code> é um tipo separado e precisa ser tratado. Em
+<code>nome: string | null</code>, qualquer acesso a <code>nome.length</code> sem teste dá
+<code>TS18047</code>, “‘nome’ is possibly 'null'”. O conserto é a comparação:
+<code>if (nome === null) { return … }</code> e, depois do <code>return</code>, o compilador sabe que
+<code>nome</code> é <code>string</code>. Essa é a forma canônica — guarda de nulidade seguida de retorno
+cedo.</p>
+<p>O mesmo vale invertido. <code>if (nome !== null)</code> estreita dentro do bloco e deixa
+<code>null</code> para o <code>else</code>. Qual das duas formas usar depende do que é o caso raro: se o
+caso raro é “não tem nome”, trate-o primeiro e siga com o caso normal; se o caso raro é ter nome, inverta.
+O importante é que o corpo principal da função trabalhe com o tipo estreito, sem <code>if</code> aninhado.</p>
+<p>Existe ainda a comparação com <code>undefined</code>, que tem um código próprio:
+<code>TS18048</code>, “‘x’ is possibly 'undefined'”. Ela aparece com parâmetros opcionais
+(<code>apelido?: string</code>), com propriedades opcionais e com resultado de busca em array. Tratar os
+dois casos separadamente é mais verboso e às vezes é o correto — quando <code>null</code> e
+<code>undefined</code> significam coisas diferentes no seu domínio.</p>
+
+<pre class="term">$ npx tsc --noEmit
+
+main.ts:2:20 - error TS18047: 'nome' is possibly 'null'.
+
+2   return 'Olá, ' + nome.toUpperCase();
+                     ~~~~
+
+Found 1 error in the same file.
+</pre>
+<p>O compilador aponta a coluna exata do uso, não a declaração do parâmetro. Isso é uma pista: o tipo do
+parâmetro está correto — ele <em>pode</em> ser <code>null</code> — e o que falta é o teste antes do acesso.
+Depois de escrever <code>if (nome === null) { return … }</code>, a mesma linha compila, e o relatório fica
+limpo sem nenhum <code>as</code>.</p>
+
+<div class="tryts" data-goal="ok:;;rodou:Olá, visitante">
+  <p class="try-task">O nome pode ser <code>null</code> e a função chama <code>toUpperCase</code> direto:
+  o painel mostra <code>TS18047</code> e a caixa quebra ao rodar. Trate o caso <code>null</code> com uma
+  comparação e retorno cedo, até imprimir <code>Olá, visitante</code>.</p>
+<pre class="ts">function cumprimento(nome: string | null): string {
+  return 'Olá, ' + nome.toUpperCase();
+}
+
+console.log(cumprimento(null));
+</pre>
+<pre class="out">
+diagnósticos
+  TS18047 · linha 2, coluna 20 · 'nome' is possibly 'null'.
+js emitido
+  "use strict";
+  function cumprimento(nome) {
+      return 'Olá, ' + nome.toUpperCase();
+  }
+  console.log(cumprimento(null));
+rodou
+  ⨯ Cannot read properties of null (reading 'toUpperCase')
+</pre>
+<pre class="solucao">function cumprimento(nome: string | null): string {
+  if (nome === null) {
+    return 'Olá, visitante';
+  }
+  return 'Olá, ' + nome.toUpperCase();
+}
+
+console.log(cumprimento(null));
+</pre>
+</div>
+
+<h2>4. <code>undefined</code>: o parâmetro que pode faltar</h2>
+<p><code>undefined</code> chega por três caminhos: parâmetro opcional, propriedade opcional e busca que
+não achou. Nos três, o compilador exige tratamento antes do uso, e a comparação é a forma mais direta. A
+mensagem é <code>TS18048</code>, e a leitura é a mesma do caso anterior: o valor pode não existir. A
+diferença é cultural — <code>null</code> costuma ser “existe, mas está vazio”, e <code>undefined</code>
+costuma ser “não foi informado”.</p>
+<p>Em funções com parâmetro opcional, há duas correções possíveis e elas não são equivalentes. A primeira
+é tratar antes: <code>if (apelido === undefined) { return 'sem apelido' }</code>. A segunda é dar um valor
+padrão no parâmetro (<code>apelido = 'cliente'</code>) ou usar <code>??</code> no corpo. A diferença
+aparece quando o valor padrão é vazio ou zero: com <code>??</code>, o padrão só entra em
+<code>null</code>/<code>undefined</code>; com <code>||</code>, entra também para <code>0</code>,
+<code>''</code> e <code>false</code>, que quase nunca é o que se quer.</p>
+<p>Uma tentação a evitar é o ponto de exclamação, <code>apelido!.toUpperCase()</code>. Ele diz ao
+compilador “confie em mim, não é <code>undefined</code>” e desliga a conferência exatamente naquele
+acesso. Se o valor vier vazio em produção, o erro é o mesmo de antes, agora sem nenhum aviso. Use
+<code>!</code> só quando você tem uma garantia que o compilador não consegue ver — e explique a garantia
+num comentário, porque quem ler depois vai precisar dela.</p>
+
+<div class="tryts" data-goal="erro:TS18048;;texto:is possibly 'undefined'">
+  <p class="try-task">A função usa <code>??</code> e compila. Troque o valor padrão por um acesso direto a
+  <code>apelido.toUpperCase()</code> e rode: o painel passa a mostrar <code>TS18048</code> com a mensagem
+  “‘apelido’ is possibly 'undefined'”.</p>
+<pre class="ts">function etiqueta(apelido?: string): string {
+  return apelido ?? 'sem apelido';
+}
+
+console.log(etiqueta('ana'));
+</pre>
+<pre class="out">
+diagnósticos
+  nenhum — compila sem erro
+js emitido
+  "use strict";
+  function etiqueta(apelido) {
+      return apelido ?? 'sem apelido';
+  }
+  console.log(etiqueta('ana'));
+rodou
+  ana
+</pre>
+<pre class="solucao">function etiqueta(apelido?: string): string {
+  return apelido.toUpperCase();
+}
+
+console.log(etiqueta('ana'));
+</pre>
+</div>
+
+<h2>5. A exceção do <code>== null</code></h2>
+<p>Todo guia de JavaScript manda usar <code>===</code> e evitar <code>==</code>, e a regra está certa em
+99% dos casos. Existe uma exceção deliberada: <code>valor == null</code> é verdadeiro tanto para
+<code>null</code> quanto para <code>undefined</code>, e o TypeScript entende isso e estreita os dois de uma
+vez. Em uma união <code>string | null | undefined</code>, o teste <code>if (valor == null)</code> trata os
+dois casos vazios em uma linha, e depois dele o tipo é <code>string</code>.</p>
+<p>É a única comparação frouxa que sobreviveu no código moderno, e a razão é prática: distinguir
+<code>null</code> de <code>undefined</code> raramente muda a regra de negócio, e escrever
+<code>valor === null || valor === undefined</code> em todo lugar polui o código. Quando a distinção
+importar — por exemplo, para diferenciar “campo não preenchido” de “campo apagado” —, use as duas
+comparações estritas e deixe isso explícito.</p>
+<p>Vale saber que o compilador trata essa comparação de forma especial. Se o tipo é
+<code>string | null | undefined</code>, o teste <code>== null</code> remove os dois membros vazios; se o
+tipo é só <code>string</code>, o teste é falso para o compilador e ele avisa com <code>TS2367</code>, porque
+<code>string</code> nunca é <code>null</code>. Ou seja: o <code>== null</code> é tolerado exatamente porque
+é preciso, e não por relaxamento geral das regras de comparação.</p>
+<p>Fora desse caso, mantenha o <code>===</code>. As coerções do <code>==</code> produzem surpresas
+clássicas: <code>0 == ''</code> é verdadeiro, <code>'1' == 1</code> é verdadeiro, <code>null ==
+undefined</code> é verdadeiro. Em código com tipos, essas coerções atrapalham mais do que ajudam, e o
+compilador não as modela com precisão. A regra do time da Ana, escrita no guia de estilo, é curta:
+<code>===</code> sempre, <code>== null</code> quando os dois vazios são a mesma coisa.</p>
+
+<h2>6. Truthiness: <code>if (valor)</code> e os falsos que enganam</h2>
+<p>Uma condição com o valor direto também estreita. <code>if (nome)</code> remove <code>null</code>,
+<code>undefined</code> e <code>''</code> do tipo; <code>if (preco)</code> remove <code>0</code> e
+<code>NaN</code>. O compilador modela os valores falsos de cada tipo e estreita de acordo. O problema não é
+o estreitamento, é a intenção: quase sempre você quer dizer “existe”, não “é diferente de zero”.</p>
+<p>Na loja da Ana isso apareceu num desconto de 0%. O código fazia <code>if (desconto)</code> para aplicar
+o desconto, e um desconto de zero caía no <code>else</code>, que aplicava o padrão de 5%. O compilador
+não tinha como reclamar: <code>0</code> é falsy, o teste é legítimo. Quem perdeu foi a regra de negócio.
+A correção foi <code>if (desconto !== undefined)</code>, que expressa exatamente a intenção.</p>
+<p>Há um caso em que a truthiness é a escolha certa: o booleano. Em <code>ativo?: boolean</code>,
+<code>if (ativo)</code> remove <code>undefined</code> e <code>false</code> de uma vez, e a intenção “só
+quando estiver ativo” fica clara. O problema é que a mesma forma aplicada a <code>number</code> esconde
+uma decisão de negócio: <code>if (quantidade)</code> trata <code>0</code> itens como ausência, o que quase
+nunca é verdade. Trocar por <code>if (quantidade !== undefined)</code> custa dez caracteres e elimina a
+ambiguidade para quem lê.</p>
+<p>A regra prática: use truthiness só quando o valor for booleano de verdade ou quando “vazio” e “falso”
+forem realmente a mesma coisa para o seu domínio. Para número, texto e objeto opcional, prefira a
+comparação explícita com <code>null</code>/<code>undefined</code>. É mais longo de escrever e infinitamente
+mais claro de ler.</p>
+
+<h2>7. O <code>else</code> e o estreitamento negativo</h2>
+<p>O <code>else</code> também estreita, e pelo complemento: se o <code>if</code> ficou com
+<code>"pago"</code>, o <code>else</code> fica com o resto da união. Isso permite tratar casos raros com
+<code>if</code> e deixar o resto para o fluxo principal, sem escrever cada caso explicitamente. Em uma
+união de cinco status, um <code>if</code> que trata o <code>'cancelado'</code> deixa o
+<code>else</code> com os outros quatro, e o compilador sabe disso.</p>
+<p>O estreitamento negativo é a base do padrão de guarda. Em vez de testar o caso feliz e aninhar o resto,
+você testa o caso infeliz e sai. Depois de dois ou três <code>return</code> cedo, o corpo principal da
+função trabalha com o tipo já limpo, e o leitor não precisa lembrar de nada. É o oposto do estilo com
+<code>if</code> dentro de <code>if</code> dentro de <code>if</code>, que existe em código antigo e é o
+motivo de tanta gente achar leitura de código difícil.</p>
+<p>Há uma versão do padrão de guarda que vale a pena decorar: uma função que precisa de várias condições
+para continuar. Em vez de aninhar, você escreve uma sequência de <code>if</code> com <code>return</code>,
+cada um tratando um caso de recusa — sem produto, sem preço, sem estoque — e deixa o resto da função como
+o caminho em que tudo deu certo. O compilador estreita a cada <code>return</code>, e o leitor acompanha a
+lista de exigências de cima para baixo, como um formulário.</p>
+<p>Um detalhe de escopo: o estreitamento não atravessa uma reatribuição. Se dentro do <code>if</code>
+você atribui outro valor à variável, o compilador refaz a conta na linha seguinte. Variáveis
+<code>const</code> não têm esse problema, e é mais uma razão para preferi-las quando o valor não precisa
+mudar.</p>
+
+<div class="cenario">
+<p class="cen-titulo">A função que só rodava com o pedido completo</p>
+<p>A rotina de impressão da Ana tinha três <code>if</code> aninhados e, no fundo, usava
+<code>pedido.cliente.nome</code>. Quando o pedido vinha sem cliente, a tela ficava em branco — sem erro no
+console, porque o acesso acontecia dentro de um <code>else</code> que ninguém revisava. A reescrita com
+guardas (<code>if (!pedido.cliente) return 'sem cliente'</code>) fez o compilador apontar os acessos que
+faltavam e deixou o caso raro visível na primeira linha.</p>
+</div>
+
+<h2>8. <code>?.</code> e <code>??</code>: atalhos da comparação</h2>
+<p>Os dois operadores modernos encapsulam comparações que você escreveria à mão. O encadeamento opcional,
+<code>cupom?.desconto</code>, devolve <code>undefined</code> quando <code>cupom</code> é
+<code>null</code> ou <code>undefined</code>, em vez de estourar. A coalescência nula,
+<code>cupom ?? 'sem cupom'</code>, devolve o lado direito quando o esquerdo é <code>null</code> ou
+<code>undefined</code> — e só nesses casos, diferente do <code>||</code>. O TypeScript entende os dois e
+propaga o tipo corretamente.</p>
+<p>Eles não substituem o narrowing quando há lógica diferente por caso. <code>endereco?.cidade</code>
+serve quando o resultado vazio é aceitável; quando o caso vazio precisa de uma mensagem própria ou de um
+cálculo diferente, o <code>if</code> com <code>=== null</code> é mais legível. A escolha é entre escrever
+menos e dizer mais: os operadores dizem menos, e por isso são ótimos quando o caso vazio é óbvio.</p>
+<p>Uma combinação muito comum na loja é <code>cliente.endereco?.cidade ?? 'não informada'</code>: lê o
+campo opcional sem estourar e ainda entrega o texto padrão. Duas expressões, dois problemas resolvidos, e
+o tipo do resultado é <code>string</code> — sem união para o resto do código carregar.</p>
+
+<div class="tryts" data-goal="rodou:R$ 95.00">
+  <p class="try-task">O desconto é opcional e a conta divide por ele direto: o painel mostra
+  <code>TS18048</code> e o console imprime <code>R$ NaN</code>. Troque por <code>desconto ?? 5</code> numa
+  constante e use essa constante na conta, até a caixa imprimir <code>R$ 95.00</code>.</p>
+<pre class="ts">function totalComDesconto(total: number, desconto?: number): string {
+  return 'R$ ' + (total - total * (desconto / 100)).toFixed(2);
+}
+
+console.log(totalComDesconto(100));
+</pre>
+<pre class="out">
+diagnósticos
+  TS18048 · linha 2, coluna 36 · 'desconto' is possibly 'undefined'.
+js emitido
+  "use strict";
+  function totalComDesconto(total, desconto) {
+      return 'R$ ' + (total - total * (desconto / 100)).toFixed(2);
+  }
+  console.log(totalComDesconto(100));
+rodou
+  R$ NaN
+</pre>
+<pre class="solucao">function totalComDesconto(total: number, desconto?: number): string {
+  const d = desconto ?? 5;
+  return 'R$ ' + (total - total * (d / 100)).toFixed(2);
+}
+
+console.log(totalComDesconto(100));
+</pre>
+</div>
+
+<h2>9. Igualdade entre objetos e arrays</h2>
+<p>Com objetos, o <code>===</code> compara referência, não conteúdo. Dois objetos com os mesmos campos são
+diferentes, e <code>{ preco: 4.5 } === { preco: 4.5 }</code> é <code>false</code> sem nenhum aviso do
+compilador. Arrays seguem a mesma regra. Isso não é limitação do TypeScript: é como o JavaScript funciona
+desde sempre, e nenhum tipo muda esse comportamento em tempo de execução. Quem precisa comparar conteúdo
+escreve a comparação campo por campo ou usa uma função de comparação profunda.</p>
+<p>O compilador não tem como provar que dois objetos diferentes nunca são iguais, então também não emite
+<code>TS2367</code> nesse caso. Sobra a você a responsabilidade de saber que a comparação é de identidade.
+No código da loja, isso aparece quando alguém tenta descobrir se o pedido atual é o mesmo da lista:
+<code>pedido === pedidos[0]</code> só é verdadeiro se for literalmente o mesmo objeto na memória.</p>
+<p>Para objetos, o narrowing útil não é por igualdade e sim por presença de campo (<code>in</code>) ou por
+campo discriminante (<code>tipo === 'produto'</code>). A comparação com o campo literal funciona porque
+<code>tipo</code> é <code>string</code>, não objeto — e aí vale tudo o que esta aula mostrou.</p>
+
+<pre class="term">$ cat igual.js
+console.log(null == undefined);                  // true  &lt;- a exce&ccedil;&atilde;o
+console.log(null === undefined);                 // false
+console.log({ preco: 4.5 } === { preco: 4.5 });  // false
+console.log(typeof [] === typeof {});            // true
+
+$ node igual.js
+true
+false
+false
+true
+</pre>
+<p>A última linha lembra o que a aula de <code>typeof</code> já mostrou: para o operador, array e objeto são
+a mesma coisa. Para a igualdade, dois objetos nunca são o mesmo, a menos que sejam a mesma referência. Duas
+verdades que parecem se contradizer e explicam por que comparar objetos em JavaScript é sempre uma decisão
+consciente, nunca um detalhe.</p>
+
+<div class="table-wrap">
+<table class="ref">
+<thead><tr><th>Código</th><th>Quando aparece</th><th>Conserto</th></tr></thead>
+<tbody>
+<tr><td><code>TS18047</code></td><td>o valor pode ser <code>null</code></td><td>testar <code>=== null</code> e retornar cedo</td></tr>
+<tr><td><code>TS18048</code></td><td>o valor pode ser <code>undefined</code></td><td>testar <code>=== undefined</code>, dar padrão ou usar <code>??</code></td></tr>
+<tr><td><code>TS2367</code></td><td>a comparação nunca é verdadeira</td><td>revisar o literal ou o tipo da variável</td></tr>
+<tr><td><code>TS2531</code></td><td>objeto possivelmente <code>null</code> (versões antigas)</td><td>o mesmo caso do <code>TS18047</code>, com código diferente</td></tr>
+<tr><td><code>TS2532</code></td><td>objeto possivelmente <code>undefined</code> (versões antigas)</td><td>o mesmo caso do <code>TS18048</code></td></tr>
+</tbody>
+</table>
+</div>
+
+<div class="cenario">
+<p class="cen-titulo">O desconto de zero por cento</p>
+<p>Um cupom de 0% existia para marcar “cliente sem desconto”. O código fazia <code>if (desconto)</code> e,
+no <code>else</code>, aplicava o padrão de 5% do time de vendas. Resultado: quem não tinha desconto ganhava
+o maior desconto da loja. Nenhum erro de tipo apareceu, porque <code>0</code> é falsy e o teste era
+legítimo. Depois do conserto — <code>if (desconto !== undefined)</code> —, a regra ficou visível na
+comparação, e o bug não volta.</p>
+</div>
+
+<h2>10. Regras práticas</h2>
+<p>Use <code>===</code> e <code>!==</code> sempre, com a única exceção de <code>== null</code> quando
+<code>null</code> e <code>undefined</code> significarem a mesma coisa. Compare com o valor mais específico
+possível — literal, <code>null</code>, <code>undefined</code> —, porque comparação genérica não estreita.
+Trate o caso raro primeiro e siga com o tipo estreito, em vez de aninhar. E prefira a comparação explícita
+à truthiness quando o valor for número, texto ou objeto opcional.</p>
+<p>Quando a comparação com literais ficar longa demais, o problema é o desenho da união, não a comparação.
+Uma união de oito status com <code>if</code> para cada um pede um <code>switch</code>, um mapa de funções
+ou um campo discriminante. O compilador acompanha os três, desde que cada comparação seja feita sobre o
+valor original, e não sobre uma cópia guardada numa variável.</p>
+<p>Por fim, lembre que igualdade estreita o tipo, não corrige o dado. Se o campo vem <code>"null"</code>
+como texto, a comparação <code>=== null</code> não pega — o valor não é <code>null</code>, é a palavra
+“null”. Validar e converter o que vem de fora continua sendo trabalho da fronteira, com código explícito,
+antes que o tipo entre em cena.</p>
+
+<div class="table-wrap">
+<table class="ref">
+<thead><tr><th>Você quer dizer</th><th>Escreva</th><th>Não escreva</th></tr></thead>
+<tbody>
+<tr><td>não tem valor nenhum</td><td><code>valor == null</code></td><td><code>!valor</code></td></tr>
+<tr><td>não é <code>null</code></td><td><code>valor !== null</code></td><td><code>valor</code></td></tr>
+<tr><td>foi informado</td><td><code>valor !== undefined</code></td><td><code>if (valor)</code> com número</td></tr>
+<tr><td>é este estado</td><td><code>status === 'pago'</code></td><td><code>status == 'pago'</code></td></tr>
+<tr><td>tem desconto</td><td><code>desconto !== undefined</code></td><td><code>if (desconto)</code></td></tr>
+<tr><td>mesmo objeto</td><td><code>a === b</code> (identidade)</td><td>esperar comparação de conteúdo</td></tr>
+</tbody>
+</table>
+</div>
+
+<div class="exercise">
+<p class="ex-titulo">Complete as comparações</p>
+<div class="ex-code">function cumprimento(nome: string | null): string {
+  if (nome <input data-answer="==="> null) {
+    return "Olá, visitante";
+  }
+  return "Olá, " + nome.toUpperCase();
+}
+
+function total(t: number, desconto?: number): number {
+  if (desconto <input data-answer="==="> undefined) {
+    return t;
+  }
+  return t - t * (desconto / 100);
+}
+
+const valor = cupom <input data-answer="??"> 0;   // padrao so quando for null ou undefined</div>
+<p class="ex-dica">Dica: a comparação estrita usa três sinais de igual. Para o valor padrão que só entra em
+<code>null</code> e <code>undefined</code>, o operador é a coalescência nula — com <code>||</code>, um
+desconto de zero seria trocado pelo padrão.</p>
+</div>
+
+<div class="mc" data-answer="2"><p class="mc-q">1. O que <code>valor == null</code> pega?</p>
+<label><input type="radio" name="q1"> apenas <code>null</code></label>
+<label><input type="radio" name="q1"> <code>null</code> e <code>undefined</code></label>
+<label><input type="radio" name="q1"> qualquer valor falso, incluindo <code>0</code> e <code>''</code></label>
+</div>
+<div class="mc" data-answer="3"><p class="mc-q">2. Por que <code>if (desconto)</code> pode estar
+errado?</p>
+<label><input type="radio" name="q2"> porque <code>desconto</code> é sempre <code>null</code></label>
+<label><input type="radio" name="q2"> porque o compilador não aceita truthiness em uniões</label>
+<label><input type="radio" name="q2"> porque <code>0</code> é falso, e um desconto de zero cairia no
+<code>else</code></label>
+</div>
+<div class="mc" data-answer="1"><p class="mc-q">3. O que <code>a === b</code> compara quando
+<code>a</code> e <code>b</code> são objetos?</p>
+<label><input type="radio" name="q3"> a referência: são o mesmo objeto na memória?</label>
+<label><input type="radio" name="q3"> os campos, um por um, inclusive aninhados</label>
+<label><input type="radio" name="q3"> o tipo declarado das duas variáveis</label>
+</div>
+
+<h2>Resumo</h2>
+<p>Igualdade é narrowing: <code>===</code> e <code>!==</code> com literais separam os membros de uma união,
+<code>=== null</code> remove o nulo e <code>=== undefined</code> remove o ausente. O <code>else</code>
+estreita pelo complemento, o que permite tratar o caso raro e seguir com o tipo limpo. A truthiness
+(<code>if (valor)</code>) também estreita, mas confunde <code>0</code>, <code>''</code> e
+<code>NaN</code> com ausência — use comparação explícita quando o valor for número ou texto. A única
+comparação frouxa recomendada é <code>== null</code>, que pega <code>null</code> e <code>undefined</code>
+de uma vez e é entendida pelo compilador. Os operadores <code>?.</code> e <code>??</code> encapsulam os
+casos mais comuns de nulidade e devolvem o tipo já sem união. Objetos e arrays são comparados por
+referência, nunca por conteúdo, e isso não muda com tipos. Os erros que guiam o trabalho são
+<code>TS18047</code> (possivelmente <code>null</code>), <code>TS18048</code> (possivelmente
+<code>undefined</code>) e <code>TS2367</code> (comparação sem interseção). Quando o assunto for objeto com
+formatos diferentes, a próxima ferramenta é o <code>in</code>, que verifica presença de campo sem comparar
+valores.</p>
+
+<div class="pager"></div>
+</div>
+</main>
+</div>
+
+<script src="assets/site.js"></script>
+</body>
+</html>

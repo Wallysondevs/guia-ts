@@ -1,0 +1,547 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Membros estáticos | Guia TypeScript</title>
+<meta name="description" content="Membros estáticos no TypeScript: campo e método static, this dentro da classe, static readonly, bloco static, fábrica com construtor privado e o erro TS2576.">
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="assets/style.css">
+<script>(function(){try{var t=localStorage.getItem("tema");if(t)document.documentElement.setAttribute("data-theme",t);}catch(e){}})();</script>
+</head>
+<body>
+<div class="layout">
+<nav class="sidebar" id="sidebar" aria-label="Tópicos"></nav>
+<main class="main">
+<div class="content">
+<div class="pager"></div>
+
+<h1>Membros <span class="hl">estáticos</span></h1>
+<p class="intro">A Ana quis saber quantos produtos a loja já cadastrou na sessão. Escreveu um campo
+<code>contar</code> na classe, incrementou no construtor e imprimiu. Deu 1. Cadastrou mais dois, imprimiu de
+novo: continuou dando 1. O campo existia em cada produto, não na classe — cada objeto tinha o seu contador
+particular, começando do zero. O conserto é uma palavra: <code>static</code>. Nesta aula você vê o que ela
+muda, como o <code>this</code> se comporta dentro de um método estático, para que servem as constantes de
+classe e por que o compilador reclama com <code>TS2576</code> quando você chama um método estático pela
+instância.</p>
+
+<div class="note">
+<strong>Você vai aprender</strong>
+<ul>
+  <li>O que é um membro estático e o que ele tem a ver com o contador da Ana.</li>
+  <li>A diferença entre <code>static contar</code> e <code>contar</code>, com o JavaScript emitido na tela.</li>
+  <li>Para onde o <code>this</code> aponta dentro de um método estático.</li>
+  <li>Como usar <code>static readonly</code> para constantes de negócio.</li>
+  <li>Fábrica estática com construtor privado e o bloco <code>static { }</code>.</li>
+  <li>Como ler <code>TS2576</code>, <code>TS2339</code>, <code>TS2673</code> e <code>TS1243</code>.</li>
+</ul>
+</div>
+
+<h2>1. O contador que ninguém queria dividir</h2>
+<p>O problema da Ana é o problema de todo mundo que começa a usar classe: confundir o que pertence ao objeto
+com o que pertence à ideia de objeto. Cada <code>Produto</code> tem o seu nome e o seu preço — isso é do
+objeto. Quantos produtos foram criados não é de nenhum produto específico: é um número da classe, que continua
+existindo mesmo quando não há objeto nenhum na memória. Em JavaScript, esse número só pode morar em um lugar:
+na função construtora, que é o valor que a classe representa depois de compilada.</p>
+<p>O campo <code>contar = 0</code> escrito sem <code>static</code> é copiado para cada instância no momento da
+criação. O construtor incrementa <code>this.contar</code>, que é o contador daquele objeto. Criar três
+produtos dá três contadores valendo 1, e não um contador valendo 3. Compila sem uma reclamação, porque do
+ponto de vista de tipos está tudo certo: o campo existe, o incremento é válido. O erro é de modelo, e é o tipo
+de erro que o compilador não tem como adivinhar — mas que fica óbvio quando você entende a diferença.</p>
+<p>Com <code>static contar = 0</code>, o campo pertence à classe. O construtor incrementa
+<code>Produto.contar</code>, e o número é um só para todo mundo. A leitura também muda: fora da classe você
+escreve <code>Produto.contar</code>, não <code>produto.contar</code>. Essa troca de ponto de acesso é a marca
+registrada do membro estático, e é nela que 90% dos erros desta aula aparecem.</p>
+
+<div class="tryts" data-goal="rodou:criados 3">
+  <p class="try-task">O contador está no objeto, então cada produto tem o seu. Transforme <code>contar</code>
+  em campo estático, incremente pela classe e imprima o total: o painel tem de mostrar
+  <code>criados 3</code>.</p>
+<pre class="ts">class Produto {
+  contar = 0;
+
+  constructor(public nome: string) {
+    this.contar++;
+  }
+}
+
+new Produto('Café');
+new Produto('Pão');
+new Produto('Bolo');
+
+console.log('criados', new Produto('Bolo').contar);
+</pre>
+<pre class="out">
+diagnósticos
+  nenhum — compila sem erro
+js emitido
+  "use strict";
+  class Produto {
+      nome;
+      contar = 0;
+      constructor(nome) {
+          this.nome = nome;
+          this.contar++;
+      }
+  }
+  new Produto('Café');
+  new Produto('Pão');
+  new Produto('Bolo');
+  console.log('criados', new Produto('Bolo').contar);
+rodou
+  criados 1
+</pre>
+<pre class="solucao">class Produto {
+  static contar = 0;
+
+  constructor(public nome: string) {
+    Produto.contar++;
+  }
+}
+
+new Produto('Café');
+new Produto('Pão');
+new Produto('Bolo');
+
+console.log('criados', Produto.contar);
+</pre>
+</div>
+
+<p>Repare que a solução cria um quarto produto para imprimir o total. Se você quiser conferir antes de criar
+o último, o número aparece menor — e isso não é bug do TypeScript, é ordem de execução. Contador estático
+conta o que já rodou, não o que você pretende criar.</p>
+
+<h2>2. <code>static</code>: campo, método e ponto de acesso</h2>
+<p>A palavra vai na frente do membro, dentro da classe. <code>static contar = 0</code> cria um campo na
+classe; <code>static criar() { … }</code> cria um método na classe. Os dois são acessados pelo nome da classe,
+com ponto: <code>Produto.contar</code>, <code>Produto.criar()</code>. Não existe “instância da classe” — o
+construtor é uma função como outra qualquer, que ganhou propriedades.</p>
+<p>Dentro de um método estático, você não tem <code>this</code> apontando para um produto. O
+<code>this</code> ali é a própria classe, e o compilador tipa isso como <code>typeof Produto</code>. Por isso
+<code>this.nome</code> num método estático dá <code>TS2339</code>: “a propriedade <code>nome</code> não existe
+no tipo <code>typeof Produto</code>”. A mensagem é literalmente a tradução do problema: você pediu um campo
+de instância para a classe, e a classe não tem esse campo.</p>
+<p>O contrário também vale. Um método de instância pode ler um campo estático à vontade, escrevendo o nome da
+classe: <code>return this.preco * (1 + Produto.IVA)</code>. O que ele não pode é chamar
+<code>Produto.criar()</code> e esperar que o <code>this</code> seja o objeto. Cada lado enxerga o outro, mas
+com regras diferentes, e a regra é sempre a mesma: estático se acessa pela classe, instância se acessa pelo
+objeto.</p>
+
+<p>Duas combinações que o compilador recusa e vale conhecer. <code>static</code> com <code>abstract</code>
+dá <code>TS1243</code>, porque abstrato pressupõe instância e estático não tem instância. <code>static</code>
+com <code>readonly</code> é permitido e é o par das constantes. <code>static</code> com
+<code>private</code> também: é assim que se esconde um contador interno que só a classe usa, mantendo o
+método público que devolve o valor.</p>
+
+<dl class="anatomy">
+<dt>static contar = 0</dt>
+<dd>Campo da classe. Existe uma vez só, independentemente de quantos objetos você criar. Lido como
+<code>Produto.contar</code>.</dd>
+<dt>static criar(): Produto</dt>
+<dd>Método da classe. Serve para fábrica, para cálculo puro e para utilidades que não dependem de um objeto
+específico.</dd>
+<dt>static readonly IVA = 0.1</dt>
+<dd>Constante de classe: não muda depois de definida. Atribuir em qualquer outro lugar dá
+<code>TS2540</code>.</dd>
+<dt>static { … }</dt>
+<dd>Bloco de inicialização estática, do JavaScript moderno. Roda uma vez, quando a classe é definida, e
+serve para montar estruturas que precisam de mais de uma linha.</dd>
+<dt>this (em método estático)</dt>
+<dd>Aponta para a classe, e o tipo é <code>typeof NomeDaClasse</code>. Campos de instância não aparecem
+aqui.</dd>
+<dt>Nome.contar</dt>
+<dd>O ponto de acesso. Trocar por <code>instancia.contar</code> é o erro <code>TS2576</code>, que a seção 8
+mostra em detalhe.</dd>
+</dl>
+
+<h2>3. <code>this</code> dentro de um método estático é a classe</h2>
+<p>Essa é a confusão número um de quem chega de linguagem com classe “de verdade”. No JavaScript, uma classe
+é uma função, e um método estático é uma função pendurada nela. Quando você chama
+<code>Produto.descrever()</code>, o <code>this</code> é <code>Produto</code>; quando chama
+<code>Cafe.descrever()</code>, o <code>this</code> é <code>Cafe</code>. O TypeScript modela isso com o tipo
+<code>typeof Produto</code>, e é por isso que a herança de estáticos funciona de um jeito que surpreende.</p>
+<p>Na prática, duas consequências. A primeira: você não consegue acessar campos de instância sem ter uma
+instância na mão. Se o método precisa do nome de um produto, ele recebe o produto como parâmetro. A segunda:
+você <em>consegue</em> acessar outros membros estáticos por <code>this</code>, e o valor de
+<code>this</code> muda conforme a classe por onde a chamada entrou. Isso permite um polimorfismo estático
+modesto, útil em fábricas: <code>static criar(): Item { return new this(); }</code> cria um
+<code>Cafe</code> quando chamado por <code>Cafe</code> e um <code>Item</code> quando chamado por
+<code>Item</code>.</p>
+<p>Cuidado com uma armadilha: passar <code>Produto.criar</code> como callback solta o vínculo com a classe.
+A função continua sendo a mesma, mas quem chamar depois pode chamar sem <code>this</code> nenhum, e o
+resultado é <code>undefined</code> ou uma exceção em tempo de execução. Se precisar passar um método estático
+como valor, amarre com <code>bind</code> ou embrulhe numa arrow function.</p>
+
+<div class="cenario">
+<p class="cen-titulo">O contador da loja somava os testes</p>
+<p>O campo estático guarda estado enquanto o processo vive. Quando o time da Ana rodou a suíte de testes, o
+primeiro caso viu <code>contar</code> em zero e o terceiro viu 12, porque os testes anteriores criaram
+produtos. A correção não foi no TypeScript, foi no desenho: <code>contar</code> virou um contador de
+observabilidade e os testes passaram a zerar o campo no <code>beforeEach</code>. Estado estático é estado
+global com outro nome — trate como tal.</p>
+</div>
+
+<h2>4. Fábrica estática e o construtor privado</h2>
+<p>Um dos usos mais úteis de <code>static</code> é a fábrica: um método que devolve uma instância já
+configurada. Ele ganha força quando combinado com construtor <code>private</code>, porque aí ninguém cria o
+objeto de qualquer jeito — a única porta é a fábrica, que pode validar antes. É o padrão que a Ana usa para
+garantir que todo <code>Produto</code> nasça com preço positivo.</p>
+<p>Com o construtor privado, <code>new Produto(…)</code> de fora dá <code>TS2673</code>: “o construtor da
+classe <code>Produto</code> é privado e só acessível dentro da declaração da classe”. A fábrica
+<code>static criar(nome: string, preco: number): Produto</code> mora dentro da classe, tem acesso ao
+construtor e devolve o objeto pronto. Quem consome nunca escreve <code>new</code>, e a validação fica em um
+lugar só.</p>
+<p>Há um detalhe de tipagem que confunde: dentro da fábrica, o retorno anotado como <code>Produto</code> é o
+tipo da instância, não o tipo da classe. Se você devolve o próprio construtor por engano — acontece em
+código de fábrica genérica — o compilador reclama que <code>typeof Produto</code> não é atribuível a
+<code>Produto</code>. A distinção entre “a classe” e “uma instância da classe” é exatamente o que
+<code>typeof</code> marca, e é o mesmo operador que aparece na aula de <code>typeof</code> de tipo.</p>
+<p>Outro uso legítimo: <code>static vazio(): Produto</code>, que devolve um objeto com valores padrão, e
+<code>static deJSON(dados: { nome: string; preco: number })</code>, que converte o que veio da rede em uma
+instância. É o lugar natural para colocar a validação da fronteira, e o guia volta nisso na aula de tipagem
+de JSON.</p>
+
+<div class="cenario">
+<p class="cen-titulo">A fábrica fechou a porta do preço negativo</p>
+<p>Antes, o caixa criava <code>new Produto(nome, -1)</code> quando o operador digitava errado, e o desconto
+saía maior que o total. A Ana trocou o construtor por <code>private</code> e passou a criar tudo por
+<code>Produto.criar(nome, preco)</code>, que recusa preço menor ou igual a zero. O compilador passou a apontar
+cada <code>new Produto(…)</code> antigo com <code>TS2673</code>, e a migração foi de meia hora.</p>
+</div>
+
+<h2>5. Constantes de negócio com <code>static readonly</code></h2>
+<p>Imposto, taxa de entrega, limite de desconto: valores que valem para a loja inteira e não mudam durante a
+execução. O lugar natural deles é <code>static readonly</code> na classe que os usa. A leitura fica óbvia
+(<code>Preco.IVA</code>), o valor não é copiado para cada objeto e o compilador recusa atribuição fora do
+lugar — <code>TS2540</code>, “não é possível atribuir a <code>IVA</code> porque é uma propriedade somente
+leitura”.</p>
+<p><code>readonly</code> aqui é checagem de compilação, não congelamento. Um <code>as any</code> ou um
+<code>Object.defineProperty</code> conseguem mudar o valor em execução. Para congelar de verdade existe
+<code>Object.freeze</code>, e ele é útil quando o objeto é um mapa de configuração que você não quer que
+ninguém altere por acidente. Para número e texto simples, <code>static readonly</code> já documenta a
+intenção e evita 99% dos acidentes.</p>
+<p>Um erro comum é declarar a constante como campo de instância e passar o valor em todo construtor. Aí cada
+objeto carrega uma cópia, e mudar a alíquota exige mudar N chamadas. Outro erro é importar a constante de um
+módulo solto quando ela é conceito da classe: <code>Preco.IVA</code> diz mais ao leitor do que
+<code>IVA</code> importado de <code>constantes.ts</code>, e o autocompletar encontra. A tabela abaixo ajuda
+na escolha.</p>
+
+<div class="table-wrap">
+<table class="ref">
+<thead><tr><th>O valor…</th><th><code>static</code></th><th>De instância</th></tr></thead>
+<tbody>
+<tr><td>é igual para todos os objetos</td><td>sim: <code>static IVA</code></td><td>não, seria cópia inútil</td></tr>
+<tr><td>muda de objeto para objeto</td><td>não</td><td>sim: <code>preco</code></td></tr>
+<tr><td>conta quantos objetos existem</td><td>sim, é o caso clássico</td><td>não, cada um teria o seu</td></tr>
+<tr><td>é função pura de cálculo</td><td>sim, dispensa objeto</td><td>só se depender de estado</td></tr>
+<tr><td>nunca muda depois de definido</td><td><code>static readonly</code></td><td><code>readonly</code></td></tr>
+<tr><td>precisa ser validado na criação</td><td>fábrica <code>static criar()</code></td><td>construtor</td></tr>
+</tbody>
+</table>
+</div>
+
+<p>Onde guardar constante é uma decisão de gosto com consequência prática. Um módulo
+<code>constantes.ts</code> com <code>export const IVA = 0.1</code> é ótimo para valor usado em dez arquivos
+diferentes. Já <code>Preco.IVA</code> diz mais quando a constante pertence ao conceito daquela classe: o
+autocompletar encontra, e quem lê sabe de onde vem. O que não funciona é a constante solta dentro do arquivo
+sem export, repetida em três cópias que ninguém sincroniza.</p>
+
+<div class="tryts" data-goal="ok:;;rodou:11.00;;js:static comImposto">
+  <p class="try-task">A classe <code>Preco</code> tem a alíquota estática, mas o cálculo ficou como método de
+  instância, e a chamada <code>Preco.comImposto(10)</code> não compila. Torne o método estático, sem precisar
+  criar objeto: o painel tem de compilar e imprimir <code>11.00</code>.</p>
+<pre class="ts">class Preco {
+  static readonly IVA = 0.1;
+
+  comImposto(base: number): string {
+    return (base * (1 + Preco.IVA)).toFixed(2);
+  }
+}
+
+const calculadora = new Preco();
+
+console.log(Preco.comImposto(10));
+</pre>
+<pre class="out">
+diagnósticos
+  TS2339 · linha 11, coluna 19 · Property 'comImposto' does not exist on type 'typeof Preco'.
+js emitido
+  "use strict";
+  class Preco {
+      static IVA = 0.1;
+      comImposto(base) {
+          return (base * (1 + Preco.IVA)).toFixed(2);
+      }
+  }
+  const calculadora = new Preco();
+  console.log(Preco.comImposto(10));
+rodou
+  ⨯ Preco.comImposto is not a function
+</pre>
+<pre class="solucao">class Preco {
+  static readonly IVA = 0.1;
+
+  static comImposto(base: number): string {
+    return (base * (1 + Preco.IVA)).toFixed(2);
+  }
+}
+
+console.log(Preco.comImposto(10));
+</pre>
+</div>
+
+<h2>6. Bloco <code>static { }</code> e a ordem de inicialização</h2>
+<p>Quando a inicialização precisa de mais de uma linha, o JavaScript moderno oferece o bloco estático. Você
+escreve <code>static { … }</code> dentro da classe, e ele roda uma vez, na ordem em que aparece, logo depois
+dos campos estáticos declarados antes dele. Serve para montar um <code>Map</code> de categorias, para validar
+uma configuração de ambiente ou para calcular uma tabela de preços a partir de uma lista.</p>
+<p>A ordem é a mesma dos campos de instância, um nível acima: tudo o que é estático roda quando a classe é
+definida, antes de qualquer <code>new</code>. Se um bloco estático depende de um campo declarado depois dele,
+o valor ainda é <code>undefined</code> — e o TypeScript, no modo estrito, avisa em muitos casos com
+“variável usada antes de ser atribuída”. A regra prática é declarar primeiro e usar depois, como em qualquer
+inicialização sequencial.</p>
+<p>Dentro do bloco, <code>this</code> é a classe, igual ao método estático. Você pode ler e escrever
+<code>this.taxa</code> sem repetir o nome. Em compilação para alvos anteriores a ES2022, o TypeScript
+transforma o bloco em uma sequência de atribuições executadas logo após a definição da classe — o efeito é o
+mesmo, o formato muda. Quem lê o arquivo emitido encontra um <code>(() =&gt; { … })()</code> em volta, e não
+precisa se assustar: é o mesmo código, com outra roupa.</p>
+
+<div class="cenario">
+<p class="cen-titulo">A tabela de frete nasceu vazia</p>
+<p>A Ana montou a tabela de frete por região num bloco <code>static { }</code> e, sem perceber, leu
+<code>this.tabela</code> antes da linha que a criava. Como o campo ainda não existia, o resultado foi um
+<code>TypeError</code> na primeira importação do módulo, antes de qualquer venda. A ordem dos membros dentro
+da classe resolveu: campo declarado em cima, bloco logo abaixo. TypeScript não impede todo erro de ordem,
+mas o erro apareceu no primeiro teste, e não no cliente.</p>
+</div>
+
+<h2>7. Herança de membros estáticos</h2>
+<p>Estáticos são herdados. Se <code>Cafe extends Item</code>, então <code>Cafe.categoria</code> existe, mesmo
+que só <code>Item</code> tenha declarado o campo. E, como <code>this</code> dentro do método estático é a
+classe por onde a chamada entrou, <code>Cafe.descrever()</code> usa a categoria de <code>Cafe</code>, não a de
+<code>Item</code>. Esse é o único tipo de polimorfismo que existe no lado estático, e ele é útil em fábricas
+que se especializam.</p>
+<p>Não confunda com polimorfismo de instância, que é o assunto da aula de herança e polimorfismo. Ali, o
+método escolhido depende do objeto; aqui, depende da classe usada na chamada. São mecanismos diferentes com
+sintaxe parecida, e misturar os dois na cabeça gera bug difícil de rastrear: você chama
+<code>this.categoria</code> achando que pega o valor do objeto, e pega o da classe.</p>
+<p>Uma ressalva importante: o TypeScript confere a compatibilidade dos estáticos de forma mais frouxa do que
+a dos membros de instância. Uma filha pode redeclarar um método estático com assinatura diferente e o
+compilador, em muitos casos, não reclama — foi o que aconteceu no teste que fizemos aqui com retorno
+incompatível. Isso não é licença para fazer: se a mãe promete <code>static criar(): Item</code>, a filha deve
+devolver algo compatível com <code>Item</code>, senão quem chama pela classe base quebra em execução.</p>
+
+<p>Um cuidado com herança de estáticos: se a mãe chama <code>this.criar()</code> dentro de um método
+estático e a filha sobrescreve <code>criar</code>, a chamada usa a versão da filha. Isso é útil em fábricas e
+perigoso em código que espera o comportamento da mãe. Quando a intenção é fixa, escreva o nome da classe —
+<code>Item.criar()</code> — e deixe claro que a chamada não deve variar com a subclasse.</p>
+
+<h2>8. O erro do dia a dia: estático chamado pela instância</h2>
+<p>É o campeão de frequência. Você cria o objeto, escreve <code>produto.criar()</code> e o compilador
+responde com <code>TS2576</code>: “a propriedade <code>criar</code> não existe no tipo <code>Produto</code>.
+Você quis dizer o membro estático <code>Produto.criar</code>?”. A mensagem já entrega o conserto, e é uma das
+mais gentis do compilador. Em execução, o código quebraria com “<code>p.criar</code> não é uma função”.</p>
+<p>O inverso também acontece: tentar ler um campo de instância pela classe, como
+<code>Produto.nome</code>. Aí o erro é <code>TS2339</code>, “a propriedade não existe no tipo
+<code>typeof Produto</code>”. Os dois erros têm a mesma raiz — trocar o ponto de acesso — e a mesma solução:
+descobrir a que lado o membro pertence. Uma dica de leitura: se o membro usa dado de um objeto específico, é
+de instância; se o valor é único para a classe, é estático.</p>
+<p>O terceiro erro da família é <code>TS1243</code>, quando alguém tenta declarar <code>abstract static</code>.
+O TypeScript recusa: “o modificador <code>static</code> não pode ser usado com o modificador
+<code>abstract</code>”. Faz sentido quando você pensa no que cada um significa: abstrato é uma dívida que a
+instância paga; estático não tem instância. Se você queria uma fábrica obrigatória em todas as filhas, o
+caminho é declarar em uma interface e implementar em cada classe.</p>
+
+<div class="tryts" data-goal="erro:TS2576">
+  <p class="try-task">Esta caixa compila porque chama a fábrica pelo nome da classe. Troque a chamada para a
+  instância — <code>p.criar()</code> — e confira no painel o <code>TS2576</code> sugerindo o ponto de acesso
+  certo.</p>
+<pre class="ts">class Produto {
+  private constructor(public nome: string) {}
+
+  static criar(nome: string): Produto {
+    return new Produto(nome);
+  }
+
+  etiqueta(): string {
+    return 'Produto: ' + this.nome;
+  }
+}
+
+const p = Produto.criar('Café');
+console.log(p.etiqueta());
+</pre>
+<pre class="out">
+diagnósticos
+  nenhum — compila sem erro
+js emitido
+  "use strict";
+  class Produto {
+      nome;
+      constructor(nome) {
+          this.nome = nome;
+      }
+      static criar(nome) {
+          return new Produto(nome);
+      }
+      etiqueta() {
+          return 'Produto: ' + this.nome;
+      }
+  }
+  const p = Produto.criar('Café');
+  console.log(p.etiqueta());
+rodou
+  Produto: Café
+</pre>
+<pre class="solucao">class Produto {
+  private constructor(public nome: string) {}
+
+  static criar(nome: string): Produto {
+    return new Produto(nome);
+  }
+
+  etiqueta(): string {
+    return 'Produto: ' + this.nome;
+  }
+}
+
+const p = Produto.criar('Café');
+console.log(p.etiqueta());
+console.log(p.criar('Pão'));
+</pre>
+</div>
+
+<pre class="term">$ npx tsc --noEmit
+
+main.ts:14:15 - error TS2576: Property 'criar' does not exist on type 'Produto'.
+Did you mean to access the static member 'Produto.criar' instead?
+
+14 console.log(p.criar('Pão'));
+                 ~~~~~
+
+Found 1 error in main.ts
+</pre>
+<p>O sublinhado cobre o nome do método, e não a variável. Isso ajuda a lembrar que o problema não é o objeto:
+é o ponto de acesso. Numa base grande, esse erro costuma aparecer em código recém-migrado de módulo com
+funções soltas para classe — alguém transformou <code>criarProduto()</code> em
+<code>Produto.criar()</code> e esqueceu de trocar as chamadas.</p>
+
+<h2>9. O que aparece no JavaScript emitido</h2>
+<p>Estático é do JavaScript, não do TypeScript. O compilador não inventa nada: <code>static IVA = 0.1</code>
+sai como <code>static IVA = 0.1</code>, e <code>static comImposto(base)</code> sai como método estático no
+corpo da classe, com a anotação de tipo apagada. O ponto de acesso continua sendo a classe, e a instância não
+carrega cópia nenhuma do valor.</p>
+<p>Se você compilar para ES2015, o formato já muda: campos estáticos viram atribuições depois da declaração
+(<code>Preco.IVA = 0.1</code>) e o bloco <code>static { }</code> vira uma função executada na hora. A
+semântica é a mesma; o alvo decide o formato. É por isso que a caixa do guia tem a opção
+<code>data-target</code>: quando o assunto é o que sai no arquivo, vale olhar as duas versões.</p>
+<p>A leitura útil do arquivo gerado é esta: o que está dentro do corpo da classe com a palavra
+<code>static</code> pertence à classe; o que está sem ela pertence ao objeto. Tudo o que você aprendeu nesta
+aula está visível ali, sem mágica e sem metadado escondido. Se em algum momento a sintaxe do TypeScript
+parecer confusa, abrir o <code>main.js</code> costuma resolver mais rápido do que procurar explicação.</p>
+
+<pre class="term">$ npx tsc main.ts &amp;&amp; sed -n '1,12p' main.js
+
+class Preco {
+    static IVA = 0.1;
+    static comImposto(base) {
+        return (base * (1 + Preco.IVA)).toFixed(2);
+    }
+}
+console.log(Preco.comImposto(10));
+</pre>
+<p>Repare no <code>readonly</code> ausente: ele era promessa de compilação e não deixou rastro, como
+<code>public</code> e <code>private</code> nas aulas anteriores. O que sobra no arquivo é só o que o navegador
+precisa saber para rodar — e o que ele precisa saber é que <code>comImposto</code> foi pendurado em
+<code>Preco</code>, não no protótipo.</p>
+
+<p>Do lado do JavaScript emitido, nada disso muda: o <code>static</code> sai igual, e o que era
+<code>readonly</code> some. Vale a leitura porque é ali que se vê que o método está no construtor, e não no
+protótipo — a diferença que explica todos os <code>TS2576</code> desta aula.</p>
+
+<h2>10. Quando não usar estático</h2>
+<p>Estático é estado global com um nome mais bonito, e estado global tem os problemas de sempre. Ele sobrevive
+entre chamadas, então dois testes que rodam na mesma suíte enxergam o mesmo contador; duas requisições
+simultâneas no servidor compartilham o mesmo cache; um valor que deveria ser por usuário acaba sendo de todo
+mundo. Se o dado muda durante a vida do programa e pertence a uma operação, ele não é estático — é uma
+instância, ou um parâmetro.</p>
+<p>Também vale desconfiar de estático como atalho para não passar dependência. Uma classe que lê
+<code>Config.banco</code> direto do estático é difícil de testar, porque você não consegue trocar o banco
+naquele teste. Injeção de dependência parece mais verbosa e é o que permite trocar a peça. Estático combina
+com valor imutável e com função pura, não com serviço que a classe usa escondido.</p>
+<p>O resumo prático que o time da Ana escreveu no guia interno: use <code>static</code> para constante de
+negócio, contador de observabilidade e fábrica; use instância para tudo que descreve um objeto; evite estático
+mutável em código que roda concorrente. E, quando bater dúvida, faça a pergunta de sempre: esse valor é igual
+para todos os objetos? Se sim, estático; se não, instância.</p>
+
+<div class="table-wrap">
+<table class="ref">
+<thead><tr><th>O compilador diz</th><th>Em português</th><th>Conserto</th></tr></thead>
+<tbody>
+<tr><td><code>TS2576</code></td><td>estático chamado pela instância</td><td>use <code>Nome.metodo()</code></td></tr>
+<tr><td><code>TS2339</code></td><td>instância lida pela classe</td><td>passe o objeto ou troque o lado do membro</td></tr>
+<tr><td><code>TS2673</code></td><td>construtor privado, <code>new</code> de fora</td><td>crie pela fábrica estática</td></tr>
+<tr><td><code>TS1243</code></td><td><code>static</code> com <code>abstract</code></td><td>declare na interface e implemente</td></tr>
+<tr><td><code>TS2540</code></td><td>atribuição em <code>readonly</code></td><td>tire a atribuição ou o <code>readonly</code></td></tr>
+<tr><td><code>TS2554</code></td><td>fábrica chamada com argumentos a mais</td><td>confira a assinatura do <code>criar</code></td></tr>
+</tbody>
+</table>
+</div>
+
+<div class="exercise">
+<p class="ex-titulo">Complete a classe de preços</p>
+<div class="ex-code">class Preco {
+  <input data-answer="static"> readonly IVA = 0.1;
+
+  <input data-answer="static"> comImposto(base: number): number {
+    return base * (1 + <input data-answer="Preco">.IVA);
+  }
+}
+
+console.log(<input data-answer="Preco">.comImposto(10));</div>
+<p class="ex-dica">Dica: o primeiro espaço é a palavra que coloca o campo na classe, e não no objeto. O
+segundo faz o mesmo para o método. Nos outros dois, escreva o nome da classe, que é por onde se acessa membro
+estático.</p>
+</div>
+
+<div class="mc" data-answer="2"><p class="mc-q">1. O que muda quando <code>contar = 0</code> vira
+<code>static contar = 0</code>?</p>
+<label><input type="radio" name="q1"> o campo passa a existir em cada objeto com valor zero</label>
+<label><input type="radio" name="q1"> o campo passa a existir uma vez só, na classe</label>
+<label><input type="radio" name="q1"> o campo vira constante e não pode ser incrementado</label>
+</div>
+<div class="mc" data-answer="3"><p class="mc-q">2. Dentro de um método estático, a que <code>this</code> se
+refere?</p>
+<label><input type="radio" name="q2"> ao primeiro objeto criado pela classe</label>
+<label><input type="radio" name="q2"> a <code>undefined</code>, porque não há instância</label>
+<label><input type="radio" name="q2"> à própria classe, com o tipo <code>typeof Produto</code></label>
+</div>
+<div class="mc" data-answer="1"><p class="mc-q">3. Você escreveu <code>produto.criar()</code> e recebeu
+<code>TS2576</code>. Qual é o conserto?</p>
+<label><input type="radio" name="q3"> trocar para <code>Produto.criar()</code>, o acesso pela classe</label>
+<label><input type="radio" name="q3"> remover o <code>static</code> do método</label>
+<label><input type="radio" name="q3"> declarar o método como <code>abstract</code></label>
+</div>
+
+<h2>Resumo</h2>
+<p>Membro estático pertence à classe, não ao objeto: <code>static contar = 0</code> existe uma vez só e é
+lido como <code>Produto.contar</code>, enquanto <code>contar = 0</code> cria uma cópia em cada instância.
+Dentro de um método estático, <code>this</code> é a própria classe (tipo <code>typeof Produto</code>), então
+campo de instância ali dá <code>TS2339</code>; chamar estático pela instância dá <code>TS2576</code>, com a
+sugestão do ponto de acesso certo na própria mensagem. Use <code>static readonly</code> para constante de
+negócio, fábrica estática junto com construtor <code>private</code> (<code>TS2673</code> quando alguém tenta
+<code>new</code> de fora) e o bloco <code>static { }</code> quando a inicialização precisa de várias linhas.
+Estáticos são herdados e o <code>this</code> acompanha a classe chamadora, o que dá um polimorfismo só do lado
+da classe — diferente do polimorfismo de instância. <code>abstract static</code> não existe
+(<code>TS1243</code>). No JavaScript emitido, <code>static</code> aparece igualzinho, porque é do JavaScript e
+não do TypeScript: o compilador só apaga <code>readonly</code> e as anotações. E, como todo estático é estado
+global, use para o que é igual em todos os objetos, nunca para o que pertence a uma operação.</p>
+
+<div class="pager"></div>
+</div>
+</main>
+</div>
+
+<script src="assets/site.js"></script>
+</body>
+</html>

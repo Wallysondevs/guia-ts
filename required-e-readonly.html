@@ -1,0 +1,508 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Required e Readonly | Guia TypeScript</title>
+<meta name="description" content="Required e Readonly no TypeScript: tornar opcionais obrigatórios, congelar propriedades e arrays, entender por que os dois são rasos e como ler TS2741, TS2540 e TS2339.">
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="assets/style.css">
+<script>(function(){try{var t=localStorage.getItem("tema");if(t)document.documentElement.setAttribute("data-theme",t);}catch(e){}})();</script>
+</head>
+<body>
+<div class="layout">
+<nav class="sidebar" id="sidebar" aria-label="Tópicos"></nav>
+<main class="main">
+<div class="content">
+<div class="pager"></div>
+
+<h1>Required e <span class="hl">Readonly</span></h1>
+<p class="intro">A Ana tem dois arquivos no projeto da loja que pedem coisas opostas. No primeiro, um
+<code>loja.config.json</code> que veio de outra pessoa: os campos estão todos com ponto de interrogação, porque
+o arquivo pode vir incompleto, e a função que formata preço vive reclamando que <code>casas</code> talvez não
+exista. No segundo, a tabela de preços do dia, que é carregada às 7h e não pode mudar até o fechamento — mas
+algum código em algum lugar consegue alterá-la. Nesta aula ela aprende os dois utility types que resolvem
+exatamente esses casos: <code>Required</code>, que tira o ponto de interrogação, e <code>Readonly</code>, que
+proíbe a escrita. E aprende também o que os dois <em>não</em> fazem, que é onde mora a maior parte das
+surpresas.</p>
+
+<div class="note">
+<strong>Você vai aprender</strong>
+<ul>
+  <li>Como <code>Required&lt;T&gt;</code> transforma propriedades opcionais em obrigatórias.</li>
+  <li>Como <code>Readonly&lt;T&gt;</code> impede atribuição e qual erro ele produz.</li>
+  <li>Por que os dois são rasos e o que isso significa para objeto dentro de objeto.</li>
+  <li>A diferença entre <code>Readonly&lt;T&gt;</code> e <code>readonly T[]</code> quando o valor é uma lista.</li>
+  <li>Como compor os dois e como voltar atrás com <code>-?</code> e <code>-readonly</code>.</li>
+  <li>Por que <code>Readonly</code> não é <code>Object.freeze</code> e o que isso muda na prática.</li>
+</ul>
+</div>
+
+<h2>1. Dois opcionais e um preço que não pode mudar</h2>
+<p>Comece pelo problema do arquivo de configuração. Ele guarda três coisas: a moeda, quantas casas decimais usar
+e se o valor deve ser arredondado. Como o arquivo é lido de disco e pode chegar pela metade, a interface foi
+escrita com <code>?</code> em tudo: <code>moeda?: string; casas?: number; arredondar?: boolean</code>. Isso é
+correto do ponto de vista de quem lê o JSON. O problema é que a mesma interface é usada lá dentro, na função
+que formata o preço, e ali os três campos precisam existir.</p>
+<p>O sintoma é silencioso. <code>valor.toFixed(conf.casas)</code> com <code>casas</code> indefinido não estoura:
+o JavaScript trata o argumento ausente como zero e imprime <code>33</code> em vez de <code>32.90</code>. A nota
+do cliente sai errada, o teste passa, e a explicação aparece só quando alguém compara duas notas na tela. Se o
+modo estrito estiver ligado e você escrever <code>conf.casas.toFixed()</code>, o compilador até avisa; mas
+passar o opcional como argumento não gera aviso nenhum. É o tipo de bug que o TypeScript pega se você marcar a
+fronteira interna com <code>Required</code>.</p>
+<p>O segundo problema é o oposto: um dado que deveria ser só de leitura. A tabela de preços do dia é carregada
+de manhã e vale até o fechamento. No meio da tarde, uma função de promoção altera o preço do café naquele
+objeto — e como todos os módulos compartilham a mesma referência, a alteração aparece na tela de todo mundo,
+inclusive na venda que já estava em andamento. O caixa de 14h31 mostrou um preço que ninguém autorizou. O
+<code>Readonly</code> existe para o compilador recusar essa escrita na hora em que ela é escrita.</p>
+
+<h2>2. Required: tirar o ponto de interrogação</h2>
+<p><code>Required&lt;T&gt;</code> devolve um tipo com as mesmas propriedades de <code>T</code>, todas
+obrigatórias. A definição da biblioteca padrão usa o mesmo mecanismo do Partial com um sinal de menos na frente
+do ponto: <code>type Required&lt;T&gt; = { [P in keyof T]-?: T[P] }</code>. O <code>-?</code> é o modificador
+“remova a opcionalidade”; você vai reencontrá-lo na aula de mapped types, onde esses sinais são o assunto
+principal.</p>
+<p>Há um detalhe que vale saber porque muda o resultado: quando a opcionalidade some, o <code>undefined</code>
+que ela carregava também some. Em <code>{ casas?: number }</code>, o tipo da propriedade é
+<code>number | undefined</code>; depois do Required, é <code>number</code> puro. Com a opção
+<code>exactOptionalPropertyTypes</code> ligada no <code>tsconfig</code>, o comportamento fica mais literal — “o
+campo pode faltar” é diferente de “o campo vale <code>undefined</code>” — e o Required para de apagar o
+<code>undefined</code> declarado à mão. Na configuração padrão do guia a opção está desligada, então o
+<code>Required</code> limpa os dois de uma vez.</p>
+<p>O Required também não mexe em mais nada: propriedade que era <code>readonly</code> continua somente leitura,
+método continua método, e a forma do objeto que roda é a mesma. Ele atua na exigência do campo e para por aí. Se
+a sua configuração precisa das duas coisas — tudo preenchido e ninguém escrevendo —, o caminho é compor, como a
+seção 8 mostra.</p>
+<p>É importante entender o que ele <em>não</em> faz: não preenche nada, não cria valor padrão e não transforma
+um objeto incompleto em completo em tempo de execução. Ele só muda a exigência do tipo. Quem completa o objeto é
+o seu código — com um valor padrão, com um <code>merge</code> de configuração, com o que a regra de negócio
+mandar. O Required é a etiqueta da gaveta dizendo “aqui dentro não entra gaveta pela metade”.</p>
+
+<h2>3. Readonly: proibir a escrita</h2>
+<p><code>Readonly&lt;T&gt;</code> devolve um tipo com as mesmas propriedades, todas marcadas como somente
+leitura. A definição é <code>type Readonly&lt;T&gt; = { readonly [P in keyof T]: T[P] }</code>, com a palavra
+<code>readonly</code> na frente de cada campo. O efeito prático é que qualquer atribuição a uma propriedade
+desse tipo vira erro de compilação. Ler continua liberado; o que some é a permissão de escrever.</p>
+<p>Isso não tem nada a ver com congelar o objeto. O modificador <code>readonly</code> vive no sistema de tipos,
+como o <code>?</code>: ele existe durante a conferência e desaparece do JavaScript emitido. O objeto que roda é
+mutável como sempre foi. Se o valor vier de uma função que devolve <code>Produto</code> e você anotar a
+variável como <code>Readonly&lt;Produto&gt;</code>, o compilador passa a recusar escrita naquela variável — mas
+a função que recebeu o mesmo objeto como <code>Produto</code> continua escrevendo à vontade. É uma trava por
+ponto de vista, não uma trava global.</p>
+<p>Essa é a razão de o recurso ser útil justamente nas fronteiras: a lista de preços do dia, o objeto de
+configuração já validado, as propriedades de um componente, o registro que veio do banco e não deve ser
+alterado pela camada de apresentação. Em todos esses casos você quer que quem recebe não escreva, e não
+necessariamente que o objeto seja imutável no mundo físico.</p>
+
+<dl class="anatomy">
+<dt>Required&lt;Config&gt;</dt>
+<dd>Mesmas propriedades, sem o <code>?</code>. O valor de cada uma mantém o tipo original, sem o
+<code>undefined</code> que a opcionalidade acrescentava.</dd>
+<dt>Readonly&lt;Produto&gt;</dt>
+<dd>Mesmas propriedades, cada uma com <code>readonly</code> na frente. Ler liberado, escrever recusado com
+<code>TS2540</code>.</dd>
+<dt>-?</dt>
+<dd>O modificador que remove a opcionalidade dentro de um mapped type. É o que o Required usa por dentro.</dd>
+<dt>-readonly</dt>
+<dd>O caminho de volta: remove o <code>readonly</code>. Serve para criar um tipo “mutável” a partir de um
+somente leitura.</dd>
+<dt>readonly T[]</dt>
+<dd>Lista somente leitura de verdade: sem <code>push</code>, <code>sort</code> nem atribuição por índice. É
+diferente de <code>Readonly&lt;T[]&gt;</code>.</dd>
+<dt>ReadonlyArray&lt;T&gt;</dt>
+<dd>O nome da mesma ideia na forma genérica. <code>readonly T[]</code> e <code>ReadonlyArray&lt;T&gt;</code>
+são o mesmo tipo.</dd>
+</dl>
+
+<h2>4. Required na configuração da loja</h2>
+<p>A caixa abaixo mostra o erro clássico do Required: alguém anotou a constante com
+<code>Required&lt;Config&gt;</code> e esqueceu de preencher um campo. O diagnóstico é <code>TS2741</code>,
+“property 'arredondar' is missing”, e a tradução é direta: “falta a propriedade arredondar; ela é obrigatória no
+tipo <code>Required&lt;Config&gt;</code>”. Repare que a mensagem mostra os dois lados — o objeto que chegou e o
+tipo que era esperado — porque a diferença entre eles é a informação que você precisa.</p>
+
+<div class="tryts" data-goal="texto:nenhum;;rodou:BRL 2 true">
+  <p class="try-task">O objeto de configuração está anotado com <code>Required&lt;Config&gt;</code> e falta um
+  campo. Complete o objeto com <code>arredondar</code> para a caixa compilar e imprimir
+  <code>BRL 2 true</code>.</p>
+<pre class="ts">interface Config {
+  moeda?: string;
+  casas?: number;
+  arredondar?: boolean;
+}
+
+const conf: Required&lt;Config&gt; = { moeda: 'BRL', casas: 2 };
+
+console.log(conf.moeda, conf.casas, conf.arredondar);
+</pre>
+<pre class="out">
+diagnósticos
+  TS2741 · linha 7, coluna 7 · Property 'arredondar' is missing in type '{ moeda: string; casas: number; }' but required in type 'Required&lt;Config&gt;'.
+js emitido
+  "use strict";
+  const conf = { moeda: 'BRL', casas: 2 };
+  console.log(conf.moeda, conf.casas, conf.arredondar);
+rodou
+  BRL 2
+</pre>
+<pre class="solucao">interface Config {
+  moeda?: string;
+  casas?: number;
+  arredondar?: boolean;
+}
+
+const conf: Required&lt;Config&gt; = { moeda: 'BRL', casas: 2, arredondar: true };
+
+console.log(conf.moeda, conf.casas, conf.arredondar);
+</pre>
+</div>
+
+<p>Veja no painel o que o código inicial imprimiu: <code>BRL 2</code> e um espaço vazio no fim, porque
+<code>arredondar</code> não existia. Esse espaço vazio é o bug de verdade, e ele não é um erro de execução — é
+um valor <code>undefined</code> atravessando o programa até virar uma decisão errada. O Required transformou esse
+risco em um erro de compilação. A ordem dos acontecimentos é sempre essa: primeiro o tipo exige, depois o
+programa melhora.</p>
+
+<pre class="term">$ npx tsc --noEmit
+
+main.ts:7:7 - error TS2741: Property 'arredondar' is missing in type '{ moeda: string; casas: number; }' but required in type 'Required&lt;Config&gt;'.
+
+7 const conf: Required&lt;Config&gt; = { moeda: 'BRL', casas: 2 };
+        ~~~~
+
+Found 1 error in the same file.
+</pre>
+<p>No terminal o erro aponta para o nome da constante, não para o objeto. É um detalhe de leitura: quando o
+diagnóstico sublinha a variável, quase sempre o problema está no valor que ela recebeu; quando sublinha o valor,
+o problema tende a estar no tipo declarado. Com o tempo você reconhece isso pelo olho, sem precisar pensar.</p>
+
+<h2>5. Readonly no preço do dia</h2>
+<p>Agora o outro lado. A tabela do dia é anotada como <code>Readonly&lt;Produto&gt;</code> e, três linhas
+depois, alguém tenta atualizar o preço. O compilador responde <code>TS2540</code>: “cannot assign to 'preco'
+because it is a read-only property” — “não posso atribuir a preco porque ela é somente leitura”. É um erro
+curto, sem ambiguidade, e um dos poucos que você pode resolver sem olhar o resto do arquivo: ou a escrita está
+errada, ou a anotação está errada.</p>
+<p>O conserto certo depende da intenção. Se a regra é “o preço do dia não muda”, a escrita sai e alguém cria um
+objeto novo — promoção é um preço novo, não uma alteração do antigo. Se a regra é “esse preço muda mesmo”, então
+a anotação com <code>Readonly</code> estava mentindo e o certo é <code>Produto</code>. O que não vale é o
+caminho do meio, que é escrever <code>(cafe as Produto).preco = 34.9</code>: o compilador aceita, o objeto muda
+e a proteção inteira vira decoração.</p>
+
+<div class="tryts" data-goal="ok:;;rodou:Café 34.9">
+  <p class="try-task">O preço do dia está congelado pelo tipo e o código tenta escrever nele. Em vez de
+  alterar, crie um produto novo com o preço promocional e imprima <code>Café 34.9</code>.</p>
+<pre class="ts">interface Produto {
+  nome: string;
+  preco: number;
+}
+
+const cafe: Readonly&lt;Produto&gt; = { nome: 'Café', preco: 32.9 };
+
+cafe.preco = 34.9;
+
+console.log(cafe.nome, cafe.preco);
+</pre>
+<pre class="out">
+diagnósticos
+  TS2540 · linha 8, coluna 6 · Cannot assign to 'preco' because it is a read-only property.
+js emitido
+  "use strict";
+  const cafe = { nome: 'Café', preco: 32.9 };
+  cafe.preco = 34.9;
+  console.log(cafe.nome, cafe.preco);
+rodou
+  Café 34.9
+</pre>
+<pre class="solucao">interface Produto {
+  nome: string;
+  preco: number;
+}
+
+const cafe: Readonly&lt;Produto&gt; = { nome: 'Café', preco: 32.9 };
+
+const novo: Produto = { ...cafe, preco: 34.9 };
+
+console.log(novo.nome, novo.preco);
+</pre>
+</div>
+
+<p>O spread é o jeito mais limpo de “alterar sem alterar”: você copia o objeto para um tipo novo, sobrescreve só
+o que precisa e deixa o original intacto para quem ainda está usando. Se o objeto for grande e a cópia custar
+caro, a resposta é mudar a modelagem — guardar histórico de preços em uma lista, por exemplo — e não desligar o
+<code>Readonly</code>. A trava de tipo está apontando um problema de desenho, não um incômodo de sintaxe.</p>
+<p>Uma consequência que surpreende: o <code>readonly</code> não participa da checagem de compatibilidade. Uma
+função que recebe <code>Produto</code> aceita um <code>Readonly&lt;Produto&gt;</code> sem reclamar, mesmo que
+escreva nos campos — e aí a proteção que você montou na origem não vale nada. É uma limitação conhecida do sistema
+de tipos, e a lição é dupla: use <code>Readonly</code> onde a intenção fica escrita, e não conte com ele para
+impedir que outra camada receba o mesmo objeto como mutável. Quem protege de verdade é o congelamento em tempo de
+execução, assunto da seção 9.</p>
+
+<h2>6. O que o Readonly não protege</h2>
+<p>O <code>Readonly</code> é raso, exatamente como o <code>Partial</code>. Ele marca as propriedades do primeiro
+nível. Se uma propriedade é um objeto, o valor dela continua mutável por dentro: em
+<code>Readonly&lt;{ endereco: { rua: string } }&gt;</code>, você não pode trocar o <code>endereco</code> inteiro,
+mas pode escrever <code>pessoa.endereco.rua = 'outra'</code> sem que o compilador diga nada. E o pior: se a
+propriedade é um array, <code>push</code>, <code>pop</code> e <code>sort</code> funcionam normalmente, porque
+mexer no conteúdo não é atribuir à propriedade.</p>
+<p>Esse é o buraco por onde escapam as “listas congeladas”. A Ana anotou a tabela do dia como
+<code>Readonly&lt;Produto[]&gt;</code> e ficou tranquila. Mas <code>Readonly&lt;Produto[]&gt;</code> marca como
+somente leitura o comprimento e os métodos do array — não os itens, e não a chamada dos métodos. Um
+<code>itens.push(...)</code> continua compilando e continua mudando a lista que todo mundo enxerga. Para proibir
+de verdade, o tipo tem de ser <code>readonly Produto[]</code>, que é o mesmo que
+<code>ReadonlyArray&lt;Produto&gt;</code>.</p>
+<p>Vale a mesma ressalva para o Required: ele também não desce. <code>Required&lt;Pedido&gt;</code> com
+<code>cliente?: { nome?: string }</code> deixa <code>cliente</code> obrigatório, mas o <code>nome</code> dentro
+dele continua opcional. Quando você precisa dos dois níveis, escreve os dois níveis: uma interface nova, ou um
+<code>Required&lt;Pedido&gt; &amp; { cliente: Required&lt;Cliente&gt; }</code> que deixa a intenção explícita. O
+utility type é um atalho de uma camada, não uma varinha.</p>
+
+<div class="table-wrap">
+<table class="ref">
+<thead><tr><th>Tipo</th><th>Atribuir à propriedade</th><th><code>push</code> / <code>sort</code></th><th>Trocar item</th></tr></thead>
+<tbody>
+<tr><td><code>Readonly&lt;Produto[]&gt;</code></td><td>bloqueado</td><td>permitido</td><td>permitido</td></tr>
+<tr><td><code>readonly Produto[]</code></td><td>bloqueado</td><td>bloqueado</td><td>bloqueado</td></tr>
+<tr><td><code>ReadonlyArray&lt;Produto&gt;</code></td><td>bloqueado</td><td>bloqueado</td><td>bloqueado</td></tr>
+<tr><td><code>Readonly&lt;{ tags: Produto[] }&gt;</code></td><td>bloqueado em <code>tags</code></td><td>permitido</td><td>permitido</td></tr>
+<tr><td><code>Produto[]</code></td><td>permitido</td><td>permitido</td><td>permitido</td></tr>
+<tr><td><code>Readonly&lt;Produto&gt;</code></td><td>bloqueado</td><td>—</td><td>—</td></tr>
+</tbody>
+</table>
+</div>
+<p>A primeira linha da tabela é a que engana, e é a que mais aparece em código real. A leitura correta é:
+<code>Readonly</code> olha para as propriedades do que você passou; um array tem propriedades e métodos, e o
+método <code>push</code> não é uma atribuição. Já o tipo <code>readonly T[]</code> foi desenhado para listas e
+simplesmente não declara os métodos que mudam o conteúdo. Quando o dado é uma lista, use a forma de lista.</p>
+
+<h2>7. Arrays somente leitura na prática</h2>
+<p>O erro que aparece quando você tenta ordenar uma lista <code>readonly</code> é <code>TS2339</code>:
+“property 'sort' does not exist on type 'readonly Produto[]'”. Ele assusta porque a mensagem fala de uma
+propriedade que “não existe”, e o <code>sort</code> existe no array normal. A explicação é que o tipo
+<code>readonly Produto[]</code> tem uma interface própria, com <code>map</code>, <code>filter</code>,
+<code>slice</code> e companhia, mas sem os métodos que alteram a lista. O compilador está dizendo a verdade:
+naquele tipo, <code>sort</code> não está declarado.</p>
+<p>O conserto é copiar antes de ordenar: <code>[...lista].sort(...)</code> cria um array novo, mutável, e
+ordena a cópia. O original fica intacto. Outra saída é <code>lista.slice().sort(...)</code>, com a mesma ideia;
+e, quando você quiser ordenar devolvendo um tipo novo, <code>toSorted</code> faz isso em uma chamada nos
+ambientes que já têm o método. O padrão que importa é o mesmo dos objetos: para mudar algo que é somente
+leitura, produza um valor novo.</p>
+
+<div class="tryts" data-goal="ok:;;rodou:Pão, Café">
+  <p class="try-task">A função recebe uma lista somente leitura e chama <code>sort</code> nela. Ordene uma
+  cópia para a caixa compilar e imprimir os nomes em ordem de preço: <code>Pão, Café</code>.</p>
+<pre class="ts">interface Produto {
+  nome: string;
+  preco: number;
+}
+
+const itens: readonly Produto[] = [
+  { nome: 'Pão', preco: 8.5 },
+  { nome: 'Café', preco: 32.9 },
+];
+
+function porPreco(lista: readonly Produto[]): readonly Produto[] {
+  return lista.sort((a, b) =&gt; a.preco - b.preco);
+}
+
+console.log(porPreco(itens).map((p) =&gt; p.nome).join(', '));
+</pre>
+<pre class="out">
+diagnósticos
+  TS2339 · linha 12, coluna 16 · Property 'sort' does not exist on type 'readonly Produto[]'.
+  TS7006 · linha 12, coluna 22 · Parameter 'a' implicitly has an 'any' type.
+  TS7006 · linha 12, coluna 25 · Parameter 'b' implicitly has an 'any' type.
+js emitido
+  "use strict";
+  const itens = [
+      { nome: 'Pão', preco: 8.5 },
+      { nome: 'Café', preco: 32.9 },
+  ];
+  function porPreco(lista) {
+      return lista.sort((a, b) =&gt; a.preco - b.preco);
+  }
+  console.log(porPreco(itens).map((p) =&gt; p.nome).join(', '));
+rodou
+  Pão, Café
+</pre>
+<pre class="solucao">interface Produto {
+  nome: string;
+  preco: number;
+}
+
+const itens: readonly Produto[] = [
+  { nome: 'Pão', preco: 8.5 },
+  { nome: 'Café', preco: 32.9 },
+];
+
+function porPreco(lista: readonly Produto[]): readonly Produto[] {
+  return [...lista].sort((a, b) =&gt; a.preco - b.preco);
+}
+
+console.log(porPreco(itens).map((p) =&gt; p.nome).join(', '));
+</pre>
+</div>
+
+<p>Olhe os diagnósticos do código inicial com calma, porque esse caso ensina duas coisas de uma vez. Além do
+<code>TS2339</code> do <code>sort</code>, aparecem dois <code>TS7006</code> reclamando que <code>a</code> e
+<code>b</code> têm tipo implícito. Não é coincidência: como <code>sort</code> não existe no tipo, o compilador
+não sabe qual é a assinatura da função de comparação e não consegue tipar os parâmetros. Um erro de tipo derruba
+a inferência em cascata. Corrigido o <code>sort</code>, os três diagnósticos somem juntos.</p>
+
+<h2>8. Os dois juntos e o caminho de volta</h2>
+<p>Compor é natural: <code>Readonly&lt;Required&lt;Config&gt;&gt;</code> é a configuração já validada, com todos
+os campos preenchidos e sem permissão de escrita. Lê-se de dentro para fora, “o Config obrigatório, congelado”.
+Se a ordem dos dois for trocada, o resultado é o mesmo — as operações não interferem entre si —, mas escrever na
+ordem em que o programa acontece ajuda quem lê: primeiro completa, depois congela.</p>
+<p>O caminho de volta existe e é tão útil quanto a ida. <code>{ [P in keyof T]-?: T[P] }</code> é o Required
+escrito à mão, e <code>{ [P in keyof T]-readonly: T[P] }</code> remove o <code>readonly</code>. A comunidade
+costuma chamar esse último de <code>Mutable</code>, e ele serve quando você recebe um objeto somente leitura e
+precisa trabalhar com uma versão mutável na camada de edição — por exemplo, copiar a tabela do dia para um
+rascunho que a pessoa pode alterar antes de salvar. É melhor escrever o tipo uma vez, com nome, do que espalhar
+cópias manuais por todo arquivo.</p>
+<p>O nome <code>Mutable</code> é convenção do time, não palavra da linguagem: o compilador só vê um mapped type
+que percorre as chaves removendo a etiqueta. Isso significa que você pode chamar o seu de
+<code>Editavel</code> e ninguém reclama — o importante é que o nome diga a intenção para quem lê o arquivo
+depois.</p>
+<p>Um cuidado com composição: cada camada custa leitura. <code>Partial&lt;Readonly&lt;Required&lt;Config&gt;&gt;&gt;</code>
+compila e faz o que promete, mas ninguém entende de primeira, e o erro que ele gera fala em um tipo que não
+aparece em lugar nenhum do código. Se a combinação tiver três camadas, dê um nome a ela, com um comentário de
+uma linha explicando a regra de negócio. O compilador não se importa com nomes; a pessoa que vai manter o código,
+sim.</p>
+
+<h2>9. Readonly não é Object.freeze</h2>
+<p>Chegamos ao mal-entendido mais caro da aula. <code>Readonly&lt;T&gt;</code> é apagado do JavaScript; o
+objeto que roda no navegador é tão mutável quanto qualquer outro. Quem trava de verdade é
+<code>Object.freeze</code>, uma função de tempo de execução que impede atribuições (em modo estrito, lança
+erro). São ferramentas diferentes para problemas diferentes: o tipo avisa quem está escrevendo o código; o
+congelamento protege o objeto em execução, inclusive de código que veio de fora e nunca viu o seu tipo.</p>
+<p>A consequência prática é que uma anotação <code>Readonly</code> pode ser burlada com uma asserção, com
+<code>as any</code> ou passando o objeto para uma função que declara o parâmetro como mutável. Nada disso é
+“falha do TypeScript”: ele avisa no ponto em que você mentiu, e a mentira segue. Em compensação, o contrário
+também vale — quem usa o objeto só para ler pode receber um objeto congelado sem mudar uma linha, porque
+congelamento é compatível com o tipo somente leitura.</p>
+<p>A recomendação da Ana, depois de apanhar, foi usar os dois: <code>Readonly</code> na assinatura de tudo que
+não deve escrever, e <code>Object.freeze</code> na hora de montar a tabela do dia, no único lugar em que ela é
+carregada. O tipo educa o time; o congelamento fecha a porta que o time não vê.</p>
+
+<pre class="term">$ node dist/main.js
+
+Lista congelada? true
+preço depois da asserção: 34.9
+</pre>
+<p>A segunda linha do terminal é a prova de que a asserção venceu. O programa compilou porque alguém escreveu
+<code>as Produto</code>, e o objeto mudou mesmo. Se ele estivesse congelado com <code>Object.freeze</code>, a
+atribuição lançaria um <code>TypeError</code> em modo estrito e a segunda linha nunca apareceria. Guarde esse
+contraste: um mecanismo trabalha enquanto você escreve, o outro enquanto o programa roda.</p>
+
+<h2>10. Quando usar cada um</h2>
+<p><code>Required</code> pertence ao momento em que o dado deixa de ser incompleto: depois de aplicar os valores
+padrão, depois de validar o arquivo de configuração, depois de juntar as partes de um formulário. No começo do
+fluxo, o tipo é <code>Partial</code>; no fim, é <code>Required</code>. Escrever as duas pontas com nome próprio
+é o que faz a regra ficar visível, e o erro de esquecer um campo aparece na hora em que você esquece.</p>
+<p><code>Readonly</code> pertence a tudo que atravessa camadas sem precisar mudar: configuração carregada, lista
+de preços, registro lido do banco, propriedade recebida por um componente. A regra prática que evita atrito:
+declare <code>Readonly</code> nos parâmetros e nos retornos das funções, não em cada variável local. Assim o
+leitor sabe que a função não altera o que recebeu, e você não trava o próprio trabalho dentro do corpo dela.</p>
+
+<div class="table-wrap">
+<table class="ref">
+<thead><tr><th>Diagnóstico</th><th>O que quer dizer</th><th>Como resolver</th></tr></thead>
+<tbody>
+<tr><td><code>TS2741</code></td><td>falta uma propriedade que o tipo exige</td><td>preencha o campo ou reveja se o tipo devia ser <code>Required</code></td></tr>
+<tr><td><code>TS2540</code></td><td>tentou escrever em propriedade somente leitura</td><td>crie um objeto novo com spread, ou tire o <code>Readonly</code></td></tr>
+<tr><td><code>TS2339</code></td><td>a propriedade ou método não existe naquele tipo</td><td>em <code>readonly T[]</code>, copie antes: <code>[...lista]</code></td></tr>
+<tr><td><code>TS2322</code></td><td>o valor tem outro tipo</td><td>Required e Readonly não mudam tipo de valor: converta</td></tr>
+<tr><td><code>TS18048</code></td><td>o valor pode ser <code>undefined</code></td><td>o campo ainda é opcional: aplique <code>Required</code> ou trate</td></tr>
+<tr><td><code>TS2739</code></td><td>faltam várias propriedades de uma vez</td><td>mesma ideia do TS2741, com mais de um campo ausente</td></tr>
+</tbody>
+</table>
+</div>
+<p>Três dos seis códigos aparecem nas caixas desta aula, e você já sabe reconhecê-los. Os outros três são
+variações do mesmo tema: o tipo pede mais do que o valor entrega. Quando a mensagem citar
+<code>Required&lt;AlgumaCoisa&gt;</code> ou <code>Readonly&lt;AlgumaCoisa&gt;</code>, leia o nome do tipo como
+se fosse o original — o compilador só está sendo explícito sobre a transformação que você mesmo pediu.</p>
+
+<div class="cenario">
+<p class="cen-titulo">A configuração salvou <code>R$ 33</code> em vez de <code>R$ 32,90</code></p>
+<p>O campo <code>casas</code> era opcional, não veio no arquivo e virou <code>undefined</code> dentro do
+<code>toFixed</code>. A nota saiu sem centavos e o cliente pagou menos. Depois do <code>Required</code> na
+configuração já mesclada com os padrões, o compilador passou a exigir o campo em todo lugar e o problema
+desapareceu — não porque o TypeScript arredonda melhor, mas porque ele não deixou o dado incompleto atravessar.</p>
+</div>
+
+<div class="cenario">
+<p class="cen-titulo">A promoção que mudou o preço da loja inteira</p>
+<p>Uma função recebeu a tabela do dia e fez <code>tabela[0].preco = 19.9</code> para uma promoção de uma hora. O
+objeto era compartilhado, então o preço novo apareceu em todas as telas. O tipo era
+<code>Readonly&lt;Produto[]&gt;</code> e não barrou nada. Trocado para <code>readonly Produto[]</code>, o erro
+apareceu na linha certa; a promoção virou um array novo, com o preço promocional, e a tabela original ficou
+intacta.</p>
+</div>
+
+<div class="cenario">
+<p class="cen-titulo">O <code>as Produto</code> que calou o compilador</p>
+<p>Alguém resolveu o <code>TS2540</code> em dois segundos com uma asserção. O código compilou, o teste passou e a
+lista de preços voltou a mudar no meio da tarde. O erro não era o compilador sendo chato: era o desenho do
+sistema permitindo escrita onde a regra dizia que não havia. Asserção não conserta regra de negócio, só esconde
+o aviso.</p>
+</div>
+
+<div class="exercise">
+<p class="ex-titulo">Complete os tipos</p>
+<div class="ex-code">interface Config {
+  moeda?: string;
+  casas?: number;
+}
+
+// todos os campos passam a ser obrigatórios
+type ConfigCompleta = <input data-answer="Required&lt;Config&gt;">;
+
+// ninguém pode escrever nos campos
+type ConfigTravada = <input data-answer="Readonly&lt;Config&gt;">;
+
+// lista que não aceita push nem sort
+const precos: <input data-answer="readonly number[]|ReadonlyArray&lt;number&gt;"> = [4.5, 8.5];</div>
+<p class="ex-dica">Dica: <code>Required</code> para exigir tudo, <code>Readonly</code> para proibir escrita nas
+propriedades. Para lista somente leitura, a palavra <code>readonly</code> vem antes do tipo do item, e existe a
+forma genérica <code>ReadonlyArray</code>.</p>
+</div>
+
+<div class="mc" data-answer="1"><p class="mc-q">1. O que <code>Required&lt;{ casas?: number }&gt;</code> produz?</p>
+<label><input type="radio" name="q1"> <code>casas: number</code>, obrigatório e sem <code>undefined</code></label>
+<label><input type="radio" name="q1"> <code>casas?: number</code>, igual ao original</label>
+<label><input type="radio" name="q1"> <code>casas: number | null</code>, aceitando nulo</label>
+</div>
+<div class="mc" data-answer="3"><p class="mc-q">2. Qual anotação impede <code>lista.push(novo)</code> de
+compilar?</p>
+<label><input type="radio" name="q2"> <code>Produto[]</code></label>
+<label><input type="radio" name="q2"> <code>Readonly&lt;Produto[]&gt;</code></label>
+<label><input type="radio" name="q2"> <code>readonly Produto[]</code></label>
+</div>
+<div class="mc" data-answer="2"><p class="mc-q">3. Um objeto anotado com <code>Readonly&lt;Produto&gt;</code>
+está protegido contra alteração em tempo de execução?</p>
+<label><input type="radio" name="q3"> sim, o modificador vira <code>Object.freeze</code> na emissão</label>
+<label><input type="radio" name="q3"> não, ele só existe durante a conferência de tipos</label>
+<label><input type="radio" name="q3"> sim, desde que o modo estrito esteja ligado</label>
+</div>
+
+<h2>Resumo</h2>
+<p><code>Required&lt;T&gt;</code> remove o ponto de interrogação de todas as propriedades e, junto com ele, o
+<code>undefined</code> que a opcionalidade carregava; <code>Readonly&lt;T&gt;</code> acrescenta
+<code>readonly</code> em todas e faz a atribuição virar <code>TS2540</code>. Os dois são transformações de tipo,
+apagadas no JavaScript emitido, e os dois são rasos: objeto aninhado continua mutável por dentro e a lista
+“congelada” com <code>Readonly&lt;T[]&gt;</code> ainda aceita <code>push</code> e <code>sort</code>. Para listas,
+o tipo certo é <code>readonly T[]</code>, que gera <code>TS2339</code> quando alguém chama um método que altera;
+o conserto é copiar antes — <code>[...lista].sort(...)</code>. Compostos, eles descrevem o dado completo e
+imutável (<code>Readonly&lt;Required&lt;Config&gt;&gt;</code>), e os modificadores <code>-?</code> e
+<code>-readonly</code> fazem o caminho de volta. E lembre sempre: <code>Readonly</code> avisa quem escreve o
+código; quem protege o objeto em execução é <code>Object.freeze</code>. Na próxima aula você escolhe partes de
+um tipo com <code>Pick</code> e <code>Omit</code>.</p>
+
+<div class="pager"></div>
+</div>
+</main>
+</div>
+
+<script src="assets/site.js"></script>
+</body>
+</html>

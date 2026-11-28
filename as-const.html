@@ -1,0 +1,436 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>as const | Guia TypeScript</title>
+<meta name="description" content="as const no TypeScript: parar o alargamento dos literais, virar tudo readonly, transformar array em tupla, derivar tipos e usar junto de satisfies sem errar a ordem.">
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="assets/style.css">
+<script>(function(){try{var t=localStorage.getItem("tema");if(t)document.documentElement.setAttribute("data-theme",t);}catch(e){}})();</script>
+</head>
+<body>
+<div class="layout">
+<nav class="sidebar" id="sidebar" aria-label="Tópicos"></nav>
+<main class="main">
+<div class="content">
+<div class="pager"></div>
+
+<h1><span class="hl">as const</span>: literal e somente leitura</h1>
+<p class="intro">A Ana escreveu <code>const config = { modo: 'teste', frete: 10 }</code> e depois tentou usar
+<code>config.modo</code> numa função que só aceita <code>'teste' | 'producao'</code>. Levou um erro estranho:
+o compilador dizia que <code>string</code> não cabe na união — mas ela tinha escrito o texto exatamente. O
+motivo é o alargamento: em objeto, o TypeScript troca o literal pelo tipo genérico para deixar espaço para
+mudanças. O <code>as const</code> desliga esse comportamento e ainda marca tudo como somente leitura. Nesta
+aula você vê o que ele muda no tipo, o que ele <em>não</em> faz em tempo de execução e como combiná-lo com
+<code>satisfies</code>.</p>
+
+<div class="note">
+<strong>Você vai aprender</strong>
+<ul>
+  <li>O que é alargamento de literal e por que ele acontece em objeto e em <code>let</code>.</li>
+  <li>A forma <code>valor as const</code> e o que ela muda no tipo.</li>
+  <li>Como objeto e array ficam <code>readonly</code>, inclusive nos níveis internos.</li>
+  <li>Derivar tipos do valor com <code>keyof typeof</code> e <code>typeof lista[number]</code>.</li>
+  <li>Por que <code>as const</code> não congela nada e quando isso importa.</li>
+  <li>As mensagens <code>TS2540</code>, <code>TS2339</code> e <code>TS1355</code>.</li>
+</ul>
+</div>
+
+<h2>1. O literal que vira <code>string</code></h2>
+<p>Quando a Ana escreve <code>const modo = 'teste'</code>, o tipo de <code>modo</code> é o literal
+<code>'teste'</code> — não dá para atribuir outra coisa, porque a variável é constante. Mas quando ela escreve
+<code>const config = { modo: 'teste' }</code>, o tipo da propriedade vira <code>string</code>. O mesmo acontece
+com <code>let modo = 'teste'</code> e com o item de um array sem anotação. Esse comportamento se chama
+alargamento: o compilador escolhe o tipo mais amplo que ainda aceite os valores futuros.</p>
+<p>A escolha tem lógica. Se <code>config</code> é um objeto e o JavaScript permite <code>config.modo =
+'producao'</code> a qualquer momento, então congelar a propriedade em <code>'teste'</code> seria uma mentira. O
+compilador prefere o tipo que continua verdadeiro depois da primeira mutação. Só que, na prática, metade das
+configurações do mundo real nunca é mutada — e aí o alargamento só atrapalha.</p>
+<p>O <code>as const</code> é a forma de dizer “este valor não vai mudar”. Ele é uma asserção, mas uma asserção
+segura: não permite inventar tipos, só impede o alargamento e marca o resultado como somente leitura. É
+diferente do <code>as Tipo</code>, que afirma algo arbitrário. Aqui o compilador continua conhecendo o valor
+exato e só deixa de ampliá-lo.</p>
+
+<h2>2. A forma: <code>valor as const</code></h2>
+<p>A escrita é curta: <code>const config = { modo: 'teste' } as const</code>. O operador entra no fim da
+expressão e não muda o valor, só o tipo. Três efeitos acontecem de uma vez. Primeiro, os literais de texto,
+número e booleano param de alargar: <code>'teste'</code> continua <code>'teste'</code>,
+<code>10</code> continua <code>10</code>. Segundo, toda propriedade de objeto vira <code>readonly</code>,
+inclusive as aninhadas. Terceiro, array vira tupla <code>readonly</code>, com tamanho fixo e itens literais.</p>
+<p>O <code>as const</code> só se aplica a literal: string, número, booleano, array ou objeto escrito ali
+mesmo, e referência a membro de enum. Aplicado a uma variável que já existe — <code>const x = 'cafe'; const y =
+x as const;</code> — o compilador recusa com <code>TS1355</code>, porque naquele ponto já não há literal para
+preservar; o tipo de <code>x</code> a essa altura é <code>'cafe'</code> de qualquer forma, então o pedido não
+faz sentido.</p>
+<p>Como toda sintaxe de tipo, o <code>as const</code> desaparece no JavaScript emitido. O código gerado é
+exatamente o que você escreveria em JavaScript puro: <code>const config = { modo: 'teste' };</code>, sem
+<code>readonly</code>, sem tupla, sem nada. Isso antecipa o assunto da seção 7: o tipo é somente leitura, o
+objeto não é.</p>
+
+<dl class="anatomy">
+<dt>valor as const</dt>
+<dd>Impede o alargamento e marca o resultado como <code>readonly</code>. Só vale para literal escrito na
+hora.</dd>
+<dt>const x = { … } as const</dt>
+<dd>Objeto com todas as propriedades literais e <code>readonly</code>, em todos os níveis.</dd>
+<dt>const xs = [1, 2] as const</dt>
+<dd>Vira <code>readonly [1, 2]</code>: tamanho fixo, itens literais e sem <code>push</code>.</dd>
+<dt>keyof typeof obj</dt>
+<dd>Deriva a união das chaves de um objeto que existe. Com <code>as const</code>, as chaves continuam
+literais.</dd>
+<dt>typeof xs[number]</dt>
+<dd>A união dos itens da tupla. É assim que bibliotecas transformam uma lista em tipo.</dd>
+<dt>as const satisfies T</dt>
+<dd>A dupla na ordem certa: congela primeiro, confere depois. A ordem inversa dá
+<code>TS1355</code>.</dd>
+</dl>
+
+<h2>3. Objeto <code>readonly</code>, nível por nível</h2>
+<p>Com <code>as const</code>, cada propriedade do objeto ganha <code>readonly</code> e cada valor ganha o tipo
+literal. Tentar atribuir a qualquer uma delas dá <code>TS2540</code>: “Cannot assign to 'modo' because it is a
+read-only property”. O mesmo vale para objeto dentro de objeto — a marcação desce todos os níveis, o que é
+diferente do <code>Readonly&lt;T&gt;</code> da biblioteca, que só afeta o primeiro nível.</p>
+<p>Essa profundidade é a razão de o recurso ser tão usado em configuração. A Ana guarda a configuração de frete
+com regiões e valores, aplica <code>as const</code> na declaração e o compilador passa a impedir que qualquer
+função do sistema altere aquilo por acidente. Quem precisa mudar o frete muda o arquivo, não o objeto em
+memória — o que é melhor prática de qualquer jeito.</p>
+<p>O teste prático para saber se a marcação desceu: anote uma constante com o tipo do objeto e tente alterar
+um campo de dentro. Se o compilador recusar com <code>TS2540</code> no nível mais fundo, o <code>as const</code>
+está lá; se aceitar, o objeto foi construído de um jeito que perdeu o literal no caminho — por exemplo, a partir
+de uma variável intermediária.</p>
+<p>Há um efeito colateral a considerar: com <code>readonly</code> profundo, funções que recebem
+<code>AlgumTipo</code> e prometem não mutar continuam aceitando o objeto; funções que mutam param de aceitar. Se
+você passar a configuração para uma biblioteca que ordena um array no lugar, ela não compila. Isso é o
+compilador defendendo você de um efeito colateral escondido, mas custa tempo até o time se acostumar.</p>
+
+<h2>4. Array vira tupla <code>readonly</code></h2>
+<p>Em array, o <code>as const</code> faz duas coisas ao mesmo tempo: fixa o tamanho e fixa os itens. O array
+<code>['teste', 'producao']</code> sem o operador tem tipo <code>string[]</code> — lista de tamanho livre e
+itens genéricos. Com <code>as const</code>, o tipo é <code>readonly ['teste', 'producao']</code>: exatamente dois
+itens, cada um com o próprio literal, e sem permissão de alteração.</p>
+<p>Consequência direta: <code>push</code> e <code>pop</code> deixam de existir no tipo. Tentar usar dá
+<code>TS2339</code>, “Property 'push' does not exist on type 'readonly [&quot;teste&quot;, &quot;producao&quot;]'”.
+Não é que o método foi removido em execução — ele está lá. O tipo é que não promete que ele existe, porque
+alterar quebraria a garantia de tamanho e de literal.</p>
+<p>Em troca, você ganha a união dos itens. <code>typeof modos[number]</code> é <code>'teste' | 'producao'</code>,
+o que permite escrever funções que aceitam exatamente os valores da lista sem repetir a lista em outro lugar. É
+esse o truque que bibliotecas usam para oferecer autocompletar de opções: a lista de valores é a fonte única da
+verdade, e o tipo é derivado dela.</p>
+
+<div class="tryts" data-goal="ok:;;rodou:teste">
+  <p class="try-task">O array foi declarado sem <code>as const</code>, então <code>modos[0]</code> é
+  <code>string</code> e a função que aceita a união de literais recusa o argumento. Acrescente
+  <code>as const</code> ao array para o tipo virar a tupla de literais.</p>
+<pre class="ts">const modos = ['teste', 'producao'];
+
+function aceita(m: 'teste' | 'producao') {
+  return m;
+}
+
+console.log(aceita(modos[0]));
+</pre>
+<pre class="out">
+diagnósticos
+  TS2345 · linha 7, coluna 20 · Argument of type 'string' is not assignable to parameter of type '"teste" | "producao"'.
+js emitido
+  "use strict";
+  const modos = ['teste', 'producao'];
+  function aceita(m) {
+      return m;
+  }
+  console.log(aceita(modos[0]));
+rodou
+  teste
+</pre>
+<pre class="solucao">const modos = ['teste', 'producao'] as const;
+
+function aceita(m: 'teste' | 'producao') {
+  return m;
+}
+
+console.log(aceita(modos[0]));
+</pre>
+</div>
+
+<h2>5. A dupla com <code>satisfies</code></h2>
+<p>Quem só quer literal não precisa de mais nada. Quem precisa de literal <em>e</em> de um contrato conferido usa
+os dois operadores: <code>const config = { modo: 'producao', frete: 10 } as const satisfies Config</code>. A
+divisão de trabalho é limpa — o <code>as const</code> cuida do tipo (tira o alargamento, põe
+<code>readonly</code>), e o <code>satisfies</code> cuida da conferência contra <code>Config</code>. Nenhum dos
+dois roda em execução.</p>
+<p>O motivo de o <code>as const</code> ficar à esquerda é mecânico: a asserção de const só aceita literal, e
+depois que o <code>satisfies</code> entra em cena a expressão não conta mais como literal para esse fim. Quem
+inverte recebe <code>TS1355</code> na linha e um bom tempo perdido procurando um problema que não existe. A
+frase para memorizar é “congela, confere”.</p>
+<p>Sem o <code>as const</code>, o <code>satisfies</code> mantém o tipo estreito só no primeiro nível. Em
+<code>{ modo: 'producao', frete: { regiao: 'sp', valor: 10 } } satisfies Config</code>, o
+<code>modo</code> continua <code>'producao'</code>, mas <code>regiao</code> dentro do frete volta a
+<code>string</code> — e a função que só aceita <code>'sp' | 'rj'</code> vai recusar. É a razão mais comum para
+a dupla aparecer em configuração com objeto dentro.</p>
+
+<h2>6. Derivando tipos do valor</h2>
+<p>Com <code>as const</code>, o valor passa a ser a fonte da verdade e o tipo é derivado dele. A receita tem
+três operadores: <code>typeof</code> pega o tipo do valor, <code>keyof</code> pega as chaves e
+<code>[number]</code> pega os itens de um array. Juntando, <code>type Chave = keyof typeof config</code> é a
+união das chaves literais, e <code>type Modo = typeof modos[number]</code> é a união dos itens.</p>
+<p>Esse jeito de escrever tem uma vantagem concreta sobre declarar a união na mão: não existe a chance de a
+lista e a união saírem de sincronia. Se a Ana acrescentar <code>'homologacao'</code> ao array, a união cresce
+sozinha e o <code>switch</code> que não cobre o caso novo passa a falhar na compilação. É o tipo servindo de
+lembrete em vez de documentação desatualizada.</p>
+<p>O padrão aparece em biblioteca de todo tipo. Lista de rotas, tabela de cores, mapa de mensagens, opções de
+componente — todas usam <code>as const</code> mais <code>typeof</code> para que o valor seja a única declaração.
+A contrapartida é que o valor precisa ser literal: se a lista vier de uma chamada de função, o
+<code>as const</code> não tem o que preservar e o tipo volta a alargar.</p>
+
+<div class="tryts" data-goal="ok:;;js:const rotas = { inicio: '/', loja: '/loja' }">
+  <p class="try-task">Sem <code>as const</code>, a propriedade <code>loja</code> tem tipo <code>string</code> e
+  não cabe numa constante que pede <code>'/loja'</code>. Acrescente <code>as const</code> ao objeto e confira no
+  “js emitido” que o operador desapareceu e sobrou o objeto puro.</p>
+<pre class="ts">const rotas = { inicio: '/', loja: '/loja' };
+
+const r: '/loja' = rotas.loja;
+
+console.log(r);
+</pre>
+<pre class="out">
+diagnósticos
+  TS2322 · linha 3, coluna 7 · Type 'string' is not assignable to type '"/loja"'.
+js emitido
+  "use strict";
+  const rotas = { inicio: '/', loja: '/loja' };
+  const r = rotas.loja;
+  console.log(r);
+rodou
+  /loja
+</pre>
+<pre class="solucao">const rotas = { inicio: '/', loja: '/loja' } as const;
+
+const r: '/loja' = rotas.loja;
+
+console.log(r);
+</pre>
+</div>
+
+<h2>7. O que ele não congela</h2>
+<p>Esta seção existe para evitar uma decepção. O <code>as const</code> é tipo, e tipo some. Em execução, o
+objeto continua um objeto comum: dá para atribuir, dá para adicionar chave com <code>as any</code> e
+<code>Object.isFrozen</code> devolve <code>false</code>. Quem impede a atribuição é o compilador, na linha do
+código — e se o código passar por um ponto sem tipo, o compilador perde a chance de impedir.</p>
+<p>Se a imutabilidade precisa valer em execução — porque o objeto é compartilhado entre módulos, porque um
+plugin de terceiro mexe nele, porque o dado vem de fora —, use <code>Object.freeze</code>. Ele é função de
+JavaScript, roda de verdade e devolve o mesmo objeto congelado. O tipo resultante de
+<code>Object.freeze(obj)</code> já vem <code>Readonly</code>, o que combina bem com <code>as const</code>: um
+cuida do tipo, o outro da execução.</p>
+<p>Um teste que ajuda a fixar a diferença: rode <code>Object.isFrozen</code> no objeto marcado e no objeto
+congelado. O primeiro devolve <code>false</code>; o segundo, <code>true</code>. Os dois tipos parecem iguais no
+editor, e é justamente por isso que a confusão acontece.</p>
+<p>Vale o mesmo raciocínio para arrays. <code>as const</code> proíbe <code>push</code> no tipo, mas o array
+continua mutável em execução. Código que recebe o array por uma variável <code>any[]</code> pode empurrar
+itens e o compilador não vai ver. Tipo protege o seu arquivo; não protege o sistema inteiro.</p>
+
+<h2>8. Quando usar, quando não usar</h2>
+<p>Use <code>as const</code> quando o valor é configuração, tabela, lista de opções, união de literais ou
+qualquer coisa que você quer que sirva de fonte de tipo. Use junto de <code>satisfies</code> quando, além do
+literal, existe um contrato a conferir. Não use em dado que muda: carrinho de compras, estado de formulário,
+lista que a tela ordena e filtra. Nesses casos o <code>readonly</code> vira um empecilho e você acaba copiando
+o objeto só para poder mexer.</p>
+<p>Não use também quando a função que vai receber o valor espera um tipo mutável, como <code>string[]</code>.
+O <code>readonly ['a', 'b']</code> não é atribuível a <code>string[]</code>, porque a segunda promete que
+aceita <code>push</code>. Se a biblioteca não declara <code>readonly string[]</code>, você vai precisar de
+<code>[...modos]</code> para criar uma cópia mutável — e é bom saber que essa cópia existe e custa uma
+alocação.</p>
+<p>Por último, prefira <code>as const</code> a <code>enum</code>. Enum numérico tem comportamento estranho de
+compatibilidade, gera código extra e não funciona bem com <code>erasableSyntaxOnly</code>. A união de literais
+com <code>as const</code> é apagada por completo na compilação, funciona com <code>isolatedModules</code> e
+aparece no autocompletar do mesmo jeito. É o padrão que a comunidade adotou.</p>
+
+<div class="table-wrap">
+<table class="ref">
+<thead><tr><th>Declaração</th><th>Tipo de <code>modo</code></th><th>Pode atribuir?</th><th>Serve para</th></tr></thead>
+<tbody>
+<tr><td><code>let modo = 'teste'</code></td><td><code>string</code></td><td>sim</td><td>valor que muda</td></tr>
+<tr><td><code>const modo = 'teste'</code></td><td><code>'teste'</code></td><td>não</td><td>constante simples</td></tr>
+<tr><td><code>const c = { modo: 'teste' }</code></td><td><code>string</code></td><td>sim</td><td>objeto que muda</td></tr>
+<tr><td><code>const c = { modo: 'teste' } as const</code></td><td><code>'teste'</code></td><td>não</td><td>configuração imutável</td></tr>
+<tr><td><code>const c: Config = { modo: 'teste' }</code></td><td>o tipo do campo em <code>Config</code></td><td>sim</td><td>contrato, sem literal</td></tr>
+<tr><td><code>const c = { modo: 'teste' } as const satisfies Config</code></td><td><code>'teste'</code></td><td>não</td><td>imutável e conferido</td></tr>
+</tbody>
+</table>
+</div>
+
+<div class="cenario">
+<p class="cen-titulo">A tupla <code>readonly</code> não coube na função que esperava <code>string[]</code></p>
+<p>A lista de modos virou <code>readonly ['teste', 'producao']</code> e a função de terceiro que recebia
+<code>string[]</code> passou a recusar. Não é capricho: o parâmetro promete que pode fazer <code>push</code>, e
+a tupla congelada não permite. As saídas são criar uma cópia mutável com <code>[...modos]</code> na chamada, ou
+aceitar que a biblioteca declare <code>readonly string[]</code>. Copiar em toda chamada é sinal de que o
+<code>as const</code> ali não estava no lugar certo.</p>
+</div>
+
+<div class="table-wrap">
+<table class="ref">
+<thead><tr><th>Você precisa de…</th><th>Ferramenta</th><th>Efeito no tipo</th><th>Efeito na execução</th></tr></thead>
+<tbody>
+<tr><td>literais preservados</td><td><code>as const</code></td><td>literal e <code>readonly</code></td><td>nenhum</td></tr>
+<tr><td>conferir contra um contrato</td><td><code>satisfies T</code></td><td>mantém o tipo estreito</td><td>nenhum</td></tr>
+<tr><td>tipo largo explícito</td><td><code>const x: T = valor</code></td><td>troca por <code>T</code></td><td>nenhum</td></tr>
+<tr><td>imutabilidade de verdade</td><td><code>Object.freeze(obj)</code></td><td><code>Readonly&lt;…&gt;</code></td><td>congela o objeto</td></tr>
+<tr><td>literal + conferido</td><td><code>as const satisfies T</code></td><td>literal e <code>readonly</code></td><td>nenhum</td></tr>
+</tbody>
+</table>
+</div>
+
+<h2>9. Erros comuns</h2>
+<p>O primeiro é esperar que o <code>as const</code> congele em execução — a seção 7 cobre. O segundo é aplicá-lo
+a uma variável em vez de a um literal, o que dá <code>TS1355</code>. O terceiro é colocar o
+<code>satisfies</code> antes do <code>as const</code> e receber o mesmo <code>TS1355</code>, agora com um motivo
+diferente.</p>
+<p>O quarto é esquecer que a marcação desce todos os níveis: uma função que recebe o objeto e tenta ordenar um
+array interno não compila, e o erro parece vir do nada. O quinto é usar <code>as const</code> num valor que
+precisa ser enviado a uma API que espera <code>string[]</code>, e depois copiar o array em três lugares
+diferentes para driblar o tipo.</p>
+<p>O sexto, mais conceitual, é tratar <code>as const</code> como documentação de intenção. Ele muda o tipo, e o
+tipo tem consequência em toda a base: mudar uma configuração de anotada para <code>as const satisfies</code>
+pode quebrar chamadas que mutavam o objeto. Faça a mudança e leia os erros — eles são o mapa do que estava
+mutando escondido.</p>
+
+<div class="cenario">
+<p class="cen-titulo">O <code>push</code> que funcionava e parou de existir</p>
+<p>Depois de trocar a lista de modos para <code>as const</code>, a função que montava as opções com
+<code>modos.push(...)</code> deixou de compilar com <code>TS2339</code>. O método existia no objeto, mas o tipo
+prometia uma tupla <code>readonly</code>. O conserto não foi remover o <code>as const</code>: foi parar de mutar
+a lista e construir a tela a partir de uma cópia com <code>map</code>. A configuração continuou imutável e o
+código ficou mais previsível.</p>
+</div>
+
+<h2>10. Lendo as mensagens</h2>
+<p>As três mensagens desta aula são curtas e específicas. <code>TS2540</code> aparece quando você atribui a uma
+propriedade <code>readonly</code>: “Cannot assign to 'x' because it is a read-only property”. A causa quase
+sempre é <code>as const</code> na declaração, e a decisão é entre parar de mutar e voltar atrás no operador.</p>
+<p><code>TS2339</code> aparece quando o método não existe no tipo — no caso de tupla <code>readonly</code>,
+<code>push</code>. E <code>TS1355</code> aparece quando o <code>as const</code> está num lugar onde não há
+literal: variável, chamada de função, expressão depois de <code>satisfies</code>. O terminal abaixo mostra as
+duas primeiras no formato do <code>tsc</code>.</p>
+
+<pre class="term">$ npx tsc --noEmit
+
+main.ts:3:8 - error TS2540: Cannot assign to 'cafe' because it is a read-only
+property.
+
+3 precos.cafe = 5.5;
+         ~~~~
+
+Found 1 error in the same file.
+</pre>
+<p>O sublinhado cobre o nome da propriedade, não a linha toda. Isso indica que o problema é a atribuição
+naquele campo, e não o tipo do objeto. Quando a propriedade vem de um objeto com <code>as const</code>, a
+mensagem é a mesma em qualquer nível de aninhamento — o compilador não diz “é readonly por causa do
+<code>as const</code> na linha 1”, e essa ligação é você que faz.</p>
+
+<pre class="term">$ npx tsc --noEmit
+
+main.ts:2:11 - error TS1355: A 'const' assertions can only be applied to
+references to enum members, or string, number, boolean, array, or object
+literals.
+
+2 const y = x as const;
+            ~
+
+Found 1 error in the same file.
+</pre>
+<p>A mensagem lista o que é aceito, e é útil como lembrete: literal de texto, número, booleano, array, objeto
+ou membro de enum. Se você chegou aqui aplicando <code>as const</code> numa variável, o conserto é mover o
+operador para a declaração original, onde o literal ainda existe — ou aceitar que o tipo de <code>x</code> já
+era literal e o operador ali é inútil.</p>
+
+<div class="cenario">
+<p class="cen-titulo">A configuração congelada mudou em execução</p>
+<p>Um teste mostrou que o objeto marcado com <code>as const</code> mudava de valor quando um módulo antigo
+fazia <code>config.frete = 0</code>. O compilador não tinha como impedir, porque aquele módulo acessava o objeto
+por uma variável sem tipo. O time adicionou <code>Object.freeze</code> na exportação — aí a atribuição falha em
+execução, com erro visível no log, em vez de silêncio.</p>
+</div>
+
+<div class="tryts" data-goal="erro:TS2540;;texto:read-only">
+  <p class="try-task">Acrescente <code>as const</code> ao objeto <code>precos</code>. O código abaixo tenta
+  alterar uma propriedade e o compilador tem de recusar com <code>TS2540</code> — a missão fecha quando o painel
+  mostrar a mensagem de propriedade somente leitura.</p>
+<pre class="ts">const precos = { cafe: 4.5, pao: 1.2 };
+
+precos.cafe = 5.5;
+
+console.log(precos.cafe);
+</pre>
+<pre class="out">
+diagnósticos
+  nenhum — compila sem erro
+js emitido
+  "use strict";
+  const precos = { cafe: 4.5, pao: 1.2 };
+  precos.cafe = 5.5;
+  console.log(precos.cafe);
+rodou
+  5.5
+</pre>
+<pre class="solucao">const precos = { cafe: 4.5, pao: 1.2 } as const;
+
+precos.cafe = 5.5;
+
+console.log(precos.cafe);
+</pre>
+</div>
+
+<div class="exercise">
+<p class="ex-titulo">Complete as declarações</p>
+<div class="ex-code">type Config = { modo: 'teste' | 'producao'; frete: number };
+
+const modos = ['teste', 'producao'] <input data-answer="as const">;
+
+type Modo = typeof modos[<input data-answer="number">];
+
+const config = { modo: 'teste', frete: 10 } <input data-answer="as const"> satisfies Config;
+
+type Chave = <input data-answer="keyof"> typeof config;</div>
+<p class="ex-dica">Dica: nos dois buracos grandes vai o operador que congela literais — sempre antes do
+<code>satisfies</code>. Para a união dos itens de uma tupla, use a palavra que indexa qualquer posição. Para as
+chaves, o operador que aparece em <code>keyof T</code>.</p>
+</div>
+
+<div class="mc" data-answer="1"><p class="mc-q">1. Por que <code>const c = { modo: 'teste' }</code> tem
+propriedade do tipo <code>string</code>?</p>
+<label><input type="radio" name="q1"> porque propriedade de objeto alarga o literal para o tipo genérico</label>
+<label><input type="radio" name="q1"> porque <code>const</code> só congela o nome da variável em arrays</label>
+<label><input type="radio" name="q1"> porque falta a anotação <code>readonly</code> na propriedade</label>
+</div>
+<div class="mc" data-answer="3"><p class="mc-q">2. O que <code>as const</code> faz com um array?</p>
+<label><input type="radio" name="q2"> mantém <code>string[]</code> e proíbe reatribuir a variável</label>
+<label><input type="radio" name="q2"> apaga o array no JavaScript emitido</label>
+<label><input type="radio" name="q2"> transforma em tupla <code>readonly</code> com itens literais</label>
+</div>
+<div class="mc" data-answer="2"><p class="mc-q">3. Qual é a ordem correta entre <code>as const</code> e
+<code>satisfies</code>?</p>
+<label><input type="radio" name="q3"> <code>valor satisfies T as const</code></label>
+<label><input type="radio" name="q3"> <code>valor as const satisfies T</code></label>
+<label><input type="radio" name="q3"> tanto faz, os dois são equivalentes</label>
+</div>
+
+<h2>Resumo</h2>
+<p><code>as const</code> impede o alargamento dos literais e marca o resultado como <code>readonly</code> em
+todos os níveis: objeto vira objeto de propriedades literais e imutáveis, array vira tupla
+<code>readonly</code> de tamanho fixo. Ele só se aplica a literal escrito na hora — em variável, dá
+<code>TS1355</code>. Com o tipo congelado, dá para derivar tudo do valor: <code>keyof typeof obj</code> para as
+chaves, <code>typeof lista[number]</code> para os itens, o que evita manter a lista e o tipo em sincronia. A
+dupla com <code>satisfies</code> sempre vem na ordem <code>as const satisfies T</code>. E o ponto que mais
+confunde: o operador não congela nada em execução — <code>Object.freeze</code> é quem faz isso; o
+<code>as const</code> só muda o tipo, que o compilador usa para recusar atribuição (<code>TS2540</code>) e
+métodos que mudariam a estrutura (<code>TS2339</code>).</p>
+
+<div class="pager"></div>
+</div>
+</main>
+</div>
+
+<script src="assets/site.js"></script>
+</body>
+</html>

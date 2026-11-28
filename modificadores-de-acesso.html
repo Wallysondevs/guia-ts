@@ -1,0 +1,585 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>public, private e protected | Guia TypeScript</title>
+<meta name="description" content="Modificadores de acesso no TypeScript: o public que é padrão, private restrito à classe, protected para as filhas e como ler TS2341, TS2445 e TS18013.">
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="assets/style.css">
+<script>(function(){try{var t=localStorage.getItem("tema");if(t)document.documentElement.setAttribute("data-theme",t);}catch(e){}})();</script>
+</head>
+<body>
+<div class="layout">
+<nav class="sidebar" id="sidebar" aria-label="Tópicos"></nav>
+<main class="main">
+<div class="content">
+<div class="pager"></div>
+
+<h1>public, private e <span class="hl">protected</span></h1>
+<p class="intro">O custo de um café é o segredo mais bem guardado da loja da Ana. Ela compra por 23 e revende
+por 32,90; quem descobrir a diferença negocia. Quando a classe <code>Produto</code> chegou, o campo do custo
+nasceu público, como todos os outros, e três dias depois apareceu uma função de relatório escrevendo
+<code>produto.custo = 9.9</code> “só para testar”. O TypeScript tem palavras para dizer onde cada campo pode
+ser lido e escrito, e são elas que transformam um combinado verbal em regra que o compilador cobra. Nesta
+aula você vai ver o que cada modificador protege, o que ele <em>não</em> protege e como ler as mensagens
+<code>TS2341</code> e <code>TS2445</code>, que são as duas que mais aparecem.</p>
+
+<div class="note">
+<strong>Você vai aprender</strong>
+<ul>
+  <li>O que <code>public</code>, <code>private</code> e <code>protected</code> mudam na conferência de tipos.</li>
+  <li>Por que <code>public</code> é o padrão e quando escrevê-lo mesmo assim.</li>
+  <li>A diferença dura entre <code>private</code> e <code>protected</code>, com exemplo de herança.</li>
+  <li>O que acontece com o modificador no JavaScript emitido e quando usar <code>#campo</code>.</li>
+  <li>Por que uma classe que implementa interface não pode esconder um campo exigido.</li>
+  <li>Como escolher entre os quatro caminhos e como ler <code>TS2341</code> e <code>TS2445</code>.</li>
+</ul>
+</div>
+
+<h2>1. Para que serve um modificador de acesso</h2>
+<p>Toda classe tem uma parte de fora e uma parte de dentro. A de fora é o que as outras partes do programa
+podem usar sem conhecer o interior: o nome do produto, o preço de venda, o método que monta a etiqueta. A de
+dentro é o que só faz sentido para a própria classe: o custo de compra, a conta da margem, o contador de
+quantas unidades entraram. O modificador de acesso é a palavra que marca essa fronteira, e o compilador passa
+a recusar qualquer acesso que atravesse a linha no sentido proibido.</p>
+<p>Isso não é burocracia. Cada campo público é um contrato: se dez arquivos leem <code>produto.custo</code>,
+você não pode mais renomear nem mudar a fórmula sem mexer em dez arquivos. Cada campo privado é liberdade: o
+código de fora não sabe que ele existe, então você pode renomear, trocar por uma conta, remover, desde que os
+métodos públicos continuem funcionando. Encapsular é comprar o direito de mudar de ideia depois.</p>
+<p>O TypeScript tem três modificadores — <code>public</code>, <code>private</code> e <code>protected</code> —
+e um quarto conceito que parece igual e não é, o campo com cerquilha (<code>#custo</code>), que o JavaScript
+também conhece. Os três primeiros são apagados quando o código vira JavaScript; o quarto não. Guarde essa
+diferença, porque metade das dúvidas sobre “privado de verdade” nasce dela.</p>
+<p>Antes de qualquer regra: modificador não valida nada. Marcar um campo como <code>private</code> não impede
+que alguém grave um valor absurdo nele por dentro da própria classe, nem que um dado errado chegue do
+formulário. Ele controla <em>quem</em> pode escrever; o <em>que</em> pode ser escrito continua sendo trabalho
+de validação.</p>
+
+<h2>2. public: o padrão que ninguém escreve</h2>
+<p>Todo membro de classe é público por omissão. <code>nome: string</code> e <code>public nome: string</code>
+são exatamente a mesma coisa para o compilador, e a forma curta é a que todo mundo usa. Escrever
+<code>public</code> à mão tem um único valor prático: deixar claro para quem lê que a ausência dos outros
+modificadores foi uma decisão, e não distração. Em times que combinam isso, aparece em campos de fronteira,
+aquele que a interface expõe.</p>
+<p>Público significa que qualquer código que enxergue a instância pode ler e escrever o campo, e também chamar
+o método. Não existe “público só para leitura” — isso é assunto do <code>readonly</code>, que vem na próxima
+aula. Se o campo é público e mutável, ele é uma porta aberta na parede da loja: qualquer um passa.</p>
+<p>Um cuidado real: o público de hoje é a dívida de amanhã. Quando a Ana criou <code>Produto</code>, tudo era
+público porque o projeto tinha um arquivo. Com quinze arquivos, o campo <code>preco</code> virou ponto de
+escrita em quatro lugares diferentes, cada um com uma regra de arredondamento, e o total do dia começou a
+fechar com centavos trocados. O conserto foi encapsular: <code>preco</code> privado, um método
+<code>reajustar()</code> público com a regra num lugar só.</p>
+<p>A regra prática que este guia segue: comece público e tranque na primeira vez que precisar de uma regra.
+Isso mantém o código simples enquanto ele é simples e protege no momento em que a regra aparece. O contrário
+— começar tudo privado e abrir aos poucos — também funciona, mas gera muito código cerimonial em projeto
+pequeno.</p>
+
+<dl class="anatomy">
+<dt>private</dt>
+<dd>O modificador de acesso antes do nome do membro. Sem ele, o membro é público; com ele, só a própria
+classe alcança.</dd>
+<dt>custo</dt>
+<dd>O nome do campo. Modificador e nome ficam na mesma linha da declaração, antes dos dois pontos.</dd>
+<dt>: number</dt>
+<dd>O tipo do campo, como em qualquer anotação. O modificador não muda o tipo nem cria um novo.</dd>
+<dt>= 0</dt>
+<dd>O valor inicial, opcional. Com ele, o campo não depende do construtor para existir — e o
+<code>TS2564</code> não aparece.</dd>
+<dt>;</dt>
+<dd>O ponto e vírgula que fecha a declaração. Declaração de campo sem inicializador também precisa dele.</dd>
+</dl>
+
+<h2>3. private: só a própria classe</h2>
+<p><code>private</code> é o modificador mais restritivo dos três. O membro só pode ser usado dentro do corpo
+da própria classe: no construtor, nos métodos e nos inicializadores de campo. Nenhum código de fora — nem
+funções do mesmo arquivo, nem subclasses — consegue ler ou escrever. Quando alguém tenta, o compilador
+responde <code>TS2341</code>, com a frase “property is private and only accessible within class”, que
+traduzida é “este campo é privado e só existe dentro da classe”.</p>
+<p>A consequência boa é que o interior fica livre. A Ana pode trocar <code>custo: number</code> por uma
+estrutura com histórico de compras, mudar a fórmula da margem, renomear o campo — desde que os métodos
+públicos devolvam o que prometem. É exatamente o direito de mudar de ideia que a seção 1 vendeu.</p>
+<p>A consequência ruim aparece quando o time exagera: campo privado para tudo, inclusive para coisas que a
+tela precisa mostrar, e aí nascem vinte métodos públicos que só repassam o valor. Privado é para segredo e
+para regra, não para dado que o mundo legítimo precisa ver. Um bom sinal de que o campo deve ser público: a
+única coisa que os métodos de acesso fazem é devolver o valor sem nenhuma regra.</p>
+<p>Um ponto que confunde no começo: <code>private</code> é conferido por classe, não por instância. Dois
+objetos da mesma classe podem ler o campo privado um do outro dentro do código da classe; o que não pode é
+alguém de fora ler. Isso é diferente de algumas linguagens, em que o privado é por objeto.</p>
+
+<div class="tryts" data-goal="ok:;;rodou:Café 9">
+  <p class="try-task">O campo <code>custo</code> é privado, mas o <code>console.log</code> tenta lê-lo de
+  fora e o compilador responde <code>TS2341</code>. Use o método público <code>margem()</code>, que já
+  calcula o que a tela precisa.</p>
+<pre class="ts">class Produto {
+  nome: string;
+  private custo: number;
+
+  constructor(nome: string, custo: number) {
+    this.nome = nome;
+    this.custo = custo;
+  }
+
+  margem(): number {
+    return Math.round(this.custo * 0.4);
+  }
+}
+
+const cafe = new Produto('Café', 23);
+
+console.log(cafe.nome, cafe.custo);
+</pre>
+<pre class="out">
+diagnósticos
+  TS2341 · linha 17, coluna 29 · Property 'custo' is private and only accessible within class 'Produto'.
+js emitido
+  "use strict";
+  class Produto {
+      nome;
+      custo;
+      constructor(nome, custo) {
+          this.nome = nome;
+          this.custo = custo;
+      }
+      margem() {
+          return Math.round(this.custo * 0.4);
+      }
+  }
+  const cafe = new Produto('Café', 23);
+  console.log(cafe.nome, cafe.custo);
+rodou
+  Café 23
+</pre>
+<pre class="solucao">class Produto {
+  nome: string;
+  private custo: number;
+
+  constructor(nome: string, custo: number) {
+    this.nome = nome;
+    this.custo = custo;
+  }
+
+  margem(): number {
+    return Math.round(this.custo * 0.4);
+  }
+}
+
+const cafe = new Produto('Café', 23);
+
+console.log(cafe.nome, cafe.margem());
+</pre>
+</div>
+
+<p>Repare que o programa até rodou antes do conserto e imprimiu o custo: <code>23</code>. O compilador
+recusou, mas o JavaScript gerado não tem como recusar, porque o modificador foi apagado. É por isso que a
+mensagem é um aviso de projeto e não uma cerca de execução — o assunto da seção 6.</p>
+
+<h2>4. protected: a família inteira</h2>
+<p><code>protected</code> fica no meio do caminho: o membro pode ser usado dentro da classe e dentro das
+classes que herdam dela, mas não de fora. É a escolha para o que a subclasse precisa conhecer para fazer o seu
+trabalho, sem que o resto do programa saiba. No caso da Ana, o <code>custo</code> de um produto é
+<code>protected</code> porque <code>Perecivel</code> precisa dele para calcular a margem com perda de
+estoque; a tela, não.</p>
+<p>Quando alguém de fora tenta acessar, o erro é <code>TS2445</code>: “property is protected and only
+accessible within class and its subclasses”. É a mesma ideia do <code>TS2341</code> com um alcance maior, e a
+mensagem já diz isso — vale ler o finalzinho, que é onde a diferença mora.</p>
+<p>O uso de <code>protected</code> é mais raro do que parece, e por um motivo sadio: ele acopla a subclasse ao
+interior da mãe. Toda vez que a Ana mexe no campo protegido, precisa conferir as filhas. Muitos times adotam
+o contrário: campo <code>private</code> com um método <code>protected</code> que devolve o valor pronto, para
+que a subclasse dependa de um comportamento e não de um dado cru. É a diferença entre “a filha conhece o
+custo” e “a filha sabe calcular a margem”.</p>
+<p>Existe ainda um detalhe de linguagem que rende erro curioso: uma subclasse não pode acessar um membro
+protegido <em>de outro objeto que não seja dela</em>. Em <code>this.custo</code>, tudo bem; em
+<code>outroPerecivel.custo</code> dentro da filha, o compilador responde <code>TS2446</code>. Parece
+burocracia, mas é o que impede uma classe de mexer no segredo de instâncias irmãs.</p>
+
+<div class="tryts" data-goal="ok:;;rodou:Pão custa 5">
+  <p class="try-task">A filha <code>Perecivel</code> quer ler o <code>custo</code> que herdou, mas o campo é
+  <code>private</code> na mãe e o compilador recusa. Troque o modificador na classe <code>Produto</code>
+  para <code>protected</code>.</p>
+<pre class="ts">class Produto {
+  nome: string;
+  private custo: number;
+
+  constructor(nome: string, custo: number) {
+    this.nome = nome;
+    this.custo = custo;
+  }
+}
+
+class Perecivel extends Produto {
+  validade: string;
+
+  constructor(nome: string, custo: number, validade: string) {
+    super(nome, custo);
+    this.validade = validade;
+  }
+
+  resumo(): string {
+    return this.nome + ' custa ' + this.custo;
+  }
+}
+
+const pao = new Perecivel('Pão', 5, '2025-12-01');
+
+console.log(pao.resumo());
+</pre>
+<pre class="out">
+diagnósticos
+  TS2341 · linha 20, coluna 41 · Property 'custo' is private and only accessible within class 'Produto'.
+js emitido
+  "use strict";
+  class Produto {
+      nome;
+      custo;
+      constructor(nome, custo) {
+          this.nome = nome;
+          this.custo = custo;
+      }
+  }
+  class Perecivel extends Produto {
+      validade;
+      constructor(nome, custo, validade) {
+          super(nome, custo);
+          this.validade = validade;
+      }
+      resumo() {
+          return this.nome + ' custa ' + this.custo;
+      }
+  }
+  const pao = new Perecivel('Pão', 5, '2025-12-01');
+  console.log(pao.resumo());
+rodou
+  Pão custa 5
+</pre>
+<pre class="solucao">class Produto {
+  nome: string;
+  protected custo: number;
+
+  constructor(nome: string, custo: number) {
+    this.nome = nome;
+    this.custo = custo;
+  }
+}
+
+class Perecivel extends Produto {
+  validade: string;
+
+  constructor(nome: string, custo: number, validade: string) {
+    super(nome, custo);
+    this.validade = validade;
+  }
+
+  resumo(): string {
+    return this.nome + ' custa ' + this.custo;
+  }
+}
+
+const pao = new Perecivel('Pão', 5, '2025-12-01');
+
+console.log(pao.resumo());
+</pre>
+</div>
+
+<h2>5. O caso do campo custo: encapsulamento na prática</h2>
+<p>Vale acompanhar a decisão inteira, porque ela se repete em qualquer sistema. O custo é um dado sensível:
+muda toda semana, depende do fornecedor, e a margem da loja é calculada a partir dele. Se o campo é público,
+qualquer parte do programa pode escrever nele — inclusive um laço que “só ajusta o arredondamento”. Quando
+isso acontece, ninguém descobre pelo compilador; descobre pelo total do dia que não fecha.</p>
+<p>Com o campo privado e um método público, a conta ganha um endereço. Se a regra de margem mudar — de 40%
+para 35% —, muda em um lugar. Se alguém precisar do valor, chama o método. E se um dia o custo deixar de ser
+um número e virar uma média de notas fiscais, nada fora da classe precisa saber.</p>
+<p>Há um efeito colateral bom: o nome do método público vira vocabulário do domínio. <code>margem()</code> diz
+mais do que <code>custo * 0.4</code> espalhado em cinco arquivos. Quem chega no projeto lê a assinatura e
+entende o que a loja considera margem, sem abrir a fórmulinha.</p>
+<p>E há um limite: encapsular não conserta modelo ruim. Se o produto tem dois preços — o de venda e o de
+custo — e um deles é opcional, esconder os dois atrás de métodos só disfarça a confusão. A ordem certa é
+decidir o modelo, depois escolher quem vê o quê.</p>
+
+<div class="cenario">
+<p class="cen-titulo">O custo que mudou de valor sem ninguém notar</p>
+<p>Um script de importação de notas escrevia <code>produto.custo = nota.valorUnitario</code> sem perceber que
+o valor vinha em centavos. Como o campo era público, o compilador não tinha o que dizer — o tipo era
+<code>number</code> dos dois lados. A descoberta veio três dias depois, na margem negativa. Com o campo
+privado e um método <code>atualizarCusto(valor: number)</code> que divide por cem na fronteira, o erro
+apareceria na primeira linha do script.</p>
+</div>
+
+<h2>6. O modificador some do JavaScript</h2>
+<p>Aqui está o ponto que separa quem entendeu de quem decorou. <code>public</code>, <code>private</code> e
+<code>protected</code> são anotações de tipo: o <code>tsc</code> as usa para conferir e depois as apaga. O
+JavaScript emitido não tem a palavra <code>private</code> em lugar nenhum, e o campo continua lá, acessível
+para qualquer código JavaScript que queira mexer. A proteção vale para quem escreve TypeScript; na fronteira
+do sistema — um script solto, o console do navegador, uma biblioteca antiga — não vale nada.</p>
+<p>Se você precisa de proteção que sobreviva à compilação, use a cerquilha: <code>#custo: number</code>. Esse
+campo é privado no JavaScript de verdade, o motor da linguagem recusa o acesso de fora e o erro é
+<code>TS18013</code> na compilação e um erro de execução se alguém tentar por outro caminho. O custo é que
+<code>#</code> tem regras próprias — não pode ser lido por subclasse, não aparece em console.log de forma
+amigável e alguns padrões de serialização não o enxergam.</p>
+
+<pre class="term" data-title="main.ts e o main.js que sai dele" data-cwd="~/loja">// main.ts
+class Produto {
+  private custo: number;
+  #segredo: number;
+
+  constructor(custo: number) {
+    this.custo = custo;
+    this.#segredo = 0;
+  }
+}
+
+// main.js — o modificador sumiu, a cerquilha ficou
+class Produto {
+    custo;
+    #segredo;
+    constructor(custo) {
+        this.custo = custo;
+        this.#segredo = 0;
+    }
+}
+</pre>
+
+<p>Na prática, a escolha entre <code>private</code> e <code>#</code> é uma escolha sobre quem precisa da
+proteção. Código de aplicação, todo em TypeScript, fica bem com <code>private</code>: a mensagem do
+compilador é melhor e a subclasse pode conversar com a mãe via <code>protected</code>. Biblioteca publicada
+no npm ou código que roda ao lado de JavaScript puro pede <code>#</code>, porque aí a garantia precisa valer
+em tempo de execução.</p>
+
+<div class="tryts" data-goal="erro:TS2341;;texto:private">
+  <p class="try-task">Hoje o campo <code>custo</code> é público e a linha de fora lê sem reclamar. Marque-o
+  como <code>private</code> e veja o <code>TS2341</code> aparecer — e repare que, no JavaScript emitido, o
+  campo continua existindo.</p>
+<pre class="ts">class Produto {
+  custo: number;
+
+  constructor(custo: number) {
+    this.custo = custo;
+  }
+}
+
+const pao = new Produto(5);
+
+console.log(pao.custo);
+</pre>
+<pre class="out">
+diagnósticos
+  nenhum — compila sem erro
+js emitido
+  "use strict";
+  class Produto {
+      custo;
+      constructor(custo) {
+          this.custo = custo;
+      }
+  }
+  const pao = new Produto(5);
+  console.log(pao.custo);
+rodou
+  5
+</pre>
+<pre class="solucao">class Produto {
+  private custo: number;
+
+  constructor(custo: number) {
+    this.custo = custo;
+  }
+}
+
+const pao = new Produto(5);
+
+console.log(pao.custo);
+</pre>
+</div>
+
+<h2>7. private em método, construtor e membro estático</h2>
+<p>Modificador não é exclusivo de campo. Em um método, <code>private</code> impede que ele seja chamado de
+fora, o que é útil para as funções auxiliares que só fazem sentido dentro da classe. Em um membro
+<code>static</code>, vale a mesma ideia, e é assim que se esconde um contador de instâncias: o total fica
+privado e um método estático público devolve o número. No construtor, <code>private</code> tem um efeito
+especial: impede o <code>new</code> de fora, o que é o assunto das fábricas, no nível 3.</p>
+<p>Existe também um atalho que a Ana adora e que confunde quem lê: declarar o modificador direto no parâmetro
+do construtor. Escrever <code>constructor(private custo: number) {}</code> cria o campo e faz a atribuição, em
+uma linha só. O efeito é idêntico ao da forma longa; a diferença é que o campo deixa de aparecer na lista de
+declarações, e quem procura por ele no topo da classe perde um tempo. O guia tem uma aula inteira sobre isso
+no nível 2.</p>
+
+<pre class="term" data-title="duas formas do mesmo campo" data-cwd="~/loja">// forma longa: o campo aparece, a atribuição aparece
+class Produto {
+  private custo: number;
+
+  constructor(custo: number) {
+    this.custo = custo;
+  }
+}
+
+// forma curta: o modificador no parâmetro cria e atribui
+class Produto {
+  constructor(private custo: number) {}
+}
+</pre>
+
+<p>Um detalhe que evita erro de leitura: o modificador vem sempre antes do nome, e o <code>readonly</code>
+pode vir junto, em qualquer ordem — <code>private readonly custo</code> ou <code>readonly private custo</code>
+compilam igual. O time do guia prefere <code>private readonly</code>, porque a leitura fica em ordem de
+“quem vê” e depois “o que pode”.</p>
+
+<h2>8. Modificador e interface não se misturam</h2>
+<p>Interfaces descrevem o que é público por definição: um contrato que qualquer código pode usar. Por isso
+não existe <code>private</code> dentro de interface — o compilador responde <code>TS1070</code>, “modificador
+não pode aparecer num membro de tipo”. Faz sentido: se a interface é o que se vê, esconder um campo do
+contrato é uma contradição.</p>
+<p>O caso interessante é a classe que implementa uma interface. Se o contrato exige <code>preco</code>
+público e a classe declara <code>private preco</code>, o compilador recusa com <code>TS2420</code> e uma
+mensagem que diz “a propriedade é privada na classe, mas não no tipo”. Não é teimosia: qualquer código que
+recebesse a classe por meio da interface esperaria poder ler o preço, e a classe estaria prometendo o
+contrário.</p>
+<p>A saída é sempre separar os dois papéis. O que a interface pede fica público; o que é segredo fica privado
+e aparece só por meio de métodos. Se a Ana quer esconder o <code>preco</code> e ainda assim cumprir o
+contrato, o contrato precisa mudar — trocar o campo por um método <code>preco()</code>, por exemplo. Contrato
+e implementação têm de contar a mesma história, e é o compilador que confere isso.</p>
+
+<div class="cenario">
+<p class="cen-titulo">A interface que exigia um campo escondido</p>
+<p>A interface <code>Vendavel</code> pedia <code>preco: number</code> e a classe <code>Produto</code>
+declarava <code>private preco</code>, porque o preço só podia mudar por reajuste. O compilador recusou com
+<code>TS2420</code>. O conserto foi trocar o campo privado por <code>private precoBase</code> mais um método
+público <code>preco()</code>, e ajustar a interface para pedir o método. Duas linhas mudaram; a intenção do
+modelo ficou explícita.</p>
+</div>
+
+<h2>9. Escolher entre os quatro caminhos</h2>
+<p>Com três modificadores e a cerquilha, a decisão parece maior do que é. A pergunta de fundo é sempre a
+mesma: quem precisa deste dado? Se a resposta é “todo mundo, e não há regra”, público. Se é “só esta classe,
+e existe uma regra”, privado. Se é “esta classe e as filhas”, protegido. Se é “só esta classe, e a proteção
+precisa valer mesmo em JavaScript”, cerquilha.</p>
+
+<div class="table-wrap">
+<table class="ref">
+<thead><tr><th>Quem pode acessar</th><th><code>public</code></th><th><code>private</code></th><th><code>protected</code></th><th><code>#campo</code></th></tr></thead>
+<tbody>
+<tr><td>a própria classe</td><td>sim</td><td>sim</td><td>sim</td><td>sim</td></tr>
+<tr><td>classes que herdam</td><td>sim</td><td>não</td><td>sim</td><td>não</td></tr>
+<tr><td>outros arquivos TypeScript</td><td>sim</td><td>não</td><td>não</td><td>não</td></tr>
+<tr><td>JavaScript puro em tempo de execução</td><td>sim</td><td>sim</td><td>sim</td><td>não</td></tr>
+<tr><td>aparece no JavaScript emitido</td><td>sim</td><td>sim</td><td>sim</td><td>sim, com <code>#</code></td></tr>
+</tbody>
+</table>
+</div>
+
+<p>A última linha da tabela é a que ninguém espera: o campo privado continua no JavaScript emitido, com o
+mesmo nome. Só a palavra <code>private</code> desaparece. É por isso que a coluna da cerquilha existe e é por
+isso que “privado de verdade” é uma expressão que vale a pena guardar.</p>
+<p>Para o dia a dia, três conselhos curtos. Prefira <code>private</code> a <code>protected</code> até ter uma
+subclasse concreta querendo o dado. Prefira campo público a getter que só devolve o campo. E nunca use
+modificador para esconder uma decisão de modelagem que ainda não foi tomada — isso só cria métodos de
+repassar valor.</p>
+
+<div class="cenario">
+<p class="cen-titulo">O private que virou público para calar o erro</p>
+<p>Um relatório novo precisava do custo e o compilador respondeu <code>TS2341</code>. A pressa sugeriu trocar
+<code>private custo</code> por <code>custo</code> e seguir. Duas semanas depois, seis arquivos liam o campo e
+o preço de venda já era calculado em dois lugares com arredondamentos diferentes. O caminho barato hoje é
+quase sempre o retrabalho de amanhã: o certo era um método no relatório, com nome próprio e a conta num
+lugar só.</p>
+</div>
+
+<h2>10. Ler os diagnósticos de acesso</h2>
+<p>São três códigos, e todos dizem a mesma coisa com alcances diferentes. <code>TS2341</code>: privado, só a
+classe. <code>TS2445</code>: protegido, a classe e as filhas. <code>TS18013</code>: cerquilha, só a classe,
+com proteção em execução. A leitura útil é achar na mensagem o nome do campo e o nome da classe dona dele —
+as duas informações estão sempre lá — e então decidir se o acesso deve mesmo acontecer.</p>
+<p>Essa decisão tem três respostas possíveis, e é bom conhecê-las antes de sair mudando modificador. A
+primeira: o acesso está errado e deve sair; troque-o por um método público que faça a conta certa. A segunda:
+o campo deveria ser menos restrito; mude para <code>protected</code> ou público, com critério. A terceira: o
+desenho está errado e o dado precisa morar em outro lugar. Mudar o modificador para calar o erro é a
+resposta mais rápida e quase sempre a pior.</p>
+
+<pre class="term" data-cwd="~/loja">$ npx tsc --noEmit
+
+main.ts:17:29 - error TS2341: Property 'custo' is private and only accessible
+within class 'Produto'.
+
+17 console.log(cafe.nome, cafe.custo);
+                           ~~~~~
+Found 1 error in main.ts:17
+</pre>
+
+<p>Repare na coluna: ela aponta o <code>c</code> de <code>custo</code>, não a linha toda. Diagnóstico de
+acesso é dos mais precisos do TypeScript, porque o problema é pontual — um identificador num lugar. Se a
+mensagem aparecer em cascata, com vários erros iguais, é sinal de que muita gente resolveu ler o mesmo
+segredo; nesse caso o conserto não é abrir o campo, é criar o método que responde à pergunta que todos fazem.</p>
+
+<div class="table-wrap">
+<table class="ref">
+<thead><tr><th>Código</th><th>O que o compilador está dizendo</th><th>Primeiro passo</th></tr></thead>
+<tbody>
+<tr><td><code>TS2341</code></td><td>campo privado, acesso fora da classe</td><td>trocar o acesso pelo método público que já existe</td></tr>
+<tr><td><code>TS2445</code></td><td>campo protegido, acesso fora da família</td><td>decidir se o dado deve mesmo ser protegido</td></tr>
+<tr><td><code>TS18013</code></td><td>campo com <code>#</code>, acesso fora da classe</td><td>expor por método; não dá para “abrir” a cerquilha</td></tr>
+<tr><td><code>TS2420</code></td><td>a classe esconde um campo que a interface exige</td><td>mudar o contrato ou tornar o campo público</td></tr>
+<tr><td><code>TS1070</code></td><td>modificador dentro de interface</td><td>tirar o modificador: interface é contrato público</td></tr>
+</tbody>
+</table>
+</div>
+
+<div class="exercise">
+<p class="ex-titulo">Complete os modificadores</p>
+<div class="ex-code">class Produto {
+  nome: string;
+  <input data-answer="protected"> custo: number;
+
+  constructor(nome: string, custo: number) {
+    this.nome = nome;
+    this.custo = custo;
+  }
+}
+
+class Perecivel <input data-answer="extends"> Produto {
+  resumo(): string {
+    return this.nome + ' custa ' + this.custo;
+  }
+}</div>
+<p class="ex-dica">Dica: o <code>custo</code> só pode ser lido pela subclasse se não for <code>private</code>
+— use o modificador do meio, que libera a família e fecha a porta para o resto do programa. E a filha declara
+a herança com <code>extends</code>.</p>
+</div>
+
+<div class="mc" data-answer="2"><p class="mc-q">1. O que o modificador <code>private</code> garante em tempo
+de execução?</p>
+<label><input type="radio" name="q1"> que ninguém consegue ler o campo, nem por JavaScript puro</label>
+<label><input type="radio" name="q1"> nada: ele só existe na conferência de tipos e é apagado no emitido</label>
+<label><input type="radio" name="q1"> que o campo vira <code>undefined</code> fora da classe</label>
+</div>
+<div class="mc" data-answer="3"><p class="mc-q">2. Uma subclasse precisa ler o campo <code>custo</code> da
+mãe. Qual modificador resolve, mantendo o resto do programa fora?</p>
+<label><input type="radio" name="q2"> <code>public</code>, porque é o padrão</label>
+<label><input type="radio" name="q2"> <code>private</code>, porque a filha é da mesma família</label>
+<label><input type="radio" name="q2"> <code>protected</code>, que libera a classe e as filhas</label>
+</div>
+<div class="mc" data-answer="1"><p class="mc-q">3. Por que uma classe não pode implementar uma interface com
+o campo exigido marcado como <code>private</code>?</p>
+<label><input type="radio" name="q3"> porque o contrato promete acesso público, e a classe esconderia</label>
+<label><input type="radio" name="q3"> porque interface não aceita classes com modificador</label>
+<label><input type="radio" name="q3"> porque o compilador exige que todo campo de interface seja readonly</label>
+</div>
+
+<h2>Resumo</h2>
+<p>Modificador de acesso é a linha entre o que a classe mostra e o que ela guarda. <code>public</code> é o
+padrão e não precisa ser escrito; <code>private</code> fecha o membro dentro da própria classe e gera
+<code>TS2341</code> quando alguém de fora tenta; <code>protected</code> abre para as subclasses e gera
+<code>TS2445</code>. Os três são apagados no JavaScript emitido — o campo continua acessível para quem chama
+de fora do TypeScript —, e a cerquilha (<code>#campo</code>) é a única forma de privacidade que sobrevive à
+compilação, com o custo de não ser visível para as filhas. Interface é contrato público por definição: exigir
+<code>private</code> nela dá <code>TS1070</code> e esconder um campo exigido dá <code>TS2420</code>.
+Encapsular vale quando existe regra; campo público vale quando não existe. Na próxima aula você vê os dois
+vizinhos desses modificadores: o <code>readonly</code>, que impede escrita depois da criação, e os acessores
+<code>get</code> e <code>set</code>, que transformam leitura e escrita em métodos com nome de campo.</p>
+
+<div class="pager"></div>
+</div>
+</main>
+</div>
+
+<script src="assets/site.js"></script>
+</body>
+</html>

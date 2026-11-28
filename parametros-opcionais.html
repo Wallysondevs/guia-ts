@@ -1,0 +1,464 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Parâmetros opcionais: a interrogação na assinatura | Guia TypeScript</title>
+<meta name="description" content="Parâmetros opcionais no TypeScript: o que a interrogação faz, o tipo T | undefined, por que o opcional vem por último (TS1016) e como tratar a ausência na função.">
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="assets/style.css">
+<script>(function(){try{var t=localStorage.getItem("tema");if(t)document.documentElement.setAttribute("data-theme",t);}catch(e){}})();</script>
+</head>
+<body>
+<div class="layout">
+<nav class="sidebar" id="sidebar" aria-label="Tópicos"></nav>
+<main class="main">
+<div class="content">
+<div class="pager"></div>
+
+<h1>Parâmetros <span class="hl">opcionais</span>: quando a chamada traz menos</h1>
+<p class="intro">A Ana tem uma função de etiqueta que recebe o produto e, às vezes, o peso. No mercado do
+bairro, o pão é vendido por unidade e por quilo, então a mesma etiqueta precisa funcionar com um dado e com
+dois. Em JavaScript ela resolveria com <code>if (!peso)</code> e um sorriso; em TypeScript precisa dizer na
+assinatura que aquele argumento pode não vir, e depois provar no corpo que tratou a falta. Nesta aula a Ana
+aprende a interrogação do parâmetro, o que ela faz com o tipo por dentro, a ordem obrigatória dos parâmetros
+e o jeito certo de ler a ausência. O compilador roda na caixa, com o modo estrito ligado.</p>
+
+<div class="note">
+<strong>Você vai aprender</strong>
+<ul>
+  <li>Como marcar um parâmetro como opcional com a interrogação.</li>
+  <li>Qual é o tipo real de um parâmetro opcional dentro do corpo.</li>
+  <li>Por que o parâmetro opcional precisa ser o último da lista.</li>
+  <li>O que o compilador faz quando você chama com menos argumentos do que a assinatura pede.</li>
+  <li>Três formas de tratar a ausência sem deixar <code>undefined</code> escapar para a tela.</li>
+  <li>A diferença entre parâmetro opcional e valor padrão.</li>
+</ul>
+</div>
+
+<h2>1. A chamada nem sempre traz tudo</h2>
+<p>Toda função é escrita pensando em uma chamada, mas quase nunca é chamada de um jeito só. A função da
+etiqueta é usada na venda por unidade, sem peso, e na venda por quilo, com peso. Se o peso for obrigatório,
+a venda por unidade precisa inventar um valor — <code>0</code> ou <code>null</code> — que não significa
+nada. Se for opcional de verdade, cada chamada manda o que sabe e omite o que não sabe. Essa é a origem do
+parâmetro opcional: representar honestamente a chamada que traz menos informação.</p>
+<p>Em JavaScript, "menos informação" sempre foi representado por <code>undefined</code>. A função recebe
+<code>undefined</code> e se vira. O problema é que esse <code>undefined</code> viaja: entra numa
+concatenação e vira o texto <code>"undefined"</code> na etiqueta impressa; entra numa multiplicação e vira
+<code>NaN</code>; entra num <code>.toFixed()</code> e derruba o programa. O TypeScript não elimina o
+problema, mas o torna visível na assinatura e obriga quem escreve a função a decidir o que fazer com ele
+antes de o código rodar.</p>
+<p>Na venda por unidade, a chamada <code>etiqueta("Pão francês")</code> é legítima: o freguês não pediu
+peso, e o sistema não tem o que inventar. É esse tipo de chamada que justifica a interrogação.</p>
+<p>A decisão de tornar um parâmetro opcional é de desenho, não de sintaxe. Pergunte: existe chamada legítima
+sem esse valor? Se sim, opcional. Se não, obrigatório, e quem chama se vire para arrumar o dado. Transformar
+tudo em opcional "para não dar erro" é o caminho mais rápido para uma função que precisa de cinco
+verificações no começo e devolve resultados diferentes conforme o que faltou — três funções disfarçadas de
+uma.</p>
+
+<h2>2. A interrogação depois do nome</h2>
+<p>A sintaxe é curta: <code>function etiqueta(produto: string, peso?: number): string</code>. A interrogação
+vem depois do nome do parâmetro e antes dos dois pontos. Ela não faz parte do nome — <code>peso ?</code> com
+espaço funciona igual, mas o time da Ana escreve colado, <code>peso?</code>, para lembrar que a marca é do
+parâmetro. Quem lê a assinatura em voz alta diz "peso, opcional, número".</p>
+<p>Com a interrogação no lugar, a chamada passa a ter duas formas válidas:
+<code>etiqueta("Pão francês")</code> e <code>etiqueta("Pão francês", 50)</code>. As duas compilam. A terceira,
+<code>etiqueta()</code>, continua sendo erro, porque <code>produto</code> é obrigatório: opcional é o peso,
+não a função inteira. Essa distinção parece boba até o dia em que alguém escreve uma chamada vazia achando
+que "opcional" quer dizer "pode faltar tudo".</p>
+<p>Também é possível passar <code>undefined</code> de propósito:
+<code>etiqueta("Pão francês", undefined)</code> compila, porque é exatamente o valor que a ausência
+produziria. Não é elegante, mas é útil quando a função é chamada por um código que monta os argumentos em
+variáveis e às vezes não tem o segundo. O compilador aceita; o bom senso pede que você evite, porque
+<code>etiqueta("Pão", undefined)</code> é mais difícil de ler que <code>etiqueta("Pão")</code>.</p>
+
+<dl class="anatomy">
+<dt>peso?: number</dt>
+<dd>O parâmetro opcional na assinatura: nome, interrogação, dois pontos, tipo. Sem interrogação, é
+obrigatório.</dd>
+<dt>number | undefined</dt>
+<dd>O tipo real dentro do corpo. Você pode usar <code>peso</code> como número, mas só depois de descartar a
+possibilidade de ele ser <code>undefined</code>.</dd>
+<dt>(produto: string, peso?: number)</dt>
+<dd>O opcional vem depois dos obrigatórios. Essa ordem não é estilo: é regra de gramática, e trocar dá
+<code>TS1016</code>.</dd>
+<dt>etiqueta("Pão")</dt>
+<dd>A chamada que omite o opcional. A função recebe <code>undefined</code> no lugar de <code>peso</code>.</dd>
+<dt>peso ?? 0</dt>
+<dd>O jeito curto de trocar a ausência por um valor. Só cai no <code>0</code> quando <code>peso</code> é
+<code>null</code> ou <code>undefined</code>.</dd>
+<dt>peso?.toFixed(2)</dt>
+<dd>O encadeamento opcional: se <code>peso</code> não existir, a expressão inteira vira
+<code>undefined</code> em vez de estourar.</dd>
+</dl>
+
+<h2>3. O tipo por dentro: T ou undefined</h2>
+<p>Dentro do corpo, o parâmetro opcional não é "um número que talvez não exista": é
+<code>number | undefined</code>, uma união de dois tipos. O compilador trata assim porque é a verdade — na
+chamada sem o segundo argumento, a variável recebe <code>undefined</code>. Enquanto você não separar os
+casos, ele recusa quase tudo: <code>peso.toFixed(2)</code> e <code>peso + 10</code> dão
+<code>TS18048</code>, "'peso' is possibly 'undefined'". A mensagem é sempre a mesma ideia: você prometeu
+tratar, não tratou.</p>
+<p>Esse é o ponto em que o parâmetro opcional se parece com a propriedade opcional da aula de objetos. A
+interrogação não significa "pode ser qualquer coisa"; significa "pode faltar". Um valor que pode faltar
+exige uma decisão no momento do uso, e a decisão é sempre uma destas três: substituir por um padrão,
+executar outro caminho ou recusar a chamada. Não existe quarta opção; o que existe é
+<code>!</code>, que finge que a decisão foi tomada.</p>
+<p>Na prática, a maior parte dos parâmetros opcionais cai no primeiro caso, porque tem um padrão natural. Se
+não veio peso, considere zero; se não veio moeda, considere real; se não veio quantidade, considere um. O
+segundo caso aparece quando o padrão não faz sentido — uma observação vazia não deve virar texto nenhum na
+etiqueta. O terceiro, recusar, é o caminho de função que exige o dado para funcionar e prefere erro alto a
+resultado silencioso errado.</p>
+
+<div class="table-wrap">
+<table class="ref">
+<thead><tr><th>Assinatura</th><th>Chamadas válidas</th><th>Tipo dentro do corpo</th></tr></thead>
+<tbody>
+<tr><td><code>(peso: number)</code></td><td><code>etiqueta(50)</code></td><td><code>number</code></td></tr>
+<tr><td><code>(peso?: number)</code></td><td><code>etiqueta(50)</code>, <code>etiqueta()</code></td><td><code>number | undefined</code></td></tr>
+<tr><td><code>(peso = 50)</code></td><td><code>etiqueta(50)</code>, <code>etiqueta()</code></td><td><code>number</code></td></tr>
+<tr><td><code>(peso: number | undefined)</code></td><td>as duas acima, mas o argumento é obrigatório</td><td><code>number | undefined</code></td></tr>
+</tbody>
+</table>
+</div>
+<p>A terceira linha da tabela é a próxima aula: quando o parâmetro tem valor padrão, o tipo dentro do corpo
+deixa de incluir <code>undefined</code>, porque o padrão preenche a falta. A quarta linha mostra uma
+diferença sutil que confunde muita gente: <code>peso: number | undefined</code>, sem interrogação, aceita
+<code>undefined</code> como valor, mas exige que o argumento apareça na chamada. Ou seja, o argumento é
+obrigatório e o valor pode ser nulo. Não é o que você quer quando a ideia é "pode omitir".</p>
+
+<h2>4. A ordem: opcional por último</h2>
+<p>Parâmetro opcional no meio da lista é erro de gramática, e o nome é <code>TS1016</code>: "A required
+parameter cannot follow an optional parameter". A razão é prática. As chamadas do JavaScript são
+posicionais: o primeiro argumento é o primeiro parâmetro, o segundo é o segundo. Se o segundo parâmetro pode
+faltar e o terceiro é obrigatório, como a chamada diria "pulei o segundo"? Não teria como. Por isso a
+linguagem exige que todos os opcionais fiquem no fim.</p>
+<p>O conserto é quase sempre trocar a ordem ou agrupar. Trocar a ordem funciona quando os parâmetros não têm
+relação de significado forte: <code>pedido(produto, cliente, quantidade?)</code> lê bem. Agrupar funciona
+melhor quando a função cresceu: em vez de quatro posicionais, receba um objeto
+<code>{ produto, cliente, quantidade? }</code>, e a chamada nomeia cada parte. Com objeto, a ordem deixa de
+importar, omitir um campo fica óbvio, e acrescentar um quinto campo não quebra chamada nenhuma.</p>
+<p>O erro <code>TS1016</code> vem acompanhado, muitas vezes, de um segundo diagnóstico na chamada —
+<code>TS2554</code>, "Expected 3 arguments, but got 2" — porque, enquanto a assinatura está inválida, o
+compilador não sabe contar os argumentos. Não se assuste com dois erros: conserte a ordem e o segundo
+desaparece sozinho. É um bom exemplo de diagnóstico em cascata, em que o primeiro é a causa e os seguintes
+são consequência.</p>
+
+<pre class="term">$ npx tsc --noEmit
+
+main.ts:1:55 - error TS1016: A required parameter cannot follow an optional parameter.
+
+1 function pedido(produto: string, quantidade?: number, cliente: string) {
+                                                         ~~~~~~~
+main.ts:5:13 - error TS2554: Expected 3 arguments, but got 2.
+
+Found 2 errors.
+</pre>
+<p>Repare que o compilador sublinha o parâmetro obrigatório que veio depois do opcional, não o opcional. A
+leitura é: "este aqui não pode estar nessa posição". Quando dois diagnósticos aparecem juntos assim, comece
+pelo de baixo — o de cima costuma ser consequência do de baixo, ou vice-versa, e um deles resolve os dois.</p>
+
+<div class="tryts" data-goal="ok:;;rodou:Ana: 1 x Café">
+  <p class="try-task">O parâmetro <code>quantidade</code> é opcional e está antes de <code>cliente</code>,
+  que é obrigatório: o compilador recusa duas vezes. Reordene a assinatura para o opcional ficar por último
+  e ajuste a chamada, sem mudar o texto impresso.</p>
+<pre class="ts">function pedido(produto: string, quantidade?: number, cliente: string): string {
+  return cliente + ': ' + (quantidade ?? 1) + ' x ' + produto;
+}
+
+console.log(pedido('Café', 'Ana'));
+</pre>
+<pre class="out">
+diagnósticos
+  TS1016 · linha 1, coluna 55 · A required parameter cannot follow an optional parameter.
+  TS2554 · linha 5, coluna 13 · Expected 3 arguments, but got 2.
+js emitido
+  "use strict";
+  function pedido(produto, quantidade, cliente) {
+      return cliente + ': ' + (quantidade ?? 1) + ' x ' + produto;
+  }
+  console.log(pedido('Café', 'Ana'));
+rodou
+  undefined: Ana x Café
+</pre>
+<pre class="solucao">function pedido(produto: string, cliente: string, quantidade?: number): string {
+  return cliente + ': ' + (quantidade ?? 1) + ' x ' + produto;
+}
+
+console.log(pedido('Café', 'Ana'));
+</pre>
+</div>
+
+<h2>5. Opcional não é valor padrão</h2>
+<p>Essa confusão custa caro e vale desfazer agora. A interrogação só diz "pode não vir". O valor padrão diz
+"se não vier, use este". São coisas diferentes, e a diferença aparece dentro da função: com
+<code>peso?: number</code>, a variável é <code>number | undefined</code> e você precisa tratar; com
+<code>peso = 50</code>, a variável é <code>number</code> e o compilador não deixa você tratar
+<code>undefined</code>, porque ele já não existe mais ali. A página seguinte é toda sobre o valor padrão;
+aqui basta não misturar os dois na cabeça.</p>
+<p>Existe ainda um terceiro jeito, que não é nenhum dos dois: tratar a ausência com <code>??</code> dentro do
+corpo e atribuir a uma constante. É o mais explícito quando o padrão depende de outra coisa — o desconto
+padrão da loja muda conforme o dia, a moeda depende da configuração. Nesse caso, a constante
+<code>const simbolo = moeda ?? "R$"</code> deixa claro para quem lê que a ausência foi pensada.</p>
+<p>Um jeito de ver a diferença sem decorar: na assinatura com interrogação, a função precisa de
+<code>if</code>; na assinatura com padrão, ela não precisa. Se você se pegar escrevendo
+<code>if (desconto === undefined) desconto = 0.1</code> na primeira linha, é sinal de que o padrão deveria
+estar na assinatura, onde quem chama consegue ver.</p>
+<p>Há uma pegadinha de comportamento que só aparece em execução. Se a função usa <code>||</code> no lugar de
+<code>??</code>, o padrão entra também quando o valor é <code>0</code>, <code>""</code> ou
+<code>false</code>. Numa etiqueta de peso, <code>peso || 50</code> transforma um item de zero grama em
+cinquenta gramas. O <code>??</code> existe para isso e deve ser o seu padrão quando o parâmetro tem valor
+legítimo que "parece falso".</p>
+
+<h2>6. Tratar a ausência dentro da função</h2>
+<p>Há três jeitos honestos de tratar a ausência, e todos deixam a intenção visível. O primeiro, substituir:
+<code>const simbolo = moeda ?? "R$"</code>. O segundo, desviar:
+<code>if (observacao === undefined) return etiquetaSemObservacao(produto)</code>. O terceiro, compor: montar
+a saída em pedaços e juntar só os que existem, o que evita o <code>"undefined"</code> no meio do texto. O
+que não serve é concatenar direto, porque a concatenação com <code>undefined</code> não estoura — ela
+imprime a palavra. É o pior tipo de bug: silencioso, feio e que vai para o cliente.</p>
+<p>Uma forma útil de lembrar: <code>undefined</code> é discreto em conta e barulhento em texto. Em
+<code>2 + undefined</code> o resultado é <code>NaN</code>, que pelo menos grita; em
+<code>"R$ " + undefined</code> o resultado é <code>"R$ undefined"</code>, que parece só um erro de
+formatação. Na loja, isso já apareceu em etiqueta impressa e em relatório enviado por e-mail. Nenhum dos
+dois quebrou o programa, e é exatamente por isso que ninguém percebeu na hora.</p>
+<p>Se o parâmetro opcional for usado várias vezes no corpo, uma boa prática é normalizá-lo no começo: uma
+constante com o valor já resolvido, e o resto da função usa a constante. Isso evita repetir <code>??</code>
+em cinco lugares e garante que a decisão sobre a ausência foi tomada uma vez só. A regra que o guia segue:
+a interrogação aparece na assinatura, e o <code>??</code> aparece uma única vez, na primeira linha do
+corpo.</p>
+
+<div class="tryts" data-goal="ok:;;nao:undefined;;rodou:R$ 32.90">
+  <p class="try-task">A função recebe a moeda como opcional, mas concatena direto e a etiqueta sai com a
+  palavra <code>undefined</code>. Trate a ausência para imprimir <code>R$ 32.90</code> — o painel não pode
+  conter a palavra <code>undefined</code> em lugar nenhum.</p>
+<pre class="ts">function formatarPreco(preco: number, moeda?: string): string {
+  return moeda + ' ' + preco.toFixed(2);
+}
+
+console.log(formatarPreco(32.9));
+</pre>
+<pre class="out">
+diagnósticos
+  nenhum — compila sem erro
+js emitido
+  "use strict";
+  function formatarPreco(preco, moeda) {
+      return moeda + ' ' + preco.toFixed(2);
+  }
+  console.log(formatarPreco(32.9));
+rodou
+  undefined 32.90
+</pre>
+<pre class="solucao">function formatarPreco(preco: number, moeda?: string): string {
+  const simbolo = moeda ?? 'R$';
+  return simbolo + ' ' + preco.toFixed(2);
+}
+
+console.log(formatarPreco(32.9));
+</pre>
+</div>
+
+<pre class="term">$ node main.js
+Pedido de Ana: undefined x Café
+Entrega: R$ undefined
+
+$ npx tsc --noEmit --strict
+main.ts:6:31 - error TS18048: 'moeda' is possibly 'undefined'.
+</pre>
+<p>O terminal mostra os dois lados do problema. O <code>node</code> rodou sem reclamar e imprimiu
+<code>undefined</code> no meio do texto, em dois lugares. O <code>tsc --strict</code> apontou a linha exata
+antes de qualquer coisa rodar. Quem confia no teste manual vê a etiqueta torta e não sabe por quê; quem olha
+o diagnóstico sabe que o parâmetro opcional precisa de tratamento, e sabe em qual linha.</p>
+
+<h2>7. O opcional no objeto, não na função</h2>
+<p>Quando a função acumula parâmetros, o objeto chega como solução. Em vez de
+<code>etiqueta(produto, peso?, observacao?)</code>, a assinatura vira
+<code>function etiqueta(item: { produto: string; peso?: number; observacao?: string })</code>. A chamada
+nomeia o que manda e omite o que não tem, e as propriedades opcionais da aula de objetos fazem o trabalho
+que a interrogação fazia nos parâmetros.</p>
+<p>A vantagem é que a ordem deixa de importar e a leitura fica óbvia. A desvantagem é que o objeto precisa
+ser montado inteiro em cada chamada, o que às vezes é mais barulho do que economia. A regra que a Ana
+adotou: até dois parâmetros, posicional; três ou mais, objeto. Não é regra da linguagem, é regra de
+legibilidade, e o tipo respeita as duas.</p>
+<p>Há uma diferença de checagem que vale notar. Com parâmetro opcional, omitir é o único jeito de faltar; com
+propriedade opcional, você também pode passar <code>undefined</code> explicitamente, e o efeito é o mesmo.
+Mas o objeto tem uma vantagem de segurança: passar um campo a mais num literal dá
+<code>TS2353</code>, e isso pega erro de digitação no nome do campo. Com posicional, trocar a ordem de dois
+parâmetros do mesmo tipo passa batido — e é um dos bugs mais difíceis de achar.</p>
+<p>Um exemplo da loja deixa a diferença concreta. A função de etiqueta recebia
+<code>(produto, peso?, observacao?)</code>, e a chamada da venda por quilo precisava de peso e nada de
+observação. Para omitir a observação, bastava não passar; para omitir o peso e manter a observação, não havia
+jeito. Com <code>{ produto, peso?, observacao? }</code>, cada chamada monta só o que tem. É por isso que a
+Ana migrou as funções de três parâmetros para objeto de opções, uma por uma, sem pressa.</p>
+
+<h2>8. Chamar com menos, chamar com mais</h2>
+<p>A chamada com menos argumentos do que os obrigatórios é recusada com <code>TS2554</code>. Com um
+parâmetro opcional no fim, a faixa aceita vira um intervalo: com <code>(produto: string, peso?: number)</code>,
+o compilador espera de um a dois argumentos, e a mensagem diz "Expected 1-2 arguments, but got 0" quando
+alguém chama sem nada. É uma mensagem mais informativa do que parece: ela mostra o intervalo permitido.</p>
+<p>Chamar com mais argumentos também é erro, mesmo que o extra seja inofensivo em JavaScript. Se a
+assinatura está fechada em dois, o terceiro não compila. Isso incomoda quem vem de JavaScript e está
+acostumado a passar opções soltas no fim da chamada. O caminho é declarar: se o terceiro argumento pode
+existir, ele precisa estar na assinatura, opcional que seja; ou a função passa a receber objeto de
+opções.</p>
+<p>Há um caso legítimo de muitos argumentos: função que repassa para outra. Nesse caso, o parâmetro
+<em>rest</em> — três pontos antes do nome — recolhe o resto numa lista, e o tipo da lista é explícito. O
+guia não usa rest nesta aula, mas vale saber que ele existe para não sair declarando sete parâmetros
+opcionais em fila.</p>
+
+<div class="tryts" data-goal="erro:TS2554">
+  <p class="try-task">A caixa compila limpa com a chamada completa. Apague o primeiro argumento, deixando a
+  chamada sem nada, e veja o compilador recusar com <code>TS2554</code> — a meta pede esse diagnóstico, e a
+  mensagem mostra a faixa de argumentos aceita.</p>
+<pre class="ts">function etiqueta(produto: string, peso?: number): string {
+  return produto + ' — ' + (peso ?? 0) + ' g';
+}
+
+console.log(etiqueta('Pão francês', 50));
+</pre>
+<pre class="out">
+diagnósticos
+  nenhum — compila sem erro
+js emitido
+  "use strict";
+  function etiqueta(produto, peso) {
+      return produto + ' — ' + (peso ?? 0) + ' g';
+  }
+  console.log(etiqueta('Pão francês', 50));
+rodou
+  Pão francês — 50 g
+</pre>
+<pre class="solucao">function etiqueta(produto: string, peso?: number): string {
+  return produto + ' — ' + (peso ?? 0) + ' g';
+}
+
+console.log(etiqueta());
+</pre>
+</div>
+
+<h2>9. Onde mais a interrogação aparece</h2>
+<p>A mesma marca aparece em três lugares com significados parecidos: parâmetro, propriedade e elemento de
+tupla. Em parâmetro, diz que o argumento pode ser omitido. Em propriedade, diz que o campo pode estar
+ausente no objeto. Em tupla, diz que a posição pode não existir. Em todos, o tipo por dentro ganha
+<code>| undefined</code>, e em todos a leitura exige tratamento. Reconhecer o padrão vale mais do que
+memorizar cada caso.</p>
+<p>Existe também a interrogação no acesso, que é outra coisa: <code>item?.peso</code>. Ali ela não declara
+nada; ela protege a leitura, devolvendo <code>undefined</code> em vez de estourar quando o objeto é nulo. As
+duas interrogações convivem: <code>item.peso?.toFixed(2)</code> compila porque o acesso opcional aceita
+<code>undefined</code> e devolve <code>string | undefined</code>. A aula de optional chaining entra nisso
+com detalhe; por ora, se você viu interrogação, pergunte "isto pode faltar?" — a resposta é sempre o que a
+marca quer dizer.</p>
+<p>Em tuplas, a interrogação marca a posição que pode não existir: <code>[string, number?]</code> aceita
+<code>["Pão"]</code> e <code>["Pão", 50]</code>. O tipo da segunda posição vira <code>number | undefined</code>
+ao ler, exatamente como no parâmetro. O guia cobre tuplas em outra aula; aqui o que importa é que a marca
+significa a mesma coisa nos três lugares: pode faltar, trate antes de usar.</p>
+<p>Um cuidado com método: parâmetro opcional em método de objeto funciona igual, mas o <code>this</code>
+pode interferir na leitura. Se o método usa <code>this.peso</code> e <code>peso</code> ao mesmo tempo, o
+leitor se perde. Prefira nomes distintos, ou receba o dado por parâmetro e não dependa do
+<code>this</code>.</p>
+
+<h2>10. Erros comuns com opcionais</h2>
+<p>Três diagnósticos cobrem esta aula. <code>TS1016</code> é ordem errada: obrigatório depois de opcional.
+<code>TS18048</code> é uso do opcional sem tratar a ausência. <code>TS2554</code> é contagem de argumentos,
+que aparece tanto na chamada vazia quanto na chamada com argumento a mais. Além deles, existe o erro que o
+compilador não pega: o <code>undefined</code> que virou texto na saída e ninguém viu, porque compilar não é
+garantir que o valor está bom.</p>
+<p>O segundo erro silencioso é trocar a ordem dos argumentos numa chamada posicional. Se os dois são do mesmo
+tipo, o compilador aceita, e a função recebe os valores invertidos. É a razão pela qual função com dois
+parâmetros do mesmo tipo merece atenção redobrada, e função com três merece objeto. Tipo não substitui
+desenho de interface; ele só avisa quando o desenho é quebrado de forma detectável.</p>
+
+<div class="table-wrap">
+<table class="ref">
+<thead><tr><th>Código</th><th>O que aconteceu</th><th>Conserto</th></tr></thead>
+<tbody>
+<tr><td><code>TS1016</code></td><td>obrigatório depois de opcional</td><td>reordenar ou receber objeto</td></tr>
+<tr><td><code>TS18048</code></td><td>usou o opcional sem tratar</td><td><code>??</code>, <code>if</code> ou recusa</td></tr>
+<tr><td><code>TS2554</code></td><td>contagem de argumentos</td><td>completar a chamada ou marcar como opcional</td></tr>
+<tr><td><code>TS2353</code></td><td>campo extra no objeto de opções</td><td>declarar a propriedade</td></tr>
+</tbody>
+</table>
+</div>
+
+<div class="cenario">
+<p class="cen-titulo">A etiqueta impressa com a palavra undefined</p>
+<p>A venda por unidade omitia o peso, e a função concatenava o peso direto no texto. Ninguém notou até uma
+etiqueta sair com <code>undefined g</code> impresso e colada na sacola. A correção foi de uma linha:
+<code>(peso ?? 0)</code>. A lição ficou: parâmetro opcional é convite para decidir o que fazer com a falta,
+e a decisão precisa estar no código, não na sorte.</p>
+</div>
+
+<div class="cenario">
+<p class="cen-titulo">A chamada antiga virou dois argumentos trocados</p>
+<p>Alguém acrescentou <code>cliente</code> na assinatura, na frente da quantidade. As chamadas antigas não
+deram erro de contagem, porque os dois parâmetros eram texto e número, e continuaram compilando. O pedido
+passou a sair com o nome do cliente no lugar da quantidade. O conserto foi reordenar e, para evitar a
+recaída, trocar a assinatura para objeto com campos nomeados.</p>
+</div>
+
+<div class="cenario">
+<p class="cen-titulo">O opcional virou obrigatório sem ninguém avisar</p>
+<p>Uma refatoração tirou a interrogação de um parâmetro para "deixar mais claro". As três chamadas que
+omitiam o valor passaram a ser erro, e o build quebrou. Foi um susto útil: o compilador listou as três
+chamadas em segundos, com linha e coluna. Em JavaScript, o mesmo refactor teria passado, e o bug apareceria
+quando alguém comprasse sem informar o peso.</p>
+</div>
+
+<h2>Resumo</h2>
+<p>Parâmetro opcional é a interrogação depois do nome, e o que ela diz é só isto: a chamada pode omitir este
+argumento. Dentro do corpo, o tipo vira <code>T | undefined</code>, e você é obrigado a decidir o que fazer
+com a ausência — trocar por padrão com <code>??</code>, seguir outro caminho ou recusar a chamada. Opcional
+vem depois dos obrigatórios; inverter dá <code>TS1016</code>, quase sempre acompanhado de um
+<code>TS2554</code> em cascata. A chamada com menos argumentos é recusada com <code>TS2554</code>, e a
+mensagem informa a faixa aceita. Opcional não é valor padrão: a interrogação deixa o <code>undefined</code>
+no tipo e o padrão o elimina; a aula seguinte é exatamente sobre isso. E quando a função acumula opcionais,
+troque por um objeto de opções: a chamada nomeia os campos, a ordem deixa de existir e o erro de digitação
+passa a ser pego.</p>
+
+<div class="exercise">
+<p class="ex-titulo">Complete as assinaturas com opcionais</p>
+<div class="ex-code">function etiqueta(produto: string, peso<input data-answer="?">: number): string {
+  return produto + ' — ' + (peso ?? 0) + ' g';
+}
+
+function pedido(produto: string, cliente: string, quantidade<input data-answer="?">: number): string {
+  return cliente + ': ' + (quantidade ?? 1) + ' x ' + produto;
+}
+
+console.log(etiqueta('Pão francês'));
+console.log(pedido('Café', 'Ana'));</div>
+<p class="ex-dica">Dica: a marca do opcional é um único caractere, sempre depois do nome e antes dos dois
+pontos. Nas duas funções o parâmetro opcional é o último, porque um obrigatório depois dele daria
+<code>TS1016</code>.</p>
+</div>
+
+<div class="mc" data-answer="3"><p class="mc-q">1. Qual é o tipo de <code>peso</code> dentro de uma função
+declarada como <code>(produto: string, peso?: number)</code>?</p>
+<label><input type="radio" name="q1"> <code>number</code>, porque o padrão é zero</label>
+<label><input type="radio" name="q1"> <code>any</code>, porque pode vir qualquer coisa</label>
+<label><input type="radio" name="q1"> <code>number | undefined</code>, e é preciso tratar a ausência</label>
+</div>
+<div class="mc" data-answer="1"><p class="mc-q">2. Você escreveu <code>(produto: string, peso?: number,
+lote: string)</code>. O que o compilador responde?</p>
+<label><input type="radio" name="q2"> <code>TS1016</code>: um parâmetro obrigatório depois de um
+opcional</label>
+<label><input type="radio" name="q2"> nada, porque o parâmetro opcional pode ficar em qualquer posição</label>
+<label><input type="radio" name="q2"> <code>TS2322</code>: tipo incompatível no retorno</label>
+</div>
+<div class="mc" data-answer="2"><p class="mc-q">3. Por que <code>moeda ?? 'R$'</code> é melhor que
+<code>moeda || 'R$'</code> quando a moeda pode ser texto vazio?</p>
+<label><input type="radio" name="q3"> porque <code>||</code> não compila em modo estrito</label>
+<label><input type="radio" name="q3"> porque <code>??</code> só troca a ausência, e <code>||</code> troca
+também <code>""</code> e <code>0</code></label>
+<label><input type="radio" name="q3"> porque <code>??</code> converte o valor para texto</label>
+</div>
+
+<div class="pager"></div>
+</div>
+</main>
+</div>
+
+<script src="assets/site.js"></script>
+</body>
+</html>

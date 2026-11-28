@@ -1,0 +1,509 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Projeto: biblioteca de formatação | Guia TypeScript</title>
+<meta name="description" content="Projeto de uma biblioteca de formatação em TypeScript: Intl.NumberFormat, opções com valores padrão, função genérica, contrato público e arquivo de declaração.">
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="assets/style.css">
+<script>(function(){try{var t=localStorage.getItem("tema");if(t)document.documentElement.setAttribute("data-theme",t);}catch(e){}})();</script>
+</head>
+<body>
+<div class="layout">
+<nav class="sidebar" id="sidebar" aria-label="Tópicos"></nav>
+<main class="main">
+<div class="content">
+<div class="pager"></div>
+
+<h1>Projeto: biblioteca de <span class="hl">formatação</span></h1>
+<p class="intro">A Ana contou quantas vezes o código da loja formata um preço: doze. Doze versões do mesmo
+<code>"R$ " + valor.toFixed(2)</code>, três delas com vírgula, duas com três casas, uma que soma
+<code>Number</code> no meio da concatenação. Nesta aula ela transforma essa bagunça numa biblioteca pequena e
+tipada — <code>loja-formatos</code> —, com funções que aceitam número, devolvem texto pronto e recusam entrada
+errada antes de rodar. O caminho passa por <code>Intl.NumberFormat</code>, opções com valores padrão, uma
+função genérica para listas e o contrato que decide o que a biblioteca aceita e o que ela promete. As caixas
+rodam no compilador de verdade, e cada erro mostrado é o que o <code>tsc</code> imprimiria no terminal da
+Ana.</p>
+
+<div class="note">
+<strong>Você vai aprender</strong>
+<ul>
+  <li>Por que <code>Intl.NumberFormat</code> substitui a concatenação de <code>"R$ "</code> com vantagem.</li>
+  <li>Como modelar opções com <code>interface</code> e valor padrão — e o que muda no contrato.</li>
+  <li>Como escrever uma função genérica que mantém a relação entre lista e formatador.</li>
+  <li>O que <code>readonly</code> protege no parâmetro de uma função pública.</li>
+  <li>Como o <code>.d.ts</code> gerado é o que o editor do usuário exibe.</li>
+  <li>Os erros <code>TS2551</code>, <code>TS2561</code> e <code>TS2345</code> traduzidos para o dia a dia.</li>
+</ul>
+</div>
+
+<h2>1. A formatação copiada em doze lugares</h2>
+<p>Biblioteca nasce de repetição. A Ana chegou a doze cópias do mesmo trecho e cada uma com um detalhe
+diferente: o painel mostra <code>R$ 32.90</code>, a nota imprime <code>R$ 32,90</code>, o relatório de vendas
+soma <code>"32.90"</code> com <code>"8.50"</code> e obtém <code>"32.908.50"</code>. O problema não é a
+formatação em si — é que ela está espalhada, e cada cópia é uma chance de divergir.</p>
+<p>O primeiro passo do projeto não é escrever código: é achar as cópias. Um <code>grep</code> pelo trecho
+repetido mostra o tamanho do problema e, de quebra, os lugares que ninguém lembrou.</p>
+
+<pre class="term">$ cd /home/ana/loja &amp;&amp; grep -rn "toFixed(2)" --include=*.js --include=*.ts .
+
+./painel/tabela.js:14:    return "R$ " + produto.preco.toFixed(2);
+./painel/carrinho.js:31:  total.textContent = "R$ " + soma.toFixed(2);
+./nota/imprimir.js:8:     const linha = preco.toFixed(2).replace(".", ",");
+./relatorio/vendas.js:22: const bruto = String(item.preco.toFixed(2));
+./caixa/troco.js:17:      return moeda + valor.toFixed(2);
+./api/produtos.js:40:     preco: produto.preco.toFixed(2),
+
+12 ocorrencias em 11 arquivos
+</pre>
+
+<p>Extrair uma função resolve a repetição; extrair uma função <em>tipada</em> resolve também a divisão de
+responsabilidade. Com uma fronteira clara, fica decidido de uma vez que dentro do programa o dinheiro é
+<code>number</code> e que texto formatado só existe na saída. Quem tenta somar o retorno recebe um
+<code>string</code> e o compilador reclama na hora, em vez de o cliente receber
+<code>"32.908.50"</code> na nota.</p>
+<p>Biblioteca, aqui, tem um sentido específico: um pacote que outra pessoa instala e usa sem abrir o código. Isso
+muda o nível de exigência. Função interna pode ter parâmetro com nome curto e retorno inferido; função
+publicada precisa de assinatura explícita, mensagem de erro que se entenda e documentação no editor. É a
+diferença entre escrever para você e escrever para quem está com pressa do outro lado do país.</p>
+
+<h2>2. A primeira função e o tipo do parâmetro</h2>
+<p>O primeiro arquivo da biblioteca tem quinze linhas. A função recebe um número e devolve texto:
+<code>formatarPreco(valor: number): string</code>. Dentro dela, em vez de concatenar
+<code>"R$ "</code>, a Ana usa um formatador do próprio JavaScript, o <code>Intl.NumberFormat</code>, que já
+sabe que em português do Brasil o separador decimal é vírgula, o de milhar é ponto e o símbolo vem antes do
+número.</p>
+<p>A escolha do tipo do parâmetro é a decisão mais importante da função. Se ele fosse <code>string</code>, a
+função aceitaria <code>"32,90"</code>, <code>"R$ 32.90"</code> e <code>"trinta e dois"</code> com a mesma
+facilidade, e cada uma delas precisaria de tratamento dentro do corpo. Aceitando <code>number</code>, a função
+recusa tudo que não é número antes de rodar, e o chamador fica com a responsabilidade de converter — que é onde
+essa responsabilidade pertence, porque é ali que se sabe de onde o dado veio.</p>
+<p>O erro da caixa abaixo é o retrato dessa confusão. A função promete receber número e trabalha como se
+recebesse texto; o compilador lê o corpo, vê <code>.toFixed</code> num <code>string</code> e aponta o absurdo.
+A mensagem vem com uma sugestão esquisita («did you mean 'fixed'?») porque existe um método chamado
+<code>fixed</code> em outro lugar da biblioteca — a sugestão do TypeScript é por distância de nome, não por
+intenção.</p>
+
+<div class="tryts" data-goal="ok:;;js:Intl.NumberFormat">
+  <p class="try-task">A função diz receber <code>string</code> e chama <code>toFixed</code>, que só existe em
+  número. Faça a função receber <code>number</code> e formatar com <code>Intl.NumberFormat</code>, até o painel
+  compilar sem diagnóstico e mostrar <code>Intl.NumberFormat</code> no JavaScript emitido.</p>
+<pre class="ts">function formatarPreco(valor: string): string {
+  return 'R$ ' + valor.toFixed(2);
+}
+
+console.log(formatarPreco('32.9'));
+</pre>
+<pre class="out">
+diagnósticos
+  TS2551 · linha 2, coluna 24 · Property 'toFixed' does not exist on type 'string'. Did you mean 'fixed'?
+js emitido
+  "use strict";
+  function formatarPreco(valor) {
+      return 'R$ ' + valor.toFixed(2);
+  }
+  console.log(formatarPreco('32.9'));
+rodou
+  ⨯ valor.toFixed is not a function
+</pre>
+<pre class="solucao">const formatador = new Intl.NumberFormat('pt-BR', {
+  style: 'currency',
+  currency: 'BRL',
+});
+
+function formatarPreco(valor: number): string {
+  return formatador.format(valor);
+}
+
+console.log(formatarPreco(32.9));
+</pre>
+</div>
+
+<p>O formatador foi criado uma vez, fora da função, e não a cada chamada. Criar <code>Intl.NumberFormat</code>
+é caro — ele monta tabelas de locale — e uma tabela de produtos com duzentas linhas chamaria o construtor
+duzentas vezes. Esse detalhe é o tipo de coisa que biblioteca precisa acertar: quem instala não vê o código,
+mas vê a tela travada.</p>
+
+<div class="table-wrap">
+<table class="ref">
+<thead><tr><th>Opção do <code>Intl.NumberFormat</code></th><th>O que faz</th><th>Quando a loja usa</th></tr></thead>
+<tbody>
+<tr><td><code>style: 'currency'</code></td><td>põe o símbolo e as casas da moeda</td><td>preço na tela e na nota</td></tr>
+<tr><td><code>currency: 'BRL'</code></td><td>escolhe a moeda do símbolo</td><td>vendas em reais</td></tr>
+<tr><td><code>minimumFractionDigits</code></td><td>força um mínimo de casas</td><td>valor de quilo, sempre com 3 casas</td></tr>
+<tr><td><code>maximumFractionDigits</code></td><td>limita as casas</td><td>relatório resumido, sem centavos</td></tr>
+</tbody>
+</table>
+</div>
+<h2>3. Opções como objeto e valores padrão</h2>
+<p>Com a função funcionando, o segundo pedido chegou: o aplicativo do caixa quer mostrar o valor sem centavos
+quando o produto é vendido por quilo, e o relatório quer o valor em dólar para a planilha do contador. Passar
+seis parâmetros posicionais seria um convite a erro — <code>formatarPreco(32.9, true, false, 'USD')</code> não
+diz nada a quem lê. O jeito é um objeto de opções com interface e valor padrão.</p>
+<p><code>interface OpcoesDePreco { moeda?: string; centavos?: boolean }</code> e a assinatura
+<code>formatarPreco(valor: number, opcoes: OpcoesDePreco = {}): string</code>. O <code>= {}</code> faz a
+segunda chamada ser opcional, e cada campo opcional dentro do objeto precisa de um <code>??</code> para o valor
+padrão aparecer. É por isso que biblioteca escreve <code>opcoes.moeda ?? 'BRL'</code> e não
+<code>opcoes.moeda</code>: o tipo diz que o campo pode faltar, e o compilador cobra o tratamento.</p>
+<p>O ganho imediato é que nome de opção digitado errado não passa. Chamar com <code>{ moedas: 'USD' }</code> —
+plural, como o dicionário sugere e o código não aceita — gera um diagnóstico com sugestão. O TypeScript chama
+esse caso de excesso de propriedade em objeto literal, e é uma das verificações mais úteis que existem: ela
+transforma um erro de digitação silencioso (o valor simplesmente não é aplicado) em erro de compilação.</p>
+
+<div class="tryts" data-goal="ok:;;nao:TS2353">
+  <p class="try-task">A chamada usa <code>moedas</code> no plural e o objeto de opções só conhece
+  <code>moeda</code>. Corrija o nome na chamada: a meta pede o painel sem diagnóstico e sem nenhum aviso de
+  propriedade desconhecida (<code>TS2353</code>).</p>
+<pre class="ts">interface OpcoesDePreco {
+  moeda?: string;
+  centavos?: boolean;
+}
+
+function formatarPreco(valor: number, opcoes: OpcoesDePreco = {}): string {
+  const casas = opcoes.centavos === false ? 0 : 2;
+  const numero = valor.toFixed(casas).replace('.', ',');
+  return (opcoes.moeda ?? 'BRL') + ' ' + numero;
+}
+
+console.log(formatarPreco(32.9, { moedas: 'USD' }));
+</pre>
+<pre class="out">
+diagnósticos
+  TS2561 · linha 12, coluna 35 · Object literal may only specify known properties, but 'moedas' does not exist in type 'OpcoesDePreco'. Did you mean to write 'moeda'?
+js emitido
+  "use strict";
+  function formatarPreco(valor, opcoes = {}) {
+      const casas = opcoes.centavos === false ? 0 : 2;
+      const numero = valor.toFixed(casas).replace('.', ',');
+      return (opcoes.moeda ?? 'BRL') + ' ' + numero;
+  }
+  console.log(formatarPreco(32.9, { moedas: 'USD' }));
+rodou
+  BRL 32,90
+</pre>
+<pre class="solucao">interface OpcoesDePreco {
+  moeda?: string;
+  centavos?: boolean;
+}
+
+function formatarPreco(valor: number, opcoes: OpcoesDePreco = {}): string {
+  const casas = opcoes.centavos === false ? 0 : 2;
+  const numero = valor.toFixed(casas).replace('.', ',');
+  return (opcoes.moeda ?? 'BRL') + ' ' + numero;
+}
+
+console.log(formatarPreco(32.9, { moeda: 'USD' }));
+</pre>
+</div>
+
+<p>Vale conhecer os dois códigos, porque a diferença confunde. <code>TS2353</code> é «propriedade desconhecida
+no objeto literal»; <code>TS2561</code> é o mesmo problema quando o compilador tem um nome parecido para
+sugerir. A mensagem do <code>TS2561</code> termina com «did you mean to write 'moeda'?» e economiza a
+depuração. Nos dois casos a origem é a mesma: o objeto tem uma forma fechada, e você passou uma chave que não
+existe nela. Repare também que o valor impresso é <code>BRL 32,90</code> — o padrão funcionou porque
+<code>moedas</code> foi ignorado, que é exatamente o tipo de bug silencioso que o tipo agora impede.</p>
+
+<div class="table-wrap">
+<table class="ref">
+<thead><tr><th>Função da biblioteca</th><th>Entrada</th><th>Saída</th></tr></thead>
+<tbody>
+<tr><td><code>formatarPreco</code></td><td><code>number</code> e opções opcionais</td><td><code>string</code> pronta para a tela</td></tr>
+<tr><td><code>formatarLista</code></td><td>lista genérica e função de formatação</td><td><code>string</code> com os itens juntos</td></tr>
+<tr><td><code>paraCentavos</code></td><td><code>number</code> em reais</td><td><code>number</code> inteiro em centavos</td></tr>
+<tr><td><code>deCentavos</code></td><td><code>number</code> inteiro em centavos</td><td><code>number</code> em reais</td></tr>
+</tbody>
+</table>
+</div>
+
+<dl class="anatomy">
+<dt>moeda?: string</dt>
+<dd>A interrogação marca a propriedade como opcional. O tipo passa a incluir <code>undefined</code>, e é por
+isso que o corpo precisa do <code>??</code> para ter um padrão.</dd>
+<dt>opcoes: OpcoesDePreco = {}</dt>
+<dd>O padrão do parâmetro inteiro. Sem ele, a segunda chamada seria obrigatória e a assinatura mudaria para
+quem já usa a função.</dd>
+<dt>opcoes.moeda ?? 'BRL'</dt>
+<dd>O valor padrão de cada campo. O <code>??</code> só cai no padrão quando o valor é <code>undefined</code>
+ou <code>null</code>, diferente do <code>||</code>, que trataria <code>''</code> como ausência.</dd>
+<dt>{ moedas: 'USD' }</dt>
+<dd>A chamada errada. Objeto literal tem forma fechada: chave que não existe no tipo vira diagnóstico, com
+sugestão quando o nome é parecido.</dd>
+</dl>
+
+<h2>4. Uma função genérica que mantém a relação entre os tipos</h2>
+<p>A terceira função da biblioteca formata uma lista: recebe os itens e uma função que transforma cada item em
+texto, e devolve tudo junto. A tentação é escrever <code>itens: any[]</code> e <code>formatar: (item: any) =&gt;
+string</code>. Compila, funciona, e destrói a única coisa que a biblioteca tinha para oferecer: a garantia de que
+a função recebida combina com o item recebido.</p>
+<p>O genérico resolve sem custo. <code>function formatarLista&lt;T&gt;(itens: T[], formatar: (item: T) =&gt;
+string): string</code>. O <code>T</code> é uma incógnita que o compilador resolve na chamada: se você passa
+<code>number[]</code>, o <code>T</code> vira <code>number</code> e o parâmetro do formatador passa a ser
+<code>number</code>; se passa <code>Item[]</code>, vira <code>Item</code>. A relação entre os dois parâmetros
+fica amarrada, e quem chama ganha autocompletar dentro da função de formatação.</p>
+<p>O genérico também deixa o erro legível. Sem ele, o compilador compara <code>Item[]</code> com
+<code>number[]</code> e reclama de tipos que não têm nada a ver; com ele, ou aceita, ou diz que a função
+recebida não serve para aquele item. A diferença entre <code>any</code> e <code>&lt;T&gt;</code> é a diferença
+entre «não sei» e «descubro na chamada».</p>
+
+<div class="tryts" data-goal="ok:;;rodou:32.90 · 8.50">
+  <p class="try-task">A função aceita <code>Item[]</code>, mas o código também chama com uma lista de números.
+  Troque o tipo fixo por um genérico <code>&lt;T&gt;</code> que amarre a lista e o formatador, até o painel
+  imprimir <code>32.90 · 8.50</code>.</p>
+<pre class="ts">interface Item {
+  nome: string;
+  preco: number;
+}
+
+function formatarLista(itens: Item[], formatar: (item: Item) =&gt; string): string {
+  return itens.map(formatar).join(' · ');
+}
+
+const itens: Item[] = [{ nome: 'Café', preco: 32.9 }];
+const precos = [32.9, 8.5];
+
+console.log(formatarLista(itens, (i) =&gt; i.nome + ': ' + i.preco));
+console.log(formatarLista(precos, (p) =&gt; p.toFixed(2)));
+</pre>
+<pre class="out">
+diagnósticos
+  TS2345 · linha 14, coluna 27 · Argument of type 'number[]' is not assignable to parameter of type 'Item[]'. Type 'number' is not assignable to type 'Item'.
+  TS2339 · linha 14, coluna 44 · Property 'toFixed' does not exist on type 'Item'.
+js emitido
+  "use strict";
+  function formatarLista(itens, formatar) {
+      return itens.map(formatar).join(' · ');
+  }
+  const itens = [{ nome: 'Café', preco: 32.9 }];
+  const precos = [32.9, 8.5];
+  console.log(formatarLista(itens, (i) =&gt; i.nome + ': ' + i.preco));
+  console.log(formatarLista(precos, (p) =&gt; p.toFixed(2)));
+rodou
+  Café: 32.9
+  32.90 · 8.50
+</pre>
+<pre class="solucao">interface Item {
+  nome: string;
+  preco: number;
+}
+
+function formatarLista&lt;T&gt;(itens: T[], formatar: (item: T) =&gt; string): string {
+  return itens.map(formatar).join(' · ');
+}
+
+const itens: Item[] = [{ nome: 'Café', preco: 32.9 }];
+const precos = [32.9, 8.5];
+
+console.log(formatarLista(itens, (i) =&gt; i.nome + ': ' + i.preco));
+console.log(formatarLista(precos, (p) =&gt; p.toFixed(2)));
+</pre>
+</div>
+
+<p>Na primeira linha o <code>T</code> é <code>Item</code> e o formatador recebe <code>Item</code>; na segunda é
+<code>number</code> e o formatador recebe <code>number</code>. Nenhum <code>any</code>, nenhum
+<code>as</code>, e o autocompletar funciona nos dois casos: no primeiro, <code>i.nome</code> aparece; no
+segundo, <code>p.toFixed</code>. Quem instala a biblioteca ganha essa mesma ajuda sem ler uma linha de
+implementação.</p>
+
+<h2>5. O contrato público: o que aceita e o que promete</h2>
+<p>Toda função de biblioteca tem duas metades: o que ela aceita e o que ela promete. Em TypeScript, essas duas
+metades são a lista de parâmetros e o tipo de retorno, e é por isso que função publicada merece anotação
+explícita nos dois lados — mesmo quando o compilador saberia inferir. Anotar o retorno não é redundância: é
+congelar uma promessa. Se a implementação passar a devolver número por acidente, o erro aparece no corpo, não
+no consumidor.</p>
+<p>Aceitar de menos é melhor que aceitar demais. <code>formatarPreco(valor: number)</code> recusa
+<code>string</code>, e isso é uma feature: o consumidor precisa decidir onde converter. Do mesmo jeito,
+<code>opcoes: OpcoesDePreco = {}</code> aceita a chamada sem segundo argumento, mas não aceita
+<code>undefined</code> explícito no primeiro. Cada escolha dessas vira documentação viva no editor do
+usuário.</p>
+<p>Prometer de menos também é uma escolha. Se a função devolvesse <code>string | number</code> «para ser
+flexível», todo consumidor teria de conferir o tipo antes de usar, e o ganho de flexibilidade viraria imposto.
+A biblioteca da Ana devolve <code>string</code> sempre — e quem precisa do número não usa a função de
+formatação, usa <code>paraCentavos</code>. Uma responsabilidade por função é o que mantém o contrato
+legível.</p>
+
+<dl class="anatomy">
+<dt>formatarPreco(valor: number, opcoes?: OpcoesDePreco)</dt>
+<dd>Duas entradas: o valor em reais e o objeto de opções com padrão. O <code>= {}</code> é o que permite a
+chamada com um argumento só.</dd>
+<dt>(item: T) =&gt; string</dt>
+<dd>O tipo do formatador na função genérica. Ele aparece duas vezes — na lista e na função —, e é essa
+repetição do <code>T</code> que amarra os dois parâmetros.</dd>
+<dt>): string</dt>
+<dd>A promessa da função pública. Anotar o retorno faz o compilador conferir todo <code>return</code> do
+corpo, e é o que o consumidor vê no editor.</dd>
+<dt>readonly string[]</dt>
+<dd>Lista que a função pode ler mas não alterar. Serve para deixar claro, no tipo, que o parâmetro não será
+modificado.</dd>
+</dl>
+
+<h2>6. <code>readonly</code> no parâmetro, imutabilidade no contrato</h2>
+<p>Quando a biblioteca recebe uma lista, existe uma pergunta silenciosa: ela pode mexer nessa lista? Em
+JavaScript, sim, sempre. Em TypeScript, o tipo pode dizer que não. Anotar o parâmetro como
+<code>readonly string[]</code> proíbe <code>push</code>, <code>pop</code>, <code>sort</code> e qualquer
+mudança, e transforma a intenção em algo que o compilador confere em vez de algo que o comentário promete.</p>
+<p>Isso importa para quem chama. Uma função que recebe <code>string[]</code> pode ordenar a lista do chamador
+sem pedir licença — e o bug aparece longe dali, na tela que esperava a ordem original. Com
+<code>readonly</code>, quem escreve a função é obrigado a copiar antes de mexer (<code>[...itens].sort()</code>),
+e quem chama sabe que a lista sai intacta. O custo é uma cópia; o benefício é não ter efeito colateral
+escondido.</p>
+<p>O mesmo raciocínio vale para o retorno. Devolver a lista interna do formatador permite que o consumidor a
+modifique e quebre o estado do módulo. Devolver uma cópia, ou um tipo <code>readonly</code>, fecha essa porta.
+Biblioteca pequena raramente tem problema de desempenho por copiar um array de dez itens; tem problema de
+confiança quando o consumidor descobre que a chamada mudou o estado dele.</p>
+
+<h2>7. O arquivo de declaração é a cara da biblioteca</h2>
+<p>Quando o pacote é compilado com <code>--declaration</code>, o <code>tsc</code> gera um
+<code>.d.ts</code> ao lado do <code>.js</code>. Esse arquivo tem só as assinaturas — sem corpo, sem comentário
+de implementação — e é o que o editor de quem instala carrega. Ou seja: o <code>.d.ts</code> não é subproduto,
+é o produto. O JavaScript executa; o tipo é o que faz o autocompletar e a conferência do consumidor
+existirem.</p>
+<p>Olhar o <code>.d.ts</code> gerado é o jeito mais rápido de encontrar vazamento de implementação. Se aparece
+<code>any</code> numa assinatura pública, alguma coisa no código está sem tipo. Se aparece um tipo interno que
+o consumidor não tem como importar, o pacote vai dar erro de declaração. A Ana revisa esse arquivo antes de cada
+publicação, e chama isso de «ler a biblioteca pelos olhos de quem instala».</p>
+
+<pre class="term">$ cd /home/ana/formatos &amp;&amp; npx tsc --declaration --emitDeclarationOnly
+$ cat dist/index.d.ts
+
+export interface OpcoesDePreco {
+    moeda?: string;
+    centavos?: boolean;
+}
+export declare function formatarPreco(valor: number, opcoes?: OpcoesDePreco): string;
+export declare function formatarLista&lt;T&gt;(itens: readonly T[], formatar: (item: T) =&gt; string): string;
+export declare function paraCentavos(valor: number): number;
+</pre>
+
+<p>Repare que a assinatura publicada não tem uma palavra de <code>any</code>, e que o <code>T</code> aparece no
+lugar certo, amarrando lista e formatador. Repare também no <code>readonly</code> antes de <code>T[]</code>:
+ele só está lá porque o parâmetro foi escrito assim. O <code>.d.ts</code> é fiel ao que você escreveu —
+inclusive aos descuidos.</p>
+
+<div class="cenario">
+<p class="cen-titulo">Os três centavos que sumiram no arredondamento</p>
+<p>O contador reclamou de uma diferença de três centavos no fechamento do mês. A causa estava na biblioteca: o
+código arredondava com <code>Math.floor</code> para «não cobrar a mais» e, em valores como
+<code>28.999</code>, perdia um centavo por item. A correção foi formatar a partir de centavos inteiros —
+<code>Math.round(valor * 100)</code> — e deixar <code>toFixed</code> só para a exibição. O tipo não apontou o
+bug, porque <code>number</code> era number o tempo todo; o que apontou foi o teste com três itens de
+<code>9.99</code>.</p>
+</div>
+
+<h2>8. Os erros comuns de quem escreve biblioteca</h2>
+<p>O primeiro é confundir <code>toFixed</code> com arredondamento financeiro. <code>toFixed</code> devolve
+texto e arredonda do jeito que o ponto flutuante permitir; <code>0.1 + 0.2</code> dá
+<code>0.30000000000000004</code>, e nenhum tipo corrige isso. Biblioteca de dinheiro trabalha com centavos
+inteiros e converte na borda — é decisão de implementação, não de tipagem.</p>
+<p>O segundo é exportar <code>any</code> sem perceber. Acontece quando a função recebe um objeto de opções sem
+interface, ou quando o retorno fica sem anotação e o corpo devolve o resultado de um <code>JSON.parse</code>.
+O consumidor vê <code>any</code> no editor e perde toda a ajuda — e a culpa não é dele.</p>
+<p>O terceiro é quebrar o contrato em versão de correção. Mudar o nome de uma opção, tornar um parâmetro
+obrigatório ou trocar o tipo de retorno são mudanças que quebram quem já instalou, mesmo que a função continue
+«funcionando». A regra de versionamento entra na próxima página do nível; aqui basta registrar que o
+<code>.d.ts</code> é a parte do pacote que mais dói para mudar.</p>
+
+<div class="table-wrap">
+<table class="ref">
+<thead><tr><th>Erro comum</th><th>O que aparece</th><th>O que fazer</th></tr></thead>
+<tbody>
+<tr><td>parâmetro <code>string</code> e <code>toFixed</code></td><td><code>TS2551</code> com sugestão estranha</td><td>receber <code>number</code> e converter no chamador</td></tr>
+<tr><td>opção com nome errado</td><td><code>TS2561</code> / <code>TS2353</code></td><td>corrigir o nome; o tipo é a lista oficial</td></tr>
+<tr><td><code>any[]</code> na lista</td><td>nada reclama, autocompletar morre</td><td>genérico <code>&lt;T&gt;</code></td></tr>
+<tr><td>arredondar com <code>toFixed</code></td><td>centavo perdido no fechamento</td><td>centavos inteiros e <code>Math.round</code></td></tr>
+<tr><td>devolver a lista interna</td><td>consumidor altera o estado</td><td>copiar ou devolver <code>readonly</code></td></tr>
+</tbody>
+</table>
+</div>
+
+<div class="cenario">
+<p class="cen-titulo">O bolo de R$ 28,50 que virou 28.5 na tela</p>
+<p>O aplicativo do caixa importou a função nova e a tela mostrou <code>28.5</code> — sem símbolo, com ponto. O
+conserto não era digitar <code>"R$ " + ...</code> de novo: era usar <code>Intl.NumberFormat</code> com
+<code>style: 'currency'</code> e <code>currency: 'BRL'</code>, que devolve <code>R$ 28,50</code> com o espaço
+fino que o padrão brasileiro pede. O detalhe do espaço é invisível na tela e faz diferença quando o texto vai
+para um arquivo de exportação.</p>
+</div>
+
+<h2>9. Documentando e testando antes de publicar</h2>
+<p>Comentário JSDoc em cima da função pública não é enfeite: é o texto que aparece no <em>hover</em> do editor de
+quem instalou. <code>/** Formata um valor em reais no padrão brasileiro. */</code> economiza uma ida ao README
+por chamada. O tipo diz o que entra e o que sai; o comentário diz <em>por que</em> a função existe e qual é a
+pegadinha — e a pegadinha, aqui, é que o valor é sempre em reais, nunca em centavos.</p>
+<p>Teste de biblioteca é curto e chato de propósito: cada caso é uma linha e uma expectativa. Formatar zero,
+formatar negativo, formatar milhar, formatar com centavos desligados, formatar lista vazia, lista de um item. O
+que não pode faltar são os casos de borda, porque são eles que o consumidor encontra na primeira semana.</p>
+
+<pre class="term">$ cd /home/ana/formatos &amp;&amp; npx tsc --noEmit &amp;&amp; node --test
+
+ok 1 - formata 32.9 como R$ 32,90
+ok 2 - formata milhar com ponto
+ok 3 - sem centavos devolve R$ 33
+ok 4 - lista vazia devolve string vazia
+ok 5 - formatarLista aceita number e Item
+
+# pass 5
+</pre>
+
+<p>O teste 5 é o que garante que o genérico não foi trocado por <code>any</code> numa refatoração futura: se
+alguém trocar, o teste continua passando — mas o <code>.d.ts</code> gerado muda, e a revisão do arquivo de
+declaração pega. Por isso a Ana compara o <code>dist/index.d.ts</code> no diff de cada versão. É a única parte
+do pacote que ela revisa linha por linha, e é a que os consumidores realmente usam.</p>
+
+<div class="exercise">
+<p class="ex-titulo">Complete a assinatura pública</p>
+<div class="ex-code">interface OpcoesDePreco {
+  moeda<input data-answer="?">: string;
+  centavos?: boolean;
+}
+
+function formatarPreco(valor: <input data-answer="number">, opcoes: OpcoesDePreco = {}): <input data-answer="string"> {
+  return (opcoes.moeda ?? 'BRL') + ' ' + valor.toFixed(2).replace('.', ',');
+}
+
+function formatarLista<input data-answer="&lt;T&gt;">(itens: T[], formatar: (item: T) =&gt; string): string {
+  return itens.map(formatar).join(' · ');
+}</div>
+<p class="ex-dica">Dica: <code>?</code> depois do nome marca a propriedade como opcional, e é isso que permite
+<code>opcoes.moeda ?? 'BRL'</code>. O valor é número e a saída é texto — sempre. Na lista, o
+<code>&lt;T&gt;</code> é o que amarra o item ao parâmetro do formatador.</p>
+</div>
+
+<div class="mc" data-answer="2"><p class="mc-q">1. O que <code>valor.toFixed(2)</code> devolve?</p>
+<label><input type="radio" name="q1"> um <code>number</code> arredondado com duas casas</label>
+<label><input type="radio" name="q1"> uma <code>string</code> com duas casas decimais</label>
+<label><input type="radio" name="q1"> um <code>number</code> com os centavos removidos</label>
+</div>
+<div class="mc" data-answer="3"><p class="mc-q">2. Por que a opção <code>moedas</code> foi recusada?</p>
+<label><input type="radio" name="q2"> porque o TypeScript exige nomes em inglês nas opções</label>
+<label><input type="radio" name="q2"> porque objeto literal não aceita string como chave</label>
+<label><input type="radio" name="q2"> porque o tipo <code>OpcoesDePreco</code> só conhece <code>moeda</code></label>
+</div>
+<div class="mc" data-answer="1"><p class="mc-q">3. O que o genérico <code>&lt;T&gt;</code> acrescenta em
+<code>formatarLista</code>?</p>
+<label><input type="radio" name="q3"> liga o tipo da lista ao tipo do formatador</label>
+<label><input type="radio" name="q3"> deixa a função aceitar qualquer coisa, como <code>any</code></label>
+<label><input type="radio" name="q3"> converte os itens em texto automaticamente</label>
+</div>
+
+<h2>Resumo</h2>
+<p>Biblioteca de formatação é o primeiro projeto em que o código é escrito para quem você não conhece. O
+parâmetro precisa de tipo que recuse o que não serve — <code>number</code>, nunca <code>string</code> —, e o
+corpo faz a formatação com <code>Intl.NumberFormat</code>, criado uma vez fora da função. Opções vão num objeto
+com interface e valor padrão, <code>opcoes.moeda ?? 'BRL'</code>, e nome de opção errado morre com
+<code>TS2561</code> ou <code>TS2353</code> em vez de virar bug silencioso. Lista se formata com genérico
+<code>&lt;T&gt;</code>, que amarra o item ao formatador e mantém o autocompletar do consumidor vivo; o
+<code>readonly</code> no parâmetro promete que a função não mexe na lista de ninguém. O retorno anotado é
+promessa pública, e o <code>.d.ts</code> gerado é a promessa publicada — vale lê-lo como o consumidor lê.
+Dinheiro se arredonda em centavos inteiros, com <code>Math.round</code>, e <code>toFixed</code> fica só na
+exibição. Na próxima página, a biblioteca sai do papel e a loja inteira entra na conversa: como migrar
+JavaScript para TypeScript sem parar a loja.</p>
+
+<div class="pager"></div>
+</div>
+</main>
+</div>
+
+<script src="assets/site.js"></script>
+</body>
+</html>

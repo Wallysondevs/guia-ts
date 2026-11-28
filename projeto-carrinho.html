@@ -1,0 +1,541 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Projeto: carrinho de compras | Guia TypeScript</title>
+<meta name="description" content="Projeto guiado de carrinho de compras em TypeScript: item com quantidade, total em centavos, cupom como união, frete por faixa e carrinho vazio tratado.">
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="assets/style.css">
+<script>(function(){try{var t=localStorage.getItem("tema");if(t)document.documentElement.setAttribute("data-theme",t);}catch(e){}})();</script>
+</head>
+<body>
+<div class="layout">
+<nav class="sidebar" id="sidebar" aria-label="Tópicos"></nav>
+<main class="main">
+<div class="content">
+<div class="pager"></div>
+
+<h1>Projeto: carrinho de <span class="hl">compras</span></h1>
+<p class="intro">No balcão, o carrinho da Ana é uma cesta de papel; no site, é um array de itens que precisa
+somar, descontar e cobrar frete sem errar um centavo. É o componente mais fácil de escrever e o mais fácil de
+errar: quantidade esquecida na conta, o mesmo café aparecendo em duas linhas, cupom aplicado duas vezes e
+frete calculado sobre o valor errado. Neste projeto o carrinho ganha tipo de item, total em centavos,
+desconto modelado como união — percentual ou valor fixo —, faixa de frete decidida por número inteiro e o caso
+do carrinho vazio tratado de propósito. As caixas compilam e rodam aqui: cada missão muda uma conta e você vê
+o novo total no painel.</p>
+
+<div class="note">
+<strong>Você vai aprender</strong>
+<ul>
+  <li>Separar produto de item de carrinho, com quantidade e preço no momento da compra.</li>
+  <li>Somar o carrinho com <code>reduce</code> levando a quantidade em conta.</li>
+  <li>Modelar cupom como união discriminada: percentual ou valor fixo.</li>
+  <li>Arredondar em centavos e nunca deixar o total abaixo de zero.</li>
+  <li>Decidir frete por faixa, comparando inteiros em vez de decimais.</li>
+  <li>Acrescentar item sem duplicar e sem mutar a lista.</li>
+  <li>Tratar o carrinho vazio, que é o estado do primeiro acesso e do último clique de remover.</li>
+</ul>
+</div>
+
+<h2>1. O carrinho em JavaScript e os seus três defeitos</h2>
+<p>O carrinho que existe hoje tem uma função de total e uma de adicionar. A função de total percorre os itens
+e soma <code>item.centavos</code> — sem multiplicar pela quantidade, porque no começo cada item era uma
+unidade. Quando a Ana começou a vender café em pacote de dois, o total passou a mostrar o preço de um. O
+defeito é invisível para o compilador, porque a conta está sintaticamente correta: ela só não é a conta que a
+loja quer.</p>
+<p>O segundo defeito é a duplicação. Adicionar o mesmo café duas vezes cria duas linhas, e a tela mostra “Café
+x1” e “Café x1” em vez de “Café x2”. Não é problema de tipo, é de desenho: falta uma chave para identificar o
+produto e uma regra de juntar. O terceiro defeito é o cupom. Ele é guardado como texto, <code>"dez"</code>, e
+a função decide o desconto olhando esse texto. No dia em que surge um cupom de valor fixo, alguém acrescenta
+um <code>if</code> e mais um texto mágico — e a função passa a ter dois caminhos que ninguém consegue
+combinar.</p>
+
+<pre class="term">$ node carrinho.js
+Café x1 .......... R$ 32,90
+Café x1 .......... R$ 32,90
+Pão  x3 .......... R$ 13,50
+subtotal: R$ 79,30
+cupom "dez" aplicado: R$ 79,30
+total: R$ 79,30
+frete: R$ 0,00
+</pre>
+
+<p>O terminal mostra o resultado de todos os defeitos juntos: o café aparece duas vezes, o cupom de dez por
+cento não descontou nada porque o texto era outro, e o frete saiu zero porque o subtotal passou do limite — só
+que o subtotal está certo por coincidência. A conta que a loja precisa é: quantidade em cada linha, itens
+iguais juntados, desconto aplicado uma vez e frete decidido sobre o subtotal, antes do cupom. Cada uma dessas quatro coisas
+vira uma função com tipo na frente.</p>
+
+<h2>2. Produto e item de carrinho não são a mesma coisa</h2>
+<p>O carrinho guarda <code>ItemCarrinho</code>, e não <code>Produto</code>. A diferença importa: o produto tem
+nome, preço e estoque; o item tem a quantidade que o cliente escolheu e, conforme a decisão da loja, uma
+cópia do preço no momento em que entrou no carrinho. Copiar o preço é o que permite responder “por quanto eu
+vendi ontem” sem depender do catálogo de hoje. Guardar só o identificador é mais simples e faz o carrinho
+antigo mudar de valor junto com a tabela de preços — bom para o cliente, ruim para o relatório.</p>
+<p>Para uma loja de bairro, copiar o preço no item é a escolha que evita discussão no caixa: o valor que o
+cliente viu é o valor que ele paga, mesmo que a etiqueta mude enquanto ele espera. E, no tipo, isso significa
+que o item carrega <code>centavos</code>, e não uma referência que alguém precisa resolver depois. Menos
+indireção, menos chance de <code>undefined</code>.</p>
+<p>A quantidade é número inteiro e positivo. Inteiro porque meio pão não existe na cesta, positivo porque
+quantidade zero não é item — é ausência de item, e o lugar de representar ausência é a lista vazia, não um
+registro com zero. Essa regra, escrita na validação, evita a linha “Café x0” aparecendo no cupom.</p>
+
+<dl class="anatomy">
+<dt>interface ItemCarrinho {</dt>
+<dd>O tipo do item, separado do tipo do produto de catálogo. Um carrinho é uma lista destes.</dd>
+<dt>produtoId: string;</dt>
+<dd>A chave que identifica o produto. É por ela que dois cliques no mesmo café viram uma linha só, e não
+pelo nome — dois produtos podem ter o mesmo nome.</dd>
+<dt>nome: string;</dt>
+<dd>O texto que o cliente lê. Copiado do produto na hora de acrescentar, para o cupom não depender de uma
+consulta depois.</dd>
+<dt>centavos: number;</dt>
+<dd>O preço unitário no momento da compra, inteiro. Multiplicar por quantidade é a conta que fecha
+exata.</dd>
+<dt>quantidade: number;</dt>
+<dd>Inteiro maior que zero. A validação garante; o tipo sozinho não distingue <code>1</code> de
+<code>0</code>.</dd>
+</dl>
+
+<h2>3. Somar com quantidade</h2>
+<p>O total é um <code>reduce</code> com valor inicial zero: para cada item, soma
+<code>item.centavos * item.quantidade</code>. O inicial importa por dois motivos. O primeiro é o carrinho
+vazio: sem inicial, <code>reduce</code> lança exceção em lista vazia. O segundo é o tipo: com
+<code>0</code> como inicial, o compilador sabe que o acumulador é <code>number</code> e o retorno da função
+também; sem ele, o retorno passa a incluir o tipo do primeiro item.</p>
+<p>Multiplicar antes de somar é a diferença entre a conta certa e a conta bonita. E há uma terceira opção,
+que parece elegante e é pior: somar os preços e multiplicar no fim. Só funciona se todos os itens tiverem a
+mesma quantidade — e no dia em que não têm, o erro é exatamente o do cupom errado. A conta por item é a única
+que continua valendo quando a cesta mistura quantidades.</p>
+<p>Depois de somar, formatar é outro passo. O total circula como inteiro até a última linha, e ali vira texto
+com duas casas e vírgula. Cada divisão por 100 que aparece no meio do caminho é uma chance de voltar para o
+mundo dos decimais e reintroduzir o erro de arredondamento que os centavos evitam.</p>
+
+<div class="tryts" data-goal="rodou:total: R$ 79,30">
+  <p class="try-task">O <code>reduce</code> soma o preço unitário e ignora a quantidade, então o total sai
+  <code>R$ 37,40</code>. Leve a quantidade para a conta e faça o painel imprimir
+  <code>total: R$ 79,30</code>.</p>
+<pre class="ts">interface ItemCarrinho {
+  produto: string;
+  centavos: number;
+  quantidade: number;
+}
+
+const carrinho: ItemCarrinho[] = [
+  { produto: 'Café', centavos: 3290, quantidade: 2 },
+  { produto: 'Pão', centavos: 450, quantidade: 3 },
+];
+
+const subtotal = carrinho.reduce((soma, item) =&gt; soma + item.centavos, 0);
+
+console.log('total: R$ ' + (subtotal / 100).toFixed(2).replace('.', ','));
+</pre>
+<pre class="out">
+diagnósticos
+  nenhum — compila sem erro
+js emitido
+  "use strict";
+  const carrinho = [
+      { produto: 'Café', centavos: 3290, quantidade: 2 },
+      { produto: 'Pão', centavos: 450, quantidade: 3 },
+  ];
+  const subtotal = carrinho.reduce((soma, item) =&gt; soma + item.centavos, 0);
+  console.log('total: R$ ' + (subtotal / 100).toFixed(2).replace('.', ','));
+rodou
+  total: R$ 37,40
+</pre>
+<pre class="solucao">interface ItemCarrinho {
+  produto: string;
+  centavos: number;
+  quantidade: number;
+}
+
+const carrinho: ItemCarrinho[] = [
+  { produto: 'Café', centavos: 3290, quantidade: 2 },
+  { produto: 'Pão', centavos: 450, quantidade: 3 },
+];
+
+const subtotal = carrinho.reduce(
+  (soma, item) =&gt; soma + item.centavos * item.quantidade,
+  0,
+);
+
+console.log('total: R$ ' + (subtotal / 100).toFixed(2).replace('.', ','));
+</pre>
+</div>
+
+<h2>4. Cupom: percentual ou valor fixo</h2>
+<p>Existem dois tipos de cupom na loja e eles não se comportam do mesmo jeito: dez por cento é uma conta sobre
+o subtotal, sete reais é uma subtração. Modelar os dois com uma união discriminada deixa o código honesto:
+<code>{ tipo: "percentual"; valor: number } | { tipo: "fixo"; centavos: number }</code>. Guardar o cupom como
+texto, como o código antigo fazia, obriga a função a interpretar <code>"dez"</code>,
+<code>"10%"</code> e <code>"R$7"</code> ao mesmo tempo — e cada formato novo é uma alteração na função de
+total, que é justamente a que não deveria mudar por causa de marketing.</p>
+<p>O tipo também conserta a ambiguidade do valor. Em <code>percentual</code>, <code>valor</code> é 10, e não
+0,1; a divisão por 100 acontece no cálculo. Em <code>fixo</code>, o valor já está em centavos. Sem o
+discriminante, um cupom de “10” tanto pode ser dez por cento quanto dez centavos, e ninguém descobre até o
+cliente reclamar.</p>
+<p>Duas regras de dinheiro entram aqui. A primeira é arredondar o desconto percentual com
+<code>Math.round</code>, porque dez por cento de 6580 é 658 exato, mas quinze por cento de 3290 é 493,5 — e
+meio centavo não existe. A segunda é o piso: cupom fixo maior que o subtotal não pode transformar o total em
+número negativo. <code>Math.max(0, …)</code> resolve, e é a diferença entre um total de R$ 0,00 e um pedido
+que “devolve” dinheiro ao cliente.</p>
+
+<div class="tryts" data-goal="ok:;;js:Math.max(0">
+  <p class="try-task">A função compara o cupom com o texto <code>'dez'</code> e devolve um número com casas
+  decimais. Troque por uma união <code>Cupom</code> (percentual ou fixo), arredonde o percentual com
+  <code>Math.round</code> e garanta piso zero com <code>Math.max(0, …)</code> no desconto fixo — o JavaScript
+  emitido tem de mostrar <code>Math.max(0</code>.</p>
+<pre class="ts">interface Carrinho {
+  itens: { produto: string; centavos: number; quantidade: number }[];
+  cupom: string | null;
+}
+
+function totalComCupom(carrinho: Carrinho): number {
+  const subtotal = carrinho.itens.reduce((soma, item) =&gt; soma + item.centavos * item.quantidade, 0);
+  if (carrinho.cupom === 'dez') {
+    return subtotal - subtotal * 0.1;
+  }
+  return subtotal;
+}
+
+const carrinho: Carrinho = {
+  itens: [{ produto: 'Café', centavos: 3290, quantidade: 2 }],
+  cupom: null,
+};
+
+console.log(totalComCupom(carrinho));
+</pre>
+<pre class="out">
+diagnósticos
+  nenhum — compila sem erro
+js emitido
+  "use strict";
+  function totalComCupom(carrinho) {
+      const subtotal = carrinho.itens.reduce((soma, item) =&gt; soma + item.centavos * item.quantidade, 0);
+      if (carrinho.cupom === 'dez') {
+          return subtotal - subtotal * 0.1;
+      }
+      return subtotal;
+  }
+  const carrinho = {
+      itens: [{ produto: 'Café', centavos: 3290, quantidade: 2 }],
+      cupom: null,
+  };
+  console.log(totalComCupom(carrinho));
+rodou
+  6580
+</pre>
+<pre class="solucao">interface ItemCarrinho {
+  produto: string;
+  centavos: number;
+  quantidade: number;
+}
+
+type Cupom =
+  | { tipo: 'percentual'; valor: number }
+  | { tipo: 'fixo'; centavos: number };
+
+function totalComCupom(subtotal: number, cupom: Cupom | null): number {
+  if (!cupom) {
+    return subtotal;
+  }
+  if (cupom.tipo === 'percentual') {
+    return subtotal - Math.round((subtotal * cupom.valor) / 100);
+  }
+  return Math.max(0, subtotal - cupom.centavos);
+}
+
+const itens: ItemCarrinho[] = [{ produto: 'Café', centavos: 3290, quantidade: 2 }];
+const subtotal = itens.reduce((soma, item) =&gt; soma + item.centavos * item.quantidade, 0);
+
+console.log('subtotal: R$ ' + (subtotal / 100).toFixed(2).replace('.', ','));
+console.log('com 10%: R$ ' + (totalComCupom(subtotal, { tipo: 'percentual', valor: 10 }) / 100).toFixed(2).replace('.', ','));
+console.log('com R$ 7,00: R$ ' + (totalComCupom(subtotal, { tipo: 'fixo', centavos: 700 }) / 100).toFixed(2).replace('.', ','));
+</pre>
+</div>
+
+<h2>5. Frete por faixa, decidido em centavos</h2>
+<p>O frete da loja é uma tabela: abaixo de R$ 50,00 a entrega custa R$ 8,00; de R$ 50,00 a R$ 149,99, custa
+R$ 4,00; a partir de R$ 150,00, é grátis. Em código, as três faixas viram comparações com inteiros —
+<code>subtotal &lt; 5000</code>, <code>subtotal &lt; 15000</code> — e nunca com decimais. Comparar
+<code>49.99 &lt; 50</code> parece trivial e não é: o mesmo tipo de erro de ponto flutuante que estraga a soma
+estraga a comparação no limite exato, e a faixa errada aparece justamente em quem comprou o valor redondo.</p>
+<p>A ordem das contas também é uma decisão de negócio que precisa estar escrita. O frete é calculado sobre o
+subtotal antes do cupom ou depois? A resposta da Ana é antes: o cupom é cortesia, não muda a política de
+entrega. Se essa regra fica só na cabeça de quem programou, a primeira alteração de cupom muda o frete de
+todo mundo sem ninguém notar. Escrever <code>fretePara(subtotal: number): number</code> e chamar com o
+subtotal deixa a regra visível na chamada.</p>
+<p>Uma função de faixa tem três camadas e vale escrever as três: o número de entrada, a faixa devolvida e o
+texto mostrado. O texto “Frete grátis” não deve sair de dentro do cálculo; o cálculo devolve centavos, e a
+apresentação decide se mostra <code>R$ 0,00</code> ou a palavra “grátis”. Misturar as duas coisas é o que faz
+o cupom impresso e o site discordarem.</p>
+
+<div class="table-wrap">
+<table class="ref">
+<thead><tr><th>Subtotal em centavos</th><th>Frete</th><th>Total a pagar</th></tr></thead>
+<tbody>
+<tr><td>menor que <code>5000</code></td><td><code>800</code></td><td>subtotal + 800</td></tr>
+<tr><td>de <code>5000</code> a <code>14999</code></td><td><code>400</code></td><td>subtotal + 400</td></tr>
+<tr><td><code>15000</code> ou mais</td><td><code>0</code></td><td>subtotal</td></tr>
+<tr><td>carrinho vazio</td><td><code>0</code></td><td><code>0</code>, sem chamar a tabela</td></tr>
+</tbody>
+</table>
+</div>
+
+<div class="cenario">
+<p class="cen-titulo">O frete saiu grátis para quem usou cupom</p>
+<p>A conta do frete era feita depois do desconto, e um pedido de R$ 152,00 com cupom de R$ 10,00 caía na faixa
+de R$ 142,00 e passava a pagar entrega. A cliente reclamou, o caixa não soube explicar e a Ana descobriu que
+a regra existia só no código. A correção foi calcular o frete sobre o subtotal, guardar a decisão em uma
+função de uma linha e escrever a política no tipo do pedido: <code>freteCentavos</code> e
+<code>subtotalCentavos</code> como campos separados, cada um com a sua conta.</p>
+</div>
+
+<h2>6. Acrescentar sem duplicar</h2>
+<p>Adicionar item é uma função que recebe a lista e devolve lista nova — e, se o produto já estiver lá,
+devolve a mesma lista com a quantidade somada. O padrão é <code>find</code> seguido de <code>map</code>:
+primeiro descobre se existe, depois reescreve a lista trocando apenas a linha do produto encontrado. Fazer
+isso com <code>push</code> e um <code>for</code> que muda o item no lugar funciona e cria o problema clássico
+de lista compartilhada entre a tela e o carrinho.</p>
+<p>Quando o produto não está na lista, o item novo entra com quantidade 1. Quando está, a quantidade nova é a
+soma, e ali cabe a regra de estoque: <code>Math.min(quantidadeAtual + 1, estoque)</code> impede vender o que
+não tem. Repare que a função precisa do estoque como parâmetro — ela não vai buscar sozinha em lugar nenhum,
+porque função que busca dado escondido não é testável e, nesta caixa, não teria nem como compilar.</p>
+<p>O tipo do parâmetro é <code>readonly ItemCarrinho[]</code>, e o retorno é <code>ItemCarrinho[]</code>. Essa
+assinatura é a documentação da regra: “eu não mexo no seu carrinho, eu devolvo outro”. Quem chama decide
+guardar o resultado onde quiser.</p>
+
+<dl class="anatomy">
+<dt>function adicionarItem(</dt>
+<dd>O nome diz o que a função faz e não como. “adicionar” implica devolver lista nova, não alterar a
+recebida.</dd>
+<dt>carrinho: readonly ItemCarrinho[],</dt>
+<dd>A lista de entrada, protegida contra <code>push</code> e ordenação. Se o corpo tentar mudar, o
+compilador reclama.</dd>
+<dt>produto: Produto,</dt>
+<dd>O que entra no carrinho, vindo do catálogo. A função converte produto em item, copiando nome e
+preço.</dd>
+<dt>): ItemCarrinho[] {</dt>
+<dd>A promessa de devolver uma lista nova, do mesmo tipo. Quem chama atribui o resultado — e a tela só
+atualiza se a lista for de fato outra.</dd>
+<dt>const existe = carrinho.find(…)</dt>
+<dd>O teste de duplicidade por <code>produtoId</code>, e não por nome. O resultado é
+<code>ItemCarrinho | undefined</code> e precisa de tratamento.</dd>
+<dt>carrinho.map(…)</dt>
+<dd>A reescrita: devolve o item atualizado no lugar do encontrado e os outros como estavam. Lista nova,
+itens novos só no que mudou.</dd>
+</dl>
+
+<h2>7. Quantidade, estoque e o item que não devia existir</h2>
+<p>Quantidade é o campo que mais gera estado inválido em carrinho, porque é o único que o cliente muda à mão.
+Existem três regras mínimas e todas precisam de lugar no código: inteiro (não existe meio pão), no mínimo 1
+(quantidade zero é remoção) e no máximo o estoque disponível. O tipo <code>number</code> não expressa nenhuma
+delas; a validação sim. O que o tipo faz é impedir que a quantidade chegue como texto, que é o que acontece
+quando ela vem de um campo de formulário.</p>
+<p>O comportamento de “diminuir até zero” é uma decisão de interface que também é de tipo: em vez de guardar
+item com zero, remova o item da lista. Um carrinho com item fantasma aparece no total (zero não soma, mas
+aparece na tela), confunde a contagem de itens e faz o cupom de frete grátis contar uma linha a mais. A lista
+é o lugar da existência; o número é o lugar da quantidade.</p>
+<p>Quando a quantidade pedida passa do estoque, há duas saídas honestas: recusar com mensagem ou limitar ao
+disponível. Recusar é mais claro para o cliente; limitar é menos frustrante. Nenhuma das duas é decisão do
+compilador, mas as duas ficam mais fáceis quando o carrinho tem uma função só para mudar quantidade — e essa
+função devolve lista nova ou erro, nunca um estado pela metade.</p>
+
+<div class="table-wrap">
+<table class="ref">
+<thead><tr><th>Situação na tela</th><th>O que o código faz</th><th>Onde a regra vive</th></tr></thead>
+<tbody>
+<tr><td>cliente acrescenta o mesmo produto</td><td>soma 1 na quantidade da linha existente</td><td><code>adicionarItem</code>, por <code>produtoId</code></td></tr>
+<tr><td>cliente clica em menos com quantidade 1</td><td>remove a linha, em vez de gravar zero</td><td><code>alterarQuantidade</code></td></tr>
+<tr><td>cliente pede mais que o estoque</td><td>limita ao disponível com <code>Math.min</code></td><td>função que consulta o estoque</td></tr>
+<tr><td>campo de quantidade vazio</td><td>recusa com mensagem, sem gravar <code>NaN</code></td><td>validação antes de chamar o carrinho</td></tr>
+<tr><td>quantidade com vírgula, como <code>"1,5"</code></td><td>recusa: quantidade é inteiro</td><td><code>Number.isInteger</code> na validação</td></tr>
+</tbody>
+</table>
+</div>
+
+<div class="cenario">
+<p class="cen-titulo">O item com quantidade zero no cupom</p>
+<p>O botão de menos diminuía a quantidade sem checar o limite, e quem clicasse três vezes em um item com
+quantidade 2 chegava a zero e a -1. O total continuava certo, porque zero não soma e negativo subtrai — só
+que subtraía. O cupom impresso mostrava “Pão x-1” e o cliente levou o papel para casa. O conserto foi
+<code>Math.max(1, quantidade)</code> na função de alteração e a remoção explícita quando o cliente quer tirar o
+item.</p>
+</div>
+
+<h2>8. O carrinho vazio</h2>
+<p>Todo carrinho começa vazio e volta a ficar vazio depois do último remover. É o estado mais comum e o menos
+testado: a maioria dos tutoriais cria um carrinho com dois itens e nunca olha o caso sem item. É ali que
+aparecem <code>undefined</code> no cupom, <code>NaN</code> na média e o erro de execução que só o cliente vê —
+porque o programador testou com o carrinho cheio.</p>
+<p>A proteção é pequena e conhecida: <code>reduce</code> sempre com valor inicial, acesso por índice com
+<code>?.</code> e um <code>??</code> de reserva, e uma verificação explícita de <code>length === 0</code> nas
+funções que dependem de ter item. O compilador não obriga nada disso porque, sem a opção
+<code>noUncheckedIndexedAccess</code>, ele considera que <code>carrinho[0]</code> sempre existe — mesmo em
+lista vazia. Esse é um caso em que o tipo padrão do TypeScript é otimista demais, e a disciplina do código
+compensa.</p>
+<p>A caixa abaixo mostra o estrago em uma linha: o carrinho vazio, o acesso ao primeiro item e o cupom
+imprimindo um erro de execução. A missão é fazer a palavra <code>undefined</code> desaparecer do painel sem
+tirar o carrinho vazio do código.</p>
+
+<div class="tryts" data-goal="nao:undefined">
+  <p class="try-task">O carrinho está vazio e o código lê <code>carrinho[0].produto</code> direto. Trate o
+  caso vazio para que a execução termine normalmente e a palavra <code>undefined</code> não apareça em lugar
+  nenhum do painel.</p>
+<pre class="ts">interface ItemCarrinho {
+  produto: string;
+  centavos: number;
+  quantidade: number;
+}
+
+const carrinho: ItemCarrinho[] = [];
+
+const total = carrinho.reduce((soma, item) =&gt; soma + item.centavos * item.quantidade, 0);
+const cupom = carrinho[0].produto;
+
+console.log('total: R$ ' + (total / 100).toFixed(2).replace('.', ',') + ' · cupom: ' + cupom);
+</pre>
+<pre class="out">
+diagnósticos
+  nenhum — compila sem erro
+js emitido
+  "use strict";
+  const carrinho = [];
+  const total = carrinho.reduce((soma, item) =&gt; soma + item.centavos * item.quantidade, 0);
+  const cupom = carrinho[0].produto;
+  console.log('total: R$ ' + (total / 100).toFixed(2).replace('.', ',') + ' · cupom: ' + cupom);
+rodou
+  ⨯ Cannot read properties of undefined (reading 'produto')
+</pre>
+<pre class="solucao">interface ItemCarrinho {
+  produto: string;
+  centavos: number;
+  quantidade: number;
+}
+
+const carrinho: ItemCarrinho[] = [];
+
+const total = carrinho.reduce((soma, item) =&gt; soma + item.centavos * item.quantidade, 0);
+const cupom = carrinho[0]?.produto ?? 'nenhum';
+
+console.log('total: R$ ' + (total / 100).toFixed(2).replace('.', ',') + ' · cupom: ' + cupom);
+</pre>
+</div>
+
+<p>Um erro de compilação anda junto com esse caso e vale reconhecer no terminal. Quando a função de alterar
+quantidade acha o item com <code>find</code> e escreve direto no resultado, o compilador devolve
+<code>TS18048</code>: o mesmo carrinho vazio, agora pego antes de rodar.</p>
+
+<pre class="term">$ npx tsc --noEmit
+carrinho.ts:18:5 - error TS18048: 'item' is possibly 'undefined'.
+
+18   item.quantidade = proxima;
+     ~~~~~~
+
+Found 1 error in the same file.
+</pre>
+
+<h2>9. O carrinho fechado</h2>
+<p>O projeto cabe em três arquivos: <code>carrinho.ts</code> com <code>ItemCarrinho</code>, <code>Cupom</code>
+e as funções puras de soma, desconto e frete; <code>estoque.ts</code> com a consulta de disponibilidade; e
+<code>checkout.ts</code>, que junta as contas na ordem certa — subtotal, desconto, frete, total. A ordem é
+parte da regra e merece um comentário no código, porque é a única coisa que o tipo não consegue expressar.</p>
+<p>Esse desenho permite testar o carrinho sem navegador: você monta uma lista fixa, chama
+<code>totalComCupom</code> e compara o inteiro. Os casos que valem teste são poucos e conhecidos: carrinho
+vazio, um item com quantidade maior que um, cupom percentual, cupom fixo maior que o subtotal, e o limite
+exato de frete grátis — 15000, nem 14999 nem 15001. Cada um desses casos é uma linha de teste e uma linha de
+conversa que não acontece no balcão.</p>
+<p>O critério de pronto: <code>npx tsc --noEmit</code> limpo; nenhum total com casa decimal no meio do
+caminho; cupom modelado como união e aplicado uma vez; frete calculado sobre o subtotal; e o carrinho vazio
+renderizando “carrinho vazio” em vez de quebrar. No terminal, o fechamento de um pedido fica assim:</p>
+
+<pre class="term">$ npx tsc --noEmit
+$ node dist/checkout.js
+itens
+  Café x2       R$ 65,80
+  Pão  x3       R$ 13,50
+subtotal        R$ 79,30
+cupom 10%      -R$  6,58
+frete           R$  4,00
+total           R$ 76,72
+</pre>
+
+<div class="table-wrap">
+<table class="ref">
+<thead><tr><th>Operação</th><th>Recebe</th><th>Devolve</th><th>Efeito colateral</th></tr></thead>
+<tbody>
+<tr><td>adicionar item</td><td><code>readonly ItemCarrinho[]</code> e <code>Produto</code></td><td><code>ItemCarrinho[]</code></td><td>nenhum</td></tr>
+<tr><td>alterar quantidade</td><td>lista e <code>produtoId</code></td><td><code>ItemCarrinho[]</code></td><td>nenhum</td></tr>
+<tr><td>calcular total</td><td>lista</td><td><code>number</code> em centavos</td><td>nenhum</td></tr>
+<tr><td>aplicar cupom</td><td><code>number</code> e <code>Cupom | null</code></td><td><code>number</code></td><td>nenhum</td></tr>
+<tr><td>calcular frete</td><td><code>number</code> em centavos</td><td><code>number</code></td><td>nenhum</td></tr>
+</tbody>
+</table>
+</div>
+
+<div class="exercise">
+<p class="ex-titulo">Complete o item e o cupom</p>
+<div class="ex-code">interface ItemCarrinho {
+  produtoId: string;
+  nome: string;
+  centavos: <input data-answer="number">;
+  quantidade: <input data-answer="number">;
+}
+
+type Cupom =
+  | { tipo: 'percentual'; valor: number }
+  | { tipo: 'fixo'; centavos: <input data-answer="number"> };
+
+function fretePara(subtotal: number): number {
+  if (subtotal &lt; 5000) return 800;
+  if (subtotal &lt; <input data-answer="15000">) return 400;
+  return 0;
+}</div>
+<p class="ex-dica">Dica: dinheiro e quantidade são <code>number</code> inteiros, sempre em centavos. No frete,
+a segunda faixa termina no mesmo valor que inicia o frete grátis — o limite é 15000 centavos, ou R$ 150,00.</p>
+</div>
+
+<div class="mc" data-answer="3"><p class="mc-q">1. Por que o item de carrinho guarda uma cópia do preço, em
+vez de só o identificador do produto?</p>
+<label><input type="radio" name="q1"> para o total ficar maior</label>
+<label><input type="radio" name="q1"> porque o compilador não aceita referência entre tipos</label>
+<label><input type="radio" name="q1"> para o pedido registrar o valor cobrado no momento da compra</label>
+</div>
+<div class="mc" data-answer="1"><p class="mc-q">2. O que <code>Math.max(0, subtotal - cupom.centavos)</code>
+garante?</p>
+<label><input type="radio" name="q2"> que o total não fica negativo quando o cupom é maior que o subtotal</label>
+<label><input type="radio" name="q2"> que o desconto é sempre de 10 por cento</label>
+<label><input type="radio" name="q2"> que o cupom é aplicado duas vezes</label>
+</div>
+<div class="mc" data-answer="2"><p class="mc-q">3. Com o carrinho vazio, por que <code>carrinho[0].produto</code>
+não dá erro de compilação?</p>
+<label><input type="radio" name="q3"> porque o TypeScript não confere índice de array</label>
+<label><input type="radio" name="q3"> porque, sem <code>noUncheckedIndexedAccess</code>, o acesso por índice é
+tratado como sempre existente</label>
+<label><input type="radio" name="q3"> porque array vazio é <code>never[]</code> e aceita qualquer leitura</label>
+</div>
+
+<h2>Resumo</h2>
+<p>Carrinho é lista de <code>ItemCarrinho</code>, e item não é produto: ele carrega <code>produtoId</code>,
+o nome e o <strong>preço do momento</strong>, mais a quantidade inteira e positiva. O total é
+<code>reduce</code> com inicial zero, somando <code>centavos * quantidade</code> — nunca somando preço
+unitário, nunca somando tudo e multiplicando no fim. O cupom é união discriminada, percentual ou fixo, com
+<code>Math.round</code> no percentual e <code>Math.max(0, …)</code> no fixo para o total não ficar negativo.
+O frete é tabela de inteiros — 800, 400, 0 — decidida sobre o subtotal, antes do cupom, e a apresentação só
+traduz o número em “grátis” ou “R$ 8,00”. Acrescentar item compara por <code>produtoId</code>, junta
+quantidade e devolve lista nova; a quantidade respeita o estoque e, ao chegar a zero, o item sai da lista em
+vez de virar linha fantasma. E o carrinho vazio é estado de primeira classe: <code>reduce</code> com
+inicial, <code>?.</code> no acesso e <code>??</code> no texto, porque o compilador é otimista com índice de
+array. Três arquivos, cinco funções puras e um <code>npx tsc --noEmit</code> limpo. Na próxima página o
+dinheiro sai do carrinho e vira relatório: agrupar venda por dia, por produto e por forma de pagamento.</p>
+
+<div class="pager"></div>
+</div>
+</main>
+</div>
+
+<script src="assets/site.js"></script>
+</body>
+</html>

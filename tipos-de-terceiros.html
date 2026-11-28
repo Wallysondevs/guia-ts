@@ -1,0 +1,482 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Tipos de terceiros | Guia TypeScript</title>
+<meta name="description" content="De onde vêm os tipos das bibliotecas: os .d.ts do próprio pacote e os @types do DefinitelyTyped, com types, typeRoots, skipLibCheck e o que fazer quando não há tipos.">
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="assets/style.css">
+<script>(function(){try{var t=localStorage.getItem("tema");if(t)document.documentElement.setAttribute("data-theme",t);}catch(e){}})();</script>
+</head>
+<body>
+<div class="layout">
+<nav class="sidebar" id="sidebar" aria-label="Tópicos"></nav>
+<main class="main">
+<div class="content">
+<div class="pager"></div>
+
+<h1>Tipos de <span class="hl">terceiros</span></h1>
+<p class="intro">A loja da Ana usa quatro bibliotecas: uma para formatar datas, uma para gerar o PDF do
+cupom, uma para conectar no banco e uma para o servidor HTTP. Nenhuma delas foi escrita por ela, mas todas
+aparecem no código dela com nome, parâmetros e retorno — e é aí que a Ana descobriu uma verdade incômoda:
+quem decide a qualidade dos tipos que você usa é outra pessoa. Nesta aula ela aprende de onde vêm esses tipos,
+como instalá-los na versão certa, o que fazer quando o pacote não traz declaração nenhuma e como ler o
+arquivo <code>.d.ts</code> de um pacote alheio sem se perder.</p>
+
+<div class="note">
+<strong>Você vai aprender</strong>
+<ul>
+  <li>As duas origens dos tipos de uma biblioteca: o próprio pacote e o pacote <code>@types/…</code>.</li>
+  <li>Por que <code>@types</code> entra como dependência de desenvolvimento.</li>
+  <li>A diferença entre <code>types</code>, <code>typeRoots</code> e <code>lib</code> no <code>tsconfig</code>.</li>
+  <li>O que fazer quando a biblioteca não tem tipos — e o risco de cada saída.</li>
+  <li>O que o <code>skipLibCheck</code> resolve e o que ele esconde.</li>
+  <li>Como abrir e ler o <code>.d.ts</code> de um pacote para conferir o que ele promete.</li>
+  <li>Por que dois <code>@types</code> da mesma lib quebram o build.</li>
+  <li>Como ler <code>TS7016</code>, <code>TS2688</code> e <code>TS2307</code>.</li>
+</ul>
+</div>
+
+<h2>1. As duas origens dos tipos</h2>
+<p>Toda biblioteca JavaScript chega ao seu projeto como código executável. Os tipos, quando existem, chegam
+por um de dois caminhos. O primeiro é o pacote trazer as declarações dentro dele, normalmente em
+<code>dist/index.d.ts</code>, anunciadas no campo <code>types</code> do <code>package.json</code> — é o caso
+das bibliotecas escritas em TypeScript, que passaram pelo mesmo trabalho da
+<a href="publicando-uma-lib.html">aula de publicação</a>. O segundo é o pacote não ter declaração nenhuma e
+existir alguém, em outro pacote, mantendo os tipos: é o mundo dos <code>@types/…</code>, mantidos pela
+comunidade no repositório DefinitelyTyped.</p>
+<p>Quando a Ana instala uma biblioteca, o ideal é checar qual dos dois casos é o dela. O sinal mais rápido é
+olhar o <code>node_modules</code>: se existe <code>node_modules/@types/nome-da-lib</code>, alguém escreveu os
+tipos à parte. Se o <code>.d.ts</code> está dentro da própria pasta da lib, ela se tipa sozinha. E se não há
+nem um nem outro, o TypeScript vai tratar o import como <code>any</code> e avisar com
+<code>TS7016</code> — o mesmo erro que o consumidor de uma lib sem tipos vê.</p>
+<p>Essa diferença não é curiosidade: ela explica por que às vezes o tipo está errado. Quando as declarações
+moram no mesmo repositório do código, é mais provável que acompanhem a versão. Quando moram no
+DefinitelyTyped, existe um pacote separado, com versão própria e mantenedores próprios, e é possível que ele
+esteja atrasado em relação à biblioteca. Saber de onde vem é o primeiro passo para julgar se o tipo merece
+confiança.</p>
+
+<h2>2. Instalando os @types</h2>
+<p>Os tipos vão para <code>devDependencies</code>, não para <code>dependencies</code>. O motivo é simples:
+eles são apagados na compilação e nunca executam. Quem roda o seu programa em produção não precisa carregar
+<code>@types/express</code>; só quem compila o seu código precisa. Na prática, <code>npm i -D
+@types/express</code>, e o TypeScript passa a achar o pacote sozinho, porque o resolvedor procura
+automaticamente dentro de <code>node_modules/@types</code>.</p>
+<p>A versão tem de conversar com a versão da biblioteca. Um <code>@types/express@4</code> declara as funções
+do Express 4; se a Ana instalar o Express 5 e manter os tipos do 4, o compilador vai aceitar assinaturas que
+não existem mais e recusar as novas. O npm escolhe sozinho a versão mais recente dos tipos, e é você quem
+precisa conferir se ela corresponde. O comando <code>npm view @types/express version</code> mostra a última
+publicada, e <code>npm ls @types/express</code> mostra qual está instalada no projeto.</p>
+<p>Um cuidado que evita susto: não instale <code>@types</code> para uma biblioteca que já traz os próprios
+tipos. Isso cria duas declarações para o mesmo módulo — uma dentro do pacote, outra no <code>@types</code> — e
+o compilador reclama de conflito ou, pior, escolhe a errada. Se o pacote tem <code>types</code> no
+<code>package.json</code>, ele não precisa de <code>@types</code>. Nos casos em que o <code>@types</code>
+antigo ainda é instalado por dependência transitiva, o caminho é o <code>overrides</code> do npm, que a seção
+8 mostra.</p>
+
+<pre class="term">$ npm i -D @types/express
+added 2 packages, and audited 3 packages in 1s
+
+$ npm ls @types/express
+ana@1.0.0 /home/ana/loja
+└── @types/express@4.17.21
+
+$ npm view @types/express version
+5.0.0
+</pre>
+<p>A última linha é o lembrete de sempre: a última versão publicada é a 5, e a instalada é a 4. Como a loja
+usa Express 4, a escolha está certa — o <code>@types</code> acompanha a biblioteca, não o contrário.</p>
+
+<h2>3. types, typeRoots e lib: quem é quem</h2>
+<p>Três opções do <code>tsconfig</code> têm nomes parecidos e papéis bem diferentes, e trocá-las é uma fonte
+clássica de “sumiram todos os meus tipos”. <code>types</code> é uma lista branca: se você escreve
+<code>"types": ["node"]</code>, só os pacotes globais <code>@types/node</code> entram no programa; os outros
+<code>@types</code> instalados deixam de ser carregados automaticamente. É útil em CI para acelerar, e é
+perigoso quando alguém usa essa lista para “resolver” um erro e acaba escondendo outro.</p>
+<p><code>typeRoots</code> muda <em>onde</em> o compilador procura as pastas de tipos. O padrão é
+<code>node_modules/@types</code>, e mexer nisso só faz sentido em monorepo, quando os tipos ficam num
+<code>types/</code> na raiz. Já <code>lib</code> não tem nada a ver com terceiros: ela escolhe as declarações
+embutidas da linguagem e do navegador — <code>ES2022</code>, <code>DOM</code>,
+<code>DOM.Iterable</code>. Se o seu código usa <code>document</code> e o <code>lib</code> não tem
+<code>DOM</code>, o erro é <code>TS2584</code>, “Cannot find name 'document'”, e nenhum
+<code>@types</code> resolve isso.</p>
+<p>A regra de bolso: <code>lib</code> é o que a plataforma oferece; <code>@types</code> é o que a biblioteca
+oferece; <code>types</code> decide quais desses pacotes globais entram. Um projeto Node com
+<code>"lib": ["ES2022"]</code> e <code>"types": ["node"]</code> é uma configuração comum e correta: sem DOM,
+com os tipos do Node.</p>
+
+<div class="table-wrap">
+<table class="ref">
+<thead><tr><th>Opção</th><th>O que controla</th><th>Sintoma quando está errada</th></tr></thead>
+<tbody>
+<tr><td><code>lib</code></td><td>tipos embutidos da linguagem e do navegador</td><td><code>TS2584</code>: não conhece <code>document</code></td></tr>
+<tr><td><code>types</code></td><td>quais pacotes <code>@types</code> globais entram</td><td><code>TS2688</code>: não achou o tipo pedido</td></tr>
+<tr><td><code>typeRoots</code></td><td>onde procurar as pastas de tipos</td><td>todos os <code>@types</code> “desaparecem”</td></tr>
+<tr><td><code>skipLibCheck</code></td><td>se os <code>.d.ts</code> são conferidos</td><td>erro em arquivo de terceiro, ou erro seu escondido</td></tr>
+</tbody>
+</table>
+</div>
+
+<h2>4. Quando a biblioteca não tem tipos</h2>
+<p>Existe uma biblioteca que a Ana usa para imprimir a etiqueta da balança, e ela nunca teve tipos. O
+compilador avisa com <code>TS7016</code> e sugere duas saídas na própria mensagem: instalar
+<code>@types/etiqueta</code> se existir, ou declarar o módulo. A primeira é a melhor quando existe. A segunda
+é escrever você mesmo um <code>declare module 'etiqueta'</code> com as funções que usa — vira um arquivo
+pequeno, no seu repositório, e você é o dono dele.</p>
+<p>Há uma terceira saída, que é a mais rápida e a mais perigosa: deixar o import cair em <code>any</code>.
+Funciona, compila, e desliga a conferência exatamente na fronteira com o código que você não controla — o
+lugar onde mais precisa de conferência. A Ana adotou uma regra: biblioteca pequena e sem tipos ganha um
+<code>.d.ts</code> escrito à mão com as três ou quatro funções realmente usadas; biblioteca grande e sem
+tipos ganha um <code>unknown</code> na fronteira, com validação do que volta.</p>
+<p>Escrever o <code>.d.ts</code> à mão tem um bônus: ele documenta o que você usa. Se amanhã a biblioteca
+mudar, o arquivo de declaração continua lá com a assinatura antiga e o build quebra na hora certa, em vez de
+quebrar em produção. O guia volta nesse arquivo com detalhe na aula de
+<a href="ambient-modules.html">módulos ambientais</a>.</p>
+
+<div class="table-wrap">
+<table class="ref">
+<thead><tr><th>Situação</th><th>Saída</th><th>Risco</th></tr></thead>
+<tbody>
+<tr><td>existe <code>@types/x</code></td><td>instalar como dependência de desenvolvimento</td><td>versão desatualizada em relação à lib</td></tr>
+<tr><td>não existe, uso pequeno</td><td>escrever <code>declare module 'x'</code></td><td>você assume a manutenção</td></tr>
+<tr><td>não existe, uso grande</td><td>tipar só a fronteira e validar o retorno</td><td>exige código de validação</td></tr>
+<tr><td>existe e está errado</td><td>contornar com um <code>.d.ts</code> de correção</td><td>pode conflitar com o oficial</td></tr>
+<tr><td>nada disso</td><td><code>any</code> com comentário e prazo</td><td>perde a conferência na fronteira</td></tr>
+</tbody>
+</table>
+</div>
+
+<h2>5. skipLibCheck: alívio e armadilha</h2>
+<p><code>skipLibCheck: true</code> manda o compilador não conferir o conteúdo dos arquivos
+<code>.d.ts</code>. Ele continua lendo esses arquivos para saber os tipos, mas não reclama de inconsistências
+dentro deles. O efeito prático é grande: projetos que não compilavam por causa de duas bibliotecas
+incompatíveis entre si passam a compilar, e o tempo de checagem cai. Praticamente todo projeto grande liga
+essa opção.</p>
+<p>A contrapartida é que ela esconde problemas que não são “de terceiros”. O <code>skipLibCheck</code> não
+distingue o seu <code>.d.ts</code> do <code>.d.ts</code> do npm: se você escreveu declarações à mão e elas
+têm erro, o compilador também não vai avisar. Já vi caso de módulo declarado com tipo errado que só apareceu
+em produção, porque o arquivo de declaração estava sendo pulado. A defesa é simples: quando o erro envolver
+um <code>.d.ts</code> seu, desligue a opção por um comando — <code>npx tsc --noEmit
+--skipLibCheck false</code> — e leia o que aparece.</p>
+<p>Vale dizer o que ela não faz: não resolve tipo faltando. Se o <code>@types</code> não está instalado, o
+erro continua sendo <code>TS7016</code>, com ou sem <code>skipLibCheck</code>. As duas opções vivem em
+camadas diferentes: uma decide se o arquivo é lido, a outra, se o conteúdo dele é conferido.</p>
+
+<div class="cenario">
+<p class="cen-titulo">O erro do .d.ts próprio que o skipLibCheck engoliu</p>
+<p>A Ana escreveu <code>types/etiqueta.d.ts</code> declarando <code>imprimir(texto: string): void</code>, mas
+a biblioteca devolvia um número de protocolo que ela ignorou. Com <code>skipLibCheck: true</code>, ninguém
+conferiu o arquivo, e a declaração viveu errada por meses. O conserto foi rodar o compilador uma vez com a
+opção desligada e revisar os três <code>.d.ts</code> escritos à mão.</p>
+</div>
+
+<h2>6. Ler o .d.ts de um pacote alheio</h2>
+<p>Quando o tipo parece errado, a última palavra é o arquivo. Abra
+<code>node_modules/@types/nome/index.d.ts</code> (ou <code>node_modules/nome/dist/index.d.ts</code>) e leia.
+Não é código executável: são assinaturas, interfaces e apelidos de tipo. Em geral, a resposta para “por que
+esse parâmetro não aceita o que eu estou passando?” está a três linhas de distância.</p>
+<p>O que você procura, em ordem: a assinatura da função que está chamando; o tipo do parâmetro que ela
+declara; e, se houver sobrecargas, a lista delas em sequência — o compilador tenta cada uma e reclama com a
+última quando nenhuma serve. Ler <code>readonly</code>, <code>Partial</code> e
+<code>string | undefined</code> nesse arquivo explica metade dos erros que parecem inexplicáveis.</p>
+<p>Vale também saber que o <code>.d.ts</code> é a única coisa que o seu editor vê. Se a documentação diz que
+a função aceita um <code>Date</code> e o arquivo diz <code>string</code>, quem manda é o arquivo — e a
+documentação está errada, ou o arquivo está atrasado. Nos dois casos, o primeiro passo é abrir uma issue no
+repositório responsável, e o segundo é contornar no seu código.</p>
+
+<dl class="anatomy">
+<dt>export interface OpcoesDeFormato {</dt>
+<dd>A forma do objeto de opções. Se você não a exportar no seu código, não importa: aqui ela vem do pacote
+alheio e serve só para você saber o que pode passar.</dd>
+<dt>padrao?: string;</dt>
+<dd>O ponto de interrogação quer dizer opcional: a biblioteca preenche um valor quando você não manda nada.
+Passar <code>undefined</code> é diferente de omitir a chave quando há valor padrão.</dd>
+<dt>readonly locale?: string;</dt>
+<dd>O <code>readonly</code> vem do autor do pacote: você lê, mas não altera. Objeto de configuração que
+chega da biblioteca normalmente é assim, e o compilador recusa a escrita.</dd>
+<dt>data: Date | string</dt>
+<dd>União: a função aceita os dois tipos. Se o seu valor é <code>number</code> (um timestamp, por exemplo),
+a chamada é recusada e é você quem converte.</dd>
+<dt>opcoes?: OpcoesDeFormato</dt>
+<dd>Parâmetro opcional. A chamada com um argumento só é válida, e a biblioteca usa os padrões dela.</dd>
+<dt>export declare function</dt>
+<dd><code>declare</code> quer dizer “isto existe no runtime, confie”. Não há corpo: o código de verdade está
+no <code>.js</code> que veio junto.</dd>
+</dl>
+
+<pre class="term">$ head -n 14 node_modules/@types/formatar-data/index.d.ts
+export interface OpcoesDeFormato {
+    padrao?: string;
+    fuso?: string;
+    readonly locale?: string;
+}
+export declare function formatar(data: Date | string, opcoes?: OpcoesDeFormato): string;
+export declare function agora(iso?: boolean): string;
+export {};
+</pre>
+<p>Três informações úteis em catorze linhas: todas as opções são opcionais (por isso a chamada com um objeto
+vazio funciona), <code>formatar</code> aceita <code>Date</code> ou <code>string</code>, e o retorno é sempre
+<code>string</code>. Se a Ana passar <code>{ fuso: 3 }</code>, o compilador recusa porque <code>fuso</code> é
+<code>string</code> — e agora ela sabe onde olhar quando isso acontecer.</p>
+
+<div class="tryts" data-goal="ok:;;rodou:[info] console">
+  <p class="try-task">A biblioteca de log declara que todas as opções são opcionais, mas a função local exige
+  as duas. Use <code>Partial</code> e valores padrão para aceitar só o que foi passado, imprimindo
+  <code>[info] console</code>.</p>
+<pre class="ts">interface OpcoesDeLogger {
+  nivel: 'debug' | 'info' | 'erro';
+  destino: string;
+}
+
+function criarLogger(opcoes: OpcoesDeLogger): string {
+  return '[' + opcoes.nivel + '] ' + opcoes.destino;
+}
+
+console.log(criarLogger({ nivel: 'info' }));
+</pre>
+<pre class="out">
+diagnósticos
+  TS2345 · linha 10, coluna 25 · Argument of type '{ nivel: "info"; }' is not assignable to parameter of type 'OpcoesDeLogger'. Property 'destino' is missing in type '{ nivel: "info"; }' but required in type 'OpcoesDeLogger'.
+js emitido
+  "use strict";
+  function criarLogger(opcoes) {
+      return '[' + opcoes.nivel + '] ' + opcoes.destino;
+  }
+  console.log(criarLogger({ nivel: 'info' }));
+rodou
+  [info] undefined
+</pre>
+<pre class="solucao">interface OpcoesDeLogger {
+  nivel: 'debug' | 'info' | 'erro';
+  destino: string;
+}
+
+function criarLogger(opcoes: Partial&lt;OpcoesDeLogger&gt;): string {
+  const nivel = opcoes.nivel ?? 'info';
+  const destino = opcoes.destino ?? 'console';
+  return '[' + nivel + '] ' + destino;
+}
+
+console.log(criarLogger({ nivel: 'info' }));
+</pre>
+</div>
+
+<h2>7. @types/node e a versão do Node</h2>
+<p>Os tipos do Node merecem uma seção só deles porque o descompasso é silencioso. <code>@types/node</code> é
+um pacote grande, com uma versão para cada versão do Node, e ele declara <code>process</code>,
+<code>Buffer</code>, <code>fs</code>, <code>path</code> e tudo o mais. Se a Ana instala
+<code>@types/node@22</code> num servidor que roda Node 18, o código compila usando funções que o runtime dela
+não tem, e a falha aparece na madrugada, em produção.</p>
+<p>A regra prática: a versão principal do <code>@types/node</code> deve seguir a versão principal do Node que
+você realmente executa. Deixe isso escrito no <code>engines</code> do <code>package.json</code> e no CI. Em
+projetos com vários pacotes, use a mesma versão em todos — duas cópias de <code>@types/node</code> no mesmo
+programa é uma das causas de erro de tipo indecifrável, aquela em que o compilador diz que
+<code>Buffer</code> não é assignable a <code>Buffer</code>.</p>
+<p>E lembre que os tipos não mudam o runtime. Anotar não faz o Node ter uma função nova. O
+<code>@types/node</code> é um mapa; se o mapa for de uma cidade que não é a sua, ele atrapalha mais do que
+ajuda.</p>
+
+<h2>8. Duas cópias, dois mundos</h2>
+<p>O erro “<em>Type 'X' is not assignable to type 'X'</em>” parece piada, mas tem explicação: existem duas
+declarações diferentes do mesmo tipo no programa, vindas de dois caminhos diferentes no
+<code>node_modules</code>. O TypeScript compara por identidade de declaração, não por nome; dois
+<code>Pedido</code> de arquivos distintos são tipos distintos, mesmo com os mesmos campos. A causa usual é uma
+dependência que instala <code>@types/express@5</code> enquanto o projeto usa <code>@types/express@4</code>.</p>
+<p>O diagnóstico é mecânico: <code>npm ls @types/express</code> mostra a árvore e revela a duplicata. O
+conserto no npm é o campo <code>overrides</code>, que força uma versão única em toda a árvore; no yarn, o
+campo equivalente é <code>resolutions</code>; no pnpm, <code>overrides</code> também. Depois de mexer nisso,
+apague o <code>node_modules</code> e o arquivo de lock e instale de novo — resolver o conflito só no
+<code>package.json</code> sem reinstalar não muda nada em disco.</p>
+<p>Uma variante do mesmo problema aparece em monorepo, quando cada pacote declara o próprio
+<code>@types</code> e o <code>tsc</code> acaba lendo os dois. A solução é a mesma: uma versão só, no topo da
+árvore, e <code>types</code> no <code>tsconfig</code> de cada pacote para deixar explícito o que entra.</p>
+
+<div class="cenario">
+<p class="cen-titulo">A dependência que trouxe o @types junto</p>
+<p>A biblioteca de PDF da Ana dependia de <code>@types/express@5</code> internamente, e o projeto dela usava a
+4. O build passou a falhar com “Type 'Request' is not assignable to type 'Request'”. O
+<code>npm ls</code> mostrou as duas cópias; o <code>overrides</code> fixou a 4 em toda a árvore; e o
+comentário no <code>package.json</code> explicou para a próxima pessoa por que aquela linha existe.</p>
+</div>
+
+<h2>9. O any que vem de fora</h2>
+<p>Toda chamada a código sem tipos devolve <code>any</code>: <code>JSON.parse</code>, uma biblioteca sem
+declaração, o retorno de <code>require</code> em arquivo antigo. O <code>any</code> não é um tipo entre
+outros; é a ausência de conferência. Ele contamina: a variável recebe <code>any</code>, o campo dela é
+<code>any</code>, o resultado da conta é <code>any</code>, e assim por diante até o fim do arquivo.</p>
+<p>A defesa é trocar <code>any</code> por <code>unknown</code> na fronteira. <code>unknown</code> aceita
+qualquer valor, mas não deixa você usar nada antes de estreitar o tipo. O compilador passa a exigir uma
+verificação — <code>typeof</code>, <code>Array.isArray</code>, uma checagem de campo — e é exatamente essa
+verificação que transforma um dado suspeito em um dado confiável. O custo é escrever a checagem; o ganho é
+que ela é obrigatória, não opcional.</p>
+<p>Não é preciso fazer isso em todo lugar de uma vez. Comece pelas fronteiras de verdade: resposta de rede,
+leitura de arquivo, <code>localStorage</code>, retorno de biblioteca sem tipos. São poucos pontos e é por onde
+o erro entra no programa.</p>
+
+<div class="cenario">
+<p class="cen-titulo">O any que atravessou o relatório inteiro</p>
+<p>Uma função sem tipos devolvia o resultado da consulta do banco. O <code>any</code> atravessou quatro
+funções até chegar ao relatório, sem um único aviso. Quando a coluna mudou de nome, o relatório passou a
+somar <code>undefined</code> e a loja fechou o mês com número errado. Trocar o retorno por
+<code>unknown</code> faria o compilador apontar as quatro funções no mesmo minuto.</p>
+</div>
+
+<h2>10. Lendo os erros de tipos de terceiros</h2>
+<p><code>TS7016</code> é “este módulo não tem declaração e virou <code>any</code>”: instale o
+<code>@types</code> ou declare o módulo. <code>TS2688</code> é “não achei o arquivo de tipos que você pediu
+em <code>types</code>”: o pacote citado não está instalado, ou o nome está errado. <code>TS2307</code> é “não
+achei o módulo”: caminho errado, pacote fora do <code>package.json</code> ou <code>moduleResolution</code>
+incompatível. Três códigos, três causas distintas, e a mensagem em inglês diz qual é qual.</p>
+<p>A leitura útil é sempre a mesma: qual módulo, qual caminho o compilador tentou, e o que existe no disco.
+O <code>tsc --traceResolution</code> mostra cada tentativa, arquivo por arquivo — é verboso, mas resolve em um
+minuto o caso em que “o pacote está instalado e mesmo assim não acha”.</p>
+<p>Vale lembrar que tipos de terceiros são código de outra pessoa: quando o erro estiver dentro do
+<code>.d.ts</code> do pacote e não no seu código, o caminho é atualizar a dependência, abrir uma issue, ou
+isolar o problema num <code>.d.ts</code> seu com um comentário explicando. O que não vale é espalhar
+<code>as any</code> pelo seu projeto para compensar um arquivo alheio desatualizado.</p>
+
+<pre class="term">$ npx tsc --noEmit
+src/cupom.ts:3:22 - error TS7016: Could not find a declaration file for module 'etiqueta'.
+  '/home/ana/loja/node_modules/etiqueta/index.js' implicitly has an 'any' type.
+  Try `npm i --save-dev @types/etiqueta` if it exists or add a new declaration (.d.ts)
+  file containing `declare module 'etiqueta';`
+
+Found 1 error in the same file.
+</pre>
+
+<div class="tryts" data-goal="erro:TS18046">
+  <p class="try-task">A função devolve <code>any</code> e o erro passa batido: <code>dados.preco</code> é
+  texto e a conta imprime <code>NaN</code>. Troque o retorno para <code>unknown</code> e veja o compilador
+  exigir uma verificação antes do uso.</p>
+<pre class="ts">function lerDaApi(): any {
+  return { preco: '12,90' };
+}
+
+const dados = lerDaApi();
+const total: number = dados.preco * 2;
+
+console.log(total);
+</pre>
+<pre class="out">
+diagnósticos
+  nenhum — compila sem erro
+js emitido
+  "use strict";
+  function lerDaApi() {
+      return { preco: '12,90' };
+  }
+  const dados = lerDaApi();
+  const total = dados.preco * 2;
+  console.log(total);
+rodou
+  null
+</pre>
+<pre class="solucao">function lerDaApi(): unknown {
+  return { preco: '12,90' };
+}
+
+const dados = lerDaApi();
+const total: number = dados.preco * 2;
+
+console.log(total);
+</pre>
+</div>
+
+<div class="tryts" data-goal="ok:;;rodou:32.9">
+  <p class="try-task">A biblioteca de consulta declara um resultado em união: ou deu certo e tem
+  <code>dados</code>, ou deu errado e tem <code>erro</code>. Trate o caso de falha antes de ler
+  <code>dados.preco</code>.</p>
+<pre class="ts">type Resposta =
+  | { ok: true; dados: { preco: number } }
+  | { ok: false; erro: string };
+
+function preco(resposta: Resposta): number {
+  return resposta.dados.preco;
+}
+
+console.log(preco({ ok: true, dados: { preco: 32.9 } }));
+</pre>
+<pre class="out">
+diagnósticos
+  TS2339 · linha 6, coluna 19 · Property 'dados' does not exist on type 'Resposta'. Property 'dados' does not exist on type '{ ok: false; erro: string; }'.
+js emitido
+  "use strict";
+  function preco(resposta) {
+      return resposta.dados.preco;
+  }
+  console.log(preco({ ok: true, dados: { preco: 32.9 } }));
+rodou
+  32.9
+</pre>
+<pre class="solucao">type Resposta =
+  | { ok: true; dados: { preco: number } }
+  | { ok: false; erro: string };
+
+function preco(resposta: Resposta): number {
+  if (!resposta.ok) {
+    throw new Error(resposta.erro);
+  }
+  return resposta.dados.preco;
+}
+
+console.log(preco({ ok: true, dados: { preco: 32.9 } }));
+</pre>
+</div>
+
+<div class="exercise">
+<p class="ex-titulo">Instalando e configurando os tipos</p>
+<div class="ex-code">// 1. os tipos do Express, como dependência de desenvolvimento
+npm i -D <input data-answer="@types/express">
+
+// 2. no tsconfig, deixar entrar só os tipos globais do Node
+"types": ["<input data-answer="node">"]
+
+// 3. parar de conferir o conteúdo dos .d.ts (e ganhar tempo no build)
+"skipLibCheck": <input data-answer="true">
+
+// 4. quando não existe @types, o comentário que cria o módulo vazio
+<input data-answer="declare module 'etiqueta';"></div>
+<p class="ex-dica">Dica: o pacote de tipos tem o prefixo <code>@types/</code>; a lista <code>types</code>
+leva o nome do pacote <em>sem</em> esse prefixo; e o módulo declarado à mão precisa do ponto e vírgula no
+fim.</p>
+</div>
+
+<div class="mc" data-answer="2"><p class="mc-q">1. Onde ficam os tipos de uma biblioteca que não os traz
+dentro do próprio pacote?</p>
+<label><input type="radio" name="q1"> dentro de <code>assets/tipos</code>, gerados pelo <code>tsc</code></label>
+<label><input type="radio" name="q1"> no pacote <code>@types/nome</code>, mantido no DefinitelyTyped</label>
+<label><input type="radio" name="q1"> no arquivo <code>tsconfig.json</code> do seu projeto</label>
+</div>
+<div class="mc" data-answer="3"><p class="mc-q">2. O que <code>skipLibCheck: true</code> faz?</p>
+<label><input type="radio" name="q2"> pula a instalação dos pacotes <code>@types</code></label>
+<label><input type="radio" name="q2"> transforma os <code>.d.ts</code> em <code>any</code></label>
+<label><input type="radio" name="q2"> deixa de conferir o conteúdo dos arquivos <code>.d.ts</code></label>
+</div>
+<div class="mc" data-answer="1"><p class="mc-q">3. Uma função de biblioteca sem tipos devolve <code>any</code>.
+Qual é a atitude mais segura?</p>
+<label><input type="radio" name="q3"> trocar por <code>unknown</code> na fronteira e validar antes de usar</label>
+<label><input type="radio" name="q3"> manter <code>any</code>, que aceita qualquer valor</label>
+<label><input type="radio" name="q3"> escrever <code>as Produto</code> na chamada</label>
+</div>
+
+<h2>Resumo</h2>
+<p>Os tipos de uma biblioteca chegam por dois caminhos: dentro do próprio pacote, anunciados no campo
+<code>types</code> do <code>package.json</code>, ou num pacote <code>@types/nome</code> mantido pela
+comunidade. Instale-os como dependência de desenvolvimento e na versão principal da biblioteca — o
+<code>@types/node</code>, em especial, deve seguir a versão do Node que você executa. No
+<code>tsconfig</code>, <code>lib</code> é a plataforma, <code>types</code> é a lista branca de pacotes
+globais e <code>typeRoots</code> é onde procurar; <code>skipLibCheck</code> pula a conferência dos
+<code>.d.ts</code> e alivia o build, mas esconde também os seus. Quando a biblioteca não tem tipos, escreva
+o <code>.d.ts</code> das funções que usa ou envolva o retorno em <code>unknown</code> e valide — nunca deixe
+<code>any</code> atravessar a fronteira. E quando o tipo parecer errado, abra o arquivo: a resposta está
+lá.</p>
+
+<div class="pager"></div>
+</div>
+</main>
+</div>
+
+<script src="assets/site.js"></script>
+</body>
+</html>

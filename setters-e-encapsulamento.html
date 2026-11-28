@@ -1,0 +1,558 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Setters e encapsulamento | Guia TypeScript</title>
+<meta name="description" content="Setters e encapsulamento no TypeScript: validar na escrita, o setter recursivo, get e set com tipos diferentes, private contra #, readonly e Object.freeze na prática.">
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="assets/style.css">
+<script>(function(){try{var t=localStorage.getItem("tema");if(t)document.documentElement.setAttribute("data-theme",t);}catch(e){}})();</script>
+</head>
+<body>
+<div class="layout">
+<nav class="sidebar" id="sidebar" aria-label="Tópicos"></nav>
+<main class="main">
+<div class="content">
+<div class="pager"></div>
+
+<h1>Setters e <span class="hl">encapsulamento</span></h1>
+<p class="intro">O primeiro preço negativo da loja da Ana entrou por uma tela de cadastro. O operador digitou
+<code>-45</code> em vez de <code>45</code>, o produto foi salvo, e o desconto saiu maior que o total. Ninguém
+validou nada: a classe tinha um campo público, e campo público aceita o que vier. Encapsular é fechar essa
+porta — deixar o dado guardado longe de quem escreve e oferecer um <code>set</code> que confere antes de
+aceitar. Nesta aula você vê o setter, o erro clássico da recursão, get e set com tipos diferentes,
+<code>private</code> contra <code>#</code> e por que só o segundo é encapsulamento de verdade em tempo de
+execução.</p>
+
+<div class="note">
+<strong>Você vai aprender</strong>
+<ul>
+  <li>O que é um setter, como escrever e por que ele existe.</li>
+  <li>O erro que estoura a pilha: <code>this.preco = v</code> dentro do próprio setter.</li>
+  <li>Como validar na escrita e onde ficam as regras de negócio da loja.</li>
+  <li>Getter e setter com tipos diferentes: receber texto, devolver número.</li>
+  <li><code>private</code> contra <code>#</code>: quando cada um protege de verdade.</li>
+  <li>O que significam <code>TS18013</code>, <code>TS2341</code>, <code>TS2540</code> e <code>TS1095</code>.</li>
+</ul>
+</div>
+
+<h2>1. O preço que entrou negativo</h2>
+<p>Toda regra escrita só em comentário vira bug. A regra da loja era simples: preço maior que zero. Estava
+no comentário do campo, e o comentário não roda. O campo aceitava <code>-45</code>, o total aceitava,
+o desconto aceitava, e o prejuízo só aparecia no fechamento do caixa — três dias depois, sem rastro de quem
+digitou.</p>
+<p>Encapsulamento, na prática, é isto: o dado fica guardado em um lugar que ninguém alcança diretamente, e a
+única forma de escrever é uma função sua que confere. Em TypeScript, essa função tem nome: <code>set</code>.
+Você escreve <code>set preco(valor: number) { … }</code> e quem usa continua escrevendo
+<code>produto.preco = 4.5</code>, como se fosse campo. A sintaxe não muda para quem consome; a regra passa a
+existir para quem escreve.</p>
+<p>Há um ganho secundário que aparece depois: o dia em que a regra mudar — “preço com duas casas”, “preço não
+pode ser menor que o custo”, “preço precisa passar por aprovação” —, você muda o setter e todos os pontos de
+escrita passam a obedecer. Sem setter, cada ponto de escrita é um lugar para esquecer.</p>
+
+<p>Vale reparar no que “fechar a porta” significa aqui. O campo guardado deixa de ser público e passa a ser
+interno; a propriedade pública vira um par de acessores. Quem escreve continua com a mesma sintaxe, quem lê
+também — o que muda é que existe um ponto único onde a regra mora. É por isso que encapsulamento aparece tanto
+em código de dinheiro: quando o valor tem regra, ele precisa de dono.</p>
+
+<h2>2. <code>set</code> é uma função na forma de atribuição</h2>
+<p>A sintaxe é <code>set preco(valor: number) { … }</code>, dentro da classe, sem tipo de retorno. A chamada é
+uma atribuição: <code>produto.preco = 4.5</code>. O valor da direita chega no parâmetro; o corpo decide se
+guarda, como guarda e o que fazer com o valor estranho. Setter não devolve nada — se você escrever
+<code>: number</code> depois dos parênteses, o compilador responde <code>TS1095</code>: “um acessor
+<code>set</code> não pode ter anotação de tipo de retorno”.</p>
+<p>Setter não recebe mais de um parâmetro além do valor. Se precisar de contexto — quem está alterando, por
+que motivo —, use um método com nome de ação, como <code>reajustarPreco(valor, motivo)</code>. O setter é
+para a escrita simples e para a validação; operações com etapas viram método.</p>
+<p>Um setter sem getter é possível e é raro: a propriedade fica “só de escrita”, e ler devolve
+<code>undefined</code> em execução, sem erro de compilação. Em código de loja, isso costuma ser acidente: quem
+escreveu queria o par completo e esqueceu o <code>get</code>. Já o contrário — getter sem setter — é a
+propriedade somente leitura que a aula de getters mostrou.</p>
+
+<p>Outra diferença em relação a método: setter não pode ser assíncrono nem devolver promessa. Atribuição é
+síncrona por definição, e o JavaScript não espera. Se a validação precisa consultar servidor — conferir se o
+preço está dentro da faixa aprovada naquele dia —, o caminho é um método <code>async</code> que valida e depois
+atribui, ou um setter que só confere o que está em memória. Tentar esconder uma chamada de rede dentro de um
+setter é a receita do bug intermitente.</p>
+
+<dl class="anatomy">
+<dt>set preco(valor: number)</dt>
+<dd>Declaração do acessor de escrita. Sem tipo de retorno. Chama-se por atribuição:
+<code>produto.preco = 4.5</code>.</dd>
+<dt>this._preco = valor</dt>
+<dd>O corpo normal: valida e guarda no campo interno. O sublinhado é convenção para “isto é o
+armazenamento”.</dd>
+<dt>throw new Error('preço inválido')</dt>
+<dd>A recusa explícita. Quem atribuiu recebe a exceção com a mensagem, e o objeto continua no estado
+anterior.</dd>
+<dt>set preco(v: string | number)</dt>
+<dd>Setter que aceita mais do que o getter devolve. Serve para converter texto de formulário em número sem
+sujar o resto do código.</dd>
+<dt>#custo</dt>
+<dd>Campo privado de verdade, do JavaScript. Inacessível fora da classe em compilação e em execução —
+<code>TS18013</code> e erro de sintaxe.</dd>
+<dt>private custo</dt>
+<dd>Campo privado só para o compilador. Some no JavaScript emitido e continua acessível para quem tiver o
+objeto na mão.</dd>
+</dl>
+
+<h2>3. O setter que chama a si mesmo</h2>
+<p>Este é o erro de digitação mais caro da aula. Você escreve o setter e, no corpo, atribui ao nome errado:
+<code>this.preco = valor</code> em vez de <code>this._preco = valor</code>. Compila sem uma reclamação, porque
+o tipo bate. Na primeira atribuição, o programa estoura a pilha: o setter chama a si mesmo até o limite do
+motor, e o erro que aparece é “Maximum call stack size exceeded”, sem mencionar o setter.</p>
+<p>O motivo é simples quando você aceita que setter é açúcar: <code>this.preco = valor</code> não é atribuição
+de campo, é chamada do setter. O campo guardado tem outro nome — <code>_preco</code>, <code>#preco</code>,
+<code>valorInterno</code>, tanto faz — e é ele que o corpo deve escrever. A convenção do sublinhado existe
+exatamente para isso: o nome público e o nome guardado não podem ser iguais.</p>
+<p>Um detalhe do compilador: com getter recursivo, o TypeScript até avisa antes com <code>TS7023</code>, “não
+tem tipo de retorno implícito porque é referenciado direto ou indiretamente na própria expressão”. Com setter
+recursivo, não há inferência de retorno e não há aviso. O erro chega em execução, e em execução ele chega
+violento.</p>
+
+<div class="tryts" data-goal="rodou:preço 4.5">
+  <p class="try-task">O setter atribui ao próprio nome público e entra em recursão até estourar a pilha.
+  Corrija a atribuição para o campo interno <code>_preco</code>, até o painel imprimir
+  <code>preço 4.5</code>.</p>
+<pre class="ts">class Produto {
+  private _preco = 0;
+
+  get preco(): number {
+    return this._preco;
+  }
+
+  set preco(valor: number) {
+    this.preco = valor;
+  }
+}
+
+const p = new Produto();
+p.preco = 4.5;
+console.log('preço', p.preco);
+</pre>
+<pre class="out">
+diagnósticos
+  nenhum — compila sem erro
+js emitido
+  "use strict";
+  class Produto {
+      _preco = 0;
+      get preco() {
+          return this._preco;
+      }
+      set preco(valor) {
+          this.preco = valor;
+      }
+  }
+  const p = new Produto();
+  p.preco = 4.5;
+  console.log('preço', p.preco);
+rodou
+  ⨯ Maximum call stack size exceeded
+</pre>
+<pre class="solucao">class Produto {
+  private _preco = 0;
+
+  get preco(): number {
+    return this._preco;
+  }
+
+  set preco(valor: number) {
+    this._preco = valor;
+  }
+}
+
+const p = new Produto();
+p.preco = 4.5;
+console.log('preço', p.preco);
+</pre>
+</div>
+
+<div class="cenario">
+<p class="cen-titulo">O setter recursivo só apareceu em produção</p>
+<p>O teste unitário passava porque ninguém atribuía preço depois de criar o produto. Na primeira venda com
+desconto, o código chamou <code>produto.preco = 39.9</code> e o processo do servidor estourou a pilha. O log
+mostrou “Maximum call stack size exceeded” e mais nada. A correção levou dois minutos; descobrir que a causa
+era uma letra no nome do campo levou duas horas.</p>
+</div>
+
+<h2>4. Validar na escrita: as regras da loja</h2>
+<p>Com o setter no lugar, a regra sai do comentário e vira código. Preço precisa ser finito, maior que zero e
+menor que o teto que a loja define. Nome precisa ter pelo menos duas letras depois do <code>trim()</code>.
+Estoque não pode ser negativo. Cada uma dessas checagens fica em um setter, e a partir dali não existe caminho
+para gravar um valor inválido — nem pelo construtor, se ele também passar pelo setter.</p>
+<p>A escolha de como recusar é a mesma da aula de getters, com uma diferença de momento: recusar na escrita
+impede que o dado ruim entre. Isso é melhor do que recusar na leitura, porque o valor inválido nunca circula.
+Lançar <code>Error</code> é a forma mais direta e a mais fácil de testar; devolver <code>boolean</code> exige
+que todo chamador confira o retorno, e quase nenhum confere.</p>
+<p>Há um caso em que não se lança exceção: correção silenciosa de formatação. Aparar espaços de um nome,
+arredondar centavos, tirar acento de busca — nada disso é erro, é normalização, e o setter pode fazer sem
+avisar. O critério é: se o valor precisa de conserto, conserte; se o valor é inválido, recuse. Misturar os dois
+produz aquele sistema que aceita qualquer coisa e devolve algo diferente do que você mandou.</p>
+
+<p>Um detalhe que salva tempo: se o construtor guarda direto no campo interno, ele fura a validação. O
+construtor de <code>Produto</code> precisa escrever pelo setter — <code>this.preco = preco</code> — ou repetir
+a checagem. Escrever <code>this._preco = preco</code> no construtor é o atalho que deixa passar exatamente o
+caso que a loja queria proibir: o produto criado já errado. Regra prática do time: campo interno só aparece em
+dois lugares, no getter e no setter.</p>
+
+<div class="table-wrap">
+<table class="ref">
+<thead><tr><th>Na escrita inválida</th><th>Quando usar</th><th>Efeito</th></tr></thead>
+<tbody>
+<tr><td><code>throw new Error(…)</code></td><td>regra de negócio violada</td><td>valor não entra, erro claro</td></tr>
+<tr><td>ignorar e manter o valor antigo</td><td>tela com histórico de edição</td><td>usuário não vê o motivo</td></tr>
+<tr><td>corrigir (<code>trim</code>, arredondar)</td><td>formatação, não regra</td><td>valor guardado difere do enviado</td></tr>
+<tr><td>gravar e sinalizar depois</td><td>importação em lote</td><td>dado ruim circula</td></tr>
+<tr><td>validar no formulário e no setter</td><td>regra crítica</td><td>duas barreiras, ideal</td></tr>
+</tbody>
+</table>
+</div>
+
+<h2>5. Getter e setter com tipos diferentes</h2>
+<p>Desde a versão 4.3, o TypeScript permite que o getter e o setter de uma mesma propriedade tenham tipos
+diferentes. Parece exótico e é uma das melhores ferramentas para formulário: o setter aceita
+<code>string | number</code>, converte e valida; o getter devolve <code>number</code>, e todo o resto do código
+trabalha com número sem se preocupar com texto.</p>
+<p>O compilador usa o tipo do setter para a escrita e o do getter para a leitura. Isso significa que
+<code>p.preco = '4.50'</code> compila e <code>p.preco.toFixed(2)</code> também, com tipos coerentes em cada
+lado. Quem consome ganha conveniência; o objeto continua guardando número. É a única forma de aceitar texto de
+input sem espalhar <code>Number(...)</code> por dez lugares.</p>
+<p>Cuidado com a tentação de exagerar. Tipos muito diferentes — setter aceitando <code>any</code> — devolvem o
+problema para dentro do setter, e a validação vira uma bola de funções. O caso saudável é
+<code>string | number</code>: duas formas reais de expressar o mesmo dado, com uma conversão honesta no meio.</p>
+
+<p>Um exemplo concreto de formulário ajuda. O campo de preço manda texto; o setter recebe
+<code>'4,50'</code>, troca a vírgula por ponto, converte e valida. Se o campo vier vazio, o texto é
+<code>''</code> e <code>Number('')</code> devolve <code>0</code> — que passaria por uma checagem ingênua de
+“é número”. Por isso a validação precisa ser <code>Number.isFinite(n) &amp;&amp; n &gt; 0</code>, e não
+<code>!isNaN(n)</code>: <code>isNaN('')</code> é <code>false</code>, e o preço zero entra pela porta da
+frente. Vale testar os três casos no mesmo setter: texto válido, texto vazio e número fora da faixa.</p>
+
+<div class="tryts" data-goal="ok:;;rodou:R$ 5.00">
+  <p class="try-task">O setter só aceita texto e a chamada passa número, então o compilador recusa com
+  <code>TS2322</code>. Faça o setter aceitar <code>string | number</code>, convertendo o texto com
+  <code>Number</code>: o painel tem de compilar e imprimir <code>R$ 5.00</code>.</p>
+<pre class="ts">class Produto {
+  private _preco = 4.5;
+
+  get preco(): number {
+    return this._preco;
+  }
+
+  set preco(valor: string) {
+    this._preco = Number(valor);
+  }
+}
+
+const p = new Produto();
+p.preco = 5;
+console.log('R$', p.preco.toFixed(2));
+</pre>
+<pre class="out">
+diagnósticos
+  TS2322 · linha 14, coluna 1 · Type 'number' is not assignable to type 'string'.
+js emitido
+  "use strict";
+  class Produto {
+      _preco = 4.5;
+      get preco() {
+          return this._preco;
+      }
+      set preco(valor) {
+          this._preco = Number(valor);
+      }
+  }
+  const p = new Produto();
+  p.preco = 5;
+  console.log('R$', p.preco.toFixed(2));
+rodou
+  R$ 5.00
+</pre>
+<pre class="solucao">class Produto {
+  private _preco = 4.5;
+
+  get preco(): number {
+    return this._preco;
+  }
+
+  set preco(valor: string | number) {
+    this._preco = Number(valor);
+  }
+}
+
+const p = new Produto();
+p.preco = 5;
+console.log('R$', p.preco.toFixed(2));
+</pre>
+</div>
+
+<h2>6. <code>private</code> não é privado; <code>#</code> é</h2>
+<p>Aqui está a diferença que separa encapsulamento de teatro. <code>private</code> é uma instrução ao
+compilador: ele reclama se alguém de fora acessar (<code>TS2341</code>), mas no JavaScript emitido o campo é uma
+propriedade comum, enumerável, alterável por qualquer código que não passe pelo compilador.
+<code>#</code> é sintaxe do JavaScript: o campo existe de verdade, trancado, e quem tentar de fora recebe
+<code>TS18013</code> na compilação e um erro de sintaxe na execução.</p>
+<p>Na prática, a diferença aparece em três lugares. Primeiro, em <code>JSON.stringify</code>: campo
+<code>private</code> vai para o JSON, campo <code>#</code> não. Segundo, em bibliotecas que copiam objetos com
+<code>Object.assign</code> ou spread: o <code>#</code> fica de fora, o <code>private</code> vaza. Terceiro, em
+código que recebe <code>as any</code>: a checagem some e o <code>private</code> é escrito sem aviso, enquanto o
+<code>#</code> continua protegido pelo motor.</p>
+<p>O custo do <code>#</code> é a interoperabilidade: <code>#</code> não participa de herança entre classes
+diferentes (cada classe tem o seu), não é acessível em subclasse e não aparece em inspeção simples. Para
+classes de domínio, com regra de negócio dentro, é a escolha certa. Para objeto que é só transporte de dados,
+campo comum e <code>readonly</code> resolvem melhor.</p>
+
+<div class="tryts" data-goal="erro:TS18013">
+  <p class="try-task">A classe guarda o custo em um campo <code>#custo</code>, e o código de fora só lê o
+  preço pelo método. Acrescente no fim <code>console.log(p.#custo)</code> e confira no painel o
+  <code>TS18013</code> dizendo que o identificador privado não é acessível fora da classe.</p>
+<pre class="ts">class Produto {
+  #custo = 2;
+
+  preco(): number {
+    return this.#custo * 2;
+  }
+}
+
+const p = new Produto();
+console.log(p.preco());
+</pre>
+<pre class="out">
+diagnósticos
+  nenhum — compila sem erro
+js emitido
+  "use strict";
+  class Produto {
+      #custo = 2;
+      preco() {
+          return this.#custo * 2;
+      }
+  }
+  const p = new Produto();
+  console.log(p.preco());
+rodou
+  4
+</pre>
+<pre class="solucao">class Produto {
+  #custo = 2;
+
+  preco(): number {
+    return this.#custo * 2;
+  }
+}
+
+const p = new Produto();
+console.log(p.preco());
+console.log(p.#custo);
+</pre>
+</div>
+
+<div class="table-wrap">
+<table class="ref">
+<thead><tr><th>Aspecto</th><th><code>public</code></th><th><code>private</code></th><th><code>#campo</code></th></tr></thead>
+<tbody>
+<tr><td>acesso de fora, em compilação</td><td>sim</td><td>não (<code>TS2341</code>)</td><td>não (<code>TS18013</code>)</td></tr>
+<tr><td>acesso de fora, em execução</td><td>sim</td><td>sim</td><td>não</td></tr>
+<tr><td>aparece no <code>JSON.stringify</code></td><td>sim</td><td>sim</td><td>não</td></tr>
+<tr><td>visível na classe filha</td><td>sim</td><td>não</td><td>não</td></tr>
+<tr><td>sobrevive a <code>as any</code></td><td>—</td><td>não</td><td>sim</td></tr>
+<tr><td>custo em execução</td><td>zero</td><td>zero</td><td>pequeno, mas real</td></tr>
+</tbody>
+</table>
+</div>
+
+<div class="cenario">
+<p class="cen-titulo">O custo interno vazou no JSON da API</p>
+<p>A rota de catálogo devolvia o produto direto com <code>JSON.stringify</code>, e o campo
+<code>private custo</code> ia junto — margem de lucro exposta no navegador. O conserto foi trocar o campo para
+<code>#custo</code>: serialização de campo privado de verdade não acontece. O time ainda criou um método
+<code>paraJSON()</code> que monta a resposta campo por campo, porque depender de privacidade para decidir o
+que sai na API é frágil.</p>
+</div>
+
+<h2>7. Setter que normaliza</h2>
+<p>Normalizar é diferente de validar, e o setter é o lugar certo para as duas coisas. Nome de cliente chega
+com espaço sobrando, e-mail com maiúscula, preço com três casas decimais. Guardar como chegou obriga todo mundo
+a lembrar de limpar antes de comparar; limpar no setter garante que o objeto guarda a forma canônica.</p>
+<p>A regra de ouro é documentar. Se o setter altera o valor, quem escreveu <code>c.nome = ' Ana '</code> e
+depois leu <code>'Ana'</code> precisa saber que isso é intencional. Um comentário de uma linha em cima do
+setter resolve, e o guia recomenda comentar todo setter que transforma — validação a gente espera, transformação
+silenciosa não.</p>
+<p>Normalização também é onde o dinheiro costuma quebrar. Preço em ponto flutuante acumula erro de arredondamento,
+e o conserto de verdade é guardar centavos em inteiro. O setter é o lugar de fazer essa conversão uma vez:
+recebe reais, multiplica por 100, arredonda e guarda. O getter divide de volta. Quem lê o código entende que o
+armazenamento é em centavos, e ninguém espalha <code>Math.round</code> pelo projeto.</p>
+
+<div class="cenario">
+<p class="cen-titulo">O nome do cliente vinha com espaço e quebrava a busca</p>
+<p>A busca por cliente comparava o texto digitado com o nome guardado. Metade dos cadastros tinha espaço no
+fim, porque o formulário mandava o valor cru. O conserto foi de quatro linhas no setter:
+<code>this._nome = valor.trim()</code>, mais uma checagem de vazio. Nenhuma tela mudou, nenhum chamador mudou, e
+a busca passou a encontrar todo mundo. É o tipo de ganho que só o encapsulamento entrega.</p>
+</div>
+
+<p>Uma pergunta que sempre aparece: encapsular campo que não tem regra nenhuma vale a pena? Na maioria
+das vezes, não. Um <code>set</code> que só faz <code>this._x = v</code> é cerimônia: crie o campo
+<code>readonly</code> e pronto. Encapsular faz sentido quando existe algo a conferir, a converter ou a
+proteger. O resto é código que parece profissional e só atrapalha a leitura.</p>
+
+<h2>8. <code>readonly</code>, <code>Object.freeze</code> e o limite da proteção</h2>
+<p><code>readonly</code> é a forma mais barata de encapsular: o campo pode ser público, mas só o construtor
+escreve. Se um setter tentar atribuir a um campo <code>readonly</code>, o compilador responde
+<code>TS2540</code>, “não é possível atribuir porque é uma propriedade somente leitura”. Para dado que nasce
+junto com o objeto — identificador, data de criação —, <code>readonly</code> basta e não custa nada.</p>
+<p><code>Object.freeze</code> congela em execução: depois da chamada, nenhuma propriedade pode ser
+adicionada, removida ou alterada. É a única proteção que sobrevive a <code>as any</code>, e combina com
+configuração: um objeto de taxas que ninguém deve mexer no meio do expediente. O preço é que o congelamento é
+raso — objetos aninhados continuam mutáveis — e que qualquer tentativa de escrita falha em silêncio no modo
+não estrito.</p>
+<p>Nenhuma das duas substitui validação. <code>readonly</code> impede reescrita, não impede valor inválido;
+<code>Object.freeze</code> impede alteração, não impede valor inválido. Quem garante que o preço é positivo é o
+setter ou a validação no construtor. A ordem certa é sempre validar primeiro, proteger depois.</p>
+
+<pre class="term">$ npx tsc --noEmit
+
+main.ts:8:15 - error TS18013: Property '#custo' is not accessible outside class
+'Produto' because it has a private identifier.
+
+8 console.log(p.#custo);
+                ~~~~~~
+
+Found 1 error in main.ts
+</pre>
+<p>Compare com a mensagem do <code>private</code>, que é mais curta: “a propriedade <code>custo</code> é
+privada e só acessível dentro da classe <code>Produto</code>”. As duas dizem a mesma coisa em compilação; a
+diferença é que a do <code>#</code> continua valendo quando o arquivo vira JavaScript.</p>
+
+<p>Para coleção, a proteção tem outro nome. <code>readonly itens: number[]</code> impede trocar o array,
+mas não impede <code>itens.push(1)</code>: o conteúdo continua mutável. O tipo que fecha isso é
+<code>ReadonlyArray&lt;number&gt;</code> ou <code>readonly number[]</code>, que remove <code>push</code>,
+<code>pop</code> e <code>sort</code> da interface. No dia a dia, a combinação que funciona é
+<code>private readonly itens: number[]</code> com um método <code>adicionar()</code> que valida antes de
+empilhar — o array fica interno, e a regra de “só entra item com preço” tem onde morar.</p>
+
+<h2>9. O que vira no JavaScript</h2>
+<p>No arquivo emitido, o setter continua setter: <code>set preco(valor) { … }</code>, com as anotações
+apagadas. O <code>private</code> desaparece por completo — o campo vira propriedade comum, com o mesmo nome,
+sem nenhum sinal de que era privado. O <code>#</code> sobrevive igualzinho, porque é sintaxe do JavaScript
+moderno e o motor do navegador sabe o que fazer com ele.</p>
+<p>Isso explica por que o time da Ana migrou os campos de dinheiro para <code>#</code>: o arquivo que roda
+deixou de expor o valor. Antes, qualquer script no console podia escrever <code>produto._preco = -1</code> e
+furar a regra; agora, não. O setter continua sendo o caminho de escrita, e o campo interno deixou de ser
+alcançável.</p>
+<p>Para alvos antigos, o TypeScript transforma o <code>#</code> em <code>WeakMap</code>, e o efeito é o
+mesmo com mais código. Se você compila para ES5 por causa de navegador velho, o campo privado custa algumas
+linhas e uma indireção por acesso. Vale medir antes de trocar todos os campos de uma classe usada em laço.</p>
+
+<p>Há uma pegadinha de inspeção que vale conhecer. <code>Object.keys(produto)</code> lista o campo
+<code>_preco</code>, mas não lista <code>#custo</code>, porque campo com cerquilha não é propriedade comum.
+Ferramentas que montam formulário a partir das chaves do objeto — inclusive algumas bibliotecas de
+administração — deixam de ver o campo privado. Na prática isso é bom: o que é interno não aparece na tela de
+cadastro automática. Em depuração, é preciso lembrar que o campo existe e não está na lista — e que
+<code>JSON.stringify</code> também não o encontra.</p>
+
+<pre class="term">$ npx tsc main.ts &amp;&amp; sed -n '1,14p' main.js
+
+class Produto {
+    _preco = 4.5;
+    get preco() {
+        return this._preco;
+    }
+    set preco(valor) {
+        this._preco = Number(valor);
+    }
+}
+const p = new Produto();
+p.preco = '5.00';
+console.log('R$', p.preco.toFixed(2));
+</pre>
+
+<h2>10. O encapsulamento que a Ana adotou</h2>
+<p>O time fechou cinco regras. Primeiro: campo de dado de negócio é <code>#</code>, não <code>private</code>.
+Segundo: toda escrita passa por setter, inclusive no construtor. Terceiro: setter valida e, se transforma,
+comenta. Quarto: leitura é getter quando é derivada, e campo <code>readonly</code> quando é imutável. Quinto:
+teste de comportamento, não de campo — a suíte confere que o preço negativo é recusado, não que o campo
+<code>_preco</code> mudou.</p>
+<p>O resultado é chato do jeito bom: quando alguém pergunta “posso gravar um preço de dez mil?”, a resposta é
+uma linha de código, não uma opinião. E quando a regra mudar — teto novo, desconto novo —, muda em um lugar. O
+encapsulamento não serve para esconder o dado por esconder; serve para que a regra tenha um dono.</p>
+<p>Se você só puder guardar uma ideia desta aula, guarde esta: o setter é a alfândega do objeto. Todo valor
+que quer entrar passa por ele, e é ali que você confere documentos. Campo público é fronteira aberta; campo
+<code>private</code> é fronteira com placa; campo <code>#</code> é fronteira com muro. Escolha a altura do muro
+conforme o valor do que está do outro lado.</p>
+
+<p>Testar encapsulamento é testar comportamento, não campo. O teste que vale escreve
+<code>expect(() =&gt; { p.preco = -1; }).toThrow()</code> e confere que o preço anterior continua lá; o teste
+que não vale lê <code>(p as any)._preco</code> e compara com um número. O primeiro sobrevive a qualquer
+refatoração interna, inclusive à troca de <code>private</code> por <code>#</code>. O segundo quebra na primeira
+melhoria e ensina o time a não melhorar.</p>
+
+<div class="exercise">
+<p class="ex-titulo">Complete o setter do produto</p>
+<div class="ex-code">class Produto {
+  #preco = 0;
+
+  get preco(): number {
+    return this.#preco;
+  }
+
+  <input data-answer="set"> preco(valor: number) {
+    if (!Number.isFinite(valor) || valor &lt;= 0) {
+      throw new Error('preço inválido');
+    }
+    this.<input data-answer="#preco"> = valor;
+  }
+}
+
+const p = new Produto();
+p.preco = 4.5;
+console.log(p.<input data-answer="preco">);</div>
+<p class="ex-dica">Dica: a primeira palavra cria o acessor de escrita. O segundo espaço é o campo privado de
+verdade, com o cerquilha na frente. No último, leia a propriedade do jeito normal, sem parênteses.</p>
+</div>
+
+<div class="mc" data-answer="2"><p class="mc-q">1. O que acontece quando o setter faz
+<code>this.preco = valor</code> em vez de <code>this._preco = valor</code>?</p>
+<label><input type="radio" name="q1"> o compilador recusa com <code>TS2322</code></label>
+<label><input type="radio" name="q1"> o setter chama a si mesmo até estourar a pilha</label>
+<label><input type="radio" name="q1"> o valor é gravado duas vezes</label>
+</div>
+<div class="mc" data-answer="3"><p class="mc-q">2. Qual é a diferença prática entre <code>private</code> e
+<code>#</code>?</p>
+<label><input type="radio" name="q2"> nenhuma: os dois somem no JavaScript emitido</label>
+<label><input type="radio" name="q2"> <code>private</code> esconde em execução e <code>#</code> não</label>
+<label><input type="radio" name="q2"> <code>#</code> continua privado em execução; <code>private</code> só
+  vale na compilação</label>
+</div>
+<div class="mc" data-answer="1"><p class="mc-q">3. Por que o setter pode aceitar <code>string | number</code>
+enquanto o getter devolve <code>number</code>?</p>
+<label><input type="radio" name="q3"> porque o TypeScript usa o tipo do setter para escrita e o do getter para
+  leitura</label>
+<label><input type="radio" name="q3"> porque todo getter é convertido em <code>any</code></label>
+<label><input type="radio" name="q3"> porque o setter sempre recebe <code>unknown</code></label>
+</div>
+
+<h2>Resumo</h2>
+<p>Setter é o acessor de escrita: <code>set preco(valor: number) { … }</code>, usado por atribuição, sem tipo
+de retorno (<code>TS1095</code> se você anotar um). Ele existe para que a regra de negócio tenha um dono: toda
+escrita passa por ali, e é ali que o preço inválido é recusado. O erro clássico é atribuir ao próprio nome
+público dentro do setter — <code>this.preco = valor</code> chama o setter de novo e estoura a pilha, sem aviso
+do compilador. Validar na escrita impede que o dado ruim entre; normalizar (<code>trim</code>, centavos) é
+outra tarefa, e precisa ser comentada. Getter e setter podem ter tipos diferentes desde a versão 4.3, e é isso
+que permite receber <code>string | number</code> e devolver <code>number</code>. <code>private</code> só vale
+em compilação (<code>TS2341</code>), enquanto <code>#</code> é privado de verdade em execução
+(<code>TS18013</code> e erro no motor), não entra em <code>JSON.stringify</code> nem sobrevive a
+<code>as any</code>. <code>readonly</code> e <code>Object.freeze</code> completam a proteção, mas nenhum dos
+dois valida: ordem certa é validar primeiro, proteger depois. E o teste que importa confere a recusa, não o
+campo interno.</p>
+
+<div class="pager"></div>
+</div>
+</main>
+</div>
+
+<script src="assets/site.js"></script>
+</body>
+</html>

@@ -1,0 +1,475 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>interface ou type | Guia TypeScript</title>
+<meta name="description" content="Interface ou type: os cinco pontos em que as duas formas divergem de verdade, a fusão de declarações, o conflito TS2717, a interseção que vira never e a regra de escolha do time.">
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="assets/style.css">
+<script>(function(){try{var t=localStorage.getItem("tema");if(t)document.documentElement.setAttribute("data-theme",t);}catch(e){}})();</script>
+</head>
+<body>
+<div class="layout">
+<nav class="sidebar" id="sidebar" aria-label="Tópicos"></nav>
+<main class="main">
+<div class="content">
+<div class="pager"></div>
+
+<h1>interface ou <span class="hl">type</span></h1>
+<p class="intro">A Ana e o irmão dela discutem isso desde que começaram o projeto: um escreve
+<code>interface Produto</code>, o outro escreve <code>type Produto = { … }</code>, e os dois juram que a
+própria forma é a certa. Para descrever a forma de um objeto, os dois estão certos — a diferença aparece em
+outros lugares. Nesta aula você vê os cinco pontos em que as duas ferramentas divergem de verdade, com
+exemplo compilado em cada um: a fusão de declarações, a união que a interface não consegue expressar, o
+conflito silencioso da interseção e o custo de cada escolha em um time. No fim, uma regra de decisão que a
+loja adotou e que serve para quase qualquer projeto.</p>
+
+<div class="note">
+<strong>Você vai aprender</strong>
+<ul>
+  <li>O que <code>interface</code> e <code>type</code> fazem exatamente do mesmo jeito.</li>
+  <li>A diferença que resolve a discussão: a fusão de declarações e o <code>TS2300</code>.</li>
+  <li>O que acontece quando duas interfaces do mesmo nome declaram o mesmo campo com tipos diferentes
+  (<code>TS2717</code>).</li>
+  <li>O que só o <code>type</code> expressa: união, tupla, primitivo e tipo condicional.</li>
+  <li>Por que <code>extends</code> avisa do conflito e a interseção <code>&amp;</code> esconde.</li>
+  <li>Uma regra de escolha para o time, com as exceções anotadas.</li>
+</ul>
+</div>
+
+<h2>1. A resposta curta, e por que ela é curta</h2>
+<p>Se o que você precisa é descrever a forma de um objeto fechado — o produto com nome e preço, o cliente com
+telefone opcional —, as duas formas funcionam igual. As duas anotam variável, parâmetro e retorno; as duas
+checam o objeto literal campo a campo; as duas somem do JavaScript gerado; as duas aceitam campo opcional,
+método e <code>readonly</code>. Trocar uma pela outra nesse cenário não muda nenhuma linha do programa.</p>
+<p>A resposta curta é curta porque a pergunta quase sempre é sobre esse cenário. Quem está começando viu os
+dois exemplos em dois tutoriais diferentes e quer saber qual está “certo”. Os dois estão. O que muda é o que
+vem depois: se o tipo vai precisar ser reaberto por outra parte do código, se precisa representar uma união,
+se precisa ser estendido por quem consome a biblioteca. É aí que a escolha passa a ter consequência.</p>
+<p>Quando a pergunta é de gosto, a resposta honesta é que é gosto — e o critério de desempate deve ser o
+arquivo em volta. Em um arquivo cheio de <code>interface</code>, escrever <code>type</code> para o objeto novo
+faz o leitor procurar motivo onde não há. Consistência local vale mais do que a escolha “teoricamente
+correta”, e é o único critério que sobrevive a uma revisão de código com pressa.</p>
+<p>Existe uma razão histórica para a confusão. O <code>type</code> chegou no TypeScript 1.4, e antes disso a
+interface era a única forma de nomear um objeto. Muito material antigo diz que “interface é o jeito certo e
+<code>type</code> é para casos estranhos”. Hoje as duas são cidadãs de primeira classe, e a decisão se toma
+por recurso, não por hierarquia.</p>
+
+<h2>2. Onde elas são idênticas</h2>
+<p>Vale listar com precisão, porque a lista evita brigas desnecessárias. Primeiro: as duas descrevem forma de
+objeto e a checagem é estrutural nas duas — qualquer objeto com os campos certos serve, venha de onde vier.
+Segundo: as duas produzem as mesmas mensagens de campo faltando e de campo a mais,
+<code>TS2741</code> e <code>TS2353</code>, citando o nome do tipo. Terceiro: as duas podem ter método, campo
+opcional, campo <code>readonly</code> e campo com função.</p>
+<p>Quarto: as duas desaparecem na compilação, e nenhuma delas existe em tempo de execução. Usar qualquer uma
+como valor dá <code>TS2693</code>. Quinto: as duas podem ser genéricas, como
+<code>interface Pagina&lt;T&gt; { itens: T[] }</code> ou <code>type Pagina&lt;T&gt; = { itens: T[] }</code>.
+Sexto: as duas podem ser implementadas por uma classe com <code>implements</code>, e a classe compila do mesmo
+jeito nos dois casos.</p>
+<p>Se você guardar só esta seção, já consegue trabalhar. As seções seguintes existem para os momentos em que
+a diferença decide o desenho do código — e elas são mais comuns do que parecem em projeto que cresce.</p>
+
+<dl class="anatomy">
+<dt>interface Produto { nome: string }</dt>
+<dd>A forma clássica. Chaves sem sinal de igual, campos com <code>nome: Tipo</code>, pode ser reaberta em
+outro ponto do mesmo escopo e aceita <code>extends</code> de uma ou mais interfaces.</dd>
+<dt>type Produto = { nome: string };</dt>
+<dd>A mesma forma com sinal de igual. Não pode ser reaberta: uma segunda declaração com o mesmo nome dá
+<code>TS2300</code>. Em troca, compõe com <code>|</code> e <code>&amp;</code>.</dd>
+<dt>interface Bebida extends Produto { volume: number }</dt>
+<dd>Herança de interface. Conflito de campo com tipo diferente vira <code>TS2320</code> na própria
+declaração, que é o lugar mais útil para o erro aparecer.</dd>
+<dt>type Bebida = Produto &amp; { volume: number };</dt>
+<dd>Composição por interseção. Funciona para objetos, mas conflito de campo não é acusado na declaração: o
+campo vira <code>never</code> e o erro só aparece na atribuição.</dd>
+<dt>type Situacao = 'novo' | 'pago';</dt>
+<dd>União de literais. Não tem equivalente em interface — é o motivo número um para existir <code>type</code>
+em um projeto que usa interface em todo o resto.</dd>
+<dt>interface Cupom { codigo: string }  (duas vezes)</dt>
+<dd>Fusão de declarações. As duas viram uma só, com todos os campos. É o que permite acrescentar campo a um
+tipo de biblioteca sem editar o arquivo dela.</dd>
+</dl>
+
+<h2>3. Diferença 1: a interface se funde, o type não</h2>
+<p>Declarar <code>interface Produto</code> duas vezes no mesmo escopo não é erro: as duas declarações são
+somadas, e o tipo final tem todos os campos. Declarar <code>type Produto</code> duas vezes é erro
+<code>TS2300</code>, <em>Duplicate identifier</em>, nas duas linhas. É a diferença mais concreta entre as duas
+ferramentas e a única que justifica uma regra fixa de time.</p>
+<p>A fusão existe por um motivo prático: bibliotecas. Quem publica um pacote declara <code>interface
+Window</code> ou <code>interface Request</code>, e quem consome precisa acrescentar um campo sem editar o
+arquivo da biblioteca. Com interface, basta declarar de novo no seu projeto. Com <code>type</code>, não há
+como — e é por isso que os arquivos de declaração (<code>.d.ts</code>) do ecossistema usam interface para
+objetos públicos.</p>
+<p>Do lado de quem consome, a fusão é faca de dois gumes. Um campo que aparece “do nada” em uma interface, ou
+um erro que cita um tipo que você não escreveu naquele arquivo, costuma ser fusão em ação. Saber que o
+recurso existe evita meia hora procurando no lugar errado — e evita a reação de converter tudo em
+<code>type</code> para “resolver”, que só troca o problema de lugar.</p>
+
+<div class="tryts" data-goal="ok:">
+  <p class="try-task">O mesmo nome <code>Produto</code> foi declarado duas vezes com <code>type</code>, e o
+  compilador recusa com <code>TS2300</code>. Transforme as duas declarações em interfaces, deixando uma com
+  <code>nome</code> e outra com <code>preco</code>, até a caixa compilar sem diagnóstico.</p>
+<pre class="ts">type Produto = { nome: string };
+
+type Produto = { preco: number };
+
+const cafe: Produto = { nome: 'Café', preco: 32.9 };
+
+console.log(cafe.preco);
+</pre>
+<pre class="out">
+diagnósticos
+  TS2300 · linha 1, coluna 6 · Duplicate identifier 'Produto'.
+  TS2300 · linha 3, coluna 6 · Duplicate identifier 'Produto'.
+  TS2353 · linha 5, coluna 39 · Object literal may only specify known properties, and 'preco' does not exist in type 'Produto'.
+  TS2339 · linha 7, coluna 18 · Property 'preco' does not exist on type 'Produto'.
+js emitido
+  "use strict";
+  const cafe = { nome: 'Café', preco: 32.9 };
+  console.log(cafe.preco);
+rodou
+  32.9
+</pre>
+<pre class="solucao">interface Produto { nome: string }
+
+interface Produto { preco: number }
+
+const cafe: Produto = { nome: 'Café', preco: 32.9 };
+
+console.log(cafe.preco);
+</pre>
+</div>
+
+<h2>4. Diferença 2: a fusão também pode trair</h2>
+<p>Se as duas declarações de interface combinam, o merge é silencioso. Se declaram o mesmo campo com tipos
+diferentes, o compilador recusa com <code>TS2717</code>: “Subsequent property declarations must have the same
+type”. O erro aparece na segunda declaração e cita o tipo esperado — é uma mensagem boa, desde que você saiba
+que existe fusão. Quem não sabe lê a mensagem e conclui que o compilador está confuso.</p>
+<p>Na prática, o conflito costuma nascer de duas equipes evoluindo o mesmo tipo, ou de uma biblioteca que
+declara <code>preco: number</code> e um projeto que declara <code>preco: string</code> por causa de
+formulário. A saída é alinhar o tipo em um lugar só, ou renomear o campo do projeto. Nunca é converter tudo
+em <code>any</code>: isso apaga a checagem dos dois lados.</p>
+<p>Vale reparar em um detalhe: o merge acontece por escopo de arquivo ou de módulo global, não entre módulos
+com <code>import</code>. Em projeto com módulos, cada declaração vive no seu arquivo, e a fusão só ocorre
+quando as duas estão no mesmo escopo global. Entender isso explica por que o problema aparece em uns projetos
+e não em outros.</p>
+
+<div class="tryts" data-goal="erro:TS2717">
+  <p class="try-task">A meta desta caixa pede o erro de propósito: a segunda declaração de <code>Produto</code>
+  precisa entrar em conflito com a primeira. Troque o corpo do segundo bloco por
+  <code>preco: string</code>, mantendo as duas interfaces, e confira o <code>TS2717</code> no painel.</p>
+<pre class="ts">interface Produto {
+  nome: string;
+  preco: number;
+}
+
+interface Produto {
+  nome: string;
+}
+
+const cafe: Produto = { nome: 'Café', preco: 32.9 };
+
+console.log(cafe.preco);
+</pre>
+<pre class="out">
+diagnósticos
+  nenhum — compila sem erro
+js emitido
+  "use strict";
+  const cafe = { nome: 'Café', preco: 32.9 };
+  console.log(cafe.preco);
+rodou
+  32.9
+</pre>
+<pre class="solucao">interface Produto {
+  nome: string;
+  preco: number;
+}
+
+interface Produto {
+  preco: string;
+}
+
+const cafe: Produto = { nome: 'Café', preco: 32.9 };
+
+console.log(cafe.preco);
+</pre>
+</div>
+
+<h2>5. Diferença 3: o que só o type expressa</h2>
+<p>Aqui a interface simplesmente não chega. União: <code>type Id = string | number</code> não tem equivalente
+em interface, porque uma interface é sempre uma forma única de objeto. Tupla com posições nomeadas,
+primitivo com apelido, tipo condicional, tipo mapeado — todos exigem <code>type</code>. Se o seu tipo é
+“qualquer coisa que não seja exatamente uma forma de objeto”, a escolha já está feita.</p>
+<p>O caso mais frequente na loja é a união de literais. Fechar as situações de um pedido em
+<code>type Situacao = 'novo' | 'pago' | 'cancelado'</code> é uma linha, e o ganho é enorme: erro de digitação
+vira erro de compilação, o editor completa, e o <code>switch</code> confere os casos. Não existe forma de
+escrever isso com interface — quem tenta acaba criando três interfaces vazias e um tipo que não protege
+nada.</p>
+<p>Há também o caso do tipo que precisa receber um número ou um texto vindo de fora, como o identificador de
+pedido que é numérico no banco e textual na URL. Com <code>type Id = string | number</code>, a função que
+recebe <code>Id</code> obriga o tratamento dos dois casos, e o compilador estreita com <code>typeof</code>.
+Com interface, você teria que criar dois tipos e uma união de qualquer jeito — ou seja, voltaria ao
+<code>type</code>.</p>
+
+<div class="tryts" data-goal="ok:;;rodou:P-1">
+  <p class="try-task">A função <code>rotular</code> recebe um <code>Id</code>, mas o tipo foi declarado como
+  interface, e passar <code>'P-1'</code> dá <code>TS2345</code>. Reescreva <code>Id</code> como união de
+  <code>string | number</code>, trate o número dentro da função e faça o console imprimir
+  <code>P-1</code>.</p>
+<pre class="ts">interface Id {
+  valor: string;
+}
+
+function rotular(id: Id): string {
+  return id.valor;
+}
+
+console.log(rotular('P-1'));
+</pre>
+<pre class="out">
+diagnósticos
+  TS2345 · linha 9, coluna 21 · Argument of type 'string' is not assignable to parameter of type 'Id'.
+js emitido
+  "use strict";
+  function rotular(id) {
+      return id.valor;
+  }
+  console.log(rotular('P-1'));
+rodou
+  (sem saída no console)
+</pre>
+<pre class="solucao">type Id = string | number;
+
+function rotular(id: Id): string {
+  return typeof id === 'number' ? String(id) : id;
+}
+
+console.log(rotular('P-1'));
+</pre>
+</div>
+
+<h2>6. Diferença 4: o que só a interface faz</h2>
+<p>Do outro lado, existem recursos exclusivos da interface. O primeiro é a fusão que você já viu. O segundo é
+<code>extends</code> com herança múltipla de interfaces:
+<code>interface Combo extends Bebida, Comestivel { }</code>. O terceiro é servir de contrato para
+<code>implements</code> em classe — na prática, o <code>type</code> também serve, mas a leitura fica melhor
+com interface, e é o que o ecossistema espera.</p>
+<p>O quarto é declarar a forma de um objeto global, como <code>Window</code> ou <code>ProcessEnv</code>. Isso
+só funciona porque a interface se funde; com <code>type</code>, o projeto teria que reescrever a declaração
+inteira. Se você mexe com variáveis de ambiente tipadas, já usou esse recurso sem saber.</p>
+<p>Um cuidado com <code>implements</code>: a classe precisa declarar os campos públicos que a interface
+pede, e o compilador confere nome e tipo. Método que existe na interface e falta na classe vira
+<code>TS2420</code>, com a lista do que ficou de fora. Com <code>type</code> de objeto o efeito é o mesmo; a
+diferença é que a interface, por ser aberta, pode exigir campos que vieram de outra declaração — e a
+mensagem cita o tipo já fundido, o que às vezes surpreende.</p>
+
+<p>Há uma diferença sutil em relação a <code>extends</code> e <code>&amp;</code> que vale entender agora,
+porque ela decide qual erro você recebe. Quando duas interfaces declaram o mesmo campo com tipos
+incompatíveis, <code>extends</code> dá erro <code>TS2320</code> na hora da declaração:
+“cannot simultaneously extend types … Named property 'nome' … are not identical”. A interseção
+<code>Base &amp; Outra</code> não dá erro nenhum na declaração: o campo vira <code>never</code>, e o erro só
+aparece quando você tenta atribuir um valor — com uma mensagem estranha, “Type 'string' is not assignable to
+type 'never'”.</p>
+<p>Esse é um ponto a favor da interface em código de equipe: o erro chega no lugar onde o conflito nasceu, e
+não em um objeto de configuração três arquivos depois.</p>
+
+<h2>7. Diferença 5: mensagens e desempenho</h2>
+<p>Sobre mensagens, as duas citam o nome do tipo em objeto literal, então a experiência é quase igual. A
+diferença aparece em tipos compostos: uma união de objetos anotada com <code>type Pagamento = Pix |
+Cartao</code> imprime o nome <code>Pagamento</code> quando a atribuição falha, e isso é ótimo. Já um alias de
+primitivo costuma ser expandido na mensagem — <code>type Preco = number</code> mostra “number”, não “Preco”.
+Nenhum dos dois casos muda o seu diagnóstico; é só o texto.</p>
+<p>Sobre desempenho, existe folclore. É verdade que, em projeto enorme, o compilador guarda a forma das
+interfaces em cache e as interseções podem custar mais caro em verificações repetidas. Na escala da loja da
+Ana — algumas centenas de tipos —, isso não aparece no tempo de compilação nem no editor. Escolher
+<code>interface</code> por “performance” em um projeto de dez telas é otimização imaginária; escolher por
+fusão ou por união é decisão de projeto.</p>
+<p>Um critério honesto para medir, se um dia precisar: compile o projeto com <code>--diagnostics</code> e
+compare o tempo total antes e depois da mudança. Números valem mais do que opinião de blog. Até lá, a
+discussão de desempenho pode ficar de fora da revisão de código.</p>
+
+<pre class="term">$ npx tsc main.ts
+$ cat main.js
+"use strict";
+const cafe = { nome: 'Café', preco: 32.9 };
+console.log(cafe.preco);
+</pre>
+<p>O arquivo acima foi gerado duas vezes: uma com <code>interface Produto</code> e outra com
+<code>type Produto = { … }</code>. Saiu idêntico nas duas. É a prova de que a escolha entre as duas formas não
+chega ao navegador — quem paga a conta é o compilador, e ele cobra o mesmo dos dois lados.</p>
+
+<h2>8. A tabela lado a lado</h2>
+<p>Esta é a tabela que resolve a discussão no meio do code review. Ela não diz qual é melhor: diz o que cada
+um faz, para você escolher pelo recurso que precisa. Quando as duas colunas têm a mesma resposta, tanto faz —
+e vale a convenção do time.</p>
+
+<div class="table-wrap">
+<table class="ref">
+<thead><tr><th>Recurso</th><th><code>interface</code></th><th><code>type</code></th></tr></thead>
+<tbody>
+<tr><td>descrever forma de objeto</td><td>sim</td><td>sim</td></tr>
+<tr><td>fusão de declarações</td><td>sim, soma os campos</td><td>não, dá <code>TS2300</code></td></tr>
+<tr><td>união de tipos</td><td>não</td><td>sim, é o uso principal</td></tr>
+<tr><td>tupla com posições</td><td>não</td><td>sim</td></tr>
+<tr><td>apelido de primitivo</td><td>não</td><td>sim, com ganho só de vocabulário</td></tr>
+<tr><td>herança múltipla</td><td><code>extends A, B</code></td><td><code>A &amp; B</code></td></tr>
+<tr><td>conflito de campo na herança</td><td><code>TS2320</code> na declaração</td><td>campo vira <code>never</code>, erro depois</td></tr>
+<tr><td>usar como valor</td><td><code>TS2693</code></td><td><code>TS2693</code></td></tr>
+</tbody>
+</table>
+</div>
+<p>Repare na penúltima linha: ela é a diferença que mais gente descobre tarde. Duas interfaces com o mesmo
+campo e tipos diferentes não compilam; duas interfaces com campos diferentes se somam; uma interseção de
+tipos com o mesmo campo e tipos diferentes compila e produz <code>never</code>. Na prática, o campo fica
+impossível de preencher, e a mensagem de erro não fala do conflito original.</p>
+<p>Repare também que a coluna do <code>type</code> ganha em quantidade de recursos. Isso não faz dele a
+ferramenta melhor: faz dele a ferramenta mais abrangente. Uma ferramenta que faz tudo é ótima quando você
+precisa de algo incomum e péssima como padrão, porque permite escrever coisas difíceis de ler.</p>
+
+<h2>9. A regra da loja da Ana</h2>
+<p>Depois de duas semanas de discussão, o time escreveu uma regra de três linhas no arquivo de convenções.
+Primeira: contrato público — o que outra pessoa vai usar ou estender — é <code>interface</code>. Segunda: o
+que não é forma de objeto pura — união, tupla, primitivo com nome, tipo derivado — é <code>type</code>.
+Terceira: para objeto interno e fechado, tanto faz; fica como está, sem refactor cosmético.</p>
+<p>A regra tem duas justificativas e nenhum misticismo. A primeira é que a interface se funde e se estende,
+que é exatamente o que um contrato público precisa permitir. A segunda é que o <code>type</code> é a única
+opção para fechar conjuntos de valores e compor uniões, que é o que o código interno mais faz. Fora disso, a
+escolha não muda o programa, e padronizar evita discussão repetida.</p>
+<p>Uma exceção que vale anotar: se o time usa uma biblioteca que exige <code>interface</code> para
+acrescentar campos em tipos globais, o padrão passa a ser interface para tudo, porque misturar os dois em
+declarações globais confunde. E se o projeto adota <code>type</code> em todos os lugares por gosto, tudo bem —
+desde que a fusão não seja necessária em lugar nenhum.</p>
+
+<div class="table-wrap">
+<table class="ref">
+<thead><tr><th>Situação</th><th>Escolha</th><th>Por quê</th></tr></thead>
+<tbody>
+<tr><td>tipo publicado em biblioteca</td><td><code>interface</code></td><td>quem consome pode acrescentar campos</td></tr>
+<tr><td>união de literais de estado</td><td><code>type</code></td><td>interface não expressa união</td></tr>
+<tr><td>tupla de coordenadas</td><td><code>type</code></td><td>interface não expressa tupla</td></tr>
+<tr><td>forma de objeto interno</td><td>o que o arquivo já usa</td><td>as duas checam igual</td></tr>
+<tr><td>acrescentar campo em tipo global</td><td><code>interface</code></td><td>só a interface se funde</td></tr>
+<tr><td>tipo derivado de outro (<code>Omit</code>, união)</td><td><code>type</code></td><td>interface não deriva</td></tr>
+</tbody>
+</table>
+</div>
+
+<h2>10. Os erros que a escolha errada produz</h2>
+<p>O primeiro é usar <code>type</code> em contrato público e depois não conseguir estender. Quem consome tenta
+declarar o tipo de novo, recebe <code>TS2300</code> e não tem saída elegante: precisa reescrever o tipo
+inteiro. Se isso acontecer no seu projeto, a migração é mecânica — <code>type X = { … }</code> vira
+<code>interface X { … }</code> e nada mais muda.</p>
+<p>O segundo é tentar representar união com interface. Não existe sintaxe; o que se vê é gente criando um
+campo “opcional para todos os casos” e perdendo a checagem de exaustividade. Se o tipo é “um entre vários”,
+o caminho é <code>type</code> com união discriminada.</p>
+<p>O terceiro é o conflito de <code>extends</code> lido como bug do compilador. Quando duas interfaces
+declaram o mesmo campo com tipos diferentes, o <code>TS2320</code> está certo: não há forma de um objeto ter
+<code>nome</code> texto e número ao mesmo tempo. O conserto é escolher um dos tipos, renomear um dos campos ou
+usar uma união explícita.</p>
+<p>O quarto é acreditar que a escolha afeta execução. As duas somem do JavaScript; nenhuma valida dado; nenhuma
+cria objeto. Se o programa precisa de validação, ela é código de verdade. Guardar isso evita a expectativa
+errada de que “trocar para interface resolve o problema do dado que vem da API”.</p>
+
+<pre class="term">$ npx tsc --noEmit
+
+main.ts:1:6 - error TS2300: Duplicate identifier 'Produto'.
+main.ts:3:6 - error TS2300: Duplicate identifier 'Produto'.
+
+$ npx tsc --noEmit
+
+main.ts:7:3 - error TS2717: Subsequent property declarations must have the same type.
+  Property 'preco' must be of type 'number', but here has type 'string'.
+
+Found 1 error.
+</pre>
+<p>Os dois terminais são as duas caras da mesma diferença. Com <code>type</code>, o problema é declarar duas
+vezes: as duas linhas são acusadas e nenhuma vale. Com <code>interface</code>, declarar duas vezes é permitido
+— até o momento em que os tipos divergem, e aí o <code>TS2717</code> aponta a segunda declaração e diz qual
+tipo era esperado. Saber qual dos dois erros esperar economiza a primeira pergunta em qualquer revisão.</p>
+
+<div class="cenario">
+<p class="cen-titulo">A biblioteca que precisava de mais um campo</p>
+<p>O projeto usava <code>type Request</code> com quatro campos para a chamada de API. Uma dependência nova
+precisava de um campo a mais no mesmo nome, e não havia como acrescentar: <code>type</code> não se funde. O
+time reescreveu o tipo como <code>interface Request</code> e o campo extra passou a ser declarado no arquivo
+do projeto, sem tocar no pacote.</p>
+</div>
+
+<div class="cenario">
+<p class="cen-titulo">O cadastro que virou never</p>
+<p>Dois tipos com <code>preco: number</code> e <code>preco: string</code> foram combinados com
+<code>&amp;</code>. O compilador aceitou a declaração, e o erro apareceu longe, no objeto de configuração:
+“Type 'string' is not assignable to type 'never'”. Depois de meia hora, alguém descobriu que a interseção de
+tipos incompatíveis produz <code>never</code>. A mesma combinação feita com <code>extends</code> teria dado
+<code>TS2320</code> na linha do conflito.</p>
+</div>
+
+<div class="cenario">
+<p class="cen-titulo">A união que virou três interfaces</p>
+<p>Para representar “pagamento por pix, cartão ou dinheiro”, alguém criou três interfaces e um campo
+<code>tipo: string</code> com todos os outros opcionais. Compilava, mas nada garantia que o campo
+<code>chave</code> existisse no pix. A correção foi trocar as três interfaces por um
+<code>type Pagamento = Pix | Cartao | Dinheiro</code> com discriminante, e o compilador passou a cobrir os
+campos de cada formato.</p>
+</div>
+
+<div class="exercise">
+<p class="ex-titulo">Complete a escolha da forma</p>
+<div class="ex-code">// conjunto fechado de estados: precisa de união
+type Situacao = 'novo' | 'pago' | <input data-answer="'cancelado'">;
+
+// tipo que outra equipe vai estender: precisa de fusão
+<input data-answer="interface"> Cupom { codigo: string }
+
+interface Cupom { desconto: number }
+
+interface Combo extends Bebida, <input data-answer="Comestivel"> { }
+
+type Id = string <input data-answer="|"> number;</div>
+<p class="ex-dica">Dica: a palavra que permite reabrir o tipo vem primeiro na declaração; o separador de
+união é a barra vertical, e o de herança múltipla é a vírgula.</p>
+</div>
+
+<div class="mc" data-answer="3"><p class="mc-q">1. Qual recurso existe na interface e não existe no
+<code>type</code>?</p>
+<label><input type="radio" name="q1"> descrever um objeto com campos opcionais</label>
+<label><input type="radio" name="q1"> ser apagado na compilação</label>
+<label><input type="radio" name="q1"> fundir duas declarações do mesmo nome em uma só</label>
+</div>
+<div class="mc" data-answer="1"><p class="mc-q">2. É possível reescrever
+<code>type Pagamento = Pix | Cartao</code> como <code>interface</code>?</p>
+<label><input type="radio" name="q2"> não: interface descreve sempre uma forma única de objeto</label>
+<label><input type="radio" name="q2"> sim, com <code>interface Pagamento extends Pix, Cartao</code></label>
+<label><input type="radio" name="q2"> sim, desde que os dois membros tenham os mesmos campos</label>
+</div>
+<div class="mc" data-answer="2"><p class="mc-q">3. Dois tipos com <code>preco: number</code> e
+<code>preco: string</code> foram unidos com <code>&amp;</code>. O que acontece?</p>
+<label><input type="radio" name="q3"> o compilador acusa <code>TS2320</code> na declaração</label>
+<label><input type="radio" name="q3"> o campo vira <code>never</code> e o erro aparece só na atribuição</label>
+<label><input type="radio" name="q3"> o segundo tipo vence e o campo fica <code>string</code></label>
+</div>
+
+<h2>Resumo</h2>
+<p>Para descrever a forma de um objeto fechado, <code>interface</code> e <code>type</code> são equivalentes:
+mesma checagem, mesmas mensagens, mesmo desaparecimento no JavaScript. A escolha só importa em cinco pontos:
+a interface se funde e o <code>type</code> dá <code>TS2300</code>; a fusão de interfaces com tipos divergentes
+dá <code>TS2717</code>; união, tupla e primitivo com nome só existem com <code>type</code>; herança múltipla
+é <code>extends</code> na interface e <code>&amp;</code> no <code>type</code>; e o conflito de campo é
+<code>TS2320</code> no <code>extends</code> contra um <code>never</code> silencioso na interseção.</p>
+<p>A regra prática: contrato público e o que precisa ser estendido por fora pedem interface; o que fecha
+conjunto de valores ou junta tipos diferentes pede <code>type</code>; o resto fica como está. Nada disso
+muda o comportamento do programa, e prometer ganho de desempenho em projeto pequeno é folclore.</p>
+<p>Com as formas bem nomeadas, a próxima pergunta é o que pode faltar dentro delas: na aula de propriedades
+opcionais você vê o que o <code>?</code> faz no tipo, o que ele esconde e como tratar cada ausência sem
+encher o código de <code>undefined</code>.</p>
+
+<div class="pager"></div>
+</div>
+</main>
+</div>
+
+<script src="assets/site.js"></script>
+</body>
+</html>

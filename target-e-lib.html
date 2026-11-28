@@ -1,0 +1,500 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>target e lib | Guia TypeScript</title>
+<meta name="description" content="target e lib no TypeScript: a diferença entre reescrever sintaxe e declarar bibliotecas, o que muda ao compilar para ES5, downlevelIteration, lib dom e os erros TS2550 e TS2802.">
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="assets/style.css">
+<script>(function(){try{var t=localStorage.getItem("tema");if(t)document.documentElement.setAttribute("data-theme",t);}catch(e){}})();</script>
+</head>
+<body>
+<div class="layout">
+<nav class="sidebar" id="sidebar" aria-label="Tópicos"></nav>
+<main class="main">
+<div class="content">
+<div class="pager"></div>
+
+<h1>target e <span class="hl">lib</span></h1>
+<p class="intro">A loja da Ana abriu numa sexta e, no sábado, uma cliente ligou dizendo que a página ficava em
+branco no celular dela. O código estava certo: compilava sem um diagnóstico e funcionava em todos os
+computadores da loja. O problema estava em duas linhas do <code>tsconfig.json</code> que ninguém tinha olhado
+— <code>target</code> e <code>lib</code>. São as opções que decidem que JavaScript o compilador escreve e
+quais funções ele finge conhecer, e elas não têm nada a ver uma com a outra. Confundir as duas é a origem de
+metade dos bugs de compatibilidade e de quase todos os erros do tipo “por que isso não existe?”. Nesta aula a
+Ana separa as duas ideias de vez.</p>
+
+<div class="note">
+<strong>Você vai aprender</strong>
+<ul>
+  <li>O que <code>target</code> faz com o JavaScript gerado e o que ele não faz.</li>
+  <li>O que <code>lib</code> declara para o compilador e por que ela não gera código nenhum.</li>
+  <li>Como ler os erros <code>TS2550</code>, <code>TS2802</code> e <code>TS18028</code>.</li>
+  <li>Por que baixar o alvo pode mudar o comportamento do programa, e não só a sintaxe.</li>
+  <li>O que <code>downlevelIteration</code> resolve e quanto custa.</li>
+  <li>Como escolher o alvo com informação em vez de chute.</li>
+  <li>Quando a resposta certa é subir o alvo e quando é usar um polyfill.</li>
+</ul>
+</div>
+
+<h2>1. O celular que abriu a página em branco</h2>
+<p>A cliente da Ana tinha um celular de quatro anos. A página baixou, o HTML apareceu por um instante e sumiu.
+No console remoto, um erro de sintaxe na linha 1: <em>Unexpected token '?'</em>. O culpado era o operador
+<code>??</code>, que a Ana tinha usado para dar um valor padrão ao frete. O navegador da cliente não conhecia
+esse operador, e um erro de sintaxe derruba o arquivo inteiro — nenhuma linha depois dele é executada.</p>
+<p>A explicação óbvia seria “o TypeScript deveria ter avisado”. Ele avisou, do jeito dele: o projeto compilava
+com <code>target: "ES2022"</code>, e o compilador assume que você sabe o que esse alvo significa. Com esse
+alvo, ele deixa <code>??</code> como está, porque é sintaxe válida em ES2022. O contrato é claro: o
+<code>target</code> é a promessa de qual JavaScript o seu código vai rodar. Se a promessa for otimista demais,
+o compilador cumpre a promessa e o navegador do cliente quebra.</p>
+<p>Tem uma segunda camada nessa história, e é ela que faz a aula valer. O mesmo <code>tsconfig</code> declarava
+<code>lib: ["ES2022", "DOM"]</code>. Essa opção não tem relação com o que o navegador entende: ela diz ao
+compilador quais funções da biblioteca padrão existem para efeito de tipo. Se você tirar <code>DOM</code> da
+lista, o compilador passa a reclamar de <code>document</code>, mesmo que o código rode no navegador. Se você
+colocar <code>ES2022</code>, ele aceita <code>Array.prototype.at</code> — e o navegador antigo do cliente não
+tem esse método, mesmo que a sintaxe esteja toda correta.</p>
+<p>Duas perguntas, dois nomes, dois efeitos. <code>target</code> decide o que é reescrito; <code>lib</code>
+decide o que é conhecido. Um erro de sintaxe é do primeiro; um erro de “método não encontrado” em tempo de
+execução é do segundo. A partir daqui, a aula trata cada um separadamente.</p>
+
+<h2>2. As duas opções, lado a lado</h2>
+<p>Antes de olhar código, vale fixar o contrato de cada opção. O quadro abaixo é o resumo que a Ana colou no
+caderno — e a coluna da direita é a que evita confusão, porque quase todo problema real nasce de esperar da
+opção errada o efeito da outra.</p>
+
+<dl class="anatomy">
+<dt>target</dt>
+<dd>A versão de JavaScript do arquivo gerado. O compilador reescreve o que for mais novo que isso:
+<code>??</code> vira conta com <code>null</code>, <code>class</code> vira função, <code>async</code> vira
+máquina de estados. Não muda tipo nenhum.</dd>
+<dt>lib</dt>
+<dd>A lista de bibliotecas de declaração que o compilador conhece. Não gera código, não reescreve nada: só
+responde “essa função existe?”. Serve para o editor e para a conferência.</dd>
+<dt>downlevelIteration</dt>
+<dd>Permite que <code>for...of</code> e spread funcionem em qualquer iterável mesmo com alvo antigo. Custo:
+mais código gerado e uma dependência de <code>Symbol.iterator</code>, que o alvo antigo não tem.</dd>
+<dt>useDefineForClassFields</dt>
+<dd>Liga a semântica nova de campo de classe, com <code>Object.defineProperty</code>. O padrão acompanha o
+alvo: ligado a partir de ES2022. Muda o comportamento de herança com campo declarado.</dd>
+<dt>module</dt>
+<dd>O formato do módulo na saída. Não é a mesma coisa que <code>target</code>: dá para ter sintaxe antiga com
+módulo moderno, e vice-versa.</dd>
+<dt>alwaysStrict</dt>
+<dd>Põe <code>"use strict"</code> no arquivo gerado. Ligado automaticamente por <code>strict</code>, e é a
+razão de o painel das caixas deste guia começar com essa linha.</dd>
+</dl>
+
+<p>Uma armadilha de leitura: <code>target</code> e <code>lib</code> têm valores parecidos
+(<code>ES2020</code>, <code>ES2022</code>), e é fácil achar que declarar um resolve o outro. Não resolve.
+<code>lib: ["ES2022"]</code> com <code>target: "ES5"</code> é uma combinação perfeitamente válida — e
+significa “pode usar qualquer função moderna para efeito de tipo, mas escreva sintaxe antiga”. O arquivo sai
+com sintaxe antiga e chamadas a funções que talvez não existam no ambiente. O compilador aprovou; o navegador
+não.</p>
+
+<h2>3. O que o target reescreve</h2>
+<p>O <code>target</code> age por reescrita. Para cada construção mais nova que o alvo, existe uma tradução
+equivalente em sintaxe antiga. Algumas são simples e locais, como <code>??</code> e <code>?.</code>; outras
+exigem funções auxiliares injetadas no topo do arquivo, como <code>__extends</code> e
+<code>__awaiter</code>; outras mudam de forma, como <code>class</code>, que deixa de ser declaração e passa a
+ser função construtora com <code>prototype</code>.</p>
+<p>A tabela abaixo é o que você vai ver no painel das caixas quando baixar o alvo. Vale olhar a coluna do meio
+com atenção: não é só uma questão de aparência. Cada auxiliar injetado é código que roda, ocupa espaço e
+aparece no seu depurador.</p>
+
+<div class="table-wrap">
+<table class="ref">
+<thead><tr><th>Construção</th><th>Com alvo ES5</th><th>Efeito colateral</th></tr></thead>
+<tbody>
+<tr><td><code>a ?? b</code></td><td><code>a !== null &amp;&amp; a !== void 0 ? a : b</code></td><td>nada; só muda a forma</td></tr>
+<tr><td><code>class</code></td><td>função construtora com <code>prototype</code></td><td>perde <code>instanceof</code> entre classes de pacotes diferentes? não, mas perde <code>name</code> previsível</td></tr>
+<tr><td><code>extends</code></td><td>auxiliar <code>__extends</code> no topo</td><td>mais linhas e mais bytes</td></tr>
+<tr><td><code>async/await</code></td><td><code>__awaiter</code> e <code>__generator</code></td><td>pilha de erro diferente e bem maior</td></tr>
+<tr><td><code>for...of</code> em array</td><td>laço com índice</td><td>nada, é a tradução mais fiel</td></tr>
+<tr><td><code>for...of</code> em <code>Set</code></td><td>erro, salvo <code>downlevelIteration</code></td><td>o compilador prefere falhar a gerar código errado</td></tr>
+<tr><td>campo <code>#privado</code></td><td>erro: exige alvo ES2015 ou maior</td><td>não existe tradução para ES5</td></tr>
+</tbody>
+</table>
+</div>
+
+<p>Repare nas duas últimas linhas: nem tudo tem tradução. O campo privado de verdade, com <code>#</code>, usa
+um recurso da linguagem (<code>WeakMap</code> e sintaxe própria) que não existe em ES5; o compilador poderia
+inventar uma emulação, mas escolheu não inventar. O iterável em <code>for...of</code> tem o mesmo problema
+conceitual: sem <code>Symbol.iterator</code> no ambiente, iterar um <code>Set</code> exigiria uma emulação
+parcial, e o compilador pede que você ligue <code>downlevelIteration</code> e assuma o custo.</p>
+<p>Isso explica uma escolha que parece estranha: o <code>tsc</code> recusa em vez de gerar código que talvez
+funcione. Ele não sabe se o seu ambiente tem <code>Symbol</code>, <code>Promise</code> ou
+<code>WeakMap</code> — isso depende de polyfill, e polyfill é decisão de quem monta o pacote.</p>
+
+<h2>4. O que a lib declara</h2>
+<p><code>lib</code> não gera nada. Ela escolhe quais arquivos de declaração entram na conferência: o
+<code>lib.es5.d.ts</code> descreve <code>Array</code>, <code>String</code>, <code>Object</code> e o resto do
+básico; <code>lib.es2016.array.include.d.ts</code> acrescenta o <code>includes</code>;
+<code>lib.dom.d.ts</code> descreve <code>document</code>, <code>window</code>, <code>fetch</code>. O
+compilador não tem nenhuma opinião sobre o que o seu navegador suporta — só sobre o que essas declarações
+dizem.</p>
+<p>É por isso que o erro clássico é <code>TS2550</code>: “Property 'includes' does not exist on type 'number[]'.
+Do you need to change your target library? Try changing the 'lib' compiler option to 'es2016' or later.” A
+mensagem é literalmente uma dica de configuração. Se você escreveu <code>lib: ["ES5", "DOM"]</code> num
+projeto que roda em navegador moderno, o conserto é subir a lib. Se você escreveu isso num projeto que
+realmente roda em ambiente sem <code>includes</code>, o conserto não é mexer na lib: é não usar o método.</p>
+
+<pre class="term">ana@notebook:~/loja$ npx tsc --noEmit
+
+src/frete.ts:6:22 - error TS2550: Property 'includes' does not exist on type 'string[]'.
+  Do you need to change your target library? Try changing the 'lib' compiler option
+  to 'es2016' or later.
+
+Found 1 error in src/frete.ts:6</pre>
+
+<p>Há uma simetria útil aqui. O erro de <code>lib</code> aparece no editor e no build, antes de rodar: é o
+compilador dizendo “eu não conheço esse nome”. O erro de compatibilidade real aparece no navegador do cliente,
+depois do deploy: é o ambiente dizendo “eu não tenho essa função”. Declarar uma lib mais nova só remove o
+primeiro erro; não impede o segundo. Quem garante o segundo é polyfill ou um alvo de navegador mais alto.</p>
+<p>Uma escolha de projeto comum separa os dois mundos: o tsconfig do navegador usa
+<code>lib: ["ES2022", "DOM", "DOM.Iterable"]</code>; o do servidor usa <code>lib: ["ES2022"]</code>, sem
+<code>DOM</code>. Assim o código de servidor que tenta usar <code>document</code> falha na hora, com
+<code>TS2584</code> — “Cannot find name 'document'. Do you need to change your target library?” —, e você
+descobre o engano antes de subir.</p>
+
+<div class="cenario">
+<p class="cen-titulo">Subiram a lib e o erro foi para o navegador</p>
+<p>O projeto da Ana reclamava de <code>padStart</code> com <code>TS2550</code>. Alguém trocou
+<code>lib: ["ES5"]</code> por <code>lib: ["ES2022"]</code>, o diagnóstico sumiu e o time comemorou. Duas
+semanas depois, o mesmo celular antigo mostrou <code>texto.padStart is not a function</code> em produção. A
+lib só autorizou o método; quem tinha de existir era a função no navegador. O conserto real foi carregar o
+polyfill de <code>String.prototype.padStart</code> — ou aceitar que aquele cliente não seria suportado. Mudar
+a lib não muda o mundo.</p>
+</div>
+
+<h2>5. A caixa em que o alvo muda a resposta</h2>
+<p>Existe um caso em que baixar o alvo muda o resultado do programa, e não só a aparência. É o par
+<code>||</code> e <code>??</code>. Os dois dão valor padrão, mas com regras diferentes: <code>||</code> usa o
+padrão quando o valor é <em>falsy</em>, o que inclui <code>0</code>, <code>''</code> e <code>false</code>;
+<code>??</code> usa o padrão só quando o valor é <code>null</code> ou <code>undefined</code>. Numa loja,
+preço zero é um valor legítimo — brinde, promoção, cortesia — e o <code>||</code> transforma brinde em nove e
+noventa.</p>
+<p>A caixa abaixo compila para ES5, e é isso que torna o exemplo interessante: o JavaScript gerado é uma
+expressão com <code>!== null</code> e <code>!== void 0</code>, bem diferente do <code>??</code> que você
+escreveu. Programas iguais em fonte, arquivos diferentes na saída — e é por isso que o depurador precisa do
+mapa da aula anterior.</p>
+
+<div class="tryts" data-goal="ok:;;rodou:0;;js:void 0" data-target="ES5">
+  <p class="try-task">O frete usa <code>||</code> para dar valor padrão, e o preço zero do brinde virou 9,90.
+  Troque pelo operador que só cai no padrão quando o valor é nulo, até o painel compilar, imprimir
+  <code>0</code> e o JavaScript emitido mostrar a comparação com <code>void 0</code>.</p>
+<pre class="ts">const preco: number | null = 0;
+const total = preco || 9.9;
+
+console.log(total);
+</pre>
+<pre class="out">
+diagnósticos
+  nenhum — compila sem erro
+js emitido
+  "use strict";
+  var preco = 0;
+  var total = preco || 9.9;
+  console.log(total);
+rodou
+  9.9
+</pre>
+<pre class="solucao">const preco: number | null = 0;
+const total = preco ?? 9.9;
+
+console.log(total);
+</pre>
+</div>
+
+<p>Leia o JavaScript emitido e compare com o que você escreveu. O <code>??</code> desapareceu: no lugar dele
+há uma expressão ternária com duas comparações. Isso não é o compilador sendo prolixo; é a tradução exata da
+semântica de <code>??</code> em sintaxe que o alvo entende. E repare que o tipo <code>number | null</code>
+também desapareceu: tipo nunca chega ao arquivo final.</p>
+<p>Com alvo ES2022, o <code>??</code> ficaria como está e o arquivo seria menor, com comportamento idêntico.
+Já a diferença entre <code>||</code> e <code>??</code> não depende de alvo nenhum: depende de escolher o
+operador certo.</p>
+
+<h2>6. Campo privado de verdade não desce para ES5</h2>
+<p>O campo <code>#preco</code> é uma daquelas construções que não têm tradução para alvos antigos, e a
+mensagem do compilador é direta: <code>TS18028</code>, “Private identifiers are only available when targeting
+ECMAScript 2015 and higher”. Note que a mensagem fala de <em>target</em>, e não de lib: privacidade de campo é
+sintaxe e verificação de acesso, as duas coisas que o alvo controla.</p>
+<pre class="term">ana@notebook:~/loja$ npx tsc --noEmit
+
+src/item.ts:2:3 - error TS18028: Private identifiers are only available when targeting
+  ECMAScript 2015 and higher.
+
+Found 1 error in src/item.ts:2</pre>
+
+<p>O conserto mais comum em projeto que precisa de ES5 é trocar o <code>#</code> pelo modificador
+<code>private</code> do TypeScript. A diferença é honesta: <code>private</code> é conferido pelo compilador e
+some no JavaScript gerado — qualquer código em tempo de execução consegue ler a propriedade.
+<code>#</code> é privado de verdade, com verificação em runtime, e por isso exige um recurso moderno. Você
+troca garantia por compatibilidade, e é bom saber que a troca existe.</p>
+
+<div class="tryts" data-goal="ok:;;js:this.preco = 4.5" data-target="ES5">
+  <p class="try-task">Esta caixa compila para ES5 e usa um campo <code>#preco</code>, que o alvo não
+  suporta. Troque por um campo <code>private</code> comum, até o painel compilar sem diagnóstico e o
+  JavaScript emitido atribuir o valor no construtor.</p>
+<pre class="ts">class Item {
+  #preco = 4.5;
+
+  total(): number {
+    return this.#preco;
+  }
+}
+
+const item = new Item();
+
+console.log(item.total());
+</pre>
+<pre class="out">
+diagnósticos
+  TS18028 · linha 2, coluna 3 · Private identifiers are only available when targeting ECMAScript 2015 and higher.
+js emitido
+  "use strict";
+  var __classPrivateFieldGet = (this &amp;&amp; this.__classPrivateFieldGet) || function (receiver, state, kind, f) {
+      if (kind === "a" &amp;&amp; !f) throw new TypeError("Private accessor was defined without a getter");
+      if (typeof state === "function" ? receiver !== state || !f : !state.has(receiver)) throw new TypeError("Cannot read private member from an object whose class did not declare it");
+      return kind === "m" ? f : kind === "a" ? f.call(receiver) : f ? f.value : state.get(receiver);
+  };
+  var _Item_preco;
+  var Item = /** @class */ (function () {
+      function Item() {
+          _Item_preco.set(this, 4.5);
+      }
+      Item.prototype.total = function () {
+          return __classPrivateFieldGet(this, _Item_preco, "f");
+      };
+      return Item;
+  }());
+  _Item_preco = new WeakMap();
+  var item = new Item();
+  console.log(item.total());
+rodou
+  4.5
+</pre>
+<pre class="solucao">class Item {
+  private preco = 4.5;
+
+  total(): number {
+    return this.preco;
+  }
+}
+
+const item = new Item();
+</pre>
+</div>
+
+<p>Uma observação sobre a saída: o campo <code>private preco = 4.5</code> vira
+<code>this.preco = 4.5</code> dentro do construtor, porque em ES5 não existe campo de classe — existe
+propriedade atribuída na instância. Já o <code>#preco</code> geraria uma <code>WeakMap</code> por classe, se o
+alvo permitisse. É mais uma prova de que “compilar” aqui significa reescrever o programa, não só apagar
+tipo.</p>
+<p>Se o seu projeto realmente precisa de ES5 e você quer privacidade real, a saída é outra: subir o alvo para
+ES2015 e usar um polyfill de <code>WeakMap</code>, ou aceitar <code>private</code> e confiar na convenção do
+time. Nenhuma das duas é errada; errado é descobrir a limitação depois do deploy.</p>
+
+<h2>7. for...of, Set e o preço do downlevelIteration</h2>
+<p>O terceiro erro da família é <code>TS2802</code>: “Type 'Set&lt;number&gt;' can only be iterated through
+when using the '--downlevelIteration' flag or with a '--target' of 'es2015' or higher.” Ele aparece quando
+você tenta percorrer um iterável que não é array com alvo antigo. A mensagem já diz os dois caminhos: subir o
+alvo ou ligar a opção.</p>
+<p>Subir o alvo é quase sempre a resposta certa: ambientes que não têm <code>Symbol.iterator</code> também não
+têm <code>Promise</code>, <code>Map</code>, <code>Set</code> nem <code>fetch</code>, e o seu código
+provavelmente já usa alguma dessas coisas. Ligar <code>downlevelIteration</code> faz sentido quando você
+precisa mesmo do alvo baixo e aceita o custo: o compilador passa a gerar um laço que chama
+<code>Symbol.iterator</code>, o que só funciona se houver polyfill carregado.</p>
+<p>Na caixa abaixo, o alvo é ES5 e o código percorre um array — que é traduzido sem problema. A missão pede
+que você troque o array por um <code>Set</code> e leia a mensagem. Ela é um exemplo raro de erro que ensina a
+configuração em vez de só apontar a linha.</p>
+
+<div class="tryts" data-goal="erro:TS2802;;texto:downlevelIteration" data-target="ES5">
+  <p class="try-task">Compile para ES5 percorrendo um <code>Set</code> de preços no lugar do array e leia o
+  erro. A caixa cumpre a meta quando o painel mostra <code>TS2802</code> e a mensagem que cita
+  <code>downlevelIteration</code>.</p>
+<pre class="ts">const precos = [4.5, 12.9];
+
+let total = 0;
+
+for (const preco of precos) {
+  total += preco;
+}
+
+console.log(total);
+</pre>
+<pre class="out">
+diagnósticos
+  nenhum — compila sem erro
+js emitido
+  "use strict";
+  var precos = [4.5, 12.9];
+  var total = 0;
+  for (var _i = 0, precos_1 = precos; _i &lt; precos_1.length; _i++) {
+      var preco = precos_1[_i];
+      total += preco;
+  }
+  console.log(total);
+rodou
+  17.4
+</pre>
+<pre class="solucao">const precos = new Set([4.5, 12.9]);
+
+let total = 0;
+
+for (const preco of precos) {
+  total += preco;
+}
+
+console.log(total);
+</pre>
+</div>
+
+<p>Repare que o JavaScript continua sendo emitido, mesmo com o erro: o compilador não impede a geração por
+causa de um diagnóstico, como você viu na aula do <code>tsc</code> no build. Se esse arquivo fosse para
+produção, o <code>for...of</code> viraria um laço com <code>.length</code> sobre um <code>Set</code> — que não
+tem <code>length</code> — e o total sairia zero. É o tipo de bug silencioso que só aparece quando alguém olha
+o número errado na tela.</p>
+<p>A moral prática: se o seu alvo é antigo e você usa <code>Set</code>, <code>Map</code> ou qualquer iterável,
+ligue <code>downlevelIteration</code> e carregue o polyfill, ou suba o alvo. E se você não sabe qual é o seu
+alvo real, descubra antes: a seção 9 é sobre isso.</p>
+
+<h2>8. Lib, DOM e o projeto que roda nos dois lados</h2>
+<p>Projeto que compartilha código entre servidor e navegador é o caso em que <code>lib</code> mais importa.
+Um arquivo de cálculo de preço roda nos dois lugares; um arquivo que mexe no DOM roda só no navegador. Se o
+tsconfig é um só, com <code>DOM</code> na lib, o compilador aceita <code>document</code> em qualquer arquivo —
+inclusive no que vai para o servidor, onde <code>document</code> não existe. O erro aparece em produção, na
+primeira requisição.</p>
+<p>A solução padrão é separar em dois projetos de configuração: um para o código compartilhado, com
+<code>lib: ["ES2022"]</code>, outro para o código de navegador, com <code>DOM</code> acrescentado. É o que os
+modelos de projeto do Vite fazem, com <code>tsconfig.app.json</code> e <code>tsconfig.node.json</code>. Cada
+arquivo é conferido com a biblioteca certa, e o editor passa a reclamar no lugar certo.</p>
+<p>Um detalhe que confunde: <code>lib</code> aceita nomes parciais, como <code>"ES2022.Array"</code> ou
+<code>"ES2022.Promise"</code>. Isso serve para projetos que querem as funções de array modernas sem assumir
+que <code>Promise</code> existe — browser muito antigo com polyfill seletivo. É uma precisão que quase ninguém
+precisa, mas saber que existe evita achar que a lista é tudo-ou-nada.</p>
+<p>E vale lembrar do que a lib <em>não</em> faz: ela não carrega polyfill, não muda o runtime, não impede o
+método de faltar. Um projeto com <code>lib: ["ES2022"]</code> e navegador de 2015 tem todos os tipos
+modernos disponíveis e nenhuma função moderna garantida.</p>
+
+<div class="cenario">
+<p class="cen-titulo">O total saiu zero no celular antigo</p>
+<p>A Ana trocou o array por um <code>Set</code> para eliminar preço repetido e não mexeu no alvo, que era
+ES5. O build mostrou <code>TS2802</code>, ela ignorou porque “compilou”, e o site subiu. No celular antigo, o
+laço virou um <code>for</code> com <code>.length</code> sobre um objeto sem <code>length</code>: o total saiu
+zero e o pedido fechou de graça. O conserto foi subir o alvo para ES2020 e revisar o
+<code>downlevelIteration</code>. O erro estava anunciado no terminal desde o primeiro build.</p>
+</div>
+
+<h2>9. Como escolher o alvo sem chutar</h2>
+<p>A escolha do alvo tem duas entradas: o ambiente que você precisa suportar e o que você está disposto a
+carregar de polyfill. Se o projeto é interno e todos usam navegador atualizado, <code>ES2022</code> é uma
+escolha confortável e o arquivo final fica menor. Se o projeto é público e o público tem celular velho, o
+caminho pode ser <code>ES2017</code> ou <code>ES2015</code>, com polyfill para o que faltar.</p>
+<p>O que não funciona é escolher por memória. Use dado: o relatório de acesso do servidor, o painel de
+analytics, o número de reclamações de tela branca. Sem dado nenhum, escolha o alvo mais alto que o ambiente
+garante e trate o resto como exceção.</p>
+<p>Existe ainda a rota do transpilador duplo: o <code>tsc</code> compila para <code>ES2022</code> e um
+empacotador rebaixa o pacote final para o alvo de navegador que você declarou. Nesse arranjo, o
+<code>target</code> do tsconfig deixa de ser sobre compatibilidade e passa a ser sobre “o que o empacotador
+sabe ler”. É o que o Vite faz: o alvo do build é dele, não do <code>tsc</code>. Escolha uma das rotas e seja
+consistente — misturar as duas é como ter dois relógios e nunca saber a hora.</p>
+<p>Para conferir o que o seu alvo realmente suporta, o site <em>caniuse</em> é a referência; para conferir o
+que o seu código usa, o compilador já faz o trabalho sempre que a lib está coerente com o alvo.</p>
+
+<div class="cenario">
+<p class="cen-titulo">O pacote encolheu pela metade ao subir o alvo</p>
+<p>Quando a Ana finalmente subiu o <code>target</code> de ES5 para ES2022, o pacote da loja caiu de 412 KB para
+238 KB e o build ficou mais rápido. Não foi mágica: os auxiliares <code>__extends</code>,
+<code>__awaiter</code> e <code>__spreadArray</code> deixaram de ser injetados em cada arquivo, e o código passou
+a usar a sintaxe nativa do navegador. O alvo antigo custa bytes em todo arquivo que usa classe, função
+assíncrona ou spread — motivo suficiente para revisar a escolha de tempos em tempos.</p>
+</div>
+
+<h2>10. Erros comuns e mensagens para reconhecer</h2>
+<p>O primeiro erro é achar que mudar <code>lib</code> resolve compatibilidade. Não resolve: a lib só muda a
+conferência. O segundo é achar que subir o <code>target</code> dispensa polyfill para <code>Promise</code>,
+<code>Map</code> e <code>fetch</code>. Também não: target controla sintaxe, e essas funções são de runtime. O
+terceiro é o inverso — baixar o alvo, ligar <code>downlevelIteration</code> e esquecer o polyfill de
+<code>Symbol.iterator</code>, o que transforma um erro de compilação em erro de execução.</p>
+<p>O quarto é copiar um tsconfig de blog e herdar <code>target: "ES5"</code> com <code>lib:
+["ES2020"]</code>: a combinação mais perigosa que existe, porque o compilador aceita funções que o arquivo
+final não tem como chamar. O quinto é declarar <code>DOM</code> no projeto de servidor por conveniência e
+levar um <code>document is not defined</code> para produção.</p>
+<p>Reconhecer os códigos ajuda, e a tabela abaixo organiza os cinco que você vai encontrar. Repare que a
+coluna do meio responde à pergunta que resolve a aula inteira: o problema é de sintaxe (target) ou de
+biblioteca (lib)?</p>
+
+<div class="table-wrap">
+<table class="ref">
+<thead><tr><th>Código</th><th>É sintaxe ou biblioteca?</th><th>Conserto</th></tr></thead>
+<tbody>
+<tr><td><code>TS2550</code></td><td>biblioteca: método fora da lib</td><td>subir a <code>lib</code> ou não usar o método</td></tr>
+<tr><td><code>TS2584</code></td><td>biblioteca: falta <code>DOM</code></td><td>acrescentar <code>DOM</code> só no projeto de navegador</td></tr>
+<tr><td><code>TS2802</code></td><td>sintaxe: iterável com alvo antigo</td><td>subir o alvo ou ligar <code>downlevelIteration</code></td></tr>
+<tr><td><code>TS18028</code></td><td>sintaxe: <code>#</code> com alvo antigo</td><td>subir o alvo ou usar <code>private</code></td></tr>
+<tr><td><code>TS2737</code></td><td>sintaxe: BigInt antes de ES2020</td><td>alvo ES2020 ou número comum</td></tr>
+</tbody>
+</table>
+</div>
+
+<p>Vale reparar que nenhum desses códigos aparece no navegador. Todos são mensagens de configuração, e é por
+isso que a leitura com calma compensa: cada uma aponta para uma opção, não para uma linha de lógica.</p>
+
+<h2>Resumo</h2>
+<p><code>target</code> e <code>lib</code> respondem a perguntas diferentes. O <code>target</code> diz que
+JavaScript o compilador pode escrever, e por isso ele reescreve o que for mais novo: <code>??</code> vira
+ternário, <code>class</code> vira função, <code>async</code> vira máquina de estados, e algumas construções —
+campo <code>#privado</code>, <code>for...of</code> em <code>Set</code> — simplesmente não têm tradução para
+ES5. A <code>lib</code> diz quais funções o compilador conhece, e não gera código nenhum: tirar
+<code>DOM</code> faz <code>document</code> virar erro; pôr <code>ES2022</code> faz <code>includes</code> ser
+aceito, mesmo que o navegador do cliente não tenha o método. Nenhuma das duas carrega polyfill, e essa é a
+fronteira que mais confunde: compatibilidade de verdade é alvo mais polyfill, não configuração de tipo. Os
+códigos que você vai encontrar são <code>TS2550</code>, <code>TS2584</code>, <code>TS2802</code>,
+<code>TS18028</code> e <code>TS2737</code>, e todos se resolvem com a pergunta “é sintaxe ou é
+biblioteca?”. Escolha o alvo com dado de acesso, não com memória, e mantenha lib coerente com ele — o resto é
+consequência. Na próxima aula, a Ana publica o primeiro pacote da loja e descobre que empacotar uma
+biblioteca é um jogo diferente de empacotar um site.</p>
+
+<div class="exercise">
+<p class="ex-titulo">Complete as opções</p>
+<div class="ex-code">// projeto de navegador, sintaxe moderna e DOM disponível
+{ "target": "<input data-answer="ES2022">", "lib": ["ES2022", "<input data-answer="DOM">"] }
+
+// o erro TS2802 pede uma destas duas coisas:
+// subir o target para <input data-answer="ES2015"> ou ligar a opção <input data-answer="downlevelIteration"></div>
+<p class="ex-dica">Dica: o alvo moderno e estável recomendado neste guia é o mesmo número do ano que aparece na
+lib. A segunda lacuna é o nome curto da biblioteca que descreve <code>document</code>. No erro de iterável, o
+alvo mínimo que faz o <code>for...of</code> funcionar sem opção extra é o que introduziu
+<code>Symbol.iterator</code>, e a opção que libera o recurso em alvo antigo tem “downlevel” no nome.</p>
+</div>
+
+<div class="mc" data-answer="2"><p class="mc-q">1. Qual é a diferença entre <code>target</code> e
+<code>lib</code>?</p>
+<label><input type="radio" name="q1"> <code>target</code> é para navegador e <code>lib</code> é para Node</label>
+<label><input type="radio" name="q1"> <code>target</code> reescreve sintaxe; <code>lib</code> declara funções conhecidas</label>
+<label><input type="radio" name="q1"> <code>target</code> gera polyfill; <code>lib</code> escolhe o alvo</label>
+</div>
+
+<div class="mc" data-answer="3"><p class="mc-q">2. O compilador reclamou com <code>TS2550</code> em
+<code>array.includes</code>. O que isso significa?</p>
+<label><input type="radio" name="q2"> o navegador do cliente não tem o método, com certeza</label>
+<label><input type="radio" name="q2"> falta instalar o pacote <code>includes</code></label>
+<label><input type="radio" name="q2"> a lib configurada não declara esse método</label>
+</div>
+
+<div class="mc" data-answer="1"><p class="mc-q">3. Por que o <code>??</code> compilado para ES5 não aparece no
+arquivo gerado?</p>
+<label><input type="radio" name="q3"> porque o compilador reescreve em sintaxe equivalente ao alvo</label>
+<label><input type="radio" name="q3"> porque o operador é removido por ser inseguro</label>
+<label><input type="radio" name="q3"> porque o <code>??</code> só existe em tempo de execução</label>
+</div>
+
+<div class="pager"></div>
+</div>
+</main>
+</div>
+
+<script src="assets/site.js"></script>
+</body>
+</html>

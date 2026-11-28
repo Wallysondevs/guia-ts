@@ -1,0 +1,458 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>infer | Guia TypeScript</title>
+<meta name="description" content="O infer do TypeScript: capturar o tipo de dentro de um array, de uma função e de uma promessa, com restrição, em template literals e com os utilitários ReturnType e Awaited.">
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="assets/style.css">
+<script>(function(){try{var t=localStorage.getItem("tema");if(t)document.documentElement.setAttribute("data-theme",t);}catch(e){}})();</script>
+</head>
+<body>
+<div class="layout">
+<nav class="sidebar" id="sidebar" aria-label="Tópicos"></nav>
+<main class="main">
+<div class="content">
+<div class="pager"></div>
+
+<h1><span class="hl">infer</span>: capturar o tipo que está lá dentro</h1>
+<p class="intro">A Ana tem uma função que devolve o preço do café e quer uma variável com exatamente o mesmo
+tipo do retorno — sem escrever <code>number</code> de novo e sem correr o risco de os dois saírem de sincronia
+no mês que vem. O tipo existe, o compilador sabe qual é, mas ele não vem com nome. <code>infer</code> é a
+palavra que dá esse nome: dentro de um conditional type, ela marca um pedaço do tipo de entrada e diz “o que
+estiver aqui, chame assim”. Nesta aula você usa <code>infer</code> para arrancar o retorno de uma função, o
+item de um array, o valor de dentro de uma promessa e até o pedaço de um texto — sempre com o compilador
+rodando de verdade nas caixas.</p>
+
+<div class="note">
+<strong>Você vai aprender</strong>
+<ul>
+  <li>Onde o <code>infer</code> pode aparecer e por que ele só vive no <code>extends</code>.</li>
+  <li>Como extrair o retorno de uma função e o que <code>(...args: any[]) =&gt; infer R</code> significa.</li>
+  <li>As capturas mais usadas: item de array, valor de promessa, posição de tupla e propriedade de objeto.</li>
+  <li>Como restringir a captura com <code>infer U extends string</code>.</li>
+  <li>Vários <code>infer</code> na mesma frase, inclusive dentro de template literal type.</li>
+  <li>Os erros <code>TS1338</code> e <code>TS2749</code> e o que fazer quando a captura devolve <code>never</code>.</li>
+</ul>
+</div>
+
+<h2>1. O tipo está lá dentro, mas não tem nome</h2>
+<p>Todo tipo composto carrega tipos menores dentro dele. O tipo de <code>string[]</code> carrega
+<code>string</code>; o de <code>() =&gt; number</code> carrega <code>number</code>; o de
+<code>Promise&lt;{ item: string }&gt;</code> carrega o objeto. O compilador conhece cada pedaço, mas até agora
+a Ana só conseguia falar do conjunto. Se ela quer uma variável que aceite exatamente o retorno de
+<code>precoDoCafe</code>, as opções eram copiar a anotação na mão — e rezar para ninguém mudar a função — ou
+aceitar um <code>any</code>.</p>
+<p>A terceira opção é <code>infer</code>. Ele funciona como um espaço em branco com nome dentro de um padrão:
+você descreve a forma do tipo que espera, deixa um buraco onde o pedaço desconhecido deveria estar e o
+compilador preenche o buraco quando o conditional for aplicado. É parecido com o que uma expressão regular faz
+com texto: o padrão diz “qualquer coisa entre estas duas barras” e o motor devolve o pedaço que casou. A
+diferença é que aqui o casamento é entre tipos, e não entre caracteres.</p>
+<p>Por isso <code>infer</code> nunca vem sozinho. Ele é sempre inquilino de um conditional type: sem o
+<code>extends</code> e sem os dois ramos, não existe onde capturar nem para onde devolver. Se você entender
+essa dependência, os erros de compilação sobre <code>infer</code> passam a fazer sentido — o compilador está
+dizendo que encontrou um buraco com nome num lugar onde não há padrão para preenchê-lo.</p>
+
+<h2>2. A forma: <code>infer</code> dentro do <code>extends</code></h2>
+<p>O padrão é <code>T extends (infer U)[] ? U : never</code>. Leia em voz alta: “se <code>T</code> for um array
+de alguma coisa, chame essa coisa de <code>U</code> e devolva <code>U</code>; senão devolva
+<code>never</code>”. O <code>infer U</code> não é uma declaração de tipo comum: ele só existe durante aquele
+teste, e o nome <code>U</code> só pode ser usado no ramo verdadeiro. No ramo falso ele não existe, porque
+nada foi capturado.</p>
+<p>Repare no parênteses em volta de <code>infer U</code>. Ele é obrigatório em algumas posições, como dentro
+de um array, porque sem ele o compilador não sabe se você quer “array de U” ou “U que é um array”. A regra
+prática: na dúvida, coloque parênteses. Custa dois caracteres e evita uma mensagem de erro obscura.</p>
+<p>Há uma diferença sutil entre capturar e declarar. <code>type Item&lt;T&gt; = T extends (infer U)[] ? U :
+never</code> declara <code>U</code> dentro do teste, e não ao lado de <code>T</code>; se você escrever
+<code>Item&lt;U&gt;</code> com <code>U</code> solto, o compilador reclama que o nome não existe. A captura nasce
+no padrão e morre no ramo verdadeiro, sem vazar para o resto do arquivo.</p>
+<p>Outro detalhe de leitura: o nome depois de <code>infer</code> é escolha sua. <code>U</code>,
+<code>Item</code>, <code>Elemento</code> — tanto faz, desde que não colida com um tipo que você já declarou no
+mesmo escopo. O guia usa <code>U</code> por convenção quando é um pedaço pequeno, e nomes descritivos quando a
+captura é o coração do alias.</p>
+
+<dl class="anatomy">
+<dt>infer U</dt>
+<dd>O buraco com nome. Vale só dentro do <code>extends</code> de um conditional type e só é visível no ramo
+verdadeiro.</dd>
+<dt>(infer U)[]</dt>
+<dd>“Um array de alguma coisa, e essa coisa é <code>U</code>”. O parênteses separa a captura do
+<code>[]</code>.</dd>
+<dt>(...args: any[]) =&gt; infer R</dt>
+<dd>“Uma função qualquer, e o retorno dela é <code>R</code>”. É o miolo do <code>ReturnType</code>.</dd>
+<dt>Promise&lt;infer V&gt;</dt>
+<dd>“Uma promessa de alguma coisa, e essa coisa é <code>V</code>”. Serve para <code>await</code> em tipo.</dd>
+<dt>infer U extends string</dt>
+<dd>Captura com restrição: só casa se o pedaço capturado couber em <code>string</code>; caso contrário o
+conditional cai no ramo falso.</dd>
+<dt>? U : never</dt>
+<dd>O uso da captura no ramo verdadeiro. No falso não há <code>U</code>: o normal é devolver
+<code>never</code>.</dd>
+</dl>
+
+<h2>3. O retorno de uma função</h2>
+<p>A captura mais útil no começo é a do retorno. A forma canônica é <code>type Retorno&lt;T&gt; = T extends
+(...args: any[]) =&gt; infer R ? R : never</code>. O pedaço <code>(...args: any[]) =&gt; …</code> descreve
+“qualquer função, com qualquer lista de parâmetros”. O <code>infer R</code> marca o que vem depois da flecha.
+Se <code>T</code> for uma função, o resultado é o tipo que ela devolve; se não for, é <code>never</code>.</p>
+<p>Para alimentar o alias sem escrever o tipo da função, use <code>typeof</code>. Na prática:
+<code>type Preco = Retorno&lt;typeof precoDoCafe&gt;</code>. O <code>typeof</code> aqui é o do TypeScript,
+aquele que lê o tipo de um valor que existe no arquivo. Esquecer dele é o tropeço mais comum — o compilador
+responde com <code>TS2749</code>, “'precoDoCafe' refers to a value, but is being used as a type here”, e
+sugere exatamente <code>typeof precoDoCafe</code>.</p>
+<p>Por que isso vale mais do que anotar <code>number</code>? Porque a ligação é automática. No dia em que a
+Ana mudar a função para devolver <code>number | null</code> — porque o preço pode não estar cadastrado — o
+alias muda junto e todo lugar que usava <code>Retorno&lt;typeof precoDoCafe&gt;</code> passa a exigir
+tratamento do <code>null</code>. Se ela tivesse copiado <code>number</code> em dez arquivos, o compilador
+continuaria feliz e o bug chegaria no caixa. O <code>infer</code> não é firula de tipo: é a forma de manter
+duas partes do código amarradas.</p>
+
+<div class="tryts" data-goal="ok:;;rodou:cafe">
+  <p class="try-task">O alias <code>ItemDoArray</code> captura o que está dentro do array. A segunda constante
+  recebeu um número, e o item de <code>string[]</code> é texto. Troque o valor por um item de texto — o painel
+  tem de compilar sem diagnóstico e imprimir <code>cafe</code>.</p>
+<pre class="ts">type ItemDoArray&lt;T&gt; = T extends (infer U)[] ? U : never;
+
+const primeiro: ItemDoArray&lt;string[]&gt; = 'cafe';
+const segundo: ItemDoArray&lt;string[]&gt; = 10;
+
+console.log(primeiro);
+</pre>
+<pre class="out">
+diagnósticos
+  TS2322 · linha 4, coluna 7 · Type 'number' is not assignable to type 'string'.
+js emitido
+  "use strict";
+  const primeiro = 'cafe';
+  const segundo = 10;
+  console.log(primeiro);
+rodou
+  cafe
+</pre>
+<pre class="solucao">type ItemDoArray&lt;T&gt; = T extends (infer U)[] ? U : never;
+
+const primeiro: ItemDoArray&lt;string[]&gt; = 'cafe';
+const segundo: ItemDoArray&lt;string[]&gt; = 'pao';
+
+console.log(primeiro);
+</pre>
+</div>
+
+<h2>4. Array, promessa e tupla</h2>
+<p>Com a mesma engrenagem você alcança quase todo tipo composto. Array de alguma coisa é
+<code>(infer U)[]</code>; promessa de alguma coisa é <code>Promise&lt;infer V&gt;</code>; tupla de dois é
+<code>[infer A, infer B]</code>. A diferença entre array e tupla importa: no array, a posição é livre e o
+<code>infer</code> captura o tipo dos itens; na tupla, cada posição tem o seu tipo e você pode capturar cada
+uma separadamente, inclusive com <code>...infer Resto</code> para o rabo.</p>
+<p>O caso da promessa merece atenção porque aparece em toda chamada de <code>async</code>. Uma função
+<code>async</code> devolve <code>Promise&lt;T&gt;</code>, então o tipo que interessa quase nunca é o da
+promessa e sim o de dentro dela. O utilitário da biblioteca que resolve isso é <code>Awaited&lt;T&gt;</code>,
+e ele é recursivo: desembrulha <code>Promise&lt;Promise&lt;number&gt;&gt;</code> até
+<code>number</code>. Se você escrever o seu com um <code>infer</code> só, ele desembrulha um nível e para. É
+uma diferença fina que só aparece em código real, e vale saber que existe.</p>
+<p>Para tupla com tamanho variável, o padrão é <code>T extends [infer Primeiro, ...infer Resto] ? …</code>.
+Com ele a Ana escreve um tipo que descreve “o primeiro item do pedido e o resto”, e o compilador confere os
+dois pedaços. Essa forma é a base de tipos de função como <code>curry</code> e de bibliotecas de manipulação
+de argumentos — e é também o primeiro contato com tipo recursivo, que tem aula própria mais adiante no
+nível.</p>
+
+<div class="tryts" data-goal="ok:;;js:const p = { item: 'pao', total: 5 }">
+  <p class="try-task">O alias <code>DentroDaPromessa</code> devia entregar o valor de dentro da promessa, mas
+  está devolvendo a promessa inteira. Complete o conditional com <code>Promise&lt;infer V&gt;</code> para
+  <code>p</code> aceitar o objeto. A meta também confere, no JavaScript emitido, que o tipo sumiu e sobrou só
+  a constante.</p>
+<pre class="ts">type DentroDaPromessa&lt;T&gt; = T;
+
+const pedido = Promise.resolve({ item: 'pao', total: 5 });
+type Pedido = DentroDaPromessa&lt;typeof pedido&gt;;
+
+const p: Pedido = { item: 'pao', total: 5 };
+
+console.log(p.item);
+</pre>
+<pre class="out">
+diagnósticos
+  TS2353 · linha 6, coluna 21 · Object literal may only specify known properties, and 'item' does not exist in type 'Promise&lt;{ item: string; total: number; }&gt;'.
+  TS2339 · linha 8, coluna 15 · Property 'item' does not exist on type 'Promise&lt;{ item: string; total: number; }&gt;'.
+js emitido
+  "use strict";
+  const pedido = Promise.resolve({ item: 'pao', total: 5 });
+  const p = { item: 'pao', total: 5 };
+  console.log(p.item);
+rodou
+  pao
+</pre>
+<pre class="solucao">type DentroDaPromessa&lt;T&gt; = T extends Promise&lt;infer V&gt; ? V : T;
+
+const pedido = Promise.resolve({ item: 'pao', total: 5 });
+type Pedido = DentroDaPromessa&lt;typeof pedido&gt;;
+
+const p: Pedido = { item: 'pao', total: 5 };
+
+console.log(p.item);
+</pre>
+</div>
+
+<div class="table-wrap">
+<table class="ref">
+<thead><tr><th>O que a Ana quer</th><th>Padrão do <code>extends</code></th><th>Resultado para…</th></tr></thead>
+<tbody>
+<tr><td>o item de um array</td><td><code>T extends (infer U)[] ? U : never</code></td><td><code>string[]</code> → <code>string</code></td></tr>
+<tr><td>o valor de uma promessa</td><td><code>T extends Promise&lt;infer V&gt; ? V : never</code></td><td><code>Promise&lt;number&gt;</code> → <code>number</code></td></tr>
+<tr><td>a segunda posição de uma tupla</td><td><code>T extends [any, infer S] ? S : never</code></td><td><code>[string, number]</code> → <code>number</code></td></tr>
+<tr><td>o primeiro item e o resto</td><td><code>T extends [infer P, ...infer R] ? [P, R] : never</code></td><td><code>[1, 2, 3]</code> → <code>[1, [2, 3]]</code></td></tr>
+<tr><td>o tipo de um parâmetro</td><td><code>T extends (a: infer A) =&gt; any ? A : never</code></td><td><code>(n: number) =&gt; void</code> → <code>number</code></td></tr>
+<tr><td>o valor de um dicionário</td><td><code>T extends Record&lt;string, infer V&gt; ? V : never</code></td><td><code>{ cafe: number }</code> → <code>number</code></td></tr>
+</tbody>
+</table>
+</div>
+
+<h2>5. Captura com restrição</h2>
+<p>Desde a versão 4.7 o TypeScript aceita escrever a restrição junto da captura: <code>infer U extends
+string</code>. A leitura é “capture o pedaço, mas só aceite se ele couber em <code>string</code>”. Se não
+couber, o conditional inteiro cai no ramo falso, sem erro e sem aviso. É uma forma compacta de filtrar e
+capturar na mesma frase, e substitui o padrão antigo de capturar primeiro e testar depois.</p>
+<p>O exemplo clássico é o de uma função cujo primeiro parâmetro é texto: <code>T extends (nome: infer N extends
+string) =&gt; any ? N : never</code>. Só funções que recebem texto passam; as que recebem número caem no
+<code>never</code>. O mesmo vale para o retorno, para propriedade de objeto e para item de array. A restrição
+é útil quando a captura sozinha é frouxa demais e você acabaria com um resultado grande demais para o uso.</p>
+<p>Um aviso de comportamento: a restrição não é uma checagem em tempo de execução, e também não é uma
+“conversão”. Capturar com <code>infer U extends string</code> num tipo que é <code>'cafe' | 10</code> não
+transforma o <code>10</code> em texto; o conditional simplesmente não casa para esse membro e o resultado não
+inclui ele. E, como todo conditional com parâmetro nu, a distribuição acontece: cada membro da união é testado
+separado.</p>
+
+<h2>6. Vários <code>infer</code> e template literal</h2>
+<p>Um mesmo padrão pode conter mais de uma captura, e aí o <code>infer</code> vira uma ferramenta de
+desmontagem. Em <code>T extends [infer A, infer B] ? …</code> você separa a primeira e a segunda posição de
+uma tupla. Em <code>T extends `${infer A}/${infer B}` ? …</code> você separa o texto em torno da barra, e isso
+funciona porque template literal type também é padrão. Para <code>'cafe/pao'</code> o resultado é a tupla
+<code>['cafe', 'pao']</code>.</p>
+<p>O casamento de template literal type é guloso à esquerda no primeiro pedaço quando o resto é
+<code>string</code>, e preguiçoso quando há outro <code>infer</code> no meio — o compilador escolhe a menor
+fatia que permita o resto casar. Na prática, escrever <code>`${infer A}-${infer B}`</code> sobre
+<code>'cafe-12'</code> dá <code>A = 'cafe'</code> e <code>B = '12'</code>. Já <code>`${infer A}-${string}`</code>
+descarta o resto e dá só <code>'cafe'</code>. Quando o resultado não é o que você esperava, o problema quase
+sempre é essa escolha de onde termina a primeira captura.</p>
+<p>Capturas repetidas no mesmo padrão — <code>[infer U, infer U]</code> — são aceitas pela linguagem e o
+resultado é a união dos dois pedaços. Não recomendo usar: ninguém que lê o alias entende de primeira, e o
+ganho é nulo. O nome repetido é sintoma de que você queria duas coisas diferentes e escreveu uma só.</p>
+
+<h2>7. Capturando propriedade de objeto</h2>
+<p>O <code>infer</code> também funciona com forma de objeto: <code>T extends { dados: infer D } ? D : never</code>
+diz “se o tipo tem uma propriedade <code>dados</code>, devolva o tipo dela”. Repare que a estrutura é a mesma
+do teste de forma da aula anterior; o que muda é que agora o valor da propriedade ganha nome em vez de ser
+apenas conferido. Esse é o padrão que bibliotecas de cliente HTTP usam para extrair o corpo de uma resposta
+envelope.</p>
+<p>Tem um limite importante: o padrão precisa citar as chaves literalmente. <code>infer</code> não percorre
+um objeto para achar “a propriedade que existir”. Para isso existe o mapped type com <code>keyof</code>, que
+também é assunto desta parte do guia. Aqui, o que dá para fazer é capturar uma chave conhecida, ou usar
+<code>T extends Record&lt;string, infer V&gt;</code> para pegar o tipo dos valores de um objeto com chaves
+livres — um atalho que resolve muitos casos de dicionário.</p>
+<p>Juntando as peças, dá para escrever o tipo que a Ana precisa para a resposta da API da loja: envelope com
+<code>dados</code> e <code>erro</code>; ela captura o <code>dados</code> e o resultado já sai tipado para o
+resto do código. O código de execução continua tendo que validar o que chega pela rede, como você vai ver na
+aula de tipar JSON; o <code>infer</code> só descreve a forma que o time combinou.</p>
+
+<h2>8. Os utilitários que já fazem isso</h2>
+<p>Antes de escrever o seu, olhe a biblioteca: três dos utilitários mais usados são exatamente essas capturas.
+<code>ReturnType</code> é a captura do retorno; <code>Parameters</code> é a captura da tupla de parâmetros;
+<code>Awaited</code> é a captura do valor de dentro da promessa, com recursão. Usar o utilitário em vez do
+alias caseiro tem uma vantagem concreta: a definição da biblioteca é testada e cobre casos de borda — união,
+função com sobrecarga, <code>never</code> — que o alias de três linhas não cobre.</p>
+<p>Escrever o seu continua valendo como exercício e vale quando o padrão é específico do seu domínio, como
+“extrair o tipo do primeiro argumento de um handler da loja”. A tabela abaixo resume os que aparecem no dia a
+dia, com a definição ao lado para você reconhecer a forma quando abrir o arquivo de declaração de uma
+biblioteca.</p>
+
+<div class="table-wrap">
+<table class="ref">
+<thead><tr><th>Utilitário</th><th>Definição resumida</th><th>Entrega</th></tr></thead>
+<tbody>
+<tr><td><code>ReturnType&lt;T&gt;</code></td><td><code>T extends (...a: any) =&gt; infer R ? R : any</code></td><td>o retorno da função</td></tr>
+<tr><td><code>Parameters&lt;T&gt;</code></td><td><code>T extends (...a: infer P) =&gt; any ? P : never</code></td><td>a tupla dos parâmetros</td></tr>
+<tr><td><code>Awaited&lt;T&gt;</code></td><td><code>T extends Promise&lt;infer V&gt; ? Awaited&lt;V&gt; : T</code></td><td>o valor depois do <code>await</code></td></tr>
+<tr><td><code>InstanceType&lt;T&gt;</code></td><td><code>T extends new (...a: any) =&gt; infer I ? I : any</code></td><td>o objeto criado pelo construtor</td></tr>
+<tr><td><code>Uppercase&lt;T&gt;</code></td><td>não usa <code>infer</code>, é intrínseco</td><td>o texto em caixa alta</td></tr>
+</tbody>
+</table>
+</div>
+
+<div class="cenario">
+<p class="cen-titulo">O alias devolveu <code>never</code> e a função parou de aceitar</p>
+<p>A Ana aplicou <code>Retorno&lt;TipoDoPedido&gt;</code> achando que <code>TipoDoPedido</code> era uma função,
+mas era a interface do pedido. O conditional não casou, caiu no ramo falso e devolveu <code>never</code>.
+Nada é atribuível a <code>never</code>, então a mensagem apareceu longe, na linha do uso. O conserto foi trocar
+o argumento para <code>typeof buscarPedido</code>, que é função de verdade. Sempre que o resultado de um
+<code>infer</code> for <code>never</code>, a primeira pergunta é: o tipo de entrada realmente tem a forma que o
+padrão descreve?</p>
+</div>
+
+<h2>9. Erros comuns</h2>
+<p>O primeiro é colocar <code>infer</code> fora do <code>extends</code>. O compilador responde com
+<code>TS1338</code>: “'infer' declarations are only permitted in the 'extends' clause of a conditional type”.
+A causa costuma ser um alias que começou como conditional e perdeu o <code>?</code> no meio da edição, ou um
+<code>infer</code> usado dentro de um mapped type. Não existe captura solta: se não há padrão e dois ramos, não
+há o que capturar.</p>
+<p>O segundo é passar o valor em vez do tipo. <code>Retorno&lt;precoDoCafe&gt;</code> é erro
+<code>TS2749</code>, porque <code>precoDoCafe</code> é uma função que existe no arquivo, não um tipo. A
+mensagem do compilador é boazinha e sugere o conserto: <code>typeof precoDoCafe</code>. Vale a pena ler essas
+sugestões; o <code>tsc</code> acerta na maioria das vezes.</p>
+<p>O terceiro é usar <code>any</code> na descrição da função e depois estranhar que tudo passa. Se você escreve
+<code>(...args: any[]) =&gt; infer R</code>, o <code>any</code> está nos parâmetros, e isso não afeta a captura
+do retorno. Só não confunda com escrever <code>Function</code>, que é frouxo demais e faz o conditional não
+casar como você espera. O quarto erro é tentar usar a captura no ramo falso: <code>T extends (infer U)[] ? X
+: U</code> não compila, porque no falso o <code>U</code> não existe.</p>
+
+<div class="tryts" data-goal="erro:TS2322;;texto:is not assignable to type 'number'">
+  <p class="try-task">O alias está com <code>any</code> e aceita qualquer valor. Troque-o pelo conditional que
+  captura o retorno com <code>infer</code>. A missão fecha quando o painel mostrar o <code>TS2322</code>
+  dizendo que texto não é atribuível a <code>number</code> — a prova de que a captura pegou o retorno.</p>
+<pre class="ts">type Retorno&lt;T&gt; = any; // troque pelo conditional com infer
+
+function precoDoCafe(): number {
+  return 4.5;
+}
+
+const r: Retorno&lt;typeof precoDoCafe&gt; = 'caro';
+
+console.log(r);
+</pre>
+<pre class="out">
+diagnósticos
+  nenhum — compila sem erro
+js emitido
+  "use strict";
+  function precoDoCafe() {
+      return 4.5;
+  }
+  const r = 'caro';
+  console.log(r);
+rodou
+  caro
+</pre>
+<pre class="solucao">type Retorno&lt;T&gt; = T extends (...args: any[]) =&gt; infer R ? R : never;
+
+function precoDoCafe(): number {
+  return 4.5;
+}
+
+const r: Retorno&lt;typeof precoDoCafe&gt; = 'caro';
+
+console.log(r);
+</pre>
+</div>
+
+<h2>10. Quando a captura não vem</h2>
+<p>Depurar <code>infer</code> é comparar o padrão com o tipo real que entrou. O sintoma mais comum é
+<code>never</code>, e ele significa sempre a mesma coisa: nenhum membro passou no teste. As três causas são
+repetidas: o tipo de entrada não tem a forma esperada; a restrição é estreita demais; ou a união tem um membro
+que estraga tudo e você está olhando só o que funcionou. Materializar o resultado num alias intermediário e
+passar o mouse em cima mostra exatamente onde parou.</p>
+<p>No terminal, o compilador é mais econômico: ele não mostra a captura, mostra o efeito. Quando a captura dá
+certo e o valor atribuído está errado, a mensagem fala do tipo capturado, e não do nome <code>U</code> ou
+<code>R</code>. Quando dá errado, a mensagem pode falar de <code>never</code>, e aí você já sabe o caminho. O
+primeiro terminal abaixo mostra a mensagem do caso feliz — capturou <code>number</code>, recebeu
+<code>string</code>.</p>
+
+<pre class="term">$ npx tsc --noEmit
+
+main.ts:7:7 - error TS2322: Type 'string' is not assignable to type 'number'.
+
+7 const r: Retorno&lt;typeof precoDoCafe&gt; = 'caro';
+        ~
+
+Found 1 error in the same file.
+</pre>
+<p>Note que o nome <code>Retorno</code> não aparece na mensagem: o compilador substituiu o alias antes de
+reclamar. É a mesma coisa que aconteceu com os conditional types da aula anterior. A leitura útil é comparar
+os dois tipos citados: um deles veio da captura, o outro é o que você escreveu na linha.</p>
+
+<pre class="term">$ npx tsc --noEmit
+
+main.ts:2:10 - error TS1338: 'infer' declarations are only permitted in the
+'extends' clause of a conditional type.
+
+2 type T = infer string;
+           ~~~~~~~~~~~~
+
+Found 1 error in the same file.
+</pre>
+<p>O segundo terminal mostra o erro de lugar errado. O compilador é direto: <code>infer</code> só vive no
+<code>extends</code> de um conditional. Se o seu código tem o <code>extends</code>, confira se o conditional não
+perdeu o <code>?</code> e os dois pontos no caminho — é comum a linha quebrar em duas e a segunda metade ficar
+para trás numa edição.</p>
+
+<div class="cenario">
+<p class="cen-titulo">A captura pegou o texto com o resto junto</p>
+<p>Ela escreveu <code>`${infer P}-${infer N}`</code> esperando receber só <code>'cafe'</code> em
+<code>P</code>, mas o segundo pedaço capturou o resto. Em textos com mais de um hífen a divisão depende da
+posição — a primeira fatia é a menor que deixa o resto casar. Quando o formato tem número fixo de pedaços,
+o padrão deve refletir isso; quando não tem, use <code>${string}</code> no resto para descartar em vez de
+capturar.</p>
+</div>
+
+<div class="cenario">
+<p class="cen-titulo">O <code>await</code> não desembrulhou tudo</p>
+<p>A função que ela chamou era <code>async</code> e devolvia outra promessa, então o tipo real era
+<code>Promise&lt;Promise&lt;number&gt;&gt;</code>. O alias caseiro com um <code>infer</code> só devolveu
+<code>Promise&lt;number&gt;</code> e a conta com o total passou a reclamar que promessa não é número. O certo
+nesse caso é <code>Awaited</code>, que é recursivo e desembrulha quantas camadas existirem. Um
+<code>infer</code> resolve um nível; o utilitário resolve todos.</p>
+</div>
+
+<div class="exercise">
+<p class="ex-titulo">Complete os aliases com infer</p>
+<div class="ex-code">type Elemento&lt;T&gt; = T extends (infer U)[] ? <input data-answer="U"> : never;
+
+type Retorno&lt;T&gt; = T extends (...args: any[]) =&gt; <input data-answer="infer R"> ? R : never;
+
+type Valor&lt;T&gt; = T extends Promise&lt;<input data-answer="infer V">&gt; ? V : never;
+
+type Prefixo&lt;T&gt; = T extends `${<input data-answer="infer P">}-${string}` ? P : never;</div>
+<p class="ex-dica">Dica: no primeiro buraco o nome já foi declarado pelo <code>infer</code> no padrão, então
+basta repetir. Nos outros três, a captura é feita ali mesmo — o nome novo vem depois da palavra
+<code>infer</code>.</p>
+</div>
+
+<div class="mc" data-answer="3"><p class="mc-q">1. Onde o <code>infer</code> pode aparecer?</p>
+<label><input type="radio" name="q1"> em qualquer declaração de tipo, como <code>type T = infer X</code></label>
+<label><input type="radio" name="q1"> só dentro de uma função, junto dos parâmetros</label>
+<label><input type="radio" name="q1"> no <code>extends</code> de um conditional type</label>
+</div>
+<div class="mc" data-answer="2"><p class="mc-q">2. O que <code>(...args: any[]) =&gt; infer R</code> descreve?</p>
+<label><input type="radio" name="q2"> uma função sem parâmetro que devolve <code>any</code></label>
+<label><input type="radio" name="q2"> uma função qualquer, cujo retorno é capturado em <code>R</code></label>
+<label><input type="radio" name="q2"> um array de funções chamado <code>args</code></label>
+</div>
+<div class="mc" data-answer="1"><p class="mc-q">3. O alias devolveu <code>never</code>. Qual é a primeira
+coisa a conferir?</p>
+<label><input type="radio" name="q3"> se o tipo de entrada tem a forma que o padrão do <code>extends</code> pede</label>
+<label><input type="radio" name="q3"> se o arquivo está no modo estrito</label>
+<label><input type="radio" name="q3"> se o <code>console.log</code> foi chamado antes</label>
+</div>
+
+<h2>Resumo</h2>
+<p><code>infer</code> é a palavra que dá nome a um pedaço de tipo dentro do <code>extends</code> de um
+conditional: você descreve a forma, deixa um buraco marcado e o compilador preenche. As capturas do dia a dia
+são <code>(infer U)[]</code> para item de array, <code>Promise&lt;infer V&gt;</code> para valor de promessa,
+<code>[infer A, infer B]</code> para posição de tupla, <code>{ dados: infer D }</code> para propriedade de
+objeto e <code>`${infer A}-${infer B}`</code> para texto. A captura pode vir com restrição,
+<code>infer U extends string</code>, e aí o conditional só casa quando o pedaço couber naquele tipo. O nome
+capturado só existe no ramo verdadeiro; por isso o ramo falso costuma devolver <code>never</code>. Antes de
+escrever o seu, procure na biblioteca: <code>ReturnType</code>, <code>Parameters</code> e
+<code>Awaited</code> já são essas capturas, com os casos de borda resolvidos. E lembre que o argumento é um
+tipo: para usar uma função que existe no arquivo, <code>typeof nomeDaFuncao</code>. Erro com
+<code>infer</code> quase sempre é uma de três coisas — captura fora do <code>extends</code>
+(<code>TS1338</code>), valor usado como tipo (<code>TS2749</code>) ou padrão que não casa, que vira
+<code>never</code>.</p>
+
+<div class="pager"></div>
+</div>
+</main>
+</div>
+
+<script src="assets/site.js"></script>
+</body>
+</html>

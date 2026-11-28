@@ -1,0 +1,553 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>extends e interseção | Guia TypeScript</title>
+<meta name="description" content="extends e interseção no TypeScript: interface filha que herda campos, herança de duas interfaces, o operador &amp; e por que um conflito entre campos vira never.">
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="assets/style.css">
+<script>(function(){try{var t=localStorage.getItem("tema");if(t)document.documentElement.setAttribute("data-theme",t);}catch(e){}})();</script>
+</head>
+<body>
+<div class="layout">
+<nav class="sidebar" id="sidebar" aria-label="Tópicos"></nav>
+<main class="main">
+<div class="content">
+<div class="pager"></div>
+
+<h1>extends e <span class="hl">interseção</span></h1>
+<p class="intro">A Ana vende café, pão e bolo, e o primeiro tipo do projeto dela foi <code>Produto</code>:
+um nome e um preço. Quando precisou de um tipo para o que vence, ela não copiou os dois campos — escreveu
+<code>interface Perecivel extends Produto</code>. Quando apareceu a promoção, que é um produto com desconto,
+escreveu <code>type Oferta = Produto &amp; Descontavel</code>. Duas palavras que parecem fazer a mesma coisa e
+não fazem. Nesta aula você vai ver onde cada uma serve, o que acontece quando o filho contradiz o pai e por
+que uma interseção pode virar um tipo que não aceita valor nenhum.</p>
+
+<div class="note">
+<strong>Você vai aprender</strong>
+<ul>
+  <li>O que <code>extends</code> faz numa interface e o que ele <em>não</em> faz.</li>
+  <li>Como herdar de duas ou mais interfaces numa declaração só.</li>
+  <li>Por que o compilador recusa um filho que muda o tipo de um campo do pai (<code>TS2430</code>).</li>
+  <li>O que o operador <code>&amp;</code> significa e como ele difere de <code>|</code>.</li>
+  <li>Quando a interseção vira <code>never</code> e como ler a mensagem <code>TS2322</code> que fala dela.</li>
+  <li>Como escolher entre <code>extends</code>, <code>&amp;</code> e repetir os campos na mão.</li>
+</ul>
+</div>
+
+<h2>1. Duas ferramentas para juntar tipos</h2>
+<p>Toda loja tem um tipo base. O da Ana é <code>Produto</code>, com <code>nome</code> e <code>preco</code>,
+porque tudo o que ela vende tem um nome e um preço. O problema começa quando o mundo real exige mais
+detalhes de uma parte dos produtos: o café e o pão vencem, o bolo também, mas o pacote de guardanapos não.
+Escrever um segundo tipo com os mesmos dois campos funciona uma vez e vira armadilha na segunda: no dia em
+que ela acrescentar <code>estoque</code> em <code>Produto</code>, o tipo copiado fica para trás e ninguém
+avisa.</p>
+<p>O TypeScript dá duas ferramentas para esse problema, e elas resolvem coisas diferentes. A primeira é
+<code>extends</code>, que cria um tipo novo <em>dentro</em> de uma hierarquia: <code>Perecivel</code>
+declara que também é um <code>Produto</code> e ganha os campos do pai de graça. A segunda é o
+<code>&amp;</code>, que cola dois tipos num terceiro sem hierarquia nenhuma: um valor do tipo
+<code>Produto &amp; Descontavel</code> precisa ter, ao mesmo tempo, tudo o que os dois pedem.</p>
+<p>A frase que a Ana grudou no monitor serve para os dois casos: <strong><code>extends</code> é “é um
+tipo de”, <code>&amp;</code> é “tem tudo de”</strong>. Café é um produto perecível, então o primeiro verbo
+cai bem. Uma oferta da semana não é uma subcategoria de produto, é um produto que também sabe aplicar
+desconto — e aí o segundo verbo é o honesto. Escolher a ferramenta errada não quebra o código na hora;
+quebra três meses depois, quando alguém tenta estender a hierarquia e descobre que ela não existe.</p>
+<p>Um aviso de vocabulário: <em>interseção</em> é o nome do <code>&amp;</code>, mas o compilador nunca usa
+essa palavra nas mensagens — ele fala em “type” e mostra os tipos que colidiram.</p>
+
+<h2>2. extends: a interface que herda</h2>
+<p>Na prática <code>extends</code> aparece entre duas interfaces e a leitura é quase em português: “a
+interface <code>Perecivel</code> estende a interface <code>Produto</code>”. O resultado é uma interface nova,
+com os campos do pai mais os do filho. Não é cópia: é ligação viva. Se <code>Produto</code> ganhar
+<code>estoque: number</code>, <code>Perecivel</code> ganha junto e o compilador aponta cada objeto que ficou
+para trás.</p>
+<p>O filho só pode <em>acrescentar</em>: não existe sintaxe para remover um campo herdado. Se o pai diz que
+todo produto tem preço, um filho que dissesse “menos o preço” não seria um produto. Quando a Ana quer um tipo
+sem certo campo, ela cria outro do zero.</p>
+<p>Repare no que a herança declara: qualquer <code>PromocaoDoDia</code> serve onde se pede
+<code>Produto</code>, então <code>function total(itens: Produto[])</code> aceita perecíveis e promoções sem
+saber que eles existem. Isso é polimorfismo — e é também o motivo de valer pensar antes de estender: uma
+hierarquia inventada no lugar errado vira promessa falsa que o compilador aceita.</p>
+
+<dl class="anatomy">
+<dt>interface Perecivel extends Produto</dt>
+<dd>A forma básica da herança entre interfaces: o nome novo, a palavra <code>extends</code> e o pai.
+O filho herda todos os campos do pai e pode acrescentar os seus, entre as chaves.</dd>
+<dt>extends Produto, Perecivel</dt>
+<dd>Vários pais de uma vez, separados por vírgula; o filho herda a união dos campos.</dd>
+<dt>type Oferta = Produto &amp; Descontavel</dt>
+<dd>A interseção. Não é herança: é uma colagem de dois tipos que vale naquele ponto do arquivo. O
+valor precisa cumprir os dois lados ao mesmo tempo.</dd>
+<dt>&amp;</dt>
+<dd>O operador de interseção, chamado aqui de “e”. Diferente de <code>|</code> (o “ou”): com
+<code>&amp;</code> o objeto tem de ter tudo; com <code>|</code> basta ter o de um dos lados.</dd>
+<dt>never</dt>
+<dd>O tipo sem valor nenhum. Quando dois lados da interseção pedem o mesmo campo com tipos
+incompatíveis, esse campo vira <code>never</code> e nenhum objeto consegue satisfazê-lo.</dd>
+</dl>
+
+<p>A caixa abaixo é a versão mínima do problema da Ana. Rode primeiro como está: o objeto tem nome e preço,
+mas não tem validade, e é justamente a validade que o tipo <code>Perecivel</code> exige. Repare no
+diagnóstico — <code>Property 'validade' is missing</code> — e na linha que ele aponta, que é o começo do
+objeto e não o campo que falta.</p>
+
+<div class="tryts" data-goal="ok:;;rodou:Café 2025-12-01">
+  <p class="try-task">O <code>Perecivel</code> herda <code>nome</code> e <code>preco</code> de
+  <code>Produto</code> e acrescenta <code>validade</code>. Complete o objeto com a validade do café para a
+  caixa compilar e a data aparecer na saída.</p>
+<pre class="ts">interface Produto {
+  nome: string;
+  preco: number;
+}
+
+interface Perecivel extends Produto {
+  validade: string;
+}
+
+const cafe: Perecivel = {
+  nome: 'Café',
+  preco: 32.9
+};
+
+console.log(cafe.nome, cafe.validade);
+</pre>
+<pre class="out">
+diagnósticos
+  TS2741 · linha 10, coluna 7 · Property 'validade' is missing in type '{ nome: string; preco: number; }' but required in type 'Perecivel'.
+js emitido
+  "use strict";
+  const cafe = {
+      nome: 'Café',
+      preco: 32.9
+  };
+  console.log(cafe.nome, cafe.validade);
+rodou
+  Café
+</pre>
+<pre class="solucao">interface Produto {
+  nome: string;
+  preco: number;
+}
+
+interface Perecivel extends Produto {
+  validade: string;
+}
+
+const cafe: Perecivel = {
+  nome: 'Café',
+  preco: 32.9,
+  validade: '2025-12-01'
+};
+
+console.log(cafe.nome, cafe.validade);
+</pre>
+</div>
+
+<p>Duas coisas para guardar. A primeira: o erro aparece no objeto inteiro, não no campo que falta — o
+compilador compara o formato do valor com o do tipo e reclama do conjunto. A segunda: na saída,
+<code>validade</code> aparece vazio porque <em>o valor</em> não tinha o campo, embora o tipo garantisse que
+sim. Anotar não preenche dados.</p>
+
+<h2>3. Herdar de duas interfaces ao mesmo tempo</h2>
+<p>A loja da Ana tem uma prateleira de vitrine, e o item de vitrine é as duas coisas: um produto e um
+perecível. Em vez de escolher um dos pais, a interface pode listar os dois, separados por vírgula:
+<code>interface ItemDeVitrine extends Produto, Perecivel</code>. O resultado tem os campos dos dois — e
+como <code>Perecivel</code> já estende <code>Produto</code>, o compilador percebe a repetição e não
+duplica nada. Campo repetido com o mesmo tipo é sempre inofensivo; campo repetido com tipos diferentes é a
+confusão da seção 4.</p>
+<p>Herdar de vários pais é o jeito mais barato de compor tipos. Em vez de uma árvore profunda —
+<code>Produto</code> → <code>Perecivel</code> → <code>PerecivelComDesconto</code> —, a Ana mantém tipos
+pequenos e os junta onde precisa: <code>Identificavel</code>, com um campo só, pode ser herdado por dezesseis
+interfaces sem que ninguém conheça as outras. Composição, no dia a dia, é literalmente uma vírgula.</p>
+<p>Há um limite que vale conhecer agora: o pai de um <code>extends</code> precisa ser um tipo de objeto.
+Uma interface, um <code>type</code> que descreve um objeto ou uma classe servem. Um <code>type</code> que
+é união de literais, como <code>type Tamanho = 'P' | 'M' | 'G'</code>, não serve: não há campos para
+herdar, e o compilador responde que aquele tipo não é um objeto. Para esses casos a resposta é o
+<code>&amp;</code> da seção 5, que aceita qualquer tipo dos dois lados.</p>
+<p>Dois pais com um campo em comum e o mesmo tipo não geram conflito: o filho tem uma cópia só. Com tipos
+diferentes, o compilador não escolhe por você — aponta a contradição e para. Em time, isso é ouro: a decisão
+fica com uma pessoa, não com a ordem dos arquivos.</p>
+
+<h2>4. O filho não pode contradizer o pai</h2>
+<p>O erro clássico da herança é o filho querer mudar o que o pai prometeu. A Ana tentou representar a
+promoção assim: <code>interface Promocao extends Produto { preco: string }</code>, porque na etiqueta o
+preço promocional aparece escrito “R$ 2,50”. O compilador recusou na hora, com o código
+<code>TS2430</code>. A mensagem em inglês assusta, mas o conteúdo é simples: a interface filha não pode
+mudar o tipo de uma propriedade que o pai já definiu com outro tipo.</p>
+
+<pre class="term" data-title="ana@notebook: ~/loja" data-cwd="~/loja">$ npx tsc --noEmit
+
+main.ts:6:11 - error TS2430: Interface 'Promocao' incorrectly extends interface 'Produto'.
+  Types of property 'preco' are incompatible.
+    Type 'string' is not assignable to type 'number'.
+
+6 interface Promocao extends Produto {
+            ~~~~~~~~~
+Found 1 error in main.ts:6
+</pre>
+
+<p>A tradução: “a interface <code>Promocao</code> estende <code>Produto</code> de um jeito errado, porque o
+<code>preco</code> de uma não combina com o da outra — texto não é número”. O compilador não diz qual dos
+dois está errado, só que não cabem juntos. Consertar pode ser mudar o filho (o preço é número; o “R$” é
+formatação, assunto da função que imprime) ou abandonar a herança.</p>
+<p>Existe uma mudança que o filho <em>pode</em> fazer: estreitar. Se o pai diz <code>preco: number</code>,
+o filho pode dizer <code>preco: 32.9</code>, porque todo <code>32.9</code> é um número e o pai continua
+satisfeito. O mesmo vale para tornar um campo obrigatório que era opcional no pai. A regra é sempre a
+mesma: o filho tem de continuar servindo onde o pai serve. Estreitar mantém essa promessa; trocar por outro
+tipo a quebra.</p>
+<p>Vale reconhecer os irmãos desse erro: <code>TS2430</code> é interface estendendo interface,
+<code>TS2420</code> é classe implementando interface e <code>TS2416</code> é classe herdando de classe. Três
+números para a mesma ideia: alguém prometeu uma coisa e entregou outra. O hábito de ler a segunda linha da
+mensagem — a que diz <em>qual</em> campo não combina — resolve o caso em segundos.</p>
+
+<h2>5. &amp;: a interseção que cola dois tipos</h2>
+<p>O <code>&amp;</code> faz outra pergunta: ele diz “este valor tem os dois formatos ao mesmo tempo”, sem
+criar hierarquia. A Ana descreveu a oferta da semana como <code>type Oferta = Produto &amp; Descontavel</code>.
+Um valor desse tipo precisa ter <code>nome</code>, <code>preco</code> e <code>aplicarDesconto</code>. Se
+faltar algo de qualquer lado, o compilador recusa — e cita exatamente o que faltou.</p>
+<p>A confusão número um é com o <code>|</code>: <code>A &amp; B</code> é “A e B”, <code>A | B</code> é “A ou
+B”. Um valor de <code>A &amp; B</code> tem todos os campos dos dois; um de <code>A | B</code> tem os de um dos
+lados, e o compilador só deixa usar o que existe nos dois até você descobrir qual é. Trocar um pelo outro
+compila às vezes e quebra em produção — leia a linha em voz alta: “e” ou “ou”.</p>
+<p>Interseção é a ferramenta certa quando dois tipos descrevem facetas diferentes do mesmo objeto: um diz
+o que ele é (produto), o outro o que ele sabe fazer (descontável) ou de onde veio (identificável). Também
+é o jeito de acrescentar um campo a um tipo existente sem mexer nele:
+<code>type ProdutoComEstoque = Produto &amp; { estoque: number }</code>. O tipo original continua intacto e
+o novo vale só onde você o usou.</p>
+<p>O que a interseção não faz: juntar <em>valores</em>. Escrever <code>Produto &amp; Descontavel</code> não
+faz o objeto ganhar o método de desconto por mágica, do mesmo jeito que anotar <code>preco: number</code> não
+transforma texto em número. Quem precisa ter o método é o valor; o tipo só cobra — e é essa a causa da caixa
+abaixo.</p>
+
+<div class="tryts" data-goal="ok:;;js:aplicarDesconto(percentual) {">
+  <p class="try-task">A <code>Oferta</code> é <code>Produto &amp; Descontavel</code>, então o objeto
+  precisa do método <code>aplicarDesconto</code>. Acrescente o método ao <code>cafe</code> para a caixa
+  compilar e a vitrine mostrar o preço com desconto.</p>
+<pre class="ts">interface Produto {
+  nome: string;
+  preco: number;
+}
+
+interface Descontavel {
+  aplicarDesconto(percentual: number): number;
+}
+
+type Oferta = Produto &amp; Descontavel;
+
+function vitrine(oferta: Oferta): string {
+  return oferta.nome + ' por R$ ' + oferta.aplicarDesconto(10);
+}
+
+const cafe: Oferta = {
+  nome: 'Café',
+  preco: 32.9
+};
+
+console.log(vitrine(cafe));
+</pre>
+<pre class="out">
+diagnósticos
+  TS2322 · linha 16, coluna 7 · Type '{ nome: string; preco: number; }' is not assignable to type 'Oferta'. Property 'aplicarDesconto' is missing in type '{ nome: string; preco: number; }' but required in type 'Descontavel'.
+js emitido
+  "use strict";
+  function vitrine(oferta) {
+      return oferta.nome + ' por R$ ' + oferta.aplicarDesconto(10);
+  }
+  const cafe = {
+      nome: 'Café',
+      preco: 32.9
+  };
+  console.log(vitrine(cafe));
+rodou
+  ⨯ oferta.aplicarDesconto is not a function
+</pre>
+<pre class="solucao">interface Produto {
+  nome: string;
+  preco: number;
+}
+
+interface Descontavel {
+  aplicarDesconto(percentual: number): number;
+}
+
+type Oferta = Produto &amp; Descontavel;
+
+function vitrine(oferta: Oferta): string {
+  return oferta.nome + ' por R$ ' + oferta.aplicarDesconto(10);
+}
+
+const cafe: Oferta = {
+  nome: 'Café',
+  preco: 32.9,
+  aplicarDesconto(percentual: number): number {
+    return this.preco * (1 - percentual / 100);
+  }
+};
+
+console.log(vitrine(cafe));
+</pre>
+</div>
+
+<div class="cenario">
+<p class="cen-titulo">A oferta que veio da API sem o método</p>
+<p>A Ana gravou as ofertas num JSON e carregou com <code>const oferta: Oferta = JSON.parse(texto)</code>. O
+compilador aceitou, porque <code>JSON.parse</code> devolve <code>any</code>. Na vitrine, o programa estourou
+com “não é uma função”. A interseção descreve o que você espera; não garante que o dado de fora tenha o
+formato.</p>
+</div>
+
+<h2>6. Quando a interseção vira never</h2>
+<p>Aqui está a parte que surpreende todo mundo. Se as duas interfaces pedem o mesmo campo com tipos
+incompatíveis, o campo resultante não é “um dos dois”: é <code>never</code>, o tipo sem valor nenhum. O
+objeto que você escreveu passa a não poder existir, e o diagnóstico é <code>TS2322</code> com uma menção a
+<code>never</code> que, no começo, parece erro do compilador.</p>
+<p>O motivo é lógico e não tem mágica. Um valor de <code>{ id: string } &amp; { id: number }</code> teria de
+ser, no mesmo campo, texto e número ao mesmo tempo. Nenhum valor em JavaScript é as duas coisas, então o
+conjunto de valores possíveis é vazio. O TypeScript representa “nenhum valor” com <code>never</code> e segue
+em frente. O erro não é da interseção: é do modelo — as duas interfaces estão falando de coisas diferentes
+com o mesmo nome.</p>
+<p>Em código real isso aparece mais do que parece: <code>Pedido</code> do módulo de vendas tem
+<code>total: number</code> e <code>Pedido</code> do módulo fiscal tem <code>total: string</code>, porque lá o
+valor é formatado. Juntar os dois com <code>&amp;</code> compila até alguém criar o objeto; aí o erro aponta
+o <code>total</code> com <code>never</code> e obriga a decisão: renomear um dos campos, converter na fronteira
+ou não colar os tipos.</p>
+<p>O conserto nunca é “escrever <code>as any</code>”: se o campo virou <code>never</code>, duas partes do
+sistema discordam sobre o formato do mesmo dado, e calar o compilador só adia a descoberta. Decida qual
+formato é o verdadeiro — normalmente o mais cru, número — e converta na hora de imprimir. A caixa a seguir
+pede para você <em>produzir</em> esse erro: assim ele vira ferramenta de diagnóstico.</p>
+
+<div class="tryts" data-goal="erro:TS2322;;texto:never">
+  <p class="try-task">Aqui as duas interfaces têm <code>id: string</code> e a colagem funciona. Troque o
+  tipo de <code>id</code> em <code>Codigo</code> para <code>number</code> e observe a mensagem que fala em
+  <code>never</code>: nenhum valor consegue ser texto e número ao mesmo tempo.</p>
+<pre class="ts">interface Etiqueta {
+  id: string;
+}
+
+interface Codigo {
+  id: string;
+}
+
+type Juntas = Etiqueta &amp; Codigo;
+
+const item: Juntas = { id: 'cafe-1' };
+
+console.log(item.id);
+</pre>
+<pre class="out">
+diagnósticos
+  nenhum — compila sem erro
+js emitido
+  "use strict";
+  const item = { id: 'cafe-1' };
+  console.log(item.id);
+rodou
+  cafe-1
+</pre>
+<pre class="solucao">interface Etiqueta {
+  id: string;
+}
+
+interface Codigo {
+  id: number;
+}
+
+type Juntas = Etiqueta &amp; Codigo;
+
+const item: Juntas = { id: 'cafe-1' };
+
+console.log(item.id);
+</pre>
+</div>
+
+<p>O diagnóstico é curto: “o tipo <code>string</code> não é atribuível ao tipo <code>never</code>”. Ele nem
+menciona as duas interfaces — a conversa acontece toda no campo <code>id</code>. Se os dois lados descrevem o
+mesmo dado, precisam concordar; se descrevem coisas diferentes, o campo deveria ter outro nome.</p>
+
+<div class="cenario">
+<p class="cen-titulo">O campo opcional que virou obrigatório sem querer</p>
+<p>O tipo <code>Produto</code> tinha <code>estoque?: number</code> e a interseção com
+<code>Promocional</code>, que declarava <code>estoque: number</code>, deixou o campo obrigatório no tipo
+final — porque o segundo lado exige. A Ana criou produtos sem estoque e o compilador passou a recusar
+todos. Não é bug: ao colar dois tipos, o mais exigente manda. Se a intenção era manter opcional, os dois
+lados precisam declarar o campo como opcional.</p>
+</div>
+
+<h2>7. extends também aparece em classes e genéricos</h2>
+<p>A palavra <code>extends</code> não é exclusiva de interface, e reconhecer os três lugares evita muita
+confusão de leitura. Em interface, ela junta formatos de objeto. Em classe, ela cria herança de
+comportamento: a filha recebe os métodos do pai e pode acrescentar os seus, e o
+<code>super(...)</code> chama o construtor do pai. Em genérico, ela não herda nada: restringe. Os três usos
+compartilham a ideia de “só aceito o que couber no que veio antes”, mas o efeito no código é bem
+diferente.</p>
+
+<pre class="term" data-title="os três extends">// 1. interface herda de interface
+interface Perecivel extends Produto {
+  validade: string;
+}
+
+// 2. classe herda de classe (tem super, existe em tempo de execução)
+class Bebida extends Item {
+  constructor(nome: string) { super(nome); }
+}
+
+// 3. em genérico, restringe o que pode entrar no lugar de T
+function maisCaro&lt;T extends { preco: number }&gt;(itens: T[]): T | null {
+  return itens.reduce((a, b) =&gt; (b.preco &gt; a.preco ? b : a), itens[0] ?? null);
+}
+
+// e um tipo que NÃO é objeto não pode ser pai de interface:
+type Tamanho = 'P' | 'M' | 'G';
+interface SemSentido extends Tamanho { }  // erro: não é um tipo de objeto
+</pre>
+
+<p>A diferença prática mais importante entre interface e classe é que a classe existe quando o programa
+roda; a interface não. <code>class Bebida extends Item</code> cria um objeto <code>Bebida</code> de verdade,
+com protótipo, com <code>instanceof</code> funcionando. A interface some no JavaScript emitido, como toda
+anotação. Quando você lê <code>extends</code> num arquivo, olhe o que vem antes da palavra: se é
+<code>interface</code>, o assunto é forma; se é <code>class</code>, o assunto é comportamento e herança de
+verdade.</p>
+<p>O caso do genérico é o mais fácil de confundir com herança, porque a sintaxe é idêntica. Em
+<code>maisCaro&lt;T extends { preco: number }&gt;</code> nada herda nada: o <code>extends</code> é uma peneira
+que só deixa passar tipos com <code>preco</code>, e <code>T</code> continua sendo o tipo que o chamador
+mandou. Essa peneira é assunto do nível 2; por ora, basta reconhecer o padrão.</p>
+
+<h2>8. Escolher entre extends, &amp; e repetir os campos</h2>
+<p>A decisão de todo dia é entre três caminhos, e eles não são equivalentes em manutenção. Repetir os
+campos é o mais fácil de escrever e o pior de manter: os tipos ficam desligados e a mudança no original não
+chega no copiado. <code>extends</code> cria nome novo e ligação com o pai — ótimo quando existe uma relação
+“é um tipo de”. <code>&amp;</code> compõe na hora, sem nome novo nem hierarquia, e serve para juntar facetas
+de um objeto.</p>
+
+<div class="table-wrap">
+<table class="ref">
+<thead><tr><th>Situação na loja</th><th>Ferramenta</th><th>Por quê</th></tr></thead>
+<tbody>
+<tr><td>O perecível tem tudo do produto e mais a validade</td><td><code>interface Perecivel extends Produto</code></td><td>há uma relação “é um tipo de” para declarar</td></tr>
+<tr><td>O item de vitrine é produto e perecível ao mesmo tempo</td><td><code>extends Produto, Perecivel</code></td><td>herda a união dos dois campos num nome novo</td></tr>
+<tr><td>A oferta é produto e sabe aplicar desconto</td><td><code>type Oferta = Produto &amp; Descontavel</code></td><td>são facetas diferentes, não uma hierarquia</td></tr>
+<tr><td>Preciso acrescentar um campo só neste ponto</td><td><code>Produto &amp; { estoque: number }</code></td><td>não mexe no tipo original nem cria arquivo novo</td></tr>
+<tr><td>Quero um tipo que possa ser produto <em>ou</em> serviço</td><td><code>Produto | Servico</code></td><td><code>&amp;</code> exigiria os campos dos dois; aqui é escolha</td></tr>
+<tr><td>O filho precisa trocar o tipo de um campo do pai</td><td>nenhuma: refaça o modelo</td><td>mudança de tipo em herança é <code>TS2430</code></td></tr>
+</tbody>
+</table>
+</div>
+
+<p>Duas armadilhas merecem nome. A primeira é usar <code>extends</code> para economizar digitação em tipos
+que não têm relação semântica — a hierarquia fica inventada e, pior, passa a valer no sistema de tipos:
+funções que aceitam o pai começam a aceitar o filho sem que ninguém tenha pedido. A segunda é usar
+<code>&amp;</code> para “juntar” dois tipos que têm um campo com o mesmo nome e significados diferentes;
+isso não compila e o erro fala de <code>never</code>, como você já viu.</p>
+<p>O conselho vale para quem está começando: comece pelo mais simples. Se você só precisa de um tipo com
+os campos escritos, escreva-os; introduza herança quando um segundo tipo quiser os mesmos campos, e use
+<code>&amp;</code> quando a composição for de facetas. Tipo não é enfeite: cada um vira obrigação para quem
+cria valores.</p>
+
+<h2>9. Os erros que essa combinação produz</h2>
+<p>Quatro códigos cobrem quase tudo o que dá errado nesta aula, e reconhecê-los transforma a mensagem
+vermelha em endereço. <code>TS2741</code> é campo faltando no objeto: você anotou com o filho e esqueceu um
+campo que veio do pai ou do próprio filho. <code>TS2430</code> é herança contraditória, já visto.
+<code>TS2322</code> é atribuição incompatível — e, quando a mensagem fala em <code>never</code>, o assunto é
+interseção com conflito. <code>TS2339</code> é propriedade que não existe no tipo, sintoma clássico de quem
+achou que a interseção acrescentava campos a uma variável que já tinha tipo.</p>
+
+<div class="table-wrap">
+<table class="ref">
+<thead><tr><th>Código</th><th>O que o compilador está dizendo</th><th>Onde olhar</th></tr></thead>
+<tbody>
+<tr><td><code>TS2741</code></td><td>“falta a propriedade tal no objeto”</td><td>o literal que você escreveu, comparado com o tipo anotado</td></tr>
+<tr><td><code>TS2430</code></td><td>“a interface filha não estende direito a mãe”</td><td>o campo repetido nos dois lados com tipos diferentes</td></tr>
+<tr><td><code>TS2322</code></td><td>“este tipo não é atribuível àquele”</td><td>o valor à direita do <code>=</code> e o tipo à esquerda</td></tr>
+<tr><td><code>TS2339</code></td><td>“esta propriedade não existe no tipo”</td><td>se o campo foi declarado no tipo ou só no valor</td></tr>
+</tbody>
+</table>
+</div>
+
+<div class="cenario">
+<p class="cen-titulo">A interface que herdou e o objeto que ficou velho</p>
+<p>A Ana acrescentou <code>corredor: number</code> em <code>ItemDeVitrine</code> e foi tomar café. Na volta,
+o projeto tinha onze erros <code>TS2741</code>: todos os lugares que criavam itens sem o campo novo. O
+compilador trabalhou a favor dela. Se ela tivesse copiado os campos em vez de herdar, os onze continuariam
+compilando, e o <code>corredor</code> chegaria <code>undefined</code> na tela — o tipo novo não teria como
+avisar ninguém.</p>
+</div>
+
+<h2>10. Ler o diagnóstico e consertar</h2>
+<p>A leitura útil de um diagnóstico de herança ou interseção tem três passos. Primeiro, veja o código:
+<code>TS2741</code>, <code>TS2430</code>, <code>TS2322</code> ou <code>TS2339</code>. Segundo, procure na
+mensagem o <em>nome do campo</em> — quase sempre ele está lá, entre aspas simples. Terceiro, compare o que
+você escreveu com o que o tipo declarou.</p>
+<p>A coluna do erro aponta o começo da expressão, não o campo que falta: no objeto sem validade, o
+compilador marca a abertura do <code>{</code>; na herança contraditória, marca o nome da interface. Nenhum
+dos dois aponta o texto exato do defeito — ler a mensagem inteira vale mais que olhar a setinha.</p>
+<pre class="term" data-cwd="~/loja">$ npx tsc --noEmit
+
+main.ts:16:7 - error TS2322: Type '{ nome: string; preco: number; }' is not assignable to type 'Oferta'.
+  Property 'aplicarDesconto' is missing in type '{ nome: string; preco: number; }'.
+
+16 const cafe: Oferta = {
+         ~~~~
+Found 1 error in main.ts:16
+</pre>
+
+<p>Repare como esse diagnóstico é mais generoso que o de herança: ele diz que falta
+<code>aplicarDesconto</code> e ainda informa em qual dos tipos ele era exigido. É a assinatura da
+interseção: quando um dos lados não é cumprido, a mensagem cita o lado dono da obrigação. Com um pouco de
+prática, dá para consertar só de ler o painel, sem rodar nada.</p>
+
+<div class="exercise">
+<p class="ex-titulo">Complete as combinações</p>
+<div class="ex-code">interface Perecivel <input data-answer="extends"> Produto {
+  validade: string;
+}
+
+interface Vitrine extends Produto<input data-answer=","> Perecivel {
+  corredor: number;
+}
+
+type Oferta = Produto <input data-answer="&amp;"> Descontavel;</div>
+<p class="ex-dica">Dica: herança de um pai usa <code>extends</code>; herança de vários separa os pais com
+vírgula (sem repetir a palavra); e a colagem de dois tipos independentes usa <code>&amp;</code>, o “e” da
+interseção.</p>
+</div>
+
+<div class="mc" data-answer="2"><p class="mc-q">1. A interface <code>Perecivel extends Produto</code> pode
+mudar o tipo do campo <code>preco</code> que herdou?</p>
+<label><input type="radio" name="q1"> pode, porque o filho manda no que herda</label>
+<label><input type="radio" name="q1"> não: só pode acrescentar campos ou estreitar o tipo herdado</label>
+<label><input type="radio" name="q1"> só pode se o campo for opcional no pai</label>
+</div>
+<div class="mc" data-answer="3"><p class="mc-q">2. O que significa <code>Produto &amp; Descontavel</code>?</p>
+<label><input type="radio" name="q2"> o valor pode ser um produto ou algo descontável</label>
+<label><input type="radio" name="q2"> o valor tem os campos de <code>Produto</code>, e o resto é opcional</label>
+<label><input type="radio" name="q2"> o valor tem de cumprir os dois tipos ao mesmo tempo</label>
+</div>
+<div class="mc" data-answer="1"><p class="mc-q">3. Apareceu <code>Type 'string' is not assignable to type
+'never'</code> num campo. O que aconteceu?</p>
+<label><input type="radio" name="q3"> dois tipos colados pedem o mesmo campo com tipos incompatíveis</label>
+<label><input type="radio" name="q3"> o campo ficou opcional demais</label>
+<label><input type="radio" name="q3"> falta anotar o tipo do campo com <code>any</code></label>
+</div>
+
+<h2>Resumo</h2>
+<p><code>extends</code> e <code>&amp;</code> juntam tipos, mas contam histórias diferentes.
+<code>extends</code> cria um tipo novo dentro de uma hierarquia, herda todos os campos do pai e só permite
+acrescentar ou estreitar; herdar de vários pais é uma vírgula. O <code>&amp;</code> cola dois tipos na hora,
+sem hierarquia, e exige que o valor cumpra os dois lados — é o “e”, não o “ou”. Quando os dois lados pedem o
+mesmo campo com tipos incompatíveis, o campo vira <code>never</code>, nenhum valor satisfaz o tipo e o
+compilador responde <code>TS2322</code> falando de <code>never</code>; o conserto é decidir o formato certo,
+nunca escrever <code>as any</code>. Os erros desta aula têm códigos fixos: <code>TS2741</code> para campo
+faltando, <code>TS2430</code> para herança contraditória, <code>TS2339</code> para propriedade que o tipo
+não conhece. Guarde a frase que resolve a escolha: <code>extends</code> é “é um tipo de”,
+<code>&amp;</code> é “tem tudo de”. Na próxima aula o assunto muda de forma para comportamento: as classes
+da loja, com construtor, métodos e o <code>new</code> que produz objetos de verdade.</p>
+
+<div class="pager"></div>
+</div>
+</main>
+</div>
+
+<script src="assets/site.js"></script>
+</body>
+</html>

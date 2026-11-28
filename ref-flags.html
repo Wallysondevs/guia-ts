@@ -1,0 +1,394 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Flags do tsc | Guia TypeScript</title>
+<meta name="description" content="As flags do tsc na prática: noEmit, watch, target, lib, module, strict e família, outDir, listFiles, showConfig, project e build, com o que cada uma imprime.">
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="assets/style.css">
+<script>(function(){try{var t=localStorage.getItem("tema");if(t)document.documentElement.setAttribute("data-theme",t);}catch(e){}})();</script>
+</head>
+<body>
+<div class="layout">
+<nav class="sidebar" id="sidebar" aria-label="Tópicos"></nav>
+<main class="main">
+<div class="content">
+<div class="pager"></div>
+
+<h1>Flags do <span class="hl">tsc</span></h1>
+<p class="intro">A Ana descobriu as flags do <code>tsc</code> do jeito difícil: rodou <code>npx tsc main.ts</code>
+para “conferir uma coisinha” e encontrou um <code>main.js</code> novo do lado do <code>.ts</code>, com
+<code>var</code> onde ela tinha escrito <code>const</code>, porque o comando sem configuração assumiu o padrão
+antigo. Esta página é a lista de flags que ela passou a usar depois disso, organizada por intenção — conferir sem
+escrever, mudar o alvo, apertar o rigor, investigar por que algo não compila. Cada flag vem com o efeito real e
+com a pegadinha de quando ela é escrita na linha de comando em vez do <code>tsconfig</code>.</p>
+
+<h2>1. A forma do comando</h2>
+<p>O <code>tsc</code> aceita três coisas: nome de arquivo, opções e nada. Quando você passa nome de arquivo, ele
+compila <em>aquele</em> arquivo e <strong>ignora o <code>tsconfig.json</code></strong> — essa é a pegadinha que
+produziu o <code>main.js</code> da Ana. O comando <code>npx tsc main.ts</code> não leu o <code>outDir</code>, não
+leu o <code>target</code>, não leu o <code>strict</code>: usou os padrões, escreveu o JavaScript ao lado do fonte e
+saiu. Já <code>npx tsc</code> sem arquivo procura a configuração e compila o projeto inteiro conforme ela.</p>
+<p>As opções têm duas grafias, e as duas funcionam: <code>--target ES5</code> e <code>--target=ES5</code>. Flag
+booleana liga só com o nome (<code>--noEmit</code>) e desliga com o valor (<code>--noEmit false</code>). É comum
+errar a segunda forma: <code>--noEmit=true</code> funciona, mas <code>--noEmit true</code> faz o
+<code>tsc</code> tratar <code>true</code> como nome de arquivo, e aí o comando tenta compilar um arquivo chamado
+<code>true</code> e falha com <code>TS6053</code>.</p>
+<p>Outra regra que vale saber de cor: <strong>a linha de comando sobrescreve o <code>tsconfig</code></strong>, mas
+só naquela execução. Nada é gravado. É útil para reproduzir o erro que aparece no CI
+(<code>npx tsc --noEmit --strict</code>) e para testar uma mudança antes de editar o arquivo — e é perigoso como
+solução permanente, porque a próxima pessoa que rodar o comando sem a flag volta a ver o comportamento antigo.</p>
+
+<pre class="term">ana@notebook:~/loja$ npx tsc main.ts
+ana@notebook:~/loja$ ls
+dist  main.js  main.ts  node_modules  package.json  tsconfig.json
+
+ana@notebook:~/loja$ rm main.js
+ana@notebook:~/loja$ npx tsc --noEmit
+ana@notebook:~/loja$ ls
+dist  main.ts  node_modules  package.json  tsconfig.json
+</pre>
+<p>A primeira linha compilou um arquivo e ignorou o projeto: o <code>main.js</code> nasceu fora do
+<code>dist</code>, com o alvo padrão. A segunda rodou a configuração inteira com <code>--noEmit</code> e não
+escreveu nada. Se a intenção é “só conferir”, a flag é <code>--noEmit</code>; se é “gerar o build”, não passe
+arquivo e deixe o <code>tsconfig</code> decidir onde escrever.</p>
+
+<h2>2. Conferir sem escrever arquivo</h2>
+<p>A família mais usada no dia a dia é a das flags que só olham. <code>--noEmit</code> confere e não grava nada:
+é o que entra no script de CI e no gancho de pré-commit. <code>--watch</code> deixa o compilador rodando e
+recompilando a cada mudança salva, com uma linha de status a cada ciclo — é o equivalente ao modo observação do
+empacotador, e a diferença é que ele confere tipos, não só transpila.</p>
+<p><code>--pretty false</code> desliga a cor e o código fonte no quadro de erro. Em terminal, a versão colorida com
+o trecho sublinhado é melhor; em log de CI e em ferramenta que lê a saída, a versão de uma linha por erro é a única
+que dá para processar. Já <code>--noErrorTruncation</code> serve para o caso oposto: quando a mensagem é tão grande
+que o compilador corta com reticências, essa flag mostra o texto inteiro, e é a única forma de ver todos os campos
+de um tipo gigante que não bateu.</p>
+<p><code>--incremental</code> guarda um arquivo <code>.tsbuildinfo</code> com o estado da última compilação e, na
+próxima, confere só o que mudou. Em projeto de dez arquivos você não nota; em projeto de mil, é a diferença entre
+esperar meio minuto e esperar dois segundos. O arquivo gerado não vai para o repositório — ele é cache, e o nome
+dele se controla com <code>--tsBuildInfoFile</code>.</p>
+<p>Detalhe prático do <code>--watch</code>: ele não limpa a tela entre os ciclos, então o histórico fica ali
+para você comparar. Se o editor salva em disco de um jeito que o observador não percebe — o caso clássico de pasta
+em rede ou de contêiner com volume montado —, as flags <code>--watchFile</code> e <code>--fallbackPolling</code>
+mudam a estratégia de vigilância para consulta periódica. É configuração de emergência, mas resolve aquele “salvei
+e ele não recompilou” que consome uma tarde.</p>
+<p>Uma dupla que vale conhecer: <code>--listFilesOnly</code> e <code>--listFiles</code>. A primeira imprime só os
+arquivos que entraram na compilação e para; a segunda imprime os arquivos e compila. As duas respondem à pergunta
+“por que este arquivo não está sendo conferido?”, que é a origem de metade dos bugs de tipo que “passam” no
+build.</p>
+
+<h2>3. target, lib e module na linha de comando</h2>
+<p><code>--target</code> muda a versão de JavaScript que o compilador tenta produzir, e com ela muda o que ele
+aceita como sintaxe. Com <code>--target ES5</code>, um literal <code>1500n</code> não compila:
+<code>TS2737</code>, “BigInt literals are not available when targeting lower than ES2020”. Não é falta de tipo, é
+falta de sintaxe — o alvo não sabe escrever aquele valor. A caixa abaixo é exatamente esse caso.</p>
+<p><code>--lib</code> muda o catálogo de tipos do ambiente, e os dois erros clássicos são
+<code>TS2583</code> (“Cannot find name ‘Map’. Do you need to change your target library?”) e
+<code>TS2584</code> (“Cannot find name ‘document’”), quando o código usa algo que a lista não tem. Já
+<code>--module</code> decide o formato de saída (<code>commonjs</code>, <code>esnext</code>,
+<code>nodenext</code>) e só faz diferença visível quando o arquivo tem <code>import</code> ou
+<code>export</code> — em script solto, o resultado é o mesmo.</p>
+<p>Na prática, essas três flags na linha de comando servem para responder “é o alvo que está causando isso?”. Você
+reproduz o erro com <code>npx tsc --noEmit --target ES5</code>, confirma, e conserta no
+<code>tsconfig</code> — não no comando. Se o erro aparece com a flag e não aparece sem, o problema é de
+configuração; se aparece nos dois, é de código.</p>
+
+<div class="tryts" data-target="ES5" data-goal="ok:;;nao:TS2737;;rodou:1350">
+  <p class="try-task">O comando está rodando com <code>--target ES5</code>, e literal <code>bigint</code> não
+  existe nesse alvo: o compilador recusa duas linhas com <code>TS2737</code>. Como os valores cabem com folga em
+  <code>number</code>, troque os dois tipos e os dois literais para número, mantendo o resultado
+  <code>1350</code>.</p>
+<pre class="ts">const total: bigint = 1500n;
+const desconto: bigint = 150n;
+
+console.log((total - desconto).toString());
+</pre>
+<pre class="out">
+diagnósticos
+  TS2737 · linha 1, coluna 23 · BigInt literals are not available when targeting lower than ES2020.
+  TS2737 · linha 2, coluna 26 · BigInt literals are not available when targeting lower than ES2020.
+js emitido
+  "use strict";
+  var total = 1500n;
+  var desconto = 150n;
+  console.log((total - desconto).toString());
+rodou
+  1350
+</pre>
+<pre class="solucao">const total: number = 1500;
+const desconto: number = 150;
+
+console.log((total - desconto).toString());
+</pre>
+</div>
+
+<h2>4. strict e as flags de rigor</h2>
+<p><code>--strict</code> liga o pacote inteiro de checagens. Para desligar numa execução, o valor vai depois do
+nome: <code>npx tsc --noEmit --strict false</code>. Para ligar só uma parte, você usa a flag específica —
+<code>--strictNullChecks</code>, <code>--noImplicitAny</code>, <code>--strictPropertyInitialization</code> —, e a
+partir do TypeScript 5.0 elas funcionam mesmo com <code>strict</code> desligado, porque cada uma virou
+independente.</p>
+<p><code>--strictPropertyInitialization</code> é a que mais aparece em código com classe. Sem ela, uma propriedade
+declarada e não inicializada passa, e em execução vale <code>undefined</code>; com ela, o compilador exige
+inicialização no campo ou no construtor, e o erro é <code>TS2564</code>, “Property ‘total’ has no initializer and
+is not definitely assigned in the constructor”. A solução saudável é inicializar com o valor neutro —
+<code>total: number = 0</code> — e não marcar com <code>!</code>, que é a promessa de que o construtor preenche.</p>
+<p>Duas outras flags de rigor merecem estar no seu vocabulário. <code>--useUnknownInCatchVariables</code> (ligada
+pelo <code>strict</code>) faz o <code>catch</code> receber <code>unknown</code>, e é o que impede ler
+<code>e.message</code> sem checar; <code>--noUncheckedIndexedAccess</code> faz toda leitura por índice devolver
+<code>| undefined</code>. As duas são chatas de ligar em código pronto e transformadoras em código novo, e a ordem
+certa é sempre a mesma: ligue, veja a lista de erros, decida quais são bug de verdade.</p>
+
+<div class="tryts" data-goal="ok:;;rodou:4.5">
+  <p class="try-task">O <code>--strict</code> está ligado e a classe declara <code>total</code> sem inicializar:
+  o compilador recusa com <code>TS2564</code> e a soma imprime <code>NaN</code>. Inicialize o campo com
+  <code>0</code> para a caixa compilar e imprimir <code>4.5</code>.</p>
+<pre class="ts">class Carrinho {
+  total: number;
+
+  adicionar(preco: number): void {
+    this.total += preco;
+  }
+}
+
+const carrinho = new Carrinho();
+carrinho.adicionar(4.5);
+console.log(carrinho.total);
+</pre>
+<pre class="out">
+diagnósticos
+  TS2564 · linha 2, coluna 3 · Property 'total' has no initializer and is not definitely assigned in the constructor.
+js emitido
+  "use strict";
+  class Carrinho {
+      total;
+      adicionar(preco) {
+          this.total += preco;
+      }
+  }
+  const carrinho = new Carrinho();
+  carrinho.adicionar(4.5);
+  console.log(carrinho.total);
+rodou
+  null
+</pre>
+<pre class="solucao">class Carrinho {
+  total: number = 0;
+
+  adicionar(preco: number): void {
+    this.total += preco;
+  }
+}
+
+const carrinho = new Carrinho();
+carrinho.adicionar(4.5);
+console.log(carrinho.total);
+</pre>
+</div>
+
+<h2>5. Flags de saída: o que vai para o disco</h2>
+<p><code>--outDir</code> é a mais usada de todas: aponta a pasta onde o <code>.js</code> é escrito e evita a
+bagunça de arquivo gerado ao lado do fonte. <code>--outFile</code> junta tudo em um arquivo só, e só funciona com
+módulo <code>amd</code> ou <code>system</code> — em <code>commonjs</code> e <code>esnext</code> o compilador
+recusa, porque o formato não permite concatenar sem saber a ordem. Para empacotar de verdade, quem faz isso é o
+empacotador, não o <code>tsc</code>.</p>
+<p><code>--declaration</code> gera os <code>.d.ts</code> de cada arquivo, que é o que permite outra pessoa consumir
+a sua biblioteca com tipos. <code>--declarationMap</code> vai junto quando você quer que o “ir para definição” do
+editor abra o <code>.ts</code> original em vez do <code>.d.ts</code> gerado.
+<code>--sourceMap</code> cria o mapa do JavaScript para o TypeScript, e é ele que faz o stack trace apontar a linha
+que você escreveu. <code>--removeComments</code> tira os comentários do JavaScript emitido — útil para reduzir
+tamanho, inútil quando o comentário é uma licença.</p>
+<p><code>--noEmitOnError</code> é a flag de segurança de build: com ela, o <code>tsc</code> não escreve nenhum
+arquivo quando existe erro de tipo. Sem ela (que é o padrão), ele reclama e mesmo assim gera o JavaScript — o que
+explica o caso clássico de “o build passou com erro”. Se você usa <code>tsc</code> como parte do build, essa flag
+merece estar ligada.</p>
+<p>Fecham a lista as flags de mistura com JavaScript: <code>--allowJs</code> deixa o <code>tsc</code> copiar
+arquivos <code>.js</code> junto, e <code>--checkJs</code> faz ele conferir esses arquivos também. É o caminho de
+migração de projeto antigo — primeiro conviver, depois converter —, e não uma configuração para projeto novo.</p>
+
+<h2>6. Flags de investigação</h2>
+<p>Quando o problema não é o código e sim o que o compilador está vendo, existe um conjunto de flags que só
+imprimem informação. <code>--showConfig</code> mostra a configuração final depois de resolver
+<code>extends</code>, padrões e heranças. <code>--listFiles</code> mostra os arquivos do programa, incluindo as
+bibliotecas <code>.d.ts</code> que ninguém escreveu. <code>--explainFiles</code> vai além e explica <em>por que</em>
+cada arquivo entrou — “imported via …”, “matched by include pattern …”. É a resposta definitiva para “por que ele
+está conferindo este arquivo?”.</p>
+<p><code>--traceResolution</code> é a versão detalhada para módulos: ele lista cada pasta tentada, cada extensão
+testada e cada <code>package.json</code> consultado na hora de resolver um <code>import</code>. A saída é longa e
+assustadora, mas a última linha antes do erro diz exatamente onde o caminho parou. Use quando
+<code>TS2307</code> aparecer em um import que “existe na pasta”.</p>
+<p>Como ler uma saída de <code>--traceResolution</code> sem se perder: comece pelo fim, não pelo começo. As
+últimas linhas dizem o resultado da tentativa — “Module name ‘./produtos’ was successfully resolved to …” ou
+“Module name ‘./produtos’ was not resolved.” — e cada bloco acima é uma tentativa, separada por uma linha em branco.
+Você procura o bloco que deveria ter dado certo e não deu, e ali está a pasta que faltou ou a extensão que não foi
+testada.</p>
+<p>As duas de desempenho são <code>--diagnostics</code> e <code>--extendedDiagnostics</code>: a primeira imprime
+contagem de arquivos, de tipos e tempo total; a segunda entra em detalhe por fase — <em>parse</em>,
+<em>bind</em>, <em>check</em>, <em>emit</em>. Se a conferência demora vinte segundos, é ali que você descobre se o
+tempo está no <code>check</code> (tipo complicado demais) ou no <code>resolveModule</code> (caminho caro). Existe
+ainda <code>--generateTrace</code>, que grava um perfil para abrir no navegador, mas esse é para dia de
+emergência.</p>
+
+<h2>7. Flags de projeto e de build</h2>
+<p><code>--project</code>, ou <code>-p</code>, aponta o <code>tsconfig</code> a usar quando ele não está no lugar
+de costume: <code>npx tsc -p ./pacotes/api/tsconfig.json</code>. É o que permite um repositório com vários
+projetos, cada um com a sua configuração, e é o que o editor faz por baixo quando você abre a pasta certa.</p>
+<p><code>--build</code>, ou <code>-b</code>, é outra máquina: ele compila <em>projetos referenciados</em>
+respeitando a ordem de dependência e só reconstrói o que mudou. Com <code>-b</code> você não passa arquivo, passa a
+pasta ou o <code>tsconfig</code> do projeto raiz. O par natural é <code>--dry</code>, que mostra o que seria
+construído sem construir, e <code>--clean</code>, que apaga as saídas. Em monorepo, <code>tsc -b</code> é o
+comando de build; em projeto único, <code>tsc</code> normal resolve.</p>
+<p><code>--force</code> força a reconstrução ignorando o cache do modo build, e <code>--tsBuildInfoFile</code>
+escolhe onde o cache mora. Já <code>--verbose</code> mostra cada projeto e o motivo de cada reconstrução — é
+barulhento e é exatamente o que você quer quando o build incremental “não vê” uma mudança que você fez.</p>
+<p>Uma nota sobre combinações: <code>-b</code> ignora as flags de compilação na linha de comando. Se você tentar
+<code>tsc -b --target ES5</code>, o <code>--target</code> não tem efeito, porque cada projeto do grafo manda na sua
+própria configuração. É um erro silencioso, do tipo que custa meia hora de investigação se você não sabe.</p>
+
+<p>Para <code>-b</code> funcionar, cada projeto referenciado precisa de <code>"composite": true</code>, que é o
+que o compilador exige para gerar os <code>.d.ts</code> e o cache usados pelo projeto de cima. O projeto raiz
+aponta os filhos em <code>"references": [{ "path": "../api" }]</code>, e a ordem de construção sai desse grafo —
+não da ordem em que você listou os comandos. Projeto que só quer dividir pastas e não precisa de build incremental
+não precisa de referências; basta um <code>tsconfig</code> por pasta.</p>
+
+<h2>8. Flags que saíram ou que enganam</h2>
+<p>O TypeScript remove flags de vez em quando, e código antigo na internet está cheio delas.
+<code>--suppressImplicitAnyIndexErrors</code> foi removida na versão 5.5, substituída por
+<code>--noImplicitAny false</code>; <code>--out</code> foi substituída por <code>--outFile</code> e depois
+restringida a dois formatos de módulo; <code>--importsNotUsedAsValues</code> e
+<code>--preserveValueImports</code> foram substituídas por <code>--verbatimModuleSyntax</code>. Passar uma flag
+removida produz o erro <code>TS5023</code>, “Unknown compiler option”, ou o aviso de que ela foi substituída.</p>
+<p>Há também as que enganam por outro motivo: <code>--isolatedModules</code> não muda a saída, ela avisa quando o
+seu código depende de informação que um transpilador rápido não tem; <code>--skipLibCheck</code> não deixa o
+projeto mais correto, só mais rápido; <code>--noResolve</code> impede que um <code>import</code> acrescente
+arquivo ao programa, e é quase sempre a ferramenta errada para o problema que se está tentando resolver. Na
+dúvida, <code>npx tsc --help --all</code> lista todas as opções da versão instalada, com o comentário de cada uma,
+e é a fonte oficial mais confiável que existe offline.</p>
+
+<pre class="term">ana@notebook:~/loja$ npx tsc --version
+Version 5.9.3
+
+ana@notebook:~/loja$ npx tsc --noEmit --listFiles | head -5
+/home/ana/loja/node_modules/typescript/lib/lib.es2022.d.ts
+/home/ana/loja/node_modules/typescript/lib/lib.dom.d.ts
+/home/ana/loja/node_modules/typescript/lib/lib.dom.iterable.d.ts
+/home/ana/loja/src/produto.ts
+/home/ana/loja/src/main.ts
+
+ana@notebook:~/loja$ npx tsc --noEmit --extendedDiagnostics
+Files:                         42
+Lines of TypeScript:         1876
+Check time:                 0.42s
+Total time:                 0.76s
+</pre>
+<p>Repare no <code>--listFiles</code>: as três primeiras linhas são as bibliotecas de tipos que vêm com o
+TypeScript, e só depois aparecem os arquivos da Ana. Isso explica por que um erro pode citar
+<code>lib.dom.d.ts</code> — o compilador está conferindo o seu código contra aqueles tipos, e o confronto acontece
+lá dentro. Se o problema é “está demorando”, <code>--extendedDiagnostics</code> mostra a fase culpada; se é “não
+está pegando meu arquivo”, <code>--listFiles</code> mostra a lista de verdade.</p>
+
+<div class="table-wrap">
+<table class="ref">
+<thead><tr><th>Flag</th><th>Atalho</th><th>O que faz</th><th>Exemplo</th></tr></thead>
+<tbody>
+<tr><td><code>--noEmit</code></td><td>—</td><td>confere e não escreve</td><td><code>npx tsc --noEmit</code></td></tr>
+<tr><td><code>--watch</code></td><td><code>-w</code></td><td>recompila a cada mudança</td><td><code>npx tsc -w</code></td></tr>
+<tr><td><code>--project</code></td><td><code>-p</code></td><td>escolhe o tsconfig</td><td><code>npx tsc -p api</code></td></tr>
+<tr><td><code>--build</code></td><td><code>-b</code></td><td>compila projetos referenciados</td><td><code>npx tsc -b</code></td></tr>
+<tr><td><code>--pretty</code></td><td>—</td><td>liga ou desliga cor e quadro</td><td><code>--pretty false</code></td></tr>
+<tr><td><code>--version</code></td><td><code>-v</code></td><td>mostra a versão instalada</td><td><code>npx tsc -v</code></td></tr>
+<tr><td><code>--init</code></td><td>—</td><td>cria um tsconfig comentado</td><td><code>npx tsc --init</code></td></tr>
+<tr><td><code>--help</code></td><td><code>-h</code></td><td>lista as opções</td><td><code>npx tsc --help --all</code></td></tr>
+</tbody>
+</table>
+</div>
+
+<div class="table-wrap">
+<table class="ref">
+<thead><tr><th>Intenção</th><th>Flag</th><th>O que aparece na tela</th><th>Quando usar</th></tr></thead>
+<tbody>
+<tr><td>ver a configuração final</td><td><code>--showConfig</code></td><td>JSON resolvido</td><td>dúvida sobre <code>extends</code></td></tr>
+<tr><td>ver os arquivos</td><td><code>--listFiles</code></td><td>caminho de cada arquivo</td><td>arquivo ignorado no build</td></tr>
+<tr><td>saber por que entrou</td><td><code>--explainFiles</code></td><td>motivo por arquivo</td><td>arquivo que não devia compilar</td></tr>
+<tr><td>seguir um import</td><td><code>--traceResolution</code></td><td>pastas tentadas</td><td><code>TS2307</code></td></tr>
+<tr><td>medir o tempo</td><td><code>--diagnostics</code></td><td>contagens e total</td><td>build lento</td></tr>
+<tr><td>achar a fase lenta</td><td><code>--extendedDiagnostics</code></td><td>tempo por fase</td><td>build muito lento</td></tr>
+<tr><td>ver a mensagem inteira</td><td><code>--noErrorTruncation</code></td><td>erro sem reticências</td><td>tipo enorme</td></tr>
+</tbody>
+</table>
+</div>
+
+<div class="table-wrap">
+<table class="ref">
+<thead><tr><th>Flag de saída</th><th>O que escreve</th><th>Padrão</th><th>Cuidado</th></tr></thead>
+<tbody>
+<tr><td><code>--outDir</code></td><td>o <code>.js</code> na pasta indicada</td><td>ao lado do <code>.ts</code></td><td>ignorada se você passar arquivo</td></tr>
+<tr><td><code>--outFile</code></td><td>um arquivo único</td><td>—</td><td>só com <code>amd</code> ou <code>system</code></td></tr>
+<tr><td><code>--declaration</code></td><td>o <code>.d.ts</code> de cada arquivo</td><td>desligada</td><td>não serve em app que só roda</td></tr>
+<tr><td><code>--sourceMap</code></td><td>o <code>.js.map</code></td><td>desligada</td><td>sem ele, stack trace aponta o gerado</td></tr>
+<tr><td><code>--removeComments</code></td><td>o <code>.js</code> sem comentário</td><td>desligada</td><td>apaga cabeçalho de licença</td></tr>
+<tr><td><code>--noEmitOnError</code></td><td>nada, quando há erro</td><td>desligada</td><td>sem ela, build “passa” com erro</td></tr>
+<tr><td><code>--allowJs</code></td><td>cópia do <code>.js</code></td><td>desligada</td><td>mistura fonte e gerado</td></tr>
+</tbody>
+</table>
+</div>
+
+<div class="table-wrap">
+<table class="ref">
+<thead><tr><th>Flag</th><th>Desliga com</th><th>Erro que evita</th><th>Observação</th></tr></thead>
+<tbody>
+<tr><td><code>--strict</code></td><td><code>--strict false</code></td><td>família inteira</td><td>afeta só a execução</td></tr>
+<tr><td><code>--strictNullChecks</code></td><td><code>--strictNullChecks false</code></td><td><code>TS18048</code></td><td>a mais importante da família</td></tr>
+<tr><td><code>--noImplicitAny</code></td><td><code>--noImplicitAny false</code></td><td><code>TS7006</code></td><td>some com <code>any</code> explícito</td></tr>
+<tr><td><code>--strictPropertyInitialization</code></td><td>valor <code>false</code></td><td><code>TS2564</code></td><td>exige inicializar campo</td></tr>
+<tr><td><code>--useUnknownInCatchVariables</code></td><td>valor <code>false</code></td><td><code>TS18046</code></td><td>vem ligada pelo <code>strict</code></td></tr>
+<tr><td><code>--noUncheckedIndexedAccess</code></td><td>valor <code>false</code></td><td>leitura de índice ausente</td><td>não faz parte do <code>strict</code></td></tr>
+<tr><td><code>--noEmitOnError</code></td><td><code>--noEmitOnError false</code></td><td>build com erro</td><td>ligue em projeto publicado</td></tr>
+</tbody>
+</table>
+</div>
+
+<dl class="anatomy">
+<dt>npx</dt>
+<dd>O executor que procura o binário na pasta <code>node_modules/.bin</code> antes de procurar no sistema. Sem
+ele, o comando só funciona se o TypeScript estiver instalado globalmente.</dd>
+<dt>tsc</dt>
+<dd>O compilador. Sem argumento nenhum, ele procura o <code>tsconfig.json</code> subindo as pastas e compila o
+projeto conforme a configuração.</dd>
+<dt>main.ts</dt>
+<dd>Opcional e traiçoeiro: quando aparece, o <code>tsconfig</code> é ignorado e o arquivo é compilado com os
+padrões, escrevendo o <code>.js</code> ao lado.</dd>
+<dt>--noEmit</dt>
+<dd>Flag booleana: só o nome liga. Para desligar, o <code>false</code> precisa ser o argumento seguinte, com
+espaço, e nunca colado com <code>=true</code> em flag que já é “no”.</dd>
+<dt>--target ES5</dt>
+<dd>Flag com valor: o valor vem depois do nome. A forma <code>--target=ES5</code> também vale e é a mais segura
+para script, porque não depende de posição.</dd>
+<dt>&amp;&amp;</dt>
+<dd>Junta comandos: o segundo só roda se o primeiro sair com código zero. É assim que se encadeia
+<code>npx tsc --noEmit &amp;&amp; node dist/main.js</code>.</dd>
+</dl>
+
+<h2>Resumo</h2>
+<p>O <code>tsc</code> aceita arquivo, flag ou nada — e passar arquivo ignora o <code>tsconfig</code>, que é a
+pegadinha que gera <code>.js</code> fora do lugar. Para conferir sem escrever, <code>--noEmit</code>; para
+recompilar sozinho, <code>--watch</code>; para log de CI, <code>--pretty false</code>; para ver mensagem inteira,
+<code>--noErrorTruncation</code>. Alvo e biblioteca se ajustam com <code>--target</code> e <code>--lib</code>, e o
+erro <code>TS2737</code> é o lembrete de que <code>bigint</code> não existe abaixo de ES2020. Rigor se liga com
+<code>--strict</code> e se desliga com <code>--strict false</code>, e as flags específicas valem uma por uma:
+<code>--strictPropertyInitialization</code> produz o <code>TS2564</code> da segunda caixa. Saída se controla com
+<code>--outDir</code>, <code>--declaration</code>, <code>--sourceMap</code> e <code>--noEmitOnError</code>, e
+investigação se faz com <code>--showConfig</code>, <code>--listFiles</code>, <code>--explainFiles</code>,
+<code>--traceResolution</code> e <code>--extendedDiagnostics</code>. Projeto e monorepo usam <code>-p</code> e
+<code>-b</code>, com <code>--dry</code> e <code>--clean</code> de apoio. E lembre: flag na linha de comando vale
+para aquela execução — configuração de verdade mora no <code>tsconfig</code>.</p>
+
+<div class="pager"></div>
+</div>
+</main>
+</div>
+
+<script src="assets/site.js"></script>
+</body>
+</html>

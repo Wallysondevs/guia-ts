@@ -1,0 +1,517 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>this em funções: o valor que muda na chamada | Guia TypeScript</title>
+<meta name="description" content="this em funções no TypeScript: por que o valor muda conforme a chamada, como anotar o parâmetro this, o erro TS2683, arrow functions e bind.">
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="assets/style.css">
+<script>(function(){try{var t=localStorage.getItem("tema");if(t)document.documentElement.setAttribute("data-theme",t);}catch(e){}})();</script>
+</head>
+<body>
+<div class="layout">
+<nav class="sidebar" id="sidebar" aria-label="Tópicos"></nav>
+<main class="main">
+<div class="content">
+<div class="pager"></div>
+
+<h1>this em <span class="hl">funções</span></h1>
+<p class="intro">A Ana tem um objeto <code>carrinho</code> com os itens do pedido e um método que soma tudo. Na
+maioria das vezes funciona; de vez em quando o total sai <code>NaN</code>, ou o programa morre com
+“Cannot read properties of undefined”. O culpado nunca é a conta: é o <code>this</code>, que muda de valor
+conforme <em>como</em> a função foi chamada. Nesta aula você vai entender as quatro formas de chamada, ver
+o que o TypeScript consegue conferir em cada uma, aprender a anotar <code>this</code> como um parâmetro de
+verdade e reconhecer o erro <code>TS2683</code>, que é o compilador avisando que ninguém disse quem é o
+<code>this</code> daquela função.</p>
+
+<div class="note">
+<strong>Você vai aprender</strong>
+<ul>
+  <li>Por que <code>this</code> depende da chamada e não do lugar onde a função foi escrita.</li>
+  <li>O que o TypeScript faz e o que ele <em>não</em> faz com <code>this</code>.</li>
+  <li>O erro <code>TS2683</code> e o parâmetro <code>this: Tipo</code>, que só existe na conferência.</li>
+  <li>Quando o método perde o objeto ao virar callback, e como perceber isso antes da produção.</li>
+  <li>Arrow function: por que ela herda o <code>this</code> de fora — e quando isso é um problema.</li>
+  <li>Como <code>call</code>, <code>apply</code> e <code>bind</code> aparecem tipados.</li>
+</ul>
+</div>
+
+<h2>1. <code>this</code> não é a função, é a chamada</h2>
+<p>Em JavaScript, <code>this</code> é o valor que estava do lado esquerdo do ponto no momento da chamada.
+Não é a função, não é o arquivo onde ela foi escrita e não é o objeto que a contém no código-fonte: é o
+contexto daquela chamada específica. Se a Ana escreve <code>carrinho.total()</code>, dentro do método o
+<code>this</code> vale <code>carrinho</code>. Se ela guarda o mesmo método numa variável e chama
+<code>total()</code>, o <code>this</code> deixa de existir e o programa quebra. A função não mudou uma
+linha; só mudou a forma de chamar.</p>
+<p>Esse detalhe explica por que o assunto parece difícil. Quem aprende programação orientada a objetos em
+outra linguagem espera que um método esteja sempre colado ao seu objeto. Em JavaScript os métodos são
+funções soltas com uma ligação opcional, decidida na hora. O TypeScript não altera essa mecânica em nada:
+ele continua gerando o mesmo JavaScript e o mesmo <code>this</code>. O que ele acrescenta é a
+possibilidade de <em>descrever</em> esse <code>this</code> e conferir se a chamada combina com a
+descrição.</p>
+<p>Para a loja da Ana o problema é bem concreto. O carrinho tem <code>itens</code>, <code>desconto</code> e
+um método <code>total</code>. Enquanto o código chama <code>carrinho.total()</code>, tudo funciona. No dia
+em que o total é passado como callback para um <code>map</code>, para um <code>filter</code> ou para um
+evento de clique, o objeto some do meio e o acesso <code>this.itens</code> estoura. Nessas horas o
+conserto costuma ser uma linha — uma arrow function ou um <code>bind</code> —, mas só chega a essa linha
+quem entendeu a regra.</p>
+
+<div class="cenario">
+<p class="cen-titulo">O total que só funciona no console do navegador</p>
+<p>A Ana testou <code>carrinho.total()</code> no console e deu certo. Levou para o arquivo, dentro de um
+<code>setTimeout</code>, e o total virou <code>NaN</code>. Não é bug do TypeScript nem do navegador: o
+<code>setTimeout</code> guarda a função e a chama sem objeto nenhum. Quando ela pergunta “por que só
+funciona no console?”, a resposta é que no console ela chamava com o ponto, e o
+<code>setTimeout</code> chama sem ponto.</p>
+</div>
+
+<h2>2. As quatro formas de chamar e o <code>this</code> de cada uma</h2>
+<p>São quatro formas, e cada uma tem uma regra curta. <strong>Chamada de método</strong>,
+<code>objeto.funcao()</code>: o <code>this</code> é o objeto antes do ponto. <strong>Chamada solta</strong>,
+<code>funcao()</code>: em código estrito o <code>this</code> é <code>undefined</code>; fora do modo estrito
+seria o objeto global, e é por isso que tanta gente viu <code>window</code> aparecer no meio do código há
+dez anos. <strong>Chamada explícita</strong>, com <code>call</code>, <code>apply</code> ou
+<code>bind</code>: você diz o <code>this</code> no primeiro argumento. <strong>Arrow function</strong>: não
+tem <code>this</code> próprio, herda o de quem a escreveu.</p>
+<p>O guia inteiro compila com <code>strict: true</code>, e o primeiro sinal disso aparece na primeira linha
+do JavaScript emitido: <code>"use strict";</code>. É o modo estrito que faz a chamada solta entregar
+<code>undefined</code> em vez do objeto global. Isso é bom: em vez de o método ler propriedades de um
+objeto global por acidente, ele quebra na hora com uma mensagem clara. O preço é que a mensagem aparece em
+tempo de execução, e o TypeScript, sozinho, não impede todas essas quebras.</p>
+<p>Vale a pena rodar o programa da Ana no terminal para ver o texto do erro real. O painel da caixa de
+código mostra a mesma mensagem na seção <em>rodou</em>, mas no terminal ela vem com o rastro de pilha, que
+é útil quando a função foi chamada no meio de uma biblioteca:</p>
+
+<pre class="term">$ npx tsc --noEmit && node main.js
+
+/home/ana/loja/main.js:5
+    return 'Olá, ' + this.nome;
+                          ^
+
+TypeError: Cannot read properties of undefined (reading 'nome')
+    at Object.saudar (/home/ana/loja/main.js:5:27)
+    at Object.&lt;anonymous&gt; (/home/ana/loja/main.js:9:13)
+</pre>
+<p>Leia a mensagem com calma: <code>Cannot read properties of undefined (reading 'nome')</code> significa
+“tentei ler a propriedade <code>nome</code> de <code>undefined</code>”. O <code>this</code> era
+<code>undefined</code>, e não havia erro de compilação nenhum — o <code>tsc --noEmit</code> passou limpo
+antes do <code>node</code> rodar. Esse é o retrato do problema: <code>this</code> é um buraco por onde o
+JavaScript puro cai, e o TypeScript só cobre parte dele.</p>
+
+<h2>3. <code>this</code> sem anotação e o erro TS2683</h2>
+<p>Quando o compilador não tem como saber quem vai chamar uma função, ele faz a coisa mais honesta
+possível: reclama. Dentro de uma função comum, um uso de <code>this</code> sem anotação produz
+<code>TS2683</code>, com a mensagem “'this' implicitly has type 'any' because it does not have a type
+annotation”. Traduzindo para o português de quem está começando: “o <code>this</code> desta função ficou
+sem tipo, então eu tive de tratá-lo como <code>any</code>, e com <code>any</code> eu não consigo conferir
+nada”.</p>
+<p>O erro só aparece porque a opção <code>noImplicitThis</code> está ligada — ela faz parte do pacote
+<code>strict</code>. Sem ela, a mesma linha compila e o <code>this</code> vira <code>any</code> silencioso,
+que é pior. O erro é, portanto, uma boa notícia: ele diz que existe uma pergunta sem resposta no seu
+código. Repare também que ele não aparece em todo lugar: dentro de um método de objeto literal, o
+compilador conhece o objeto e infere o <code>this</code> sem reclamar. Ele aparece em funções soltas, em
+funções anônimas passadas como callback e em funções declaradas dentro de métodos.</p>
+<p>Há três saídas, e a escolha entre elas é a parte que ensina. A primeira, quase sempre a melhor, é
+<strong>não usar <code>this</code></strong>: receber o objeto como parâmetro explícito, do tipo
+<code>function total(carrinho: Carrinho)</code>. A segunda é <strong>anotar o <code>this</code></strong>,
+quando a função realmente vai ser chamada como método ou via <code>call</code>. A terceira é trocar por
+<strong>arrow function</strong> dentro de um método, quando o objetivo era justamente continuar enxergando
+o <code>this</code> de fora. A saída errada é escrever <code>as any</code> em volta da expressão: você
+cala o aviso e mantém o bug.</p>
+
+<div class="tryts" data-goal="erro:TS2683">
+  <p class="try-task">A função abaixo usa <code>this</code> e declara <code>this: Loja</code>, então
+  compila. Tire a anotação <code>this: Loja</code> do primeiro parâmetro e rode: o compilador passa a
+  reclamar <code>TS2683</code>, porque agora ninguém disse quem é o <code>this</code>.</p>
+<pre class="ts">interface Loja {
+  preco: number;
+}
+
+function precoComDesconto(this: Loja, percentual: number): number {
+  return this.preco * (1 - percentual / 100);
+}
+
+console.log(precoComDesconto.call({ preco: 100 }, 10));
+</pre>
+<pre class="out">
+diagnósticos
+  nenhum — compila sem erro
+js emitido
+  "use strict";
+  function precoComDesconto(percentual) {
+      return this.preco * (1 - percentual / 100);
+  }
+  console.log(precoComDesconto.call({ preco: 100 }, 10));
+rodou
+  90
+</pre>
+<pre class="solucao">interface Loja {
+  preco: number;
+}
+
+function precoComDesconto(percentual: number): number {
+  return this.preco * (1 - percentual / 100);
+}
+
+console.log(precoComDesconto.call({ preco: 100 }, 10));
+</pre>
+</div>
+
+<h2>4. O parâmetro <code>this</code> do TypeScript</h2>
+<p>O TypeScript permite declarar o <code>this</code> como se fosse o primeiro parâmetro da função:
+<code>function precoComDesconto(this: Loja, percentual: number): number</code>. Esse <code>this</code> é
+um parâmetro de mentira: não existe em tempo de execução, não entra na lista de argumentos de quem chama e
+desaparece no JavaScript emitido. Ele serve para duas coisas: dentro do corpo, <code>this.preco</code>
+passa a ser conferido contra <code>Loja</code>; fora, quem chamar a função com o contexto errado ganha um
+diagnóstico.</p>
+<p>As consequências são bem específicas. Chamar <code>precoComDesconto(10)</code> direto dá
+<code>TS2684</code> — “The 'this' context of type 'void' is not assignable to method's 'this' of type
+'Loja'”, ou seja, “você chamou uma função que exige um objeto, e não passou objeto nenhum”. Chamar
+<code>precoComDesconto.call({ preco: 100 }, 10)</code> compila e imprime <code>90</code>. Chamar
+<code>.call({ preco: '100' }, 10)</code> dá <code>TS2322</code> <em>no argumento do <code>call</code></em>,
+apontando que o texto não serve onde o contrato pede número. Perceba a mudança de qualidade: o erro saiu
+da execução e foi para a linha em que você escreveu.</p>
+<p>Onde essa anotação aparece na prática? Em funções que vão ser usadas como método de objetos criados
+por outro código, em callbacks de bibliotecas que documentam o <code>this</code> (“aqui dentro,
+<code>this</code> é o elemento do DOM”) e em código antigo migrado de JavaScript, onde a função sempre foi
+chamada com <code>call</code>. Também existe o tipo auxiliar <code>ThisType&lt;T&gt;</code>, usado para
+dizer o <code>this</code> de todos os métodos de um objeto literal de uma vez — assunto de nível 2, mas
+que vale reconhecer quando aparecer em código alheio.</p>
+
+<dl class="anatomy">
+<dt>function f(this: Loja, …)</dt>
+<dd>A anotação do <code>this</code>. É sempre o primeiro parâmetro e sempre se chama <code>this</code>.
+Não conta na lista de argumentos: quem chama continua passando só o que vem depois.</dd>
+<dt>this.preco</dt>
+<dd>Dentro do corpo, o acesso é conferido contra o tipo declarado em <code>this: Loja</code>. Propriedade
+que não existe em <code>Loja</code> gera <code>TS2339</code>, do mesmo jeito que em qualquer objeto.</dd>
+<dt>f.call(objeto, …)</dt>
+<dd>A chamada explícita. O primeiro argumento é o <code>this</code> e é conferido contra a anotação; os
+demais são os parâmetros normais, na ordem.</dd>
+<dt>f.bind(objeto)</dt>
+<dd>Devolve uma <em>nova</em> função com o <code>this</code> preso. A nova função não aceita mais
+<code>this</code>: a assinatura vira <code>() =&gt; string</code> e por isso ela pode ser passada como
+callback.</dd>
+<dt>(…) =&gt; this.preco</dt>
+<dd>Arrow function: não declara <code>this</code>, herda o de quem a escreveu. Não existe forma de anotar
+<code>this</code> numa arrow — se você tentar, o compilador recusa.</dd>
+<dt>ThisType&lt;Loja&gt;</dt>
+<dd>Tipo auxiliar que define o <code>this</code> de todos os métodos de um objeto literal. Aparece em
+bibliotecas; no dia a dia, a anotação por função resolve.</dd>
+</dl>
+
+<h2>5. Métodos de objeto e o <code>this</code> inferido</h2>
+<p>Nem todo <code>this</code> precisa de anotação. Em um objeto literal, o compilador infere o
+<code>this</code> de cada método como sendo o tipo daquele objeto. Escreva <code>saudar() { return 'Olá, '
++ this.nome; }</code> dentro do objeto <code>loja</code> e o <code>this.nome</code> funciona, com
+autocompletar e tudo. Se você errar o nome da propriedade — <code>this.nom</code> —, o erro é
+<code>TS2339</code>, “Property 'nom' does not exist on type…”, e a mensagem lista as propriedades que
+existem. Essa inferência é o motivo de a maioria dos objetos do dia a dia nunca precisar de anotação de
+<code>this</code>.</p>
+<p>A inferência vale para a sintaxe de método abreviada (<code>saudar() {}</code>) e também para a forma
+com <code>function</code> (<code>saudar: function () {}</code>): nas duas o compilador sabe que a função
+nasceu dentro daquele objeto. O que ela <em>não</em> faz é acompanhar a função quando ela sai do objeto.
+Se a mesma função for guardada numa variável ou passada como argumento, o tipo continua o mesmo, mas o
+<code>this</code> real deixa de existir — e o compilador não avisa. Essa assimetria é a fonte de quase
+todos os bugs de <code>this</code> que chegam em produção.</p>
+<p>Quando o objeto é descrito por uma interface, o <code>this</code> dos métodos passa a ser a interface,
+não o literal. Isso tem uma consequência prática boa e uma chata. A boa: dois objetos diferentes que
+implementam a mesma interface têm métodos com o mesmo contrato, e o código que os chama fica uniforme. A
+chata: propriedades que existem no valor mas não na interface somem do autocompletar dentro do método, e o
+acesso a elas vira <code>TS2339</code>. Acrescentar a propriedade na interface é o conserto — nunca
+<code>as any</code>.</p>
+
+<h2>6. O contexto que se perde: método como callback</h2>
+<p>Este é o caso que mais dói na loja da Ana. Um método é passado como callback e, dentro dele,
+<code>this</code> não é mais o objeto. Os suspeitos de sempre: <code>map</code>, <code>filter</code>,
+<code>forEach</code>, <code>addEventListener</code> e qualquer função que receba outra função. O
+<code>map</code> chama o callback sem objeto, então <code>this</code> é <code>undefined</code>; a linha que
+lia <code>this.desconto</code> estoura. E aqui está o detalhe que incomoda: o TypeScript compila isso sem
+uma palavra, porque a assinatura <code>() =&gt; string</code> do método não carrega o <code>this</code>
+inferido.</p>
+<p>Existe uma exceção parcial, e ela ensina a diferença. Se a função foi declarada com o parâmetro
+<code>this: Loja</code> explícito, o tipo dela <em>carrega</em> essa exigência. Aí, ao passar a função onde
+se espera um callback comum, o compilador pode reclamar — mas em muitos casos ele aceita, porque o
+callback genérico não pede <code>this</code> nenhum, e a checagem só acontece na chamada. O resumo é: não
+conte com o compilador para achar contexto perdido; conte com a regra na cabeça, com arrow functions no
+lugar certo e, quando o teste passar a imprimir <code>undefined</code>, com a leitura da mensagem de
+execução.</p>
+
+<div class="tryts" data-goal="ok:;;js:this.itens.reduce((soma, item) =>">
+  <p class="try-task">O <code>reduce</code> do carrinho usa uma <code>function</code>, e dentro dela o
+  <code>this</code> não é mais o carrinho. Troque a função do <code>reduce</code> por uma arrow function
+  para o <code>this</code> continuar sendo o objeto — a caixa tem de compilar sem diagnóstico e imprimir
+  o total.</p>
+<pre class="ts">const carrinho = {
+  itens: [10, 20, 30],
+  desconto: 0.9,
+  total() {
+    return this.itens.reduce(function (soma, item) {
+      return soma + item * this.desconto;
+    }, 0);
+  }
+};
+
+console.log(carrinho.total());
+</pre>
+<pre class="out">
+diagnósticos
+  TS2683 · linha 6, coluna 28 · 'this' implicitly has type 'any' because it does not have a type annotation.
+js emitido
+  "use strict";
+  const carrinho = {
+      itens: [10, 20, 30],
+      desconto: 0.9,
+      total() {
+          return this.itens.reduce(function (soma, item) {
+              return soma + item * this.desconto;
+          }, 0);
+      }
+  };
+  console.log(carrinho.total());
+rodou
+  ⨯ Cannot read properties of undefined (reading 'desconto')
+</pre>
+<pre class="solucao">const carrinho = {
+  itens: [10, 20, 30],
+  desconto: 0.9,
+  total() {
+    return this.itens.reduce((soma, item) =&gt; soma + item * this.desconto, 0);
+  }
+};
+
+console.log(carrinho.total());
+</pre>
+</div>
+
+<h2>7. Arrow function e o <code>this</code> de fora</h2>
+<p>A arrow function não tem <code>this</code> próprio. Ela usa o <code>this</code> do lugar onde foi
+escrita, como se fosse uma variável capturada do escopo de fora. É por isso que ela resolve o caso
+anterior com uma linha: dentro do método <code>total</code>, o <code>this</code> já é o carrinho, e a arrow
+herda esse valor. A mesma regra vale dentro de um método de classe: uma arrow declarada no corpo do método
+enxerga a instância.</p>
+<p>O contrário também é verdade e pega muita gente: uma arrow usada <em>como propriedade</em> de um objeto
+literal não vê o objeto. Ela captura o <code>this</code> do módulo, que em código de módulo é
+<code>undefined</code>. O compilador até avisa nesse caso, com dois códigos em sequência:
+<code>TS7041</code>, “The containing arrow function captures the global value of 'this'”, e
+<code>TS7017</code>, reclamando que <code>this.nome</code> não existe no tipo do objeto global. Em tempo de
+execução, a saudação sai como “Olá, undefined”. É um erro silencioso e legível ao mesmo tempo — a pista
+está nos dois códigos.</p>
+<p>A regra que resolve 90% dos casos: <strong>método é método, callback é arrow</strong>. Se a função
+precisa do objeto, escreva na forma de método e chame com o ponto. Se a função é passada para outra
+função e precisa continuar vendo o objeto, escreva como arrow dentro do método. Se ela é passada e
+<em>não</em> precisa do objeto, receba o que precisa por parâmetro — que é a solução mais chata e a mais
+duradoura das três.</p>
+
+<h2>8. <code>call</code>, <code>apply</code> e <code>bind</code> com tipos</h2>
+<p>As três funções fazem a mesma coisa por caminhos diferentes: dizem qual é o <code>this</code>.
+<code>call</code> recebe o <code>this</code> e depois os argumentos soltos;
+<code>apply</code> recebe o <code>this</code> e um array de argumentos; <code>bind</code> recebe o
+<code>this</code> e devolve uma função nova já presa, que você chama depois. No TypeScript, com
+<code>strictBindCallApply</code> ligado — ele vem junto com o <code>strict</code> —, os três são tipados
+de verdade, e os erros aparecem no argumento errado.</p>
+<p>Alguns exemplos de diagnóstico que você vai ver: <code>.call()</code> sem argumento nenhum dá
+<code>TS2555</code> (“Expected at least 1 arguments, but got 0”); passar um objeto com a propriedade
+errada dá <code>TS2322</code> ou <code>TS2769</code>, dependendo da sobrecarga; e <code>bind</code> com um
+<code>this</code> incompatível cai em <code>TS2769</code>, com uma mensagem longa que repete “No overload
+matches this call” duas vezes. A mensagem é feia, mas o conteúdo é sempre o mesmo: o primeiro argumento
+não serve como contexto.</p>
+<p>Na prática, <code>bind</code> é o conserto mais rápido para um método que precisa virar callback, e
+arrow é o mais legível. A diferença entre os dois aparece na assinatura: <code>bind</code> devolve uma
+função sem <code>this</code>, então ela pode ser passada para qualquer lugar que espere
+<code>() =&gt; string</code>. O custo é criar uma função nova a cada chamada, o que para a loja da Ana não
+faz diferença nenhuma e para um laço de mil itens faz. Em código de time, prefira a arrow e deixe o
+<code>bind</code> para quando a função já existe e você não pode reescrevê-la.</p>
+
+<div class="tryts" data-goal="rodou:Olá, Loja da Ana">
+  <p class="try-task">O método foi destacado do objeto e, sem o ponto, o <code>this</code> chega vazio: a
+  caixa compila e mesmo assim quebra ao rodar. Prenda a função ao objeto com <code>bind(loja)</code> e
+  faça o console imprimir a saudação.</p>
+<pre class="ts">const loja = {
+  nome: 'Loja da Ana',
+  saudar() {
+    return 'Olá, ' + this.nome;
+  }
+};
+
+const solta = loja.saudar;
+console.log(solta());
+</pre>
+<pre class="out">
+diagnósticos
+  nenhum — compila sem erro
+js emitido
+  "use strict";
+  const loja = {
+      nome: 'Loja da Ana',
+      saudar() {
+          return 'Olá, ' + this.nome;
+      }
+  };
+  const solta = loja.saudar;
+  console.log(solta());
+rodou
+  ⨯ Cannot read properties of undefined (reading 'nome')
+</pre>
+<pre class="solucao">const loja = {
+  nome: 'Loja da Ana',
+  saudar() {
+    return 'Olá, ' + this.nome;
+  }
+};
+
+const presa = loja.saudar.bind(loja);
+console.log(presa());
+</pre>
+</div>
+
+<div class="cenario">
+<p class="cen-titulo">O desconto que sumiu no map</p>
+<p>A Ana formatou a lista de preços com <code>precos.map(loja.formatar)</code> e recebeu uma lista de
+<code>NaN</code>. O método <code>formatar</code> lia <code>this.moeda</code>, e o <code>map</code> chama o
+callback sem objeto. O conserto foi escrever
+<code>precos.map((p) =&gt; loja.formatar(p))</code>: agora a chamada tem o ponto de novo. Parece detalhe de
+estilo, e é a diferença entre uma lista de preços e uma lista de <code>NaN</code>.</p>
+</div>
+
+<h2>9. Os erros desta aula, um por um</h2>
+<p>Cinco códigos cobrem praticamente tudo. <code>TS2683</code> é o <code>this</code> sem tipo dentro de uma
+função comum. <code>TS2684</code> é a chamada sem contexto de uma função que exige <code>this</code>.
+<code>TS7041</code> é a arrow que captura o <code>this</code> global dentro de um objeto.
+<code>TS2339</code> é a propriedade que não existe no tipo do <code>this</code> — o mesmo código de
+sempre, agora apontando para dentro de um método. E <code>TS2322</code> é o valor errado passado como
+contexto em <code>call</code>, <code>apply</code> ou <code>bind</code>.</p>
+<p>Ler a mensagem em inglês deixa de assustar quando você sabe onde olhar. “The 'this' context of type
+'void' is not assignable…” fala do contexto da chamada: <code>void</code> aqui quer dizer “nenhum objeto”.
+“The containing arrow function captures the global value of 'this'” fala da arrow que você escreveu como
+propriedade. “Cannot read properties of undefined” é execução, não compilação: significa que o
+<code>this</code> chegou vazio. Guarde essas três traduções e você resolve a maior parte dos casos sem
+buscar no Google.</p>
+
+<pre class="term">$ npx tsc --noEmit
+
+main.ts:5:10 - error TS2683: 'this' implicitly has type 'any' because it does not have a type annotation.
+
+5   return this.preco * (1 - percentual / 100);
+           ~~~~
+
+main.ts:9:13 - error TS2684: The 'this' context of type 'void' is not assignable to method's 'this' of type 'Loja'.
+
+9 console.log(precoComDesconto(10));
+            ~~~~~~~~~~~~~~~~~~~~
+
+Found 2 errors in the same file.
+</pre>
+
+<div class="table-wrap">
+<table class="ref">
+<thead><tr><th>Código</th><th>Quando aparece</th><th>Conserto</th></tr></thead>
+<tbody>
+<tr><td><code>TS2683</code></td><td><code>this</code> usado em função sem anotação, com <code>noImplicitThis</code></td><td>anotar <code>this: Tipo</code>, virar arrow ou receber o objeto por parâmetro</td></tr>
+<tr><td><code>TS2684</code></td><td>chamada sem contexto de função que declara <code>this</code></td><td>chamar com o ponto ou com <code>call</code>/<code>bind</code></td></tr>
+<tr><td><code>TS7041</code></td><td>arrow como propriedade de objeto, capturando o <code>this</code> global</td><td>usar a sintaxe de método <code>saudar() {}</code></td></tr>
+<tr><td><code>TS7017</code></td><td>acesso a propriedade no <code>this</code> global</td><td>o mesmo: a arrow não vê o objeto</td></tr>
+<tr><td><code>TS2339</code></td><td>propriedade que não existe no tipo do <code>this</code></td><td>corrigir o nome ou acrescentar na interface</td></tr>
+<tr><td><code>TS2769</code></td><td><code>bind</code> com <code>this</code> incompatível</td><td>passar um objeto com a forma exigida</td></tr>
+</tbody>
+</table>
+</div>
+
+<h2>10. Regras práticas para o código da Ana</h2>
+<p>Quatro regras resolvem a loja inteira. Primeira: <strong>prefira não usar <code>this</code></strong>.
+Uma função <code>totalDoCarrinho(carrinho: Carrinho)</code> é mais fácil de testar, de mover e de entender
+do que um método que depende de quem o chamou. Segunda: <strong>use método para o que pertence ao
+objeto</strong> — o carrinho sabe calcular o próprio total — e arrow para o que só precisa enxergar o
+objeto de passagem. Terceira: <strong>não passe método como callback solto</strong>; envolva numa arrow ou
+prenda com <code>bind</code>. Quarta: quando o compilador reclamar <code>TS2683</code>, não cale o aviso
+com <code>any</code>; ele está apontando para uma pergunta que você ainda não respondeu.</p>
+<p>Há um sinal de alerta que vale a pena decorar: se você escreveu <code>this</code> e a função não é
+método de nada nem foi anotada, quase certamente há um erro de desenho. O código que mais sofre com isso é
+o que nasceu em JavaScript e foi migrado às pressas, com funções soltas que liam estado global e agora
+leem <code>this</code> sem saber de quem. Migrar esse código é menos sobre tipos e mais sobre escolher de
+quem cada pedaço de dado é.</p>
+<p>Antes de seguir, faça o exercício abaixo com atenção à letra do que cada opção diz. Ele cobra
+exatamente as três ideias desta aula: inferência em método, arrow que herda e função solta que perde o
+contexto.</p>
+
+<div class="table-wrap">
+<table class="ref">
+<thead><tr><th>Situação</th><th>O que usar</th><th>Por quê</th></tr></thead>
+<tbody>
+<tr><td>o carrinho calcula o próprio total</td><td>método <code>total() {}</code></td><td>o <code>this</code> é inferido e o acesso é conferido</td></tr>
+<tr><td>callback dentro de um método</td><td>arrow function</td><td>herda o <code>this</code> do método</td></tr>
+<tr><td>função passada para <code>map</code>/<code>filter</code></td><td>arrow no local da chamada</td><td>mantém o ponto e o contexto</td></tr>
+<tr><td>função que veio de uma biblioteca</td><td><code>bind(objeto)</code></td><td>cria uma versão presa, sem reescrever o original</td></tr>
+<tr><td>função que só usa dados recebidos</td><td>parâmetro explícito, sem <code>this</code></td><td>não depende de quem chama</td></tr>
+</tbody>
+</table>
+</div>
+
+<div class="exercise">
+<p class="ex-titulo">Aponte o this de cada chamada</p>
+<div class="ex-code">const loja = {
+  nome: "Loja da Ana",
+  saudar() {
+    return "Olá, " + this.nome;          // aqui o this é <input data-answer="loja">
+  }
+};
+
+const solta = loja.saudar;
+solta();                                  // aqui o this é <input data-answer="undefined">
+
+loja.saudar.<input data-answer="bind">(loja)();   // prende o this de volta ao objeto
+</div>
+<p class="ex-dica">Dica: na chamada com ponto o <code>this</code> é o objeto antes do ponto; na chamada
+solta, em código estrito, é <code>undefined</code>; e o método que devolve uma função já presa se chama
+<code>bind</code>.</p>
+</div>
+
+<div class="mc" data-answer="2"><p class="mc-q">1. O que decide o valor de <code>this</code> dentro de uma
+função comum?</p>
+<label><input type="radio" name="q1"> o lugar do arquivo onde a função foi escrita</label>
+<label><input type="radio" name="q1"> a forma como a função foi chamada</label>
+<label><input type="radio" name="q1"> a anotação de tipo do retorno</label>
+</div>
+<div class="mc" data-answer="3"><p class="mc-q">2. O que significa o diagnóstico <code>TS2683</code>?</p>
+<label><input type="radio" name="q2"> que a função devolve <code>void</code> e deveria devolver valor</label>
+<label><input type="radio" name="q2"> que o método não existe no objeto</label>
+<label><input type="radio" name="q2"> que o <code>this</code> ficou sem tipo e virou <code>any</code></label>
+</div>
+<div class="mc" data-answer="1"><p class="mc-q">3. Por que uma arrow function resolve o callback dentro de
+um método?</p>
+<label><input type="radio" name="q3"> porque ela herda o <code>this</code> de onde foi escrita</label>
+<label><input type="radio" name="q3"> porque ela recebe o objeto como primeiro argumento</label>
+<label><input type="radio" name="q3"> porque o compilador injeta um <code>bind</code> no JavaScript</label>
+</div>
+
+<div class="cenario">
+<p class="cen-titulo">O botão que só funcionava na primeira vez</p>
+<p>No painel da loja, o botão “fechar pedido” chamava <code>pedido.fechar</code> como callback do evento.
+Na primeira vez funcionou por sorte; na segunda, a tela congelou. O motivo era o mesmo de sempre: o
+navegador chama o callback com <code>this</code> apontando para o elemento clicado, não para o
+<code>pedido</code>. O conserto foi <code>() =&gt; pedido.fechar()</code>, três caracteres e uma arrow.</p>
+</div>
+
+<h2>Resumo</h2>
+<p><code>this</code> é decidido na chamada, não na escrita: método dá o objeto, chamada solta dá
+<code>undefined</code> em modo estrito, <code>call</code>/<code>apply</code>/<code>bind</code> dão o que
+você passar e arrow herda de fora. O TypeScript não muda essa mecânica; ele descreve e confere. Dentro de
+métodos de objeto o <code>this</code> é inferido e você quase nunca precisa anotar. Em funções soltas, o
+modo estrito cobra a anotação com <code>TS2683</code>, e o conserto é declarar
+<code>this: Tipo</code> como primeiro parâmetro — que existe só na conferência e desaparece no emit —,
+virar arrow function ou, melhor ainda, receber o objeto por parâmetro e não usar <code>this</code>. Quando
+o método sai do objeto e vira callback, o contexto se perde e o compilador não avisa: a defesa é arrow no
+lugar da chamada, <code>bind</code> quando a função é de outro, e atenção à mensagem
+“Cannot read properties of undefined”, que é sempre execução e nunca tipo. Com essas regras, o
+<code>this</code> deixa de ser mistério e passa a ser uma decisão de desenho: quem é o dono do dado, e
+quem só está passando para ajudar.</p>
+
+<div class="pager"></div>
+</div>
+</main>
+</div>
+
+<script src="assets/site.js"></script>
+</body>
+</html>

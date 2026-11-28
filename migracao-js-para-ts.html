@@ -1,0 +1,525 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Migrando JS para TS | Guia TypeScript</title>
+<meta name="description" content="Migrar JavaScript para TypeScript sem parar a loja: allowJs, checkJs, JSDoc, ordem dos arquivos, import no lugar de require, contagem de erros e a chegada do strict.">
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="assets/style.css">
+<script>(function(){try{var t=localStorage.getItem("tema");if(t)document.documentElement.setAttribute("data-theme",t);}catch(e){}})();</script>
+</head>
+<body>
+<div class="layout">
+<nav class="sidebar" id="sidebar" aria-label="Tópicos"></nav>
+<main class="main">
+<div class="content">
+<div class="pager"></div>
+
+<h1>Migrando <span class="hl">JS</span> para TS</h1>
+<p class="intro">A loja da Ana tem três anos de JavaScript e nenhum teste: são quarenta arquivos com o
+carrinho, o cálculo de frete, o fechamento de caixa e a impressão do cupom. Ela quer os benefícios do
+TypeScript, mas não pode parar a loja por duas semanas para “reescrever tudo”. A migração que dá certo não é a
+que renomeia quarenta arquivos num sábado — é a que muda um arquivo por vez, mantém a loja vendendo e deixa o
+compilador contar o progresso. Nesta aula você acompanha a Ana nesse caminho: o que ligar no
+<code>tsconfig</code>, em que ordem atacar os arquivos, o que fazer com os erros que aparecem e como o
+<code>strict</code> entra no fim, sem susto.</p>
+
+<div class="note">
+<strong>Você vai aprender</strong>
+<ul>
+  <li>Por que migrar arquivo por arquivo vence a reescrita de uma vez.</li>
+  <li>O papel de <code>allowJs</code>, <code>checkJs</code> e <code>// @ts-check</code> na travessia.</li>
+  <li>Em que ordem renomear os arquivos e por quê.</li>
+  <li>Como ler os primeiros erros: <code>TS7006</code>, <code>TS7031</code> e <code>TS7034</code>.</li>
+  <li>Como usar JSDoc para tipar JavaScript sem renomear nada ainda.</li>
+  <li>A diferença entre <code>require</code> e <code>import</code> e o que o <code>esModuleInterop</code> resolve.</li>
+  <li>Como contar os erros que faltam e acompanhar o progresso no CI.</li>
+  <li>Como o <code>strict</code> entra depois, e por que essa ordem dói menos.</li>
+</ul>
+</div>
+
+<h2>1. Por que migrar devagar vence</h2>
+<p>A tentação é grande: renomear tudo para <code>.ts</code> num commit só e ir consertando os erros até o
+build passar. Na loja da Ana isso produziria milhares de diagnósticos de uma vez, porque todo arquivo que não
+tem anotação nenhuma acende os mesmos avisos, e a soma é grande o bastante para ninguém saber por onde começar.
+Migração assim costuma terminar em <code>strict: false</code> permanente, <code>any</code> em cada parâmetro e
+a sensação de que “TypeScript não serviu”.</p>
+<p>O caminho que funciona tem uma regra simples: a qualquer momento, o projeto tem de rodar e passar no
+<code>tsc</code>. Isso é possível porque o TypeScript aceita JavaScript de verdade dentro do mesmo projeto. A
+configuração <code>allowJs</code> faz o compilador ler os <code>.js</code> que ainda existem, e o
+<code>tsc</code> passa a conferir o projeto inteiro — metade tipada, metade não — sem reclamar do que ainda
+não foi migrado. A loja continua vendendo durante a obra.</p>
+<p>A metáfora que a Ana usou para explicar às vizinhas: não é reformar a casa com a família dentro; é trocar
+um cômodo por vez, começando pelo que ninguém usa à noite. Cada arquivo migrado é um ganho permanente, e o
+resto continua funcionando. O que você compra com essa paciência é a única coisa que importa numa migração:
+<strong>um projeto que nunca fica quebrado</strong>.</p>
+<p>Há um ganho menos óbvio também. Migrando um arquivo por vez, você aprende o tipo do seu próprio código
+enquanto escreve: descobre que aquele campo às vezes vem <code>null</code>, que aquela função devolve
+<code>number</code> em um caminho e <code>string</code> em outro. Numa reescrita de uma vez, essas descobertas
+chegam todas juntas, no meio de uma pilha de erros, e o instinto é calar o compilador em vez de entender o que
+ele está dizendo.</p>
+
+<h2>2. O tsconfig da travessia</h2>
+<p>O arquivo de configuração da migração tem uma diferença em relação ao projeto final: ele aceita os dois
+mundos. <code>allowJs: true</code> deixa os <code>.js</code> entrarem na compilação; <code>checkJs</code>
+decide se eles são conferidos como os <code>.ts</code>. Com <code>checkJs: false</code>, o compilador deixa o
+JavaScript em paz e só confere o que já foi migrado — é o começo confortável. Com
+<code>checkJs: true</code>, ele passa a conferir também os <code>.js</code>, e é aí que os avisos aparecem em
+arquivos que você ainda nem olhou.</p>
+<p>Existe um meio-termo ótimo para quem quer rigidez gradual: manter <code>checkJs: false</code> no
+<code>tsconfig</code> e colocar <code>// @ts-check</code> na primeira linha dos arquivos .js que a Ana quer
+conferir naquele dia. O comentário liga a checagem só naquele arquivo, sem mexer na configuração e sem
+assustar o resto do time. É a forma mais barata de começar a colher os benefícios antes do primeiro
+<code>rename</code>.</p>
+<p>Outras duas opções economizam tempo: <code>noEmit: true</code>, para o <code>tsc</code> só conferir
+enquanto o build real continua sendo feito pelo empacotador que a loja já usa; e <code>skipLibCheck:
+true</code>, para o compilador não perder tempo conferindo os <code>.d.ts</code> das bibliotecas — eles foram
+escritos por outra pessoa e não são problema seu.</p>
+
+<div class="table-wrap">
+<table class="ref">
+<thead><tr><th>Opção</th><th>O que faz</th><th>Quando ligar</th></tr></thead>
+<tbody>
+<tr><td><code>allowJs</code></td><td>inclui arquivos <code>.js</code> na compilação</td><td>desde o primeiro dia</td></tr>
+<tr><td><code>checkJs</code></td><td>confere os <code>.js</code> como se fossem <code>.ts</code></td><td>quando a base já estiver limpa</td></tr>
+<tr><td><code>noEmit</code></td><td>só confere, não escreve JavaScript</td><td>enquanto o build é do empacotador</td></tr>
+<tr><td><code>skipLibCheck</code></td><td>pula a conferência dos <code>.d.ts</code> de terceiros</td><td>sempre, na prática</td></tr>
+<tr><td><code>esModuleInterop</code></td><td>deixa <code>import</code> conviver com CommonJS</td><td>ao trocar <code>require</code> por <code>import</code></td></tr>
+<tr><td><code>noImplicitAny</code></td><td>recusa parâmetro sem tipo</td><td>assim que os arquivos estiverem migrados</td></tr>
+</tbody>
+</table>
+</div>
+
+<h2>3. Em que ordem renomear os arquivos</h2>
+<p>A ordem importa mais do que parece. Comece pelas folhas da árvore de dependências: os arquivos que não
+importam nada além de si mesmos. Na loja da Ana são <code>formatar.ts</code> (preço, data, telefone) e
+<code>validar.ts</code> (CPF, CEP, e-mail). Eles são pequenos, não têm efeito colateral e o tipo deles é fácil
+de enxergar. Depois vêm os que dependem apenas dessas folhas —
+<code>frete.ts</code>, <code>desconto.ts</code> — e só no fim os que juntam tudo: <code>carrinho.ts</code>,
+<code>caixa.ts</code> e a tela que o atendente usa.</p>
+<p>O motivo é o efeito de um tipo errado. Quando você anota <code>formatarPreco(valor: number)</code> e a
+anotação está errada, o erro aparece em todos os chamadores de uma vez — e você quer que existam poucos
+chamadores no dia em que isso acontecer. Migrando de baixo para cima, a primeira função tipada é conferida
+enquanto ainda é usada em dois lugares. Migrando de cima para baixo, o primeiro arquivo tipado chama trinta
+funções sem tipo, e cada uma delas vira uma decisão adiada.</p>
+<p>Há um detalhe de JavaScript que morde nessa etapa. Um <code>.js</code> sem nenhum
+<code>import</code>/<code>export</code> não é um módulo: é um script, e tudo o que ele declara com
+<code>const</code> no topo fica visível no projeto inteiro. Renomeado para <code>.ts</code>, ele continua
+sendo script e as declarações continuam globais — o que costuma dar colisão de nome (duas
+<code>function total</code> em arquivos diferentes, por exemplo) só quando o segundo arquivo é migrado. Se o
+arquivo era para ser privado, acrescente um <code>export {}</code> no fim; é o suficiente para torná-lo
+módulo.</p>
+
+<h2>4. O primeiro arquivo renomeado</h2>
+<p>A Ana renomeou <code>carrinho.js</code> para <code>carrinho.ts</code> e rodou o comando de conferência.
+Apareceram quatro erros, todos do mesmo tipo: parâmetros sem anotação. Em JavaScript, <code>function
+totalDoCarrinho(itens)</code> nunca precisou dizer o que é <code>itens</code>; em TypeScript, o compilador
+recusa com <code>TS7006</code>, “Parameter 'itens' implicitly has an 'any' type”. A regra é justa: sem
+saber o que entra, ele não tem como conferir o que sai.</p>
+<p>A leitura da mensagem é direta quando você conhece o número. <code>TS7006</code> é parâmetro sem tipo.
+<code>TS7031</code> é elemento desestruturado sem tipo (<code>function resumo({ itens })</code>). E
+<code>TS7034</code> é a variável que nasce vazia e o compilador não consegue tipar sozinha
+(<code>const carrinho = []</code>), seguida de <code>TS7005</code> no lugar onde o tipo é usado. Três códigos
+cobrem a maior parte da primeira semana de migração.</p>
+<p>Nada disso é trabalho perdido: cada anotação que você escreve vale para sempre. E é possível anotar mesmo
+quando o tipo ainda está incompleto. Não sabe se o item tem <code>desconto</code>? Deixe opcional
+(<code>desconto?: number</code>), que o compilador passa a exigir o tratamento do <code>undefined</code> e o
+código fica mais honesto do que era em JavaScript.</p>
+
+<pre class="term">$ npx tsc --noEmit
+src/carrinho.ts:4:24 - error TS7006: Parameter 'itens' implicitly has an 'any' type.
+src/carrinho.ts:4:32 - error TS7006: Parameter 'item' implicitly has an 'any' type.
+src/carrinho.ts:12:7 - error TS7034: Variable 'carrinho' implicitly has type 'any[]'
+  in some locations where its type cannot be determined.
+
+Found 3 errors in the same file.
+</pre>
+
+<div class="tryts" data-goal="ok:;;js:function totalDoCarrinho(itens)">
+  <p class="try-task">Este é o arquivo que a Ana renomeou. Anote o parâmetro e os dois parâmetros do
+  <code>reduce</code> para a caixa compilar sem diagnóstico — e repare, no JavaScript emitido, que as
+  anotações somem por completo.</p>
+<pre class="ts">interface Item {
+  nome: string;
+  preco: number;
+  quantidade: number;
+}
+
+function totalDoCarrinho(itens) {
+  return itens.reduce((soma, item) =&gt; soma + item.preco * item.quantidade, 0);
+}
+
+console.log(totalDoCarrinho([{ nome: 'Pão', preco: 0.5, quantidade: 4 }]));
+</pre>
+<pre class="out">
+diagnósticos
+  TS7006 · linha 7, coluna 26 · Parameter 'itens' implicitly has an 'any' type.
+  TS7006 · linha 8, coluna 24 · Parameter 'soma' implicitly has an 'any' type.
+  TS7006 · linha 8, coluna 30 · Parameter 'item' implicitly has an 'any' type.
+js emitido
+  "use strict";
+  function totalDoCarrinho(itens) {
+      return itens.reduce((soma, item) =&gt; soma + item.preco * item.quantidade, 0);
+  }
+  console.log(totalDoCarrinho([{ nome: 'Pão', preco: 0.5, quantidade: 4 }]));
+rodou
+  2
+</pre>
+<pre class="solucao">interface Item {
+  nome: string;
+  preco: number;
+  quantidade: number;
+}
+
+function totalDoCarrinho(itens: Item[]): number {
+  return itens.reduce((soma: number, item: Item) =&gt; soma + item.preco * item.quantidade, 0);
+}
+
+console.log(totalDoCarrinho([{ nome: 'Pão', preco: 0.5, quantidade: 4 }]));
+</pre>
+</div>
+
+<h2>5. O que fazer com cada erro</h2>
+<p>Nem todo erro da migração merece o mesmo esforço. A Ana separou em três gavetas. A primeira é
+<strong>consertar</strong>: o tipo estava realmente errado e o compilador salvou a loja de um bug — era o caso
+de um preço que vinha como texto e virava <code>"4.504.50"</code> na concatenação. A segunda é
+<strong>anotar</strong>: o tipo está certo, só não estava escrito; é o caso de 90% dos
+<code>TS7006</code>. A terceira é <strong>adiar com registro</strong>: o arquivo depende de uma biblioteca
+sem tipos, e ali entra um <code>any</code> consciente, com um comentário dizendo por quê e uma linha no
+<code>CHANGELOG</code> ou numa issue.</p>
+<p>O que a Ana proibiu no time foi o <code>any</code> sem registro. Uma regra simples de conferir: todo
+<code>any</code> no código tem uma frase ao lado explicando o motivo, ou uma data para sair. Sem isso, o
+<code>any</code> criado na pressa de terça-feira continua lá três anos depois, e o trecho que ele cobre é
+exatamente o trecho que nunca mais será conferido.</p>
+<p>Uma armadilha comum nessa fase é a lista vazia. Em JavaScript, <code>const carrinho = []</code> e depois
+<code>carrinho.push(item)</code> é rotina. Em TypeScript, o compilador tenta adivinhar o tipo pelo uso e, se
+o array atravessa uma função antes de receber o primeiro item, ele desiste e diz
+<code>TS7034</code>. A solução é anotar na declaração: <code>const carrinho: Item[] = []</code>. Custa seis
+caracteres e resolve o arquivo inteiro.</p>
+<p>Outro clássico é indexar objeto com texto. Em JavaScript, <code>precos[produto]</code> funciona sempre;
+em TypeScript, se <code>precos</code> é um objeto literal, o compilador não aceita índice de tipo
+<code>string</code> e responde <code>TS7053</code>. Duas saídas boas: declarar
+<code>Record&lt;string, number&gt;</code> quando as chaves são realmente livres, ou
+<code>keyof typeof precos</code> quando são só as três do catálogo.</p>
+
+<div class="tryts" data-goal="ok:;;rodou:1">
+  <p class="try-task">O carrinho nasce vazio e é passado para uma função que espera <code>Item[]</code>: o
+  compilador não consegue determinar o tipo do array e reclama com <code>TS7034</code>. Anote a declaração para
+  o arquivo compilar.</p>
+<pre class="ts">interface Item {
+  nome: string;
+  preco: number;
+}
+
+const carrinho = [];
+
+function adicionar(itens: Item[], item: Item): Item[] {
+  return [...itens, item];
+}
+
+const cheio = adicionar(carrinho, { nome: 'Café', preco: 32.9 });
+
+console.log(cheio.length);
+</pre>
+<pre class="out">
+diagnósticos
+  TS7034 · linha 6, coluna 7 · Variable 'carrinho' implicitly has type 'any[]' in some locations where its type cannot be determined.
+  TS7005 · linha 12, coluna 25 · Variable 'carrinho' implicitly has an 'any[]' type.
+js emitido
+  "use strict";
+  const carrinho = [];
+  function adicionar(itens, item) {
+      return [...itens, item];
+  }
+  const cheio = adicionar(carrinho, { nome: 'Café', preco: 32.9 });
+  console.log(cheio.length);
+rodou
+  1
+</pre>
+<pre class="solucao">interface Item {
+  nome: string;
+  preco: number;
+}
+
+const carrinho: Item[] = [];
+
+function adicionar(itens: Item[], item: Item): Item[] {
+  return [...itens, item];
+}
+
+const cheio = adicionar(carrinho, { nome: 'Café', preco: 32.9 });
+
+console.log(cheio.length);
+</pre>
+</div>
+
+<div class="tryts" data-goal="ok:;;rodou:32.9">
+  <p class="try-task">A tabela de preços é um objeto literal e a função indexa com uma chave de tipo
+  <code>string</code> — o compilador recusa com <code>TS7053</code>. Declare <code>precos</code> como
+  <code>Record&lt;string, number&gt;</code> para a caixa compilar.</p>
+<pre class="ts">const precos = {
+  cafe: 32.9,
+  pao: 0.5,
+  bolo: 12,
+};
+
+function precoDe(produto: string): number {
+  return precos[produto];
+}
+
+console.log(precoDe('cafe'));
+</pre>
+<pre class="out">
+diagnósticos
+  TS7053 · linha 8, coluna 10 · Element implicitly has an 'any' type because expression of type 'string' can't be used to index type '{ cafe: number; pao: number; bolo: number; }'. No index signature with a parameter of type 'string' was found on type '{ cafe: number; pao: number; bolo: number; }'.
+js emitido
+  "use strict";
+  const precos = {
+      cafe: 32.9,
+      pao: 0.5,
+      bolo: 12,
+  };
+  function precoDe(produto) {
+      return precos[produto];
+  }
+  console.log(precoDe('cafe'));
+rodou
+  32.9
+</pre>
+<pre class="solucao">const precos: Record&lt;string, number&gt; = {
+  cafe: 32.9,
+  pao: 0.5,
+  bolo: 12,
+};
+
+function precoDe(produto: string): number {
+  return precos[produto];
+}
+
+console.log(precoDe('cafe'));
+</pre>
+</div>
+
+<h2>6. JSDoc: tipos antes do rename</h2>
+<p>Existe um jeito de ganhar tipos sem renomear nenhum arquivo: escrever JSDoc. Com
+<code>checkJs</code> ligado — ou com <code>// @ts-check</code> no topo do arquivo — o TypeScript lê os
+comentários <code>/** … */</code> e usa os tipos declarados ali para conferir o JavaScript. É a rota preferida
+de quem tem uma base grande e não quer interromper o trabalho: o editor começa a autocompletar, os erros de
+digitação aparecem, e o arquivo continua sendo <code>.js</code>.</p>
+<p>A sintaxe é curta: <code>@param {number} valor</code> para cada parâmetro, <code>@returns {string}</code>
+para o retorno, <code>@type {Item[]}</code> para uma variável solta e <code>@typedef</code> para descrever uma
+forma de objeto que se repete. O resultado é quase o mesmo de uma anotação; a diferença é que o comentário não
+sobrevive ao rename com a mesma clareza — na conversão para <code>.ts</code>, a Ana apagou os JSDoc e escreveu
+as anotações, porque manter os dois é pedir para ficarem desatualizados.</p>
+<dl class="anatomy">
+<dt>// @ts-check</dt>
+<dd>Na primeira linha do <code>.js</code>, liga a conferência de tipos só naquele arquivo. É a forma de
+experimentar o TypeScript sem mexer no <code>tsconfig</code> nem renomear nada.</dd>
+<dt>@param {{ nome: string, preco: number }[]} itens</dt>
+<dd>Descreve um parâmetro. As chaves de fora são a sintaxe do JSDoc; as de dentro, a forma do objeto. Array
+se escreve com <code>[]</code> depois do tipo, igual ao TypeScript.</dd>
+<dt>@returns {number}</dt>
+<dd>Descreve o retorno. Sem ele, a função continua existindo para o compilador, mas quem chama não recebe
+tipo nenhum de volta.</dd>
+<dt>@type {Item[]}</dt>
+<dd>Anota uma variável solta, como o <code>const carrinho = []</code> que o compilador não consegue
+inferir.</dd>
+<dt>@typedef {{ nome: string }} Item</dt>
+<dd>Cria um nome reutilizável para uma forma. É o equivalente ao <code>interface</code> dentro de um
+comentário, e o que vira <code>export interface</code> no dia do rename.</dd>
+</dl>
+
+<p>Vale a pena quando a base é grande e o time é grande: em vez de uma migração de código, você faz uma
+migração de documentação que já vem com verificação. Vale menos quando o arquivo será migrado na semana
+seguinte — aí o JSDoc é trabalho dobrado.</p>
+<p>Um uso esperto do JSDoc é concentrar as formas num único arquivo, com <code>@typedef</code>, e reaproveitar
+o nome no projeto inteiro: <code>/** @typedef {{ nome: string, preco: number }} Item */</code>. Na hora do
+rename, esse arquivo vira <code>tipos.ts</code> com <code>export interface Item</code>, e o resto do código
+quase não muda.</p>
+
+<pre class="term">// carrinho.js — ainda JavaScript, mas já conferido
+// @ts-check
+
+/**
+ * @param {{ nome: string, preco: number }[]} itens
+ * @returns {number}
+ */
+function totalDoCarrinho(itens) {
+  return itens.reduce((soma, item) =&gt; soma + item.preco, 0);
+}
+
+totalDoCarrinho('pão');   // error TS2345: Argument of type 'string' is not assignable…
+</pre>
+
+<h2>7. O que o JavaScript escondia sobre null</h2>
+<p>Há uma categoria de erro que só aparece quando o <code>strictNullChecks</code> entra, e é bom saber disso
+antes: o JavaScript da Ana tratava <code>undefined</code> na base do “se der problema a gente vê”. Buscar um
+produto que não existe devolvia <code>undefined</code>, e a linha seguinte lia <code>.preco</code> dele. Em
+produção, isso virava uma tela em branco e um telefonema. Com <code>strictNullChecks</code>, o retorno da
+busca passa a ser <code>Produto | undefined</code> e o compilador exige que você trate o caso antes de usar o
+valor.</p>
+<p>Esse é o motivo de a Ana ter deixado o <code>strictNullChecks</code> por último. Ele é o que mais encontra
+bugs — e justamente por isso é o que mais produz erros de uma vez. Migrar tipos primeiro, com nulidade
+frouxa, permite que os arquivos fiquem tipados; ligar a nulidade depois transforma cada acesso suspeito numa
+decisão consciente, arquivo por arquivo.</p>
+<p>Se você ligar tudo de uma vez, o resultado previsível é um mutirão de <code>!</code> (o operador que diz
+“confie em mim, não é nulo”). Esse operador é uma promessa sem verificação: se o valor for nulo em produção,
+o programa quebra igualzinho. Ele deve ser raro; o normal é tratar com um <code>if</code> ou devolver um valor
+padrão.</p>
+
+<div class="cenario">
+<p class="cen-titulo">O preço que chegava como texto</p>
+<p>Ao tipar <code>calcularTotal</code>, a Ana descobriu que o preço vinha de um <code>input</code> do
+formulário do caixa e era <code>string</code>. Somar dois preços concatenava: <code>4.504.50</code>. O
+compilador apontou <code>TS2345</code> na chamada e o conserto foi converter na fronteira, com
+<code>Number(campo.value)</code>. O bug existia havia meses e só apareceu quando o tipo foi escrito.</p>
+</div>
+
+<h2>8. require, module.exports e o import</h2>
+<p>Migrar o estilo de módulo é uma decisão separada de migrar os tipos, e é melhor não misturar as duas no
+mesmo dia. O JavaScript antigo da loja usa <code>require</code> e <code>module.exports</code>; o TypeScript
+moderno prefere <code>import</code> e <code>export</code>. Os dois convivem, desde que a configuração esteja
+certa: <code>esModuleInterop: true</code> é o que faz <code>import frete from './frete'</code> funcionar
+quando o módulo é CommonJS, sem precisar de <code>import * as frete</code> em cada arquivo.</p>
+<p>A conversão mecânica é simples e vale memorizar: <code>const frete = require('./frete')</code> vira
+<code>import frete from './frete'</code> ou <code>import * as frete from './frete'</code>, dependendo do que o
+módulo exporta; <code>module.exports = { calcularFrete }</code> vira
+<code>export { calcularFrete }</code>; e <code>module.exports = calcularFrete</code> vira
+<code>export default calcularFrete</code>. O que muda de verdade não é a sintaxe, é a hora em que o módulo é
+carregado e o que o <code>require</code> faz com efeitos colaterais.</p>
+<p>Se o arquivo é <code>.js</code> e continuará sendo, deixe como está. Trocar <code>require</code> por
+<code>import</code> num arquivo que o Node carrega como CommonJS é uma receita para o erro
+<code>TS1479</code>, que reclama justamente da mistura de formatos. A regra da Ana: só troca o estilo de
+módulo no arquivo que já vai virar <code>.ts</code>, e no mesmo commit em que ele vira.</p>
+
+<div class="table-wrap">
+<table class="ref">
+<thead><tr><th>JavaScript</th><th>TypeScript</th><th>O que muda</th></tr></thead>
+<tbody>
+<tr><td><code>const f = require('./f')</code></td><td><code>import f from './f'</code></td><td>precisa de <code>esModuleInterop</code></td></tr>
+<tr><td><code>const { x } = require('./f')</code></td><td><code>import { x } from './f'</code></td><td>nome tem de existir no módulo</td></tr>
+<tr><td><code>module.exports = { x }</code></td><td><code>export { x }</code></td><td>exportação nomeada</td></tr>
+<tr><td><code>module.exports = f</code></td><td><code>export default f</code></td><td>importação sem chaves</td></tr>
+<tr><td><code>exports.x = 1</code></td><td><code>export const x = 1</code></td><td>o valor passa a ter tipo</td></tr>
+<tr><td><code>require('./efeito')</code></td><td><code>import './efeito'</code></td><td>só o efeito colateral</td></tr>
+</tbody>
+</table>
+</div>
+
+<pre class="term">// antes: carrinho.js
+const { calcularFrete } = require('./frete');
+module.exports = { totalDoCarrinho };
+
+// depois: carrinho.ts
+import { calcularFrete } from './frete';
+export { totalDoCarrinho };
+
+$ npx tsc --noEmit
+src/carrinho.ts:1:28 - error TS2307: Cannot find module './frete' or its corresponding type declarations.
+</pre>
+<p>O <code>TS2307</code> da última linha é só o <code>frete.js</code> que ainda não foi migrado e não está
+coberto pelo <code>allowJs</code> — um lembrete útil de que a ordem dos arquivos do §3 não é capricho.</p>
+
+<h2>9. Contar o progresso e não quebrar os testes</h2>
+<p>Migração sem número é migração sem fim. A Ana adotou um comando único no CI:
+<code>npx tsc --noEmit | grep -c "error TS"</code>. O número sai no log de cada build, e a regra do time é
+que ele nunca aumenta. Em seis semanas ele caiu de 412 para 0. Esse número é melhor que qualquer relatório de
+andamento, porque é medido pelo compilador, não pela memória de quem trabalhou.</p>
+<p>Os testes merecem cuidado durante a travessia. Se eles estão em JavaScript, continuam rodando com
+<code>allowJs</code>. Se já estão em TypeScript, o pacote de teste precisa dos tipos — e é comum o teste
+importar uma função que ainda está em <code>.js</code>, o que funciona, mas devolve tipos frouxos. O
+importante é nunca desligar os testes “por causa da migração”: eles são a rede que diz se o comportamento
+mudou enquanto os tipos mudam.</p>
+<p>Também vale configurar o editor para mostrar os erros do arquivo aberto, e não do projeto. O VS Code faz
+isso sozinho quando encontra o <code>tsconfig.json</code>; se o seu editor estiver lento ou mostrando erro de
+arquivo alheio, provavelmente está usando outro <code>tsconfig</code>. Um projeto, uma configuração, um
+comando de conferência.</p>
+
+<div class="cenario">
+<p class="cen-titulo">A pasta de teste apontava para o JavaScript antigo</p>
+<p>Depois de migrar <code>formatar.ts</code>, os testes continuavam importando <code>../src/formatar.js</code>
+e passavam usando o arquivo antigo, que ninguém mais atualizava. O CI ficou verde por duas semanas com o
+código errado. O conserto foi remover o <code>.js</code> gerado do repositório e deixar o import sem extensão,
+para o compilador escolher o arquivo certo.</p>
+</div>
+
+<h2>10. O dia em que o strict entra</h2>
+<p>Com todos os arquivos em <code>.ts</code> e o contador em zero, chega a hora do <code>strict</code>. Ligar
+tudo de uma vez é possível, mas o caminho que a Ana usou foi por partes, em quatro commits: primeiro
+<code>noImplicitAny</code> (quase sem efeito, porque os parâmetros já estavam anotados), depois
+<code>strictNullChecks</code> (o grande), depois <code>strictPropertyInitialization</code> e
+<code>strictFunctionTypes</code>, e por fim <code>useUnknownInCatchVariables</code>. Cada commit resolve um
+tipo de erro e volta o contador a zero antes do próximo.</p>
+<p>Durante esse período, o <code>// @ts-expect-error</code> com motivo e data é um aliado: ele marca o trecho
+que ainda não pode ser consertado hoje, e o compilador avisa quando o erro deixar de existir (aí a diretiva
+vira desnecessária e o próprio <code>tsc</code> reclama). O que não vale é <code>// @ts-ignore</code>, que
+silencia para sempre e não avisa quando você conserta.</p>
+<p>No fim, a loja da Ana não mudou de linguagem: mudou de contrato. As funções continuam iguais, mas agora
+cada uma diz o que recebe e o que devolve, e o compilador confere isso a cada commit. O ganho não veio de
+reescrever tudo — veio de ter feito a travessia sem parar a loja, um arquivo por vez, com o contador sempre
+visível.</p>
+
+<div class="cenario">
+<p class="cen-titulo">O “any” de 2023 ainda estava lá</p>
+<p>Um <code>any</code> colocado para destravar a migração do relatório de vendas continuou no código dois
+anos depois, cobrindo justamente a função que somava os itens. Quando um campo novo entrou no pedido, nada
+reclamou e o relatório passou a somar <code>undefined</code>. A solução no time foi simples: todo
+<code>any</code> carrega uma issue no comentário, e o CI falha se aparecer <code>any</code> novo sem
+justificativa.</p>
+</div>
+
+<div class="exercise">
+<p class="ex-titulo">A configuração da travessia</p>
+<div class="ex-code">// 1. deixar o compilador ler os arquivos .js que ainda existem
+"allowJs": <input data-answer="true">
+
+// 2. conferir um único arquivo .js, sem mexer no tsconfig
+<input data-answer="// @ts-check">
+
+// 3. contar quantos erros faltam no terminal
+npx tsc --noEmit | grep -c "<input data-answer="error TS">"</div>
+<p class="ex-dica">Dica: <code>allowJs</code> é booleano; o comentário vai na primeira linha do arquivo
+<code>.js</code>, sozinho; e o <code>grep</code> procura o texto que todo diagnóstico do <code>tsc</code>
+contém.</p>
+</div>
+
+<div class="mc" data-answer="1"><p class="mc-q">1. Qual opção do <code>tsconfig</code> permite que o
+compilador leia os arquivos <code>.js</code> que ainda não foram migrados?</p>
+<label><input type="radio" name="q1"> <code>allowJs</code></label>
+<label><input type="radio" name="q1"> <code>checkJs</code></label>
+<label><input type="radio" name="q1"> <code>esModuleInterop</code></label>
+</div>
+<div class="mc" data-answer="3"><p class="mc-q">2. Ao renomear um arquivo, o compilador reclamou com
+<code>TS7034</code> em <code>const carrinho = []</code>. Qual é o conserto?</p>
+<label><input type="radio" name="q2"> trocar <code>const</code> por <code>let</code></label>
+<label><input type="radio" name="q2"> desligar o <code>noImplicitAny</code></label>
+<label><input type="radio" name="q2"> anotar o array: <code>const carrinho: Item[] = []</code></label>
+</div>
+<div class="mc" data-answer="2"><p class="mc-q">3. Qual é a ordem mais segura para migrar os arquivos da
+loja?</p>
+<label><input type="radio" name="q3"> pelas telas, que é o que o cliente vê</label>
+<label><input type="radio" name="q3"> pelas funções que ninguém importa, subindo aos poucos</label>
+<label><input type="radio" name="q3"> pelos arquivos maiores, que concentram mais código</label>
+</div>
+
+<h2>Resumo</h2>
+<p>Migrar de JavaScript para TypeScript é uma travessia, não um salto. O <code>tsconfig</code> aceita os dois
+mundos com <code>allowJs</code> e, quando for a hora, <code>checkJs</code> — e <code>// @ts-check</code> no
+topo de um arquivo liga a conferência só ali, sem mexer na configuração. A ordem certa começa pelas folhas da
+árvore de dependências (formatadores, validadores) e termina nas telas, para que cada tipo novo tenha poucos
+chamadores no dia em que estiver errado. Os primeiros diagnósticos são quase sempre
+<code>TS7006</code> (parâmetro sem tipo), <code>TS7031</code> (elemento desestruturado) e
+<code>TS7034</code> (array vazio que o compilador não consegue tipar) — todos resolvidos com uma anotação.
+JSDoc serve para colher tipos antes do rename, e <code>esModuleInterop</code> faz a ponte entre
+<code>require</code> e <code>import</code>. Acompanhe o progresso contando os erros no CI, mantenha os testes
+rodando e deixe o <code>strict</code> para o fim, uma flag por vez.</p>
+
+<div class="pager"></div>
+</div>
+</main>
+</div>
+
+<script src="assets/site.js"></script>
+</body>
+</html>

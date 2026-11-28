@@ -1,0 +1,500 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Build com Vite | Guia TypeScript</title>
+<meta name="description" content="Vite na loja da Ana: servidor de desenvolvimento com ESM nativo, build com Rollup, import.meta.env tipado, vite.config.ts, base e o typecheck separado com tsc -b.">
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="assets/style.css">
+<script>(function(){try{var t=localStorage.getItem("tema");if(t)document.documentElement.setAttribute("data-theme",t);}catch(e){}})();</script>
+</head>
+<body>
+<div class="layout">
+<nav class="sidebar" id="sidebar" aria-label="Tópicos"></nav>
+<main class="main">
+<div class="content">
+<div class="pager"></div>
+
+<h1>Build com <span class="hl">Vite</span></h1>
+<p class="intro">A Ana já sabe empacotar a loja com o esbuild, mas o dia a dia dela continua com dois terminais:
+um rodando o build em modo de observação, outro servindo os arquivos. O <strong>Vite</strong> junta as duas
+pontas num comando só e resolve um problema que o esbuild sozinho não resolve: em desenvolvimento ele
+<em>não empacota nada</em>. O navegador pede cada arquivo, o Vite transforma aquele arquivo na hora e devolve
+— o que faz a página abrir em milissegundos, mesmo com o projeto grande. Nesta aula a Ana monta o projeto,
+aprende onde ficam as variáveis de ambiente, descobre por que o build dela passa com erro de tipo e entende a
+opção que faz os arquivos sumirem quando o site é publicado numa subpasta.</p>
+
+<div class="note">
+<strong>Você vai aprender</strong>
+<ul>
+  <li>O que o Vite faz no servidor de desenvolvimento e o que ele faz no build — são coisas diferentes.</li>
+  <li>Por que o <code>index.html</code> é o ponto de entrada, e não o <code>main.ts</code>.</li>
+  <li>Como ler variáveis de ambiente com <code>import.meta.env</code> e como tipá-las.</li>
+  <li>Como configurar <code>vite.config.ts</code> e por que o alias precisa existir também no tsconfig.</li>
+  <li>O que a opção <code>base</code> muda quando o site mora numa subpasta.</li>
+  <li>Como manter o typecheck no build com <code>tsc -b</code> antes do <code>vite build</code>.</li>
+  <li>As mensagens de erro do Vite que você vai encontrar e o que fazer com cada uma.</li>
+</ul>
+</div>
+
+<h2>1. O servidor que não espera o build</h2>
+<p>No projeto antigo da Ana, cada salvamento custava três segundos. O servidor de desenvolvimento lia o
+projeto inteiro, juntava tudo num pacote, entregava ao navegador e recarregava a página. Três segundos é
+pouco para um café e muito para quem ajusta o espaçamento de um botão: a pessoa perde o fio e o ciclo de
+tentativa e erro fica lento.</p>
+<p>O Vite parte de outra ideia. Navegador moderno entende módulo ES nativamente — sabe ler
+<code>import</code> e buscar o arquivo sozinho. Então, em desenvolvimento, o Vite não empacota: ele sobe um
+servidor que entrega os arquivos como estão, transformando apenas o que precisa ser transformado. Quando o
+navegador pede <code>/src/main.ts</code>, o Vite passa aquele arquivo pelo esbuild — que você conheceu na
+aula anterior —, devolve JavaScript e guarda o resultado em memória. Um arquivo por vez, sob demanda. O
+primeiro carregamento pede quinze arquivos; o segundo, só o que mudou.</p>
+<p>Isso muda o que “iniciar o projeto” significa. Não existe espera de build: o servidor está no ar em
+menos de um segundo e cada mudança aparece quase instantaneamente. O preço é que o navegador faz muitas
+requisições pequenas — ótimo na sua máquina, inaceitável para o cliente no 3G. Por isso o comando de
+produção continua empacotando: o Vite é duas ferramentas com o mesmo nome.</p>
+<p>O nome vem do francês <em>vite</em>, “rápido”. O que a Ana ganhou não foi só velocidade: foi parar de
+pensar no build durante o dia.</p>
+
+<h2>2. Duas ferramentas com o mesmo nome</h2>
+<p>Em desenvolvimento, o Vite é um servidor de arquivos com transformação sob demanda, sem empacotamento. No
+build, ele é um empacotador de verdade: junta os módulos, resolve os imports, separa o CSS, aplica hash nos
+nomes para cache e minifica o resultado. A tabela abaixo resume os comandos que você vai digitar todos os
+dias — e, mais importante, o que esperar de cada um.</p>
+
+<div class="table-wrap">
+<table class="ref">
+<thead><tr><th>Comando</th><th>O que acontece</th><th>Quando usar</th></tr></thead>
+<tbody>
+<tr><td><code>vite</code></td><td>servidor de desenvolvimento com ESM nativo e recarga</td><td>o dia inteiro, enquanto escreve</td></tr>
+<tr><td><code>vite build</code></td><td>empacota com Rollup e escreve em <code>dist/</code></td><td>antes de publicar</td></tr>
+<tr><td><code>vite preview</code></td><td>serve o <code>dist/</code> já construído</td><td>para conferir o pacote final local</td></tr>
+<tr><td><code>tsc -b</code></td><td>confere os tipos dos projetos do tsconfig</td><td>junto do build, no script e no CI</td></tr>
+<tr><td><code>vite build --mode staging</code></td><td>empacota carregando <code>.env.staging</code></td><td>homologação, antes da produção</td></tr>
+</tbody>
+</table>
+</div>
+
+<p>Repare no quarto comando: <code>tsc -b</code> não é do Vite. Ele existe na linha porque o Vite
+<strong>não confere tipos</strong>, do mesmo jeito que o esbuild não confere. Nos modelos oficiais de projeto
+o script de build é literalmente <code>"build": "tsc -b &amp;&amp; vite build"</code>: primeiro o TypeScript
+confere, depois o Vite empacota. Se você usar só <code>vite build</code>, o site sobe com o mesmo tipo de
+erro que a aula anterior mostrou — a diferença é que aqui ele fica escondido atrás de uma ferramenta que
+parece oficial.</p>
+<p>O ponto de entrada também muda de lugar. No esbuild você aponta para <code>src/main.ts</code>; no Vite
+você aponta para o <code>index.html</code>, que é o arquivo que o navegador pede primeiro. É o Vite lendo o
+HTML que descobre qual <code>&lt;script type="module"&gt;</code> carregar, e é por isso que o
+<code>index.html</code> fica na raiz do projeto, e não dentro de <code>public/</code>. Esse detalhe é a
+origem de metade das dúvidas de quem vem de outras ferramentas.</p>
+<p>Antes do primeiro comando, vale conhecer as peças que o Vite espera encontrar. Elas são poucas, e cada
+uma tem um papel que não se mistura com os outros — a maior parte dos erros de principiante vem de colocar
+um arquivo no lugar de outro.</p>
+
+<dl class="anatomy">
+<dt>index.html</dt>
+<dd>O ponto de entrada, na raiz do projeto. É ele que o navegador pede primeiro, e é lendo o
+<code>&lt;script type="module"&gt;</code> dele que o Vite descobre o seu código.</dd>
+<dt>src/main.ts</dt>
+<dd>O código da aplicação, importado pelo HTML. Tudo que a página usa chega aqui por <code>import</code>,
+e é daqui que o grafo de módulos cresce.</dd>
+<dt>public/</dt>
+<dd>Arquivos copiados para <code>dist/</code> sem processamento: favicon, imagem fixa, <code>robots.txt</code>.
+O que está aqui é acessado pela raiz do site e não passa pelo build.</dd>
+<dt>vite.config.ts</dt>
+<dd>A configuração, já em TypeScript e com tipo, via <code>defineConfig</code>. Só é lido pelas ferramentas
+do Vite — não vai para o navegador.</dd>
+<dt>dist/</dt>
+<dd>O resultado do build. É gerado, não se edita, e costuma ficar no <code>.gitignore</code>.</dd>
+</dl>
+
+<p>Por baixo dos panos, o Vite usa três motores: o esbuild para transformar TypeScript e JSX em
+desenvolvimento, o Rollup para empacotar no build e um servidor com WebSocket para avisar o navegador do que
+mudou. Você não precisa conhecer nenhum deles, mas precisa saber que desenvolvimento e build são
+comportamentos diferentes — e que testar só em desenvolvimento é testar meia ferramenta.</p>
+
+<h2>3. O projeto mínimo, no terminal</h2>
+<p>Criar um projeto Vite com TypeScript é um comando. O modelo oficial já vem com <code>index.html</code>,
+<code>src/main.ts</code>, <code>tsconfig.json</code> em trio e os scripts prontos. A Ana usou o modelo
+<code>vanilla-ts</code> porque a loja dela não tem framework; quem usa React ou Vue escolhe o modelo
+correspondente e o resto da aula continua igual.</p>
+
+<pre class="term">ana@notebook:~$ npm create vite@latest loja -- --template vanilla-ts
+ana@notebook:~$ cd loja && npm install && npm run dev
+
+  VITE v7.0.0  ready in 312 ms
+
+  ➜  Local:   http://localhost:5173/
+  ➜  Network: http://192.0.2.10:5173/
+  ➜  press h + enter to show help</pre>
+
+<p>Leia a saída com atenção. O endereço local é o que você abre; o endereço de rede permite testar no celular
+da Ana conectado ao mesmo wi-fi, sem publicar nada. Trezentos e doze milissegundos é o tempo até o servidor
+estar pronto — não até o build terminar, porque não há build. A partir daí, cada salvamento atualiza o
+módulo alterado no navegador sem recarregar a página inteira.</p>
+<p>O item que confunde na estrutura é o trio de tsconfig. O <code>tsconfig.json</code> da raiz só referencia
+dois outros: <code>tsconfig.app.json</code> para o código do navegador e <code>tsconfig.node.json</code> para o
+<code>vite.config.ts</code>. É a mesma ideia de referências de projeto que você vai ver adiante no guia,
+aplicada a dois mundos com bibliotecas diferentes: o app usa <code>lib: ["DOM"]</code>, a configuração usa os
+tipos do Node.</p>
+<p>Se você já tem um projeto, dá para adotar o Vite sem recomeçar: instale como dependência de
+desenvolvimento, crie o <code>index.html</code> na raiz apontando para o seu arquivo de entrada e ajuste os
+scripts.</p>
+
+<h2>4. Variáveis de ambiente: strings com prefixo</h2>
+<p>O primeiro tropeço de todo mundo no Vite é a variável de ambiente. O Vite só expõe ao código do navegador
+as variáveis que começam com <code>VITE_</code> — uma decisão de segurança, para que uma chave secreta do
+servidor não vaze no pacote por acidente. Elas ficam num arquivo <code>.env</code> na raiz, e chegam ao
+código por <code>import.meta.env</code>.</p>
+<p>O segundo tropeço é o tipo. A biblioteca padrão declara <code>ImportMeta</code> com apenas uma
+propriedade, <code>url</code>, e o compilador reclama com <code>TS2339</code> — “Property 'env' does not exist
+on type 'ImportMeta'”. Quem resolve isso no projeto de verdade é uma linha num arquivo <code>.d.ts</code>:
+<code>/// &lt;reference types="vite/client" /&gt;</code>, ou a entrada <code>"vite/client"</code> na lista
+<code>types</code> do tsconfig. É esse arquivo que declara, para o compilador, que <code>env</code> existe e o
+que tem dentro.</p>
+<p>A caixa abaixo mostra o mecanismo por dentro, sem o pacote: a declaração global que o
+<code>vite/client</code> faz é exatamente esta forma. Rode primeiro como está, leia o <code>TS2339</code> e
+depois acrescente a declaração. Repare que o painel não tem a seção “rodou”: com <code>import.meta</code> o
+arquivo passa a ser módulo, e o motor só executa script — mas o diagnóstico e o JavaScript emitido aparecem,
+que é o que interessa aqui.</p>
+
+<div class="tryts" data-goal="nao:TS2339">
+  <p class="try-task">O arquivo lê <code>import.meta.env.VITE_TAXA</code>, mas o compilador não conhece
+  <code>env</code>. Declare a interface <code>ImportMeta</code> no escopo global, como o
+  <code>vite/client</code> faz, até o painel não mostrar mais nenhum <code>TS2339</code>.</p>
+<pre class="ts">const taxa = Number(import.meta.env.VITE_TAXA);
+
+console.log(taxa);
+</pre>
+<pre class="out">
+diagnósticos
+  TS2339 · linha 1, coluna 33 · Property 'env' does not exist on type 'ImportMeta'.
+js emitido
+  const taxa = Number(import.meta.env.VITE_TAXA);
+  console.log(taxa);
+  export {};
+</pre>
+<pre class="solucao">declare global {
+  interface ImportMeta {
+    readonly env: { readonly VITE_TAXA: string };
+  }
+}
+
+const taxa = Number(import.meta.env.VITE_TAXA);
+
+console.log(taxa);
+</pre>
+</div>
+
+<p>A declaração precisa estar dentro de <code>declare global</code> porque o arquivo da caixa é um módulo —
+basta usar <code>import.meta</code> para o TypeScript tratá-lo assim. Num arquivo de script, sem
+<code>import</code> nem <code>export</code>, um <code>interface ImportMeta</code> solto já se funde com a
+biblioteca padrão. Essa diferença é o motivo de a receita do <code>vite/client</code> existir: ela funciona
+nos dois casos, porque é um arquivo de declaração à parte, sem imports.</p>
+<p>E lembre-se do que a variável <em>é</em>: texto. Vindo de <code>.env</code>, todo valor é
+<code>string</code>, inclusive <code>VITE_MODO_DEV=true</code>, que é a string <code>"true"</code>. Comparar
+com <code>'true'</code> é trabalho do seu código — e o compilador ajuda quando você esquece, porque não
+deixa guardar <code>"true"</code> numa variável anotada como <code>boolean</code>.</p>
+
+<h2>5. O build de verdade, e quem confere os tipos</h2>
+<p>Quando chega a hora de publicar, <code>npm run build</code> roda os dois motores em fila: o
+<code>tsc -b</code> confere os tipos e o <code>vite build</code> escreve o pacote em <code>dist/</code>, com
+nomes hasheados para o navegador não usar versão velha do cache. O <code>vite preview</code> serve esse
+resultado na sua máquina, e é ali que você confere o site como ele vai ao ar.</p>
+<p>Agora a parte que dói: se você rodar só <code>vite build</code>, ele passa mesmo com erro de tipo. O Vite
+usa o esbuild para apagar as anotações e não olha se elas batem. É a mesma separação da aula anterior, com
+uma diferença perigosa: aqui a ferramenta tem fama de “fazer tudo”, e é fácil acreditar que o build
+“compilou” no sentido completo. Não compilou. Ele transformou, empacotou e minificou — e entregou o erro de
+tipo de brinde para o cliente.</p>
+<p>Por isso o script oficial é <code>tsc -b &amp;&amp; vite build</code>. O <code>-b</code> é do modo de
+build do TypeScript, que respeita as referências entre os dois tsconfig do modelo e não gera arquivo nenhum
+se dermos a ele a opção certa no tsconfig. Se o <code>tsc</code> reclamar, o <code>&amp;&amp;</code> impede o
+Vite de rodar e o deploy não acontece. É a única garantia barata que existe contra subir um erro de tipo.</p>
+
+<div class="cenario">
+<p class="cen-titulo">O build passou e o painel quebrou no ar</p>
+<p>A Ana trocou a assinatura da função <code>totalDoPedido</code> para receber um objeto e esqueceu de atualizar
+a tela do caixa. O <code>vite build</code> terminou com “built in 3.4s” e o deploy foi feito. Duas horas depois,
+uma cliente reclamou que o total aparecia vazio. O erro era <code>TS2345</code>, e o próprio editor da Ana já
+mostrava a linha sublinhada em vermelho havia um dia. Rodar <code>npm run build</code> — com o
+<code>tsc -b</code> na frente — teria parado tudo em dois segundos.</p>
+</div>
+
+<h2>6. vite.config.ts e os atalhos de caminho</h2>
+<p>Quando o projeto cresce, dois ajustes viram obrigatórios: o atalho de caminho e o proxy de API. O atalho
+existe porque <code>import { total } from '../../tipos/pedido'</code> é feio e quebra quando o arquivo muda de
+lugar. No <code>vite.config.ts</code> você declara um apelido; no <code>tsconfig.json</code> o mesmo apelido
+aparece em <code>paths</code>. Os dois são necessários: o Vite resolve o caminho, o TypeScript precisa do
+<code>paths</code> para conferir o tipo.</p>
+
+<pre class="term">// vite.config.ts
+import { defineConfig } from 'vite';
+import { fileURLToPath, URL } from 'node:url';
+
+export default defineConfig({
+  resolve: {
+    alias: {
+      '@': fileURLToPath(new URL('./src', import.meta.url)),
+    },
+  },
+  server: {
+    proxy: { '/api': 'http://192.0.2.10:3000' },
+  },
+});</pre>
+
+<p>O <code>defineConfig</code> existe para dar tipo ao objeto. Sem ele, um <code>base</code> escrito como
+<code>bas</code> passa batido e a configuração é ignorada em silêncio; com ele, o editor conhece cada opção e
+o erro aparece enquanto você digita. É a ideia da caixa de opções de build da aula anterior, agora no
+Vite.</p>
+<p>O detalhe que morde é a duplicação: o apelido <code>@</code> precisa existir nos dois arquivos com o mesmo
+significado. Se você criar <code>@tipos</code> no Vite e escrever <code>@tipo</code> no
+<code>paths</code>, o editor fica vermelho e o dev server funciona. Na caixa abaixo o problema é mais
+traiçoeiro: o mapa está anotado como <code>Record&lt;string, string&gt;</code>, que aceita qualquer chave —
+o erro de digitação não gera diagnóstico e o programa imprime <code>undefined</code>.</p>
+
+<div class="tryts" data-goal="ok:;;rodou:./src/tipos/pedido">
+  <p class="try-task">A função <code>resolver</code> troca o prefixo do import pelo caminho do apelido, mas a
+  chave do mapa de apelidos tem um erro de digitação — e <code>Record&lt;string, string&gt;</code> não
+  reclama de chave errada. Conserte a chave até o painel compilar e imprimir
+  <code>./src/tipos/pedido</code>.</p>
+<pre class="ts">const alias: Record&lt;string, string&gt; = {
+  '@': './src',
+  '@tipo': './src/tipos',
+};
+
+function resolver(importado: string): string {
+  const prefixo = importado.startsWith('@tipo') ? '@tipo' : '@';
+  return importado.replace(prefixo, alias[prefixo]);
+}
+
+console.log(resolver('@tipos/pedido'));
+</pre>
+<pre class="out">
+diagnósticos
+  nenhum — compila sem erro
+js emitido
+  "use strict";
+  const alias = {
+      '@': './src',
+      '@tipo': './src/tipos',
+  };
+  function resolver(importado) {
+      const prefixo = importado.startsWith('@tipo') ? '@tipo' : '@';
+      return importado.replace(prefixo, alias[prefixo]);
+  }
+  console.log(resolver('@tipos/pedido'));
+rodou
+  ./src/tiposs/pedido
+</pre>
+<pre class="solucao">const alias: Record&lt;string, string&gt; = {
+  '@': './src',
+  '@tipos': './src/tipos',
+};
+
+function resolver(importado: string): string {
+  const prefixo = importado.startsWith('@tipos') ? '@tipos' : '@';
+  return importado.replace(prefixo, alias[prefixo]);
+}
+
+console.log(resolver('@tipos/pedido'));
+</pre>
+</div>
+
+<p>O conserto de raiz é trocar o tipo: deixe o objeto sem anotação e use <code>keyof typeof alias</code>
+para o índice, ou declare uma união literal com as chaves que existem. Aí a chave errada vira
+<code>TS2339</code> na hora. Configuração de ferramenta é dado, e dado merece tipo que restrinja as chaves,
+não um curinga que aceita tudo.</p>
+
+<h2>7. base: o site que mora numa subpasta</h2>
+<p>A loja da Ana ficou pronta e o plano era publicar em <code>loja.test/catalogo/</code>, uma subpasta do
+domínio. Ela construiu, subiu, e a página abriu sem estilo nenhum: o HTML pedia
+<code>/assets/index-B7k2p.css</code>, caminho absoluto a partir da raiz do domínio, mas o arquivo estava em
+<code>/catalogo/assets/</code>. Três 404 no console. O culpado era a opção <code>base</code>, que por padrão
+é <code>'/'</code>.</p>
+<p><code>base</code> é o caminho público a partir do qual todos os arquivos são referenciados. Se o site
+mora em <code>/catalogo/</code>, escreva <code>base: '/catalogo/'</code> e o build escreve as URLs certas. A
+regra que quase todo mundo esquece: a barra no fim é obrigatória — sem ela, o Vite monta
+<code>/catalogoassets/index.js</code> e a página continua quebrada, agora por um motivo mais bobo.</p>
+<p>Como isso é uma regra de texto, dá para ensiná-la ao compilador com um tipo de template literal que só
+aceita texto terminado em barra. Na caixa abaixo, <code>BaseComBarra</code> faz exatamente isso, e o erro
+aparece na linha do valor, não no console do navegador depois do deploy.</p>
+
+<div class="tryts" data-goal="ok:;;rodou:/loja/assets/main.js">
+  <p class="try-task">O tipo <code>BaseComBarra</code> aceita apenas texto terminado em <code>/</code>, e a
+  base do site está sem a barra. Corrija o valor para o build montar o caminho certo, até a caixa compilar e
+  imprimir <code>/loja/assets/main.js</code>.</p>
+<pre class="ts">type BaseComBarra = `${string}/`;
+
+const base: BaseComBarra = '/loja';
+const arquivo = 'assets/main.js';
+
+console.log(base + arquivo);
+</pre>
+<pre class="out">
+diagnósticos
+  TS2322 · linha 3, coluna 7 · Type '"/loja"' is not assignable to type '`${string}/`'.
+js emitido
+  "use strict";
+  const base = '/loja';
+  const arquivo = 'assets/main.js';
+  console.log(base + arquivo);
+rodou
+  /lojaassets/main.js
+</pre>
+<pre class="solucao">type BaseComBarra = `${string}/`;
+
+const base: BaseComBarra = '/loja/';
+const arquivo = 'assets/main.js';
+
+console.log(base + arquivo);
+</pre>
+</div>
+
+<p>Dentro do código, o Vite oferece o mesmo valor pronto em <code>import.meta.env.BASE_URL</code> — use
+quando precisar montar a URL de uma imagem sem repetir a string. Assim, mudar de <code>/catalogo/</code> para
+<code>/</code> é uma linha de configuração.</p>
+<p>Para publicar no GitHub Pages, use <code>'/nome-do-repositorio/'</code>; para não depender de onde o
+site é servido, <code>'./'</code> deixa as URLs relativas. Teste com <code>vite preview</code>: o servidor de
+desenvolvimento esconde o problema.</p>
+
+<div class="cenario">
+<p class="cen-titulo">Funcionava em desenvolvimento e quebrou no ar</p>
+<p>O dev server do Vite monta as URLs a partir da raiz e resolve o <code>base</code> por baixo. O resultado
+prático é que o site da Ana abria perfeito em <code>http://localhost:5173/</code> e abria sem CSS em
+<code>loja.test/catalogo/</code>. Quem testa só com <code>npm run dev</code> nunca vê esse tipo de erro. O
+hábito que resolve: antes de publicar, rodar <code>npm run build</code> e <code>vite preview</code>, e abrir
+o endereço de preview com a mesma subpasta da produção.</p>
+</div>
+
+<h2>8. Modos, arquivos .env e a ordem de carregamento</h2>
+<p>O Vite organiza a configuração por <em>modo</em>. Por padrão, <code>vite</code> roda em
+<code>development</code> e <code>vite build</code> roda em <code>production</code>; a opção
+<code>--mode</code> troca o nome, e cada nome tem o seu arquivo. A conta parece complicada até você ver a
+tabela, e aí fica clara: o que vem depois ganha do que vem antes, e o específico ganha do genérico.</p>
+
+<div class="table-wrap">
+<table class="ref">
+<thead><tr><th>Arquivo</th><th>Quando é carregado</th><th>Observação</th></tr></thead>
+<tbody>
+<tr><td><code>.env</code></td><td>sempre</td><td>o padrão para todo mundo</td></tr>
+<tr><td><code>.env.local</code></td><td>sempre, menos nos testes</td><td>fica no <code>.gitignore</code></td></tr>
+<tr><td><code>.env.production</code></td><td>no <code>vite build</code></td><td>o que vai para o ar</td></tr>
+<tr><td><code>.env.development</code></td><td>no <code>vite</code></td><td>o que só você vê</td></tr>
+<tr><td><code>.env.staging</code></td><td>com <code>--mode staging</code></td><td>o nome do modo é o sufixo</td></tr>
+</tbody>
+</table>
+</div>
+
+<p>Duas armadilhas moram nessa tabela. A primeira é o <code>.env.local</code> com segredo: ele não é
+enviado ao Git, mas <em>é</em> embutido no pacote se a variável começar com <code>VITE_</code>. Qualquer coisa
+que vá para o navegador deixa de ser segredo — chave de API privada não entra em variável
+<code>VITE_</code>, nunca. A segunda é que o Vite embute o valor no momento do build, não o lê em tempo de
+execução: mudar o <code>.env</code> sem refazer o build não muda nada no site publicado.</p>
+<p>Para ler as variáveis fora do código do navegador — num <code>vite.config.ts</code> que precisa de um
+proxy diferente por ambiente — existe a função <code>loadEnv</code>, que recebe o modo, a pasta e o prefixo.
+Ela devolve o objeto com o que foi encontrado, e é o jeito de usar o mesmo arquivo <code>.env</code> dos dois
+lados sem duplicar valor.</p>
+<p>Um uso que vale a pena: <code>import.meta.env.DEV</code> e <code>import.meta.env.PROD</code> são
+booleanos de verdade, já tipados, e viram constante durante o build. Um bloco
+<code>if (import.meta.env.DEV) { ... }</code> com o painel de depuração desaparece por completo do pacote de
+produção, porque o minificador vê <code>if (false)</code> e remove. É a versão do Vite do
+<code>--define</code> que você viu na aula anterior, e o efeito no tamanho do pacote é o mesmo.</p>
+
+<h2>9. As mensagens que o Vite devolve</h2>
+<p>Quatro mensagens cobrem quase todos os problemas de projeto novo. A primeira é <em>Failed to resolve
+import "./pedido"</em>, que aparece no dev e no build: o caminho não existe, falta a extensão ou o alias só
+está configurado de um lado. Ela é irmã da <em>Rollup failed to resolve import</em>, que é a mesma coisa no
+build — o Rollup não acha o que o seu <code>import</code> pede. Confira primeiro o alias e depois as
+maiúsculas do nome do arquivo.</p>
+<p>A segunda é <em>The requested module does not provide an export named "total"</em>. Acontece quando você
+importa um nome que o módulo não exporta, ou quando uma dependência antiga em CommonJS é importada como se
+fosse ESM. A terceira é <code>process is not defined</code>, no navegador: algum código seu, ou de uma
+biblioteca, pergunta por <code>process.env</code>, que é do Node. No Vite você resolve com
+<code>define</code> na configuração: <code>define: { 'process.env.NODE_ENV':
+JSON.stringify(mode) }</code>.</p>
+<p>A quarta não parece erro: o Vite avisa que reotimizou as dependências e recarregou a página. Ele guarda
+em cache a transformação das dependências e, quando um pacote muda de versão, o cache fica velho. O conserto é
+apagar a pasta <code>node_modules/.vite</code> ou rodar com <code>--force</code>.</p>
+
+<div class="cenario">
+<p class="cen-titulo">O alias funcionava só no editor</p>
+<p>O time da Ana configurou <code>@/</code> no <code>vite.config.ts</code> e esqueceu o <code>paths</code> do
+tsconfig. No navegador tudo funcionava, porque o Vite resolvia; no editor, cada import aparecia em vermelho
+com <code>TS2307</code>, “Cannot find module '@/tipos/pedido'”. O contrário também acontece e é pior: com
+<code>paths</code> no tsconfig e sem o alias no Vite, o editor fica feliz e o build quebra com “Failed to
+resolve import”. A regra é simples — os dois arquivos andam juntos, e mudar um sem o outro é o problema.</p>
+</div>
+
+<h2>10. Erros comuns no caminho</h2>
+<p>O mais comum é confiar no <code>vite build</code> como se ele fosse o <code>tsc</code>. Já apareceu duas
+vezes nesta aula porque é o erro que mais custa: a ferramenta transforma sem conferir, e a frase “passou no
+build” passa a significar muito menos do que parece. Coloque o <code>tsc -b</code> no script e o
+<code>--noEmit</code> no CI.</p>
+<p>O segundo é colocar o <code>index.html</code> dentro de <code>public/</code>. O Vite copia
+<code>public/</code> como está e usa o HTML da raiz como ponto de entrada; o arquivo na pasta errada é
+servido mas não passa pelo processamento, e nenhum <code>&lt;script&gt;</code> é injetado. O terceiro é
+guardar segredo em variável <code>VITE_</code>: tudo que o navegador lê está no pacote, e o pacote é público
+por definição. O quarto é esquecer a barra final do <code>base</code>, que já custou um deploy quebrado à
+Ana. O quinto é importar caminho com <code>../..</code> em vez de configurar o alias, e depois mover a pasta
+e quebrar trinta arquivos.</p>
+<p>Existe um erro de outra natureza, que vale citar: acreditar que o servidor de desenvolvimento mostra o
+site como ele vai ficar. Ele não minifica, não aplica hash, não carrega o <code>base</code> e serve os
+módulos separados. A única forma honesta de conferir é <code>npm run build</code> e
+<code>npm run preview</code>. Cinco minutos antes do deploy economizam o domingo.</p>
+
+<h2>Resumo</h2>
+<p>O Vite é duas ferramentas com o mesmo nome: em desenvolvimento, um servidor que entrega módulos ES
+nativos e transforma cada arquivo sob demanda com o esbuild; no build, um empacotador Rollup que junta tudo,
+minifica e escreve <code>dist/</code> com nomes hasheados. O ponto de entrada é o <code>index.html</code> da
+raiz. O Vite não confere tipos, então o script de build de verdade é <code>tsc -b &amp;&amp; vite build</code>
+— sem isso o pacote vai ao ar com erro que o editor já mostrava. As variáveis de ambiente só entram com o
+prefixo <code>VITE_</code>, chegam por <code>import.meta.env</code> sempre como texto, e o TypeScript só as
+conhece depois que o <code>vite/client</code> entra no projeto. Os atalhos de caminho existem em dois lugares
+— <code>resolve.alias</code> e <code>paths</code> — e mudar um só produz o clássico “funciona no editor,
+quebra no build”. A opção <code>base</code> decide de onde os arquivos são servidos e só aparece no build e
+no preview, o que faz dela a campeã de bugs invisíveis antes do deploy. Na próxima aula, a Ana dispensa o
+empacotador e monta o build com o <code>tsc</code> puro, para ver o que ganha e o que perde.</p>
+
+<div class="exercise">
+<p class="ex-titulo">Complete o projeto Vite</p>
+<div class="ex-code">// no script do package.json
+"build": "<input data-answer="tsc -b"> &amp;&amp; vite build"
+
+// no vite.config.ts, para publicar em https://loja.test/catalogo/
+export default defineConfig({ base: '<input data-answer="/catalogo/">' })
+
+// no .env, o prefixo que expõe a variável ao navegador
+<input data-answer="VITE_">TAXA_DE_ENTREGA=0.1</div>
+<p class="ex-dica">Dica: a primeira lacuna confere os tipos antes de empacotar. A segunda precisa terminar em
+barra, porque <code>base</code> é concatenado com o caminho do arquivo. A terceira é o prefixo de quatro
+letras que o Vite exige para levar uma variável até o código do navegador.</p>
+</div>
+
+<div class="mc" data-answer="3"><p class="mc-q">1. O que o Vite faz com os módulos no servidor de
+desenvolvimento?</p>
+<label><input type="radio" name="q1"> empacota tudo num arquivo só, em memória</label>
+<label><input type="radio" name="q1"> confere os tipos e depois serve o JavaScript</label>
+<label><input type="radio" name="q1"> serve cada arquivo separado, transformando sob demanda</label>
+</div>
+
+<div class="mc" data-answer="3"><p class="mc-q">2. Por que o script de build dos modelos oficiais começa com
+<code>tsc -b</code>?</p>
+<label><input type="radio" name="q2"> porque o Rollup não sabe ler TypeScript</label>
+<label><input type="radio" name="q2"> para gerar os arquivos <code>.d.ts</code> que o Vite consome</label>
+<label><input type="radio" name="q2"> porque o Vite apaga os tipos sem conferi-los</label>
+</div>
+
+<div class="mc" data-answer="1"><p class="mc-q">3. O site abriu sem CSS em <code>loja.test/catalogo/</code>,
+mas funcionava em <code>localhost:5173</code>. Qual é a causa provável?</p>
+<label><input type="radio" name="q3"> a opção <code>base</code> está sem o caminho <code>/catalogo/</code></label>
+<label><input type="radio" name="q3"> o CSS ficou dentro de <code>public/</code></label>
+<label><input type="radio" name="q3"> falta o <code>tsc -b</code> no script de build</label>
+</div>
+
+<div class="pager"></div>
+</div>
+</main>
+</div>
+
+<script src="assets/site.js"></script>
+</body>
+</html>

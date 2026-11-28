@@ -1,0 +1,413 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>O primeiro arquivo .ts | Guia TypeScript</title>
+<meta name="description" content="O primeiro arquivo TypeScript da loja da Ana: criar src/main.ts, anotar as primeiras variáveis, compilar com tsc, rodar o .js e ler TS2322, TS2551 e TS2365.">
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="assets/style.css">
+<script>(function(){try{var t=localStorage.getItem("tema");if(t)document.documentElement.setAttribute("data-theme",t);}catch(e){}})();</script>
+</head>
+<body>
+<div class="layout">
+<nav class="sidebar" id="sidebar" aria-label="Tópicos"></nav>
+<main class="main">
+<div class="content">
+<div class="pager"></div>
+
+<h1>O primeiro arquivo <span class="hl">.ts</span></h1>
+<p class="intro">A pasta <code>/home/ana/loja</code> já tem Node, npm e o TypeScript instalados. Falta o mais
+importante: um arquivo para compilar. Nesta aula a Ana cria <code>src/main.ts</code>, escreve as primeiras
+linhas com anotação, roda o <code>tsc</code> pela primeira vez, executa o <code>.js</code> gerado com o Node
+e lê três diagnósticos que vão acompanhá-la pelo resto da vida: <code>TS2322</code>, <code>TS2551</code> e
+<code>TS2365</code>. É a aula mais prática do nível 1, e a que transforma toda a teoria anterior num arquivo
+de verdade no disco.</p>
+
+<div class="note">
+<strong>Você vai aprender</strong>
+<ul>
+  <li>Onde colocar o arquivo e por que a pasta <code>src</code> existe.</li>
+  <li>Como escrever as primeiras linhas com anotação sem exagerar nelas.</li>
+  <li>O que o <code>tsc</code> cria no disco e como rodar o resultado com o Node.</li>
+  <li>Como ler <code>TS2322</code>, <code>TS2365</code> e <code>TS2551</code> sem decorar mensagem.</li>
+  <li>Por que o <code>.js</code> gerado é descartável e nunca deve ser editado à mão.</li>
+  <li>O que falta para sair do arquivo solto e chegar ao projeto com <code>tsconfig</code>.</li>
+</ul>
+</div>
+
+<h2>1. Onde o arquivo mora</h2>
+<p>Dentro de <code>/home/ana/loja</code>, a Ana cria uma pasta chamada <code>src</code> — abreviação de
+<em>source</em>, origem. Todo o código que ela escreve mora ali; o que o compilador gera vai para outro
+lugar, mais tarde uma pasta chamada <code>dist</code> (de <em>distribution</em>). Essa separação parece
+burocracia no começo e vira alívio no primeiro dia em que ela precisa apagar todo o JavaScript gerado sem
+medo de apagar o código-fonte junto.</p>
+<p>Dentro de <code>src</code>, o arquivo se chama <code>main.ts</code>. O nome é convenção: <code>main</code>
+é o ponto de entrada, o arquivo que “começa” o programa. Podia ser <code>loja.ts</code> ou
+<code>index.ts</code>; o que importa é que ele tenha a extensão <code>.ts</code>, e não <code>.js</code>. É a
+extensão que faz o editor ligar a conferência de tipos e o compilador tratar aquilo como origem.</p>
+<p>O caminho completo fica <code>/home/ana/loja/src/main.ts</code>. Sem espaços, sem acento, tudo em
+minúscula. Parece preciosismo, mas nomes de arquivo com espaço dão problema em script de build, em linha de
+comando e em servidor Linux — e o conserto é sempre chato. A convenção de minúsculas existe pelo mesmo
+motivo que o <code>.gitignore</code>: para evitar uma classe inteira de problema antes que ela apareça.</p>
+
+<h2>2. As três primeiras linhas</h2>
+<p>O conteúdo inicial é modesto de propósito: uma constante com o nome da loja, uma constante com o preço do
+café e um <code>console.log</code>. <code>const loja: string = 'Loja da Ana';</code> na primeira linha,
+<code>const precoCafe: number = 4.5;</code> na segunda, e a impressão na terceira. Três linhas, duas
+anotações, um resultado visível. O objetivo não é fazer algo útil: é fechar o ciclo inteiro uma vez, do
+editor ao terminal.</p>
+<p>Repare que a anotação aparece nas duas primeiras linhas, mas por motivos diferentes. Em
+<code>loja</code>, ela documenta o que aquela constante representa — um nome que alguém pode querer mudar
+para “Café da Ana”. Em <code>precoCafe</code>, ela também serve de contrato: se alguém trocar o valor por
+<code>'4,50'</code>, o compilador recusa. Nos dois casos a anotação é curta e diz algo que o valor sozinho
+não diria.</p>
+<p>Uma observação que vale desde já: a extensão <code>.ts</code> não muda o JavaScript. <code>console.log</code>
+continua sendo <code>console.log</code>, as aspas continuam aspas, o ponto e vírgula continua opcional. O
+que muda é que agora existe alguém conferindo o que você escreveu antes de o Node executar.</p>
+
+<h2>3. O que a anotação faz na primeira linha</h2>
+<p>Quando o compilador lê <code>const loja: string = 'Loja da Ana'</code>, ele faz duas perguntas: o valor à
+direita é um texto? e a anotação à esquerda promete um texto? Se as duas respostas forem “sim”, ele segue. Se
+a primeira for “sim” e a segunda “não”, ele reclama com <code>TS2322</code>. Se a anotação faltar, ele
+infere o tipo pelo valor e segue sem reclamar — é o que acontece em <code>const total = 0</code>.</p>
+<p>Essa última parte explica por que a Ana não anota tudo. Anotar <code>const total: number = 0</code> é
+dizer duas vezes a mesma coisa, e a segunda vez é a que pode estar errada. O hábito que o guia recomenda é
+anotar o que entra no programa — parâmetros de função, dados de fora, listas vazias — e deixar a inferência
+cuidar do que sai.</p>
+<p>No primeiro arquivo, o mais útil é anotar as constantes que representam dados do mundo real: nome da
+loja, preço, quantidade de itens. Elas mudam de forma ao longo da vida do projeto, e a anotação é a memória
+de qual forma era a combinada. Números de controle de laço, contadores e resultados intermediários podem
+ficar sem anotação sem prejuízo nenhum.</p>
+
+<h2>4. Compilando pela primeira vez</h2>
+<p>O comando é <code>npx tsc src/main.ts</code>. O <code>tsc</code> lê o arquivo, confere os tipos e grava
+<code>src/main.js</code> ao lado. Se não houver erro nenhum, ele não imprime nada — e essa ausência de
+mensagem é o sinal de sucesso. Muita gente espera um “compilado com sucesso” e se assusta com o silêncio; o
+compilador é econômico por tradição de linha de comando: só fala quando tem problema.</p>
+<p>Se você abrir o <code>main.js</code> gerado, vai ver as mesmas linhas sem as anotações. O
+<code>"use strict";</code> costuma aparecer na primeira linha, porque o compilador gera JavaScript em modo
+estrito por padrão — o que deixa o comportamento mais previsível e pega alguns erros em tempo de execução.
+Fora isso, o texto é exatamente o que a Ana escreveria à mão num arquivo <code>.js</code>.</p>
+<p>Há um detalhe que costuma confundir: sem um <code>tsconfig.json</code>, o <code>tsc</code> usa um alvo
+conservador (ES5) e pode reescrever <code>const</code> como <code>var</code> e transformar
+<code>for...of</code> num laço com índice. Isso não é erro, é o compilador tentando produzir código que rode
+em navegadores antigos. Quando a Ana criar o <code>tsconfig.json</code>, na aula seguinte, vai dizer
+explicitamente para qual alvo quer compilar.</p>
+
+<pre class="term">$ cd /home/ana/loja
+$ mkdir src
+$ npx tsc src/main.ts
+$ ls src
+main.js  main.ts
+$ node src/main.js
+Bem-vindo à Loja da Ana
+</pre>
+<p>Essas seis linhas são o ciclo completo de trabalho em TypeScript: editar o <code>.ts</code>, compilar,
+rodar o <code>.js</code>. Todo o resto do guia é variação em cima disso. Quando você configurar o modo de
+observação, a etapa do meio passa a acontecer sozinha a cada salvamento — mas continua sendo a mesma
+etapa.</p>
+
+<h2>5. Rodando o .js com o Node</h2>
+<p>Quem executa não é o TypeScript: é o Node executando <code>main.js</code>. Se você tentar
+<code>node src/main.ts</code>, o Node reclama de sintaxe ou, em versões muito recentes com suporte
+experimental à remoção de tipos, roda com limitações e sem conferir nada. O caminho confiável continua sendo
+compilar e rodar o resultado.</p>
+<p>Por isso a pasta de saída existe. Em projeto pequeno, o <code>.js</code> fica ao lado do <code>.ts</code>
+e ninguém se incomoda. Em projeto maior, essa vizinhança vira confusão: você abre o arquivo errado, edita o
+gerado, e a próxima compilação desfaz tudo. Separar em <code>dist</code> resolve de vez, e é o que a aula de
+<code>tsconfig</code> mostra como configurar com <code>outDir</code>.</p>
+<p>Há um detalhe de caminho que morde muita gente: o <code>node</code> resolve caminho relativo a partir
+de onde o terminal está, e não de onde o arquivo está. Rodar <code>node dist/main.js</code> da raiz funciona
+sempre; rodar <code>node main.js</code> de dentro de <code>dist</code> também. Misturar os dois — entrar em
+<code>src</code> e chamar <code>dist/main.js</code> — dá <code>MODULE_NOT_FOUND</code>, que assusta e não é
+nada além de caminho errado.</p>
+<p>Outro hábito útil: rodar o programa com o caminho completo, a partir da raiz do projeto.
+<code>node dist/main.js</code> funciona de qualquer lugar, enquanto <code>node main.js</code> só funciona se
+você estiver na pasta certa. Em script de <code>package.json</code>, isso deixa de ser detalhe e passa a ser
+a diferença entre funcionar e não funcionar.</p>
+
+<h2>6. O primeiro diagnóstico, lido devagar</h2>
+<p>Vamos supor que a Ana tenha escrito <code>const loja: string = 42;</code>. A mensagem do compilador é
+<code>error TS2322: Type 'number' is not assignable to type 'string'</code>. Três informações úteis: o
+código <code>TS2322</code> é estável e buscável; a mensagem diz o tipo que chegou (<code>number</code>) e o
+tipo esperado (<code>string</code>); e a posição aponta a variável, não o valor.</p>
+<p>A leitura correta é em três passos. Primeiro, identifique o que foi prometido — está na anotação, à
+esquerda. Segundo, identifique o que foi entregue — está no valor, à direita. Terceiro, decida qual dos dois
+está errado: o valor (a loja se chama 42?) ou a anotação (era número mesmo?). Não existe resposta automática:
+o compilador só sabe que os dois não combinam.</p>
+<p>Esse trio promessa-valor-correção é a base para todos os diagnósticos de tipo que vão aparecer. Muda o
+código, muda a redação, mas o raciocínio é sempre o mesmo. Quando você não souber o que fazer, leia a
+mensagem em voz alta traduzindo as duas palavras-chave: <em>not assignable to</em> quer dizer “não cabe
+em”.</p>
+
+<h2>7. O .js gerado é descartável</h2>
+<p>Existe uma tentação forte de abrir o <code>main.js</code> e dar uma ajustadinha. Não dê. O arquivo é
+gerado, e a próxima compilação o sobrescreve inteiro — seu ajuste some sem aviso. Se o comportamento precisa
+mudar, muda-se o <code>.ts</code> e compila de novo. Esse é o único caminho que sobrevive.</p>
+<p>Por isso os times colocam a saída no <code>.gitignore</code> e nunca a versionam. Dois motivos: o arquivo
+é reconstruível a partir do fonte, e versionar os dois cria conflito de merge em arquivo gerado — a pior
+espécie de conflito, porque ninguém sabe qual lado é o certo e refazer a compilação resolve os dois.</p>
+<p>Um teste rápido para saber se o <code>.gitignore</code> está certo: rode o build e depois
+<code>git status</code>. Se aparecerem arquivos <code>.js</code> na lista, o padrão está faltando ou o
+caminho está errado. O ideal é que, depois de compilar, o <code>git status</code> continue limpo — sinal de
+que o único conteúdo versionado é o que você escreve.</p>
+<p>Há exceções honestas: quando o projeto publica uma biblioteca, a pasta gerada entra no pacote publicado,
+mesmo não entrando no repositório. E quando alguém precisa inspecionar o resultado para entender uma
+transformação, abrir o <code>.js</code> é legítimo — só não é legítimo editá-lo. Abrir para ler, sim; salvar
+por cima, nunca.</p>
+
+<h2>8. O primeiro programa completo</h2>
+<p>Três linhas provam que o ciclo funciona, mas não provam que vale a pena. O primeiro programa
+“de verdade” da Ana calcula o total de uma compra: uma lista de preços e um laço que soma. É o programa mais
+simples que ainda parece um programa, e o que melhor mostra a diferença entre os tipos no papel e os tipos
+em execução.</p>
+<p>Na versão que ela escreveu primeiro, um dos preços entrou como texto: <code>[4.5, '7', 12]</code>. O
+compilador reclama na linha do laço com <code>TS2365</code> — o operador <code>+=</code> não pode somar
+número com “número ou texto”. O Node, rodando o <code>.js</code>, chega mais longe: soma os dois primeiros
+como texto, junta tudo e explode no <code>toFixed</code>, porque o total virou uma string. Dois erros, um em
+cada momento, apontando para o mesmo lugar.</p>
+<p>A correção é uma aspa. Sem o texto no array, o tipo inferido é <code>number[]</code>, a soma funciona em
+todo o laço e o resultado sai formatado. É a demonstração mais curta que existe de por que anotar vale a
+pena: a aspa errada custaria dez minutos de depuração no JavaScript e custa dois segundos no TypeScript.</p>
+
+<h2>9. Erros de digitação: TS2551 e a sugestão</h2>
+<p>O diagnóstico mais amigável do compilador é o <code>TS2551</code>. Ele aparece quando você escreve uma
+propriedade que não existe e existe uma parecida: <code>nome.lenght</code>, com as letras trocadas, produz
+“Property 'lenght' does not exist on type 'string'. Did you mean 'length'?”. A última frase é uma sugestão
+calculada, não um palpite — o compilador comparou com as propriedades reais do tipo.</p>
+<p>Em JavaScript, <code>nome.lenght</code> vale <code>undefined</code> e o programa segue, imprimindo
+<code>undefined</code> numa tela ou gravando <code>undefined</code> num relatório. O erro só aparece quando
+alguém reclama do resultado. Em TypeScript ele aparece na linha, com a correção do lado. Esse é o tipo de
+economia que não dá para medir, mas que soma no fim do mês.</p>
+<p>Vale conhecer os vizinhos: <code>TS2339</code> é “a propriedade não existe” sem sugestão;
+<code>TS2345</code> é “o argumento não cabe no parâmetro”; <code>TS7006</code> é “o parâmetro está sem tipo e
+o modo estrito não deixa”. Com esses quatro códigos e o <code>TS2322</code> da seção 6, você lê a maioria
+esmagadora dos erros do nível 1.</p>
+
+<div class="table-wrap">
+<table class="ref">
+<thead><tr><th>Arquivo</th><th>De onde veio</th><th>Você edita?</th></tr></thead>
+<tbody>
+<tr><td><code>src/main.ts</code></td><td>escrito por você</td><td>sim, é o fonte</td></tr>
+<tr><td><code>src/main.js</code></td><td>gerado pelo <code>tsc</code></td><td>não, é sobrescrito</td></tr>
+<tr><td><code>dist/</code></td><td>gerado, quando há <code>outDir</code></td><td>não</td></tr>
+<tr><td><code>node_modules/</code></td><td>baixado pelo npm</td><td>não</td></tr>
+<tr><td><code>package.json</code></td><td>criado pelo <code>npm init</code></td><td>sim, com cuidado</td></tr>
+<tr><td><code>tsconfig.json</code></td><td>criado por <code>tsc --init</code></td><td>sim, é configuração</td></tr>
+</tbody>
+</table>
+</div>
+
+<h2>10. Do arquivo solto ao projeto</h2>
+<p>O comando <code>npx tsc src/main.ts</code> funciona, mas exige repetir o caminho do arquivo toda vez e não
+diz nada sobre alvo, pasta de saída ou rigor. Projeto de verdade usa um <code>tsconfig.json</code>: o arquivo
+onde essas decisões ficam escritas uma vez. Com ele, o comando passa a ser só <code>npx tsc</code>, e o
+compilador descobre sozinho o que compilar.</p>
+<p>Criar esse arquivo é a próxima aula, e não é cedo: sem ele, cada pessoa do time compila com uma
+configuração diferente, e o JavaScript gerado muda de máquina para máquina. Com ele, o build é o mesmo em
+qualquer lugar. Antes de chegar lá, porém, vale ter rodado o ciclo na mão pelo menos uma vez — quem já viu o
+<code>.js</code> nascer ao lado do <code>.ts</code> entende melhor o que a configuração está controlando.</p>
+<p>Um resumo do caminho até aqui: pasta criada, arquivo <code>.ts</code> escrito, compilação feita, programa
+rodando, diagnósticos lidos. É pouco em volume e é tudo em fundamento. O resto do guia é acrescentar tipos
+mais ricos a esse mesmo ciclo, que não muda mais.</p>
+
+<pre class="term">$ npx tsc src/main.ts
+
+src/main.ts:9:22 - error TS2551: Property 'lenght' does not exist on type 'string'.
+  Did you mean 'length'?
+
+9 console.log(nome.lenght);
+                     ~~~~~~
+
+Found 1 error in src/main.ts:9
+</pre>
+<p>Repare no formato: arquivo, linha, coluna, código, mensagem e o trecho sublinhado. A coluna 22 aponta
+exatamente o <code>lenght</code>. Quando a mensagem quebrar em duas linhas, como aqui, a segunda costuma ser a
+sugestão — e vale ler até o fim antes de sair procurando no Google.</p>
+
+<div class="tryts" data-goal="ok:;;rodou:Bem-vindo à Loja da Ana">
+  <p class="try-task">Primeira linha do <code>main.ts</code>: a constante promete texto e recebeu número.
+  Corrija o valor para o nome da loja e confira a saudação no painel.</p>
+<pre class="ts">const loja: string = 42;
+
+console.log('Bem-vindo à ' + loja);
+</pre>
+<pre class="out">
+diagnósticos
+  TS2322 · linha 1, coluna 7 · Type 'number' is not assignable to type 'string'.
+js emitido
+  "use strict";
+  const loja = 42;
+  console.log('Bem-vindo à ' + loja);
+rodou
+  Bem-vindo à 42
+</pre>
+<pre class="solucao">const loja: string = 'Loja da Ana';
+
+console.log('Bem-vindo à ' + loja);
+</pre>
+</div>
+
+<div class="tryts" data-goal="ok:;;rodou:Total: R$ 23.50">
+  <p class="try-task">O primeiro programa completo da Ana: um preço entrou como texto e o total virou
+  string. O painel mostra o diagnóstico <code>TS2365</code> e, em “rodou”, o estouro do
+  <code>toFixed</code>. Corrija o array.</p>
+<pre class="ts">let total = 0;
+const precos = [4.5, '7', 12];
+
+for (const preco of precos) {
+  total += preco;
+}
+
+console.log('Total: R$ ' + total.toFixed(2));
+</pre>
+<pre class="out">
+diagnósticos
+  TS2365 · linha 5, coluna 3 · Operator '+=' cannot be applied to types 'number' and 'string | number'.
+js emitido
+  "use strict";
+  let total = 0;
+  const precos = [4.5, '7', 12];
+  for (const preco of precos) {
+      total += preco;
+  }
+  console.log('Total: R$ ' + total.toFixed(2));
+rodou
+  ⨯ total.toFixed is not a function
+</pre>
+<pre class="solucao">let total = 0;
+const precos = [4.5, 7, 12];
+
+for (const preco of precos) {
+  total += preco;
+}
+
+console.log('Total: R$ ' + total.toFixed(2));
+</pre>
+</div>
+
+<div class="tryts" data-goal="erro:TS2551;;texto:Did you mean">
+  <p class="try-task">Agora erre de propósito: troque <code>length</code> por <code>lenght</code> e veja o
+  compilador sugerir a correção. É o diagnóstico mais útil do começo do aprendizado.</p>
+<pre class="ts">const nome: string = 'Ana';
+
+console.log(nome.length);
+</pre>
+<pre class="out">
+diagnósticos
+  nenhum — compila sem erro
+js emitido
+  "use strict";
+  const nome = 'Ana';
+  console.log(nome.length);
+rodou
+  3
+</pre>
+<pre class="solucao">const nome: string = 'Ana';
+
+console.log(nome.lenght);
+</pre>
+</div>
+
+<dl class="anatomy">
+<dt>const loja: string</dt>
+<dd>Declaração com anotação: o nome, os dois pontos e o tipo. O valor vem depois do sinal de igual.</dd>
+<dt>'Loja da Ana'</dt>
+<dd>O valor. É ele que o compilador compara com a anotação — e o único que sobrevive na execução.</dd>
+<dt>console.log(…)</dt>
+<dd>A impressão no terminal. Igual ao JavaScript, sem nenhuma sintaxe nova.</dd>
+<dt>src/main.ts</dt>
+<dd>O caminho do fonte. A extensão <code>.ts</code> liga a conferência de tipos no editor e no
+compilador.</dd>
+<dt>src/main.js</dt>
+<dd>O que o <code>tsc</code> grava ao lado. É esse arquivo que o Node executa.</dd>
+<dt>"use strict";</dt>
+<dd>A primeira linha do arquivo gerado. O compilador liga o modo estrito do JavaScript por padrão.</dd>
+</dl>
+
+<div class="cenario">
+<p class="cen-titulo">Compilou, mas o .js não estava onde ela esperava</p>
+<p>A Ana rodou <code>npx tsc</code> sem argumentos, num projeto sem <code>tsconfig.json</code>, e o
+compilador imprimiu a lista de opções em vez de gerar arquivo. Ela achou que tinha quebrado. Não tinha: sem
+configuração e sem arquivo indicado, não há o que compilar. <code>npx tsc src/main.ts</code> resolve, e o
+<code>tsconfig.json</code> resolve de vez.</p>
+</div>
+
+<div class="cenario">
+<p class="cen-titulo">O ajuste no .js sumiu na compilação seguinte</p>
+<p>Para não esperar o colega, a Ana corrigiu um preço direto no <code>main.js</code>. Funcionou até o próximo
+<code>tsc</code>: o arquivo foi sobrescrito e a correção evaporou. O conserto definitivo é sempre no
+<code>.ts</code>; o <code>.js</code> é resultado, não fonte. Depois desse dia ela colocou
+<code>*.js</code> no <code>.gitignore</code> da pasta <code>src</code>.</p>
+</div>
+
+<div class="cenario">
+<p class="cen-titulo">O arquivo usava document e o Node não conhecia</p>
+<p>Copiado de um exemplo de navegador, o <code>main.ts</code> chamava <code>document.querySelector</code>. O
+compilador primeiro reclamou de tipo, e depois o Node estourou em execução: <code>document</code> não existe
+fora do navegador. O conserto é separar os mundos — código de tela no navegador, código de conta no Node —,
+e não sair declarando <code>any</code> até parar de reclamar.</p>
+</div>
+
+<div class="table-wrap">
+<table class="ref">
+<thead><tr><th>Código</th><th>Mensagem em inglês</th><th>O que fazer</th></tr></thead>
+<tbody>
+<tr><td><code>TS2322</code></td><td>Type 'X' is not assignable to type 'Y'</td><td>acertar o valor ou a anotação</td></tr>
+<tr><td><code>TS2365</code></td><td>Operator '+=' cannot be applied to types…</td><td>tirar o texto de dentro da conta</td></tr>
+<tr><td><code>TS2551</code></td><td>Property 'x' does not exist… Did you mean 'y'?</td><td>corrigir a digitação</td></tr>
+<tr><td><code>TS2339</code></td><td>Property 'x' does not exist on type 'Y'</td><td>a propriedade não faz parte do tipo</td></tr>
+<tr><td><code>TS2345</code></td><td>Argument of type 'X' is not assignable…</td><td>ajustar o argumento da chamada</td></tr>
+<tr><td><code>TS7006</code></td><td>Parameter 'x' implicitly has an 'any' type</td><td>anotar o parâmetro</td></tr>
+</tbody>
+</table>
+</div>
+
+<div class="exercise">
+<p class="ex-titulo">Complete o primeiro arquivo da loja</p>
+<div class="ex-code">const loja: <input data-answer="string"> = "Loja da Ana";
+const precoCafe: <input data-answer="number"> = 4.5;
+const aberta: <input data-answer="boolean"> = true;
+
+console.log(<input data-answer="loja">);</div>
+<p class="ex-dica">Dica: três primitivos em minúscula — texto, número e verdadeiro/falso — e, no
+<code>console.log</code>, o nome da constante que já existe.</p>
+</div>
+
+<div class="mc" data-answer="2"><p class="mc-q">1. Depois de <code>npx tsc src/main.ts</code>, onde o
+JavaScript aparece?</p>
+<label><input type="radio" name="q1"> numa pasta <code>dist</code>, sempre</label>
+<label><input type="radio" name="q1"> em <code>src/main.js</code>, ao lado do fonte</label>
+<label><input type="radio" name="q1"> na memória, sem gravar arquivo</label>
+</div>
+<div class="mc" data-answer="3"><p class="mc-q">2. A mensagem <code>TS2551</code> aparece quando…</p>
+<label><input type="radio" name="q1b"> falta anotar o parâmetro de uma função</label>
+<label><input type="radio" name="q1b"> o arquivo tem um erro de sintaxe</label>
+<label><input type="radio" name="q1b"> você escreveu uma propriedade parecida com uma que existe</label>
+</div>
+<div class="mc" data-answer="1"><p class="mc-q">3. O que fazer quando o <code>.js</code> gerado tem um
+comportamento errado?</p>
+<label><input type="radio" name="q1c"> corrigir o <code>.ts</code> e compilar de novo</label>
+<label><input type="radio" name="q1c"> editar o <code>.js</code> direto, que é mais rápido</label>
+<label><input type="radio" name="q1c"> apagar o <code>.js</code> e rodar o <code>.ts</code> no Node</label>
+</div>
+
+<h2>Resumo</h2>
+<p>O primeiro arquivo mora em <code>src/main.ts</code> e tem três linhas: duas constantes anotadas e um
+<code>console.log</code>. Compile com <code>npx tsc src/main.ts</code>, rode com <code>node
+src/main.js</code>, e o ciclo está fechado — é esse mesmo ciclo que o guia inteiro usa. O silêncio do
+compilador significa sucesso; qualquer mensagem é diagnóstico com código, linha e coluna. Aprenda a ler
+<code>TS2322</code> (valor não cabe na anotação), <code>TS2365</code> (conta com tipos misturados),
+<code>TS2551</code> (propriedade digitada errado, com sugestão) e <code>TS7006</code> (parâmetro sem tipo).
+O <code>.js</code> gerado é descartável: lê-se, não se edita. Sem <code>tsconfig.json</code> o compilador usa
+um alvo antigo e não sabe o que compilar sem argumentos — e é exatamente isso que a próxima aula resolve.</p>
+
+<div class="pager"></div>
+</div>
+</main>
+</div>
+
+<script src="assets/site.js"></script>
+</body>
+</html>

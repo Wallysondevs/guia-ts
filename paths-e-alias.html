@@ -1,0 +1,494 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>paths e alias | Guia TypeScript</title>
+<meta name="description" content="paths e alias no tsconfig: baseUrl, o mapa de atalhos, ordem de resolução, por que o tsc não reescreve o caminho e como alinhar bundler, testes e Node no mesmo mapa.">
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="assets/style.css">
+<script>(function(){try{var t=localStorage.getItem("tema");if(t)document.documentElement.setAttribute("data-theme",t);}catch(e){}})();</script>
+</head>
+<body>
+<div class="layout">
+<nav class="sidebar" id="sidebar" aria-label="Tópicos"></nav>
+<main class="main">
+<div class="content">
+<div class="pager"></div>
+
+<h1>paths e <span class="hl">alias</span></h1>
+<p class="intro">A loja da Ana cresceu até o import mais fundo do projeto ficar assim:
+<code>import { taxa } from '../../../../src/loja/precos'</code>. Quatro pastas de subida para descer uma, e
+qualquer mudança de lugar quebra dez arquivos de uma vez. Nesta aula ela troca o caminho relativo por um
+nome — <code>'@loja/precos'</code> — usando duas opções do <code>tsconfig.json</code>. O difícil não é
+configurar; é entender que o alias só existe para quem lê o código, e que o JavaScript emitido continua com
+o nome bonito que ninguém em produção sabe resolver.</p>
+
+<div class="note">
+<strong>Você vai aprender</strong>
+<ul>
+  <li>Por que caminho relativo profundo é um problema de manutenção, e não de digitação.</li>
+  <li>O que <code>baseUrl</code> faz e por que a forma moderna dispensa essa opção.</li>
+  <li>Como <code>paths</code> resolve o atalho e em que ordem o compilador procura.</li>
+  <li>Por que o <code>tsc</code> não reescreve o caminho e quem reescreve no seu lugar.</li>
+  <li>Como manter compilador, bundler e teste apontando para o mesmo mapa.</li>
+  <li>O alias nativo do Node com <code>"imports"</code> no <code>package.json</code>.</li>
+</ul>
+</div>
+
+<h2>1. O import que atravessa quatro pastas</h2>
+<p>O caminho relativo tem uma virtude e um defeito. A virtude é ser explícito: quem lê sabe exatamente onde o
+arquivo está. O defeito é que ele descreve a distância entre dois pontos, e distância muda quando qualquer
+um dos dois se muda. No projeto da Ana, <code>pedidos.ts</code> importava
+<code>'../../../../src/loja/precos'</code>; no dia em que ela moveu <code>pedidos.ts</code> para outra pasta,
+o import passou a apontar para o vazio e o compilador acusou <code>TS2307</code>.</p>
+<p>O alias resolve trocando a distância por um nome. Em vez de contar quantas pastas subir, o arquivo diz
+<code>'@loja/precos'</code> e o <code>tsconfig.json</code> guarda a tradução em um lugar só. Mover arquivos
+não quebra mais nada; mover a pasta <code>loja</code> inteira é uma linha de configuração. O ganho não é
+digitar menos — é ter um único ponto de verdade sobre onde cada coisa mora.</p>
+<p>Há um efeito colateral bom e um ruim. O bom é que o nome do atalho pode comunicar domínio: <code>@loja/</code>
+é código da loja, <code>@admin/</code> é o painel, e o prefixo já diz de que área vem o arquivo. O ruim é
+que o atalho esconde a estrutura: quem chega no projeto não sabe se <code>@loja/precos</code> é uma pasta,
+um pacote publicado ou um arquivo só. Por isso o time da Ana documenta o mapa no <code>README</code> e
+mantém um alias por área, não um por arquivo.</p>
+<p>Antes de configurar qualquer coisa, vale a pergunta que evita trabalho: o import precisa mesmo subir
+quatro pastas? Muitas vezes o problema real é a estrutura — arquivos que deveriam estar juntos estão longe.
+Alias é remédio para projeto grande; em projeto de dez arquivos ele só acrescenta uma camada.</p>
+
+<h2>2. baseUrl: a raiz dos caminhos</h2>
+<p><code>baseUrl</code> é a pasta a partir da qual o compilador começa a procurar os caminhos que não
+começam com ponto. Com <code>"baseUrl": "src"</code>, um import <code>'loja/precos'</code> procura
+<code>src/loja/precos.ts</code>. Com <code>"baseUrl": "."</code>, o mesmo import procura
+<code>loja/precos.ts</code> a partir da raiz. É uma raiz de busca, não um prefixo que aparece no caminho
+escrito.</p>
+<p>Essa opção foi a forma original de ter atalhos: bastava apontar a raiz para <code>src</code> e todo
+import de dentro do projeto virava “absoluto”. O problema é que ela muda o significado de <em>todo</em>
+import sem ponto, inclusive os de pacote. Se você tem uma pasta <code>lodash</code> dentro de
+<code>src</code>, o import <code>'lodash'</code> passa a resolver para a sua pasta antes de olhar
+<code>node_modules</code>. Uma pasta com nome infeliz é o suficiente para o build pegar a biblioteca errada,
+e o erro resultante é bizarro.</p>
+<p>Por isso, a partir do TypeScript 4.1, dá para usar <code>paths</code> sem <code>baseUrl</code>: os
+padrões são resolvidos relativos ao próprio <code>tsconfig.json</code>. É a forma recomendada hoje, e é a que
+o time da Ana usa. Quem tem projeto antigo com <code>baseUrl</code> não precisa correr — só saiba que a
+opção deixou de ser requisito e que o hábito de apontá-la para <code>src</code> carrega o risco descrito
+acima.</p>
+<p>Um detalhe de convivência: <code>baseUrl</code> e <code>paths</code> se combinam. Com
+<code>baseUrl: "."</code>, os valores de <code>paths</code> são relativos a ele; sem <code>baseUrl</code>,
+são relativos ao arquivo de configuração. Na prática dá no mesmo quando o <code>tsconfig.json</code> está na
+raiz, e é por isso que tanta gente não percebe a diferença até o projeto virar monorepo.</p>
+
+<h2>3. paths: o mapa de atalhos</h2>
+<p><code>paths</code> é um objeto em que cada chave é um padrão de import e cada valor é uma lista de
+lugares onde procurar. O padrão pode ter um asterisco, e o asterisco captura a parte variável:
+<code>"@loja/*": ["src/loja/*"]</code> quer dizer que <code>@loja/precos</code> vira
+<code>src/loja/precos</code>. O valor é uma lista porque o compilador tenta na ordem — o primeiro que
+existir ganha, o que serve para dizer “procure no código, depois no gerado”.</p>
+<p>O asterisco só pode aparecer uma vez por padrão, e precisa aparecer dos dois lados se aparecer de um.
+Escrever <code>"@loja/*/utils": ["src/*/utils"]</code> não funciona; o TypeScript reclama na leitura do
+<code>tsconfig.json</code>. Quando você precisa de dois níveis variáveis, a resposta é criar dois atalhos
+(<code>@loja/*</code> e <code>@utils/*</code>) em vez de inventar um padrão esperto.</p>
+<p>Entre dois padrões que casam com o mesmo import, vence o mais específico. <code>"@loja/tipos"</code>
+(exato) ganha de <code>"@loja/*"</code>, que ganha de <code>"*"</code>. Isso permite ter uma regra geral e
+algumas exceções sem duplicar nada. O caso clássico é apontar <code>"*": ["src/*"]</code> para tudo e depois
+corrigir um ou dois nomes que precisam morar em outro lugar.</p>
+<p>E o mapa é fechado: nome que não casa com nenhum padrão não é resolvido pelo compilador e vira
+<code>TS2307</code>, mesmo que o arquivo exista. É um comportamento que assusta na primeira vez e é
+exatamente o que você quer — o alias é uma lista de nomes permitidos, não um passe livre.</p>
+
+<dl class="anatomy">
+<dt>"paths": { "@loja/*": ["src/loja/*"] }</dt>
+<dd>O caso básico. Um asterisco de cada lado; a parte capturada na chave é colada no lugar do asterisco do
+valor.</dd>
+<dt>"paths": { "@loja/tipos": ["src/tipos/index.ts"] }</dt>
+<dd>Chave sem asterisco: casa com um import exato. Como não tem captura, o valor é um arquivo, sem
+asterisco.</dd>
+<dt>"paths": { "@loja/*": ["src/loja/*", "gerado/*"] }</dt>
+<dd>Lista de candidatos, tentada na ordem. O compilador usa o primeiro que existir — útil para código
+gerado.</dd>
+<dt>"baseUrl": "src"</dt>
+<dd>Raiz dos imports sem ponto. Hoje é opcional e, quando usada, muda também a busca de pacotes — cuidado com
+pasta de nome igual ao de uma dependência.</dd>
+<dt>"moduleResolution": "bundler"</dt>
+<dd>Faz o compilador resolver como um bundler: sem extensão no caminho e entendendo <code>paths</code> do
+jeito que o Vite entende.</dd>
+<dt>"paths" com <code>#</code>: { "#loja/*": ["./src/loja/*"] }</dt>
+<dd>Espelha o campo <code>"imports"</code> do <code>package.json</code>, que é o alias que o próprio Node
+resolve. Cobre os dois mundos com uma regra só.</dd>
+</dl>
+
+<div class="tryts" data-goal="ok:;;rodou:./src/loja/precos">
+  <p class="try-task">O mapa é uma lista fechada de nomes, e aqui ele está escrito como tipo: um
+  <code>Record</code> em que a chave só aceita os atalhos declarados. A chamada pede
+  <code>@loja/clientes</code>, que não existe no mapa. Use um atalho que exista — o painel mostra o caminho
+  real em que ele foi traduzido.</p>
+<pre class="ts">type Atalho = '@loja/precos' | '@loja/estoque';
+
+const MAPA: Record&lt;Atalho, string&gt; = {
+  '@loja/precos': './src/loja/precos',
+  '@loja/estoque': './src/loja/estoque',
+};
+
+function resolver(atalho: Atalho): string {
+  return MAPA[atalho];
+}
+
+console.log(resolver('@loja/clientes'));
+</pre>
+<pre class="out">
+diagnósticos
+  TS2345 · linha 12, coluna 22 · Argument of type '"@loja/clientes"' is not assignable to parameter of type 'Atalho'.
+js emitido
+  "use strict";
+  const MAPA = {
+      '@loja/precos': './src/loja/precos',
+      '@loja/estoque': './src/loja/estoque',
+  };
+  function resolver(atalho) {
+      return MAPA[atalho];
+  }
+  console.log(resolver('@loja/clientes'));
+rodou
+  (sem saída no console)
+</pre>
+<pre class="solucao">type Atalho = '@loja/precos' | '@loja/estoque';
+
+const MAPA: Record&lt;Atalho, string&gt; = {
+  '@loja/precos': './src/loja/precos',
+  '@loja/estoque': './src/loja/estoque',
+};
+
+function resolver(atalho: Atalho): string {
+  return MAPA[atalho];
+}
+
+console.log(resolver('@loja/precos'));
+</pre>
+</div>
+
+<h2>4. A ordem de resolução</h2>
+<p>Quando o compilador encontra um <code>import</code>, ele decide o que fazer pelo começo da string. Com
+ponto (<code>'./precos'</code>, <code>'../tipos'</code>), é caminho relativo e é resolvido na pasta do
+arquivo. Sem ponto, ele consulta o mapa: primeiro <code>paths</code>, depois <code>baseUrl</code>, depois
+<code>node_modules</code>. O <code>moduleResolution</code> escolhido define os detalhes — se a extensão é
+obrigatória, se <code>index.ts</code> de uma pasta vale, se o campo <code>exports</code> do pacote é
+respeitado.</p>
+<p>Saber a ordem importa porque explica a maior parte dos “mas o arquivo existe!”. Se o import começa com
+ponto, o mapa não é consultado: <code>'./@loja/precos'</code> não é um atalho, é uma pasta chamada
+<code>@loja</code>. Se começa sem ponto e não casa com nenhum padrão, o mapa também não ajuda, e o erro é
+<code>TS2307</code>. E se casa com dois padrões, o mais específico vence silenciosamente — o que pode dar
+“resolveu o arquivo errado” sem nenhum aviso.</p>
+<p>Outro detalhe que confunde: o compilador resolve o caminho <em>da fonte</em>, mas o que ele emite é o
+caminho <em>escrito</em>. Ou seja, ele usa o mapa para conferir tipos e não usa para nada na saída. Essa
+separação é a origem do problema da próxima seção, e é também o motivo de tanta gente achar que
+<code>paths</code> “não funciona” em produção.</p>
+<pre class="term">$ npx tsc --noEmit
+main.ts:1:23 - error TS2307: Cannot find module '@loja/precos' or its corresponding type declarations.
+
+1 import { taxa } from '@loja/precos';
+                        ~~~~~~~~~~~~~~
+Found 1 error.
+</pre>
+
+<p>Para ver o que o compilador decidiu, o comando é <code>npx tsc --traceResolution</code>. Ele imprime cada
+tentativa, com o motivo de cada falha, e é a única forma honesta de descobrir por que um atalho não resolve.
+É verboso — redirecione para um arquivo e procure o nome do atalho.</p>
+
+<h2>5. O alias é do compilador, não do JavaScript</h2>
+<p>Aqui está o ponto que faz gente perder um dia. <code>paths</code> é uma instrução para o
+<em>verificador</em>. O <code>tsc</code> lê o mapa, encontra <code>src/loja/precos.ts</code>, confere os
+tipos, e depois emite o arquivo com o import exatamente como estava: <code>import { taxa } from
+'@loja/precos'</code>. O alias atravessa a compilação intacto, porque reescrever caminho não é trabalho do
+compilador de tipos.</p>
+<p>Quem resolve em produção é outra ferramenta. No navegador, é o bundler — Vite, esbuild, webpack — que
+precisa de uma configuração própria de alias. No Node, é o resolvedor de módulos, que só conhece caminho
+relativo, pacote em <code>node_modules</code> e o campo <code>"imports"</code> do
+<code>package.json</code>. Sem uma dessas três coisas, o programa compila e não roda. O erro do Node é
+<code>ERR_MODULE_NOT_FOUND</code>, apontando o import bonito que ninguém sabe traduzir.</p>
+<p>As saídas são três, e a escolha depende do destino. Se o código vai para bundler, configure o alias lá
+também — é uma linha. Se vai rodar direto no Node, a alternativa é rodar <code>tsc-alias</code> depois do
+<code>tsc</code>, uma ferramenta que reescreve os imports no <code>dist</code> seguindo o mesmo mapa. E a
+terceira, mais elegante, é não usar <code>paths</code> para o que roda em Node: usar o campo
+<code>"imports"</code> do <code>package.json</code>, que o próprio Node entende.</p>
+<p>Vale repetir em uma frase, porque é a frase que resolve a discussão no time: <strong>o alias existe no
+código-fonte; o caminho real existe no arquivo emitido; alguém precisa fazer a ponte</strong>. Esse alguém
+é o bundler, é o <code>tsc-alias</code> ou é o Node — nunca o <code>tsc</code> sozinho.</p>
+
+<div class="tryts" data-goal="ok:;;js:var ATALHO = '@loja/precos';" data-target="ES5">
+  <p class="try-task">Esta caixa compila para ES5, então <code>const</code> virou <code>var</code> — mas o
+  texto do atalho chega ao arquivo final sem uma letra de diferença, porque reescrever caminho não é trabalho
+  do compilador. A chamada está sem argumento. Passe <code>'tabela'</code> e confira as duas coisas no
+  painel.</p>
+<pre class="ts">const ATALHO = '@loja/precos';
+
+function caminhoDoModulo(nome: string): string {
+  return `${ATALHO}/${nome}.js`;
+}
+
+console.log(caminhoDoModulo());
+</pre>
+<pre class="out">
+diagnósticos
+  TS2554 · linha 7, coluna 13 · Expected 1 arguments, but got 0.
+js emitido
+  "use strict";
+  var ATALHO = '@loja/precos';
+  function caminhoDoModulo(nome) {
+      return "".concat(ATALHO, "/").concat(nome, ".js");
+  }
+  console.log(caminhoDoModulo());
+rodou
+  @loja/precos/undefined.js
+</pre>
+<pre class="solucao">const ATALHO = '@loja/precos';
+
+function caminhoDoModulo(nome: string): string {
+  return `${ATALHO}/${nome}.js`;
+}
+
+console.log(caminhoDoModulo('tabela'));
+</pre>
+</div>
+
+<pre class="term">$ npx tsc --outDir dist --module esnext
+$ cat dist/main.js
+import { taxa } from "@loja/precos";
+console.log(taxa);
+$ node dist/main.js
+node:internal/modules/esm/resolve:265
+    throw new ERR_MODULE_NOT_FOUND(
+          ^
+Error [ERR_MODULE_NOT_FOUND]: Cannot find package '@loja/precos' imported from /home/ana/loja/dist/main.js
+</pre>
+
+<div class="cenario">
+<p class="cen-titulo">Funcionava no dev e quebrava no build</p>
+<p>O alias existia no <code>vite.config.ts</code> e não existia no <code>tsconfig.json</code>. No
+desenvolvimento tudo rodava, porque o Vite resolve e o editor só reclamava de um sublinhado que a Ana
+ignorava. No <code>npm run build</code>, o <code>tsc --noEmit</code> do CI reprovou com <code>TS2307</code>
+em doze arquivos. O conserto foi copiar o mapa para o <code>tsconfig.json</code> — e a lição é que alias é
+configuração duplicada de propósito, uma cópia para cada ferramenta que lê o código.</p>
+</div>
+
+<h2>6. paths sem baseUrl</h2>
+<p>A forma moderna do mapa é sem <code>baseUrl</code>: os valores são relativos à pasta do
+<code>tsconfig.json</code>, e é isso que se espera. Um <code>tsconfig.json</code> mínimo com atalho fica
+assim: <code>"compilerOptions": { "paths": { "@loja/*": ["./src/loja/*"] } }</code>. Repare no
+<code>./</code> na frente — sem ele, o caminho ainda funciona, mas fica ambíguo para quem lê, porque pode
+ser pacote ou pasta.</p>
+<p>Em projeto com mais de um <code>tsconfig.json</code> — o caso clássico de <code>tsconfig.node.json</code>
+para o Vite — crie um <code>tsconfig.base.json</code> com o mapa e faça os outros estenderem com
+<code>"extends"</code>. Duplicar <code>paths</code> em três arquivos é a receita para um deles ficar
+desatualizado e o erro aparecer só em um comando específico.</p>
+<p>Se o projeto é monorepo, essa conversa muda de escala: os pacotes internos viram nomes de verdade (com
+<code>package.json</code> e tudo) e <code>paths</code> passa a ser só um atalho para o editor achar a fonte
+antes do build. A regra é a mesma: o mapa precisa existir em cada ferramenta, e o nome do pacote precisa
+bater com o que o gerenciador de pacotes conhece.</p>
+<p>Um cuidado ao usar <code>extends</code>: caminhos relativos dentro do <code>tsconfig</code> estendido são
+resolvidos a partir do arquivo que os declarou, não do que estende. Parece detalhe e é a causa de metade dos
+“o alias funciona num pacote e não no outro”.</p>
+<p>O projeto criado pelo modelo do Vite tem três arquivos: <code>tsconfig.json</code>,
+<code>tsconfig.app.json</code> e <code>tsconfig.node.json</code>, e o primeiro só referencia os outros dois.
+Quem coloca o mapa no <code>tsconfig.json</code> sem perceber que o editor usa o <code>app</code> vê o atalho
+funcionar no <code>tsc</code> e falhar no editor — ou o contrário, dependendo de onde o comando foi rodado. A
+regra é pôr o mapa no arquivo base e conferir que os dois lados estendem dele.</p>
+
+<h2>7. Cada ferramenta precisa do seu mapa</h2>
+<p>O <code>tsconfig.json</code> não é lido pelo bundler, nem pelo Jest, nem pelo ESLint. Cada um tem o seu
+lugar para configurar caminho, e cada um falha do seu jeito quando esquece. O sintoma é sempre o mesmo —
+“funciona aqui e não ali” —, e a causa também: um mapa atualizado em um lugar e esquecido no outro.</p>
+<p>A boa notícia é que a lista é curta e cabe numa tabela. A ruim é que ela cresce com o projeto: cada
+ferramenta nova que lê o código (teste, lint, gerador de documentação) pede a sua cópia. Por isso o time da
+Ana adotou a regra de que o mapa é declarado no <code>tsconfig.base.json</code>, os outros <code>tsconfig</code>
+estendem, e o bundler e o test runner leem o mapa de lá quando a ferramenta permite.</p>
+<p>Se a ferramenta não permite ler, o mapa é copiado — com um comentário dizendo para onde copiar. Não é
+elegante, mas é honesto, e é melhor do que a alternativa comum: deixar de usar alias no código testado, o
+que gera uma mistura de <code>'@loja/precos'</code> e <code>'../../../precos'</code> no mesmo projeto. A
+mistura é pior do que qualquer um dos dois isolado, porque ninguém sabe mais qual é a convenção.</p>
+
+<div class="table-wrap">
+<table class="ref">
+<thead><tr><th>Ferramenta</th><th>Onde configurar</th><th>Campo</th></tr></thead>
+<tbody>
+<tr><td><code>tsc</code> e o editor</td><td><code>tsconfig.json</code></td><td><code>paths</code></td></tr>
+<tr><td>Vite</td><td><code>vite.config.ts</code></td><td><code>resolve.alias</code></td></tr>
+<tr><td>Vitest</td><td><code>vitest.config.ts</code></td><td><code>resolve.alias</code> (o mesmo do Vite)</td></tr>
+<tr><td>Jest</td><td><code>jest.config.js</code></td><td><code>moduleNameMapper</code></td></tr>
+<tr><td>Node, sem bundler</td><td><code>package.json</code></td><td><code>imports</code> (só com <code>#</code>)</td></tr>
+<tr><td>pós-build</td><td><code>package.json</code></td><td><code>tsc-alias</code> depois do <code>tsc</code></td></tr>
+</tbody>
+</table>
+</div>
+
+<h2>8. O alias que o Node entende</h2>
+<p>Existe um alias que dispensa bundler e <code>tsc-alias</code>: o campo <code>"imports"</code> do
+<code>package.json</code>. Ele aceita chaves que começam com <code>#</code> e aponta para arquivos do próprio
+pacote: <code>"imports": { "#loja/*": "./dist/loja/*.js" }</code>. Aí <code>import { taxa } from
+'#loja/precos'</code> funciona no Node puro, sem nenhuma ferramenta no meio.</p>
+<p>O <code>#</code> não é decoração: é o que o padrão exige para não confundir atalho interno com pacote
+publicado. Nome sem <code>#</code> é pacote e vai para <code>node_modules</code>; nome com <code>#</code> é
+interno e é resolvido pelo <code>package.json</code> mais próximo. Para o TypeScript entender, o
+<code>tsconfig.json</code> precisa de <code>moduleResolution: "node16"</code> ou <code>"nodenext"</code>, e
+aí o mapa de <code>paths</code> só serve de espelho para o editor.</p>
+<p>A limitação é que isso é recurso de Node. No navegador, o bundler não resolve <code>#</code> por conta
+própria — alguns já imitam, outros não. Se o projeto tem os dois destinos, a solução mais previsível continua
+sendo um alias <code>@</code> configurado em cada ferramenta; o <code>#</code> fica para o pacote que só roda
+no servidor.</p>
+
+<div class="tryts" data-goal="rodou:@loja/precos carregado">
+  <p class="try-task">Um jeito de o compilador cobrar o prefixo do atalho: um tipo de <em>template
+  literal</em> que só aceita texto começando com <code>@loja/</code>. A função recebe o especificador e o
+  painel mostra a frase montada. Passe o atalho completo para a saída sair certa.</p>
+<pre class="ts">type Especificador = `@loja/${string}`;
+
+function abrir(espec: Especificador): string {
+  return `${espec} carregado`;
+}
+
+console.log(abrir('precos'));
+</pre>
+<pre class="out">
+diagnósticos
+  TS2345 · linha 7, coluna 19 · Argument of type '"precos"' is not assignable to parameter of type '`@loja/${string}`'.
+js emitido
+  "use strict";
+  function abrir(espec) {
+      return `${espec} carregado`;
+  }
+  console.log(abrir('precos'));
+rodou
+  precos carregado
+</pre>
+<pre class="solucao">type Especificador = `@loja/${string}`;
+
+function abrir(espec: Especificador): string {
+  return `${espec} carregado`;
+}
+
+console.log(abrir('@loja/precos'));
+</pre>
+</div>
+
+<h2>9. rootDirs, typeRoots e os outros caminhos</h2>
+<p>O <code>tsconfig.json</code> tem outras opções de caminho, e elas não fazem a mesma coisa. <code>rootDirs</code>
+diz que duas pastas devem ser tratadas como uma só do ponto de vista do compilador — é o que resolve o
+projeto que gera código em <code>src</code> e <code>gen</code> e importa como se estivessem juntos.
+<code>typeRoots</code> diz onde procurar pacotes de declaração <code>@types</code>, e <code>types</code>
+limita quais deles entram de fato; é a dupla que resolve “meu teste conhece <code>describe</code> e meu build
+não”.</p>
+<p><code>rootDir</code> e <code>outDir</code> são outra família: não têm nada a ver com resolução de import.
+<code>rootDir</code> define a raiz comum dos arquivos de entrada, e <code>outDir</code> a pasta de saída. Se
+o <code>rootDir</code> estiver errado, o <code>dist</code> ganha um nível a mais de pastas e os caminhos
+emitidos ficam tortos — sintoma que muita gente confunde com problema de alias.</p>
+<p>A confusão mais comum é achar que <code>baseUrl</code> e <code>rootDirs</code> são primos. Não são:
+<code>baseUrl</code> muda como os imports são procurados; <code>rootDirs</code> finge que duas pastas são
+uma. Um pode ser usado sem o outro, e trocar um pelo outro raramente dá certo.</p>
+<p>Como sempre, a decisão mais barata é não configurar. Cada opção nova é uma regra que a próxima pessoa
+precisa aprender para ler o projeto. O time da Ana usa exatamente duas: <code>paths</code> para o atalho
+<code>@loja/</code> e <code>outDir</code> para o <code>dist</code>. O resto ficou no padrão.</p>
+
+<h2>10. Convenções que evitam discussão</h2>
+<p>A primeira é o prefixo. Um <code>@loja/</code> só, para todo o código da loja, é melhor do que dez
+prefixos diferentes, e é melhor do que <code>~</code> ou <code>@/</code>, que são curtos demais para dizer
+alguma coisa. O prefixo vira o nome do domínio na cabeça de quem lê, e isso vale mais do que economizar
+caracteres.</p>
+<p>A segunda é a granularidade. Alias por área, não por arquivo: <code>@loja/precos</code> aponta para
+<code>src/loja/precos.ts</code> e pronto. Criar <code>@precos</code>, <code>@precos-tabela</code> e
+<code>@precos-util</code> para três arquivos que sempre andam juntos é trabalho de configuração sem retorno.
+Se um arquivo precisa de atalho próprio, provavelmente ele é parte de outro módulo.</p>
+<p>A terceira é manter o mapa em um lugar e copiar com disciplina. O mapa mora no
+<code>tsconfig.base.json</code>, e cada ferramenta que não lê de lá recebe uma cópia com um comentário
+apontando a origem. Quando o mapa muda, os comentários lembram onde procurar. É chato, é rápido e evita o
+tipo de bug que só aparece no dia do lançamento.</p>
+<p>A quarta é não usar alias para o que é externo. <code>react</code>, <code>zod</code>, <code>dayjs</code>
+têm nome e não precisam de atalho; mapear <code>@libs/*</code> para <code>node_modules/*</code> cria um
+projeto que não parece um projeto Node. O mapa é para o <em>seu</em> código.</p>
+
+<div class="table-wrap">
+<table class="ref">
+<thead><tr><th>Opção</th><th>Para que serve</th><th>Quando usar</th></tr></thead>
+<tbody>
+<tr><td><code>paths</code></td><td>traduz atalho em caminho, só na conferência</td><td>projeto com imports profundos</td></tr>
+<tr><td><code>baseUrl</code></td><td>raiz dos imports sem ponto</td><td>quase nunca; prefira <code>paths</code></td></tr>
+<tr><td><code>rootDirs</code></td><td>trata duas pastas como uma</td><td>código gerado ao lado do escrito</td></tr>
+<tr><td><code>types</code></td><td>escolhe quais <code>@types</code> entram</td><td>build sem tipos de teste</td></tr>
+<tr><td><code>rootDir</code></td><td>raiz comum dos arquivos de entrada</td><td>quando o <code>dist</code> ganha pasta a mais</td></tr>
+</tbody>
+</table>
+</div>
+
+<div class="cenario">
+<p class="cen-titulo">O atalho que passou a apontar para dois arquivos</p>
+<p>Depois de criarem <code>src/loja/precos.ts</code> e <code>src/loja/precos/index.ts</code> — um por
+engano, num merge —, o import <code>'@loja/precos'</code> começou a resolver para o <code>index.ts</code>,
+porque o resolvedor testa arquivo antes de pasta e o <code>index</code> tem prioridade. O código compilava e
+usava a função errada. O conserto foi apagar o <code>index.ts</code> duplicado e, no <code>tsconfig.json</code>,
+fixar <code>"@loja/precos": ["./src/loja/precos.ts"]</code> com caminho exato.</p>
+</div>
+
+<div class="cenario">
+<p class="cen-titulo">O <code>#</code> que funcionava no servidor e sumia no navegador</p>
+<p>A Ana migrou o fechamento de caixa para <code>#loja/precos</code>, aproveitando o campo
+<code>"imports"</code> do <code>package.json</code>. Funcionou no Node e quebrou no build do site, porque o
+bundler não seguia essa convenção. O conserto foi voltar para <code>@loja/</code> no código compartilhado e
+manter o <code>#</code> só no que roda exclusivamente no servidor.</p>
+</div>
+
+<div class="mc" data-answer="2"><p class="mc-q">1. O que o <code>tsc</code> faz com
+<code>import { taxa } from '@loja/precos'</code> no arquivo emitido?</p>
+<label><input type="radio" name="q1"> troca pelo caminho relativo correto</label>
+<label><input type="radio" name="q1"> mantém o alias exatamente como foi escrito</label>
+<label><input type="radio" name="q1"> apaga a linha, porque o alias não existe em JavaScript</label>
+</div>
+<div class="mc" data-answer="3"><p class="mc-q">2. Qual padrão de <code>paths</code> ganha quando dois casam
+com o mesmo import?</p>
+<label><input type="radio" name="q2"> o que aparece primeiro no objeto</label>
+<label><input type="radio" name="q2"> o que tem o caminho mais curto</label>
+<label><input type="radio" name="q2"> o mais específico: <code>"@loja/tipos"</code> vence <code>"@loja/*"</code></label>
+</div>
+<div class="mc" data-answer="1"><p class="mc-q">3. O import <code>'./@loja/precos'</code> passa pelo mapa de
+<code>paths</code>?</p>
+<label><input type="radio" name="q3"> não: caminho relativo é resolvido direto, sem consultar o mapa</label>
+<label><input type="radio" name="q3"> sim, porque o mapa tem prioridade sobre caminho relativo</label>
+<label><input type="radio" name="q3"> sim, mas só quando <code>baseUrl</code> está definida</label>
+</div>
+
+<div class="exercise">
+<p class="ex-titulo">Complete o mapa e os imports</p>
+<div class="ex-code">// tsconfig.json
+"compilerOptions": {
+  "paths": {
+    "@loja/*": [<input data-answer="./src/loja/*">]
+  }
+}
+
+// main.ts
+import { taxa } from <input data-answer="@loja/precos">;
+import type { Produto } from <input data-answer="@loja/tipos">;</div>
+<p class="ex-dica">Dica: o valor do mapa é um caminho, com <code>./</code> na frente e o mesmo asterisco da
+chave — é ele que recebe a parte variável. Nos imports, use o nome curto com o prefixo, sem ponto e sem
+extensão.</p>
+</div>
+
+<h2>Resumo</h2>
+<p>Caminho relativo descreve distância; alias descreve nome. <code>baseUrl</code> foi a primeira forma de
+ter nomes curtos e hoje é dispensável — além de mexer também na busca de pacotes, o que cria confusão.
+<code>paths</code> é o mapa: chave com um asterisco, valor com uma lista de candidatos tentados na ordem,
+padrão mais específico vencendo, e nome fora do mapa gerando <code>TS2307</code>. A resolução consulta
+relativo primeiro, depois o mapa, depois <code>node_modules</code>, e o <code>moduleResolution</code> decide
+os detalhes de extensão e de <code>index</code>. O ponto que mais custa: o <code>tsc</code> usa o mapa para
+conferir tipos e <strong>não</strong> reescreve o caminho no arquivo emitido — a ponte fica com o bundler, com
+o <code>tsc-alias</code> ou com o campo <code>"imports"</code> do <code>package.json</code>, que é o único
+alias que o Node resolve sozinho (e só com <code>#</code>). Cada ferramenta que lê o código tem o seu lugar
+de configurar o mesmo mapa, e o esquecimento sempre se manifesta como “funciona aqui e não ali”. A
+convenção do time da Ana é um prefixo só (<code>@loja/</code>), um alias por área, o mapa em um
+<code>tsconfig.base.json</code> e o resto no padrão. Na próxima aula, o recurso mais antigo do TypeScript
+para organizar código em grupos: os namespaces.</p>
+
+<div class="pager"></div>
+</div>
+</main>
+</div>
+
+<script src="assets/site.js"></script>
+</body>
+</html>

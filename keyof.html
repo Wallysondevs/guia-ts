@@ -1,0 +1,451 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>keyof | Guia TypeScript</title>
+<meta name="description" content="keyof no TypeScript: as chaves de um tipo viram união de literais, com tipo indexado T[K], a dupla T, K extends keyof T, keyof typeof e o erro TS7053.">
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="assets/style.css">
+<script>(function(){try{var t=localStorage.getItem("tema");if(t)document.documentElement.setAttribute("data-theme",t);}catch(e){}})();</script>
+</head>
+<body>
+<div class="layout">
+<nav class="sidebar" id="sidebar" aria-label="Tópicos"></nav>
+<main class="main">
+<div class="content">
+<div class="pager"></div>
+
+<h1><span class="hl">keyof</span></h1>
+<p class="intro">A Ana precisava de uma função que lesse qualquer propriedade de um produto pelo nome: às vezes
+<code>nome</code>, às vezes <code>preco</code>, às vezes <code>estoque</code>. Em JavaScript isso é
+<code>obj[chave]</code>, e o compilador não tem como saber se a chave existe. O operador <code>keyof</code>
+resolve esse problema transformando as chaves de um tipo em uma união de literais — a lista fechada do que é
+válido. Combinado com <code>extends</code> e com o tipo indexado <code>T[K]</code>, ele dá ao acesso por
+colchetes a mesma segurança de um acesso direto. Esta aula é sobre esse trio, que sustenta metade das funções
+utilitárias do TypeScript.</p>
+
+<div class="note">
+<strong>Você vai aprender</strong>
+<ul>
+  <li>O que <code>keyof Produto</code> produz e por que isso é uma união de literais.</li>
+  <li>Por que <code>keyof</code> só existe em tipo e não aparece no JavaScript emitido.</li>
+  <li>O comportamento com índice, array, <code>any</code> e objeto vazio.</li>
+  <li>O tipo indexado <code>T[K]</code>, que devolve o tipo exato da propriedade.</li>
+  <li>A dupla <code>&lt;T, K extends keyof T&gt;</code> e o acesso seguro por colchetes.</li>
+  <li><code>keyof</code> de união e de interseção, com a pegadinha de cada um.</li>
+  <li><code>keyof typeof</code> para ler as chaves de um objeto constante.</li>
+  <li>Por que <code>Object.keys</code> não é <code>keyof</code> — o famoso <code>TS7053</code>.</li>
+</ul>
+</div>
+
+<h2>1. O que <code>keyof</code> devolve</h2>
+<p><code>keyof</code> é um operador que recebe um tipo e devolve a união dos nomes das propriedades desse tipo.
+Com <code>interface Produto { nome: string; preco: number }</code>, a expressão <code>keyof Produto</code>
+vale <code>'nome' | 'preco'</code>. Não é uma string qualquer: é a união dos dois literais exatos. E é por
+isso que ela é útil — a união tem tamanho fechado e o compilador confere quem tenta usar outra coisa.</p>
+<p>Guarde a leitura em português: “as chaves de”. <code>keyof Produto</code> é “as chaves de Produto”. Se você
+escrever <code>const c: keyof Produto = 'precoo'</code>, o compilador responde com
+<code>TS2820</code> e ainda sugere a correção — “Did you mean 'preco'?” —, porque comparou com a união e
+achou o vizinho mais próximo. Esse tipo de erro é o que se ganha ao trocar <code>string</code> por
+<code>keyof</code>.</p>
+<p><code>keyof</code> aceita qualquer tipo de objeto: interface, type alias com forma de objeto, objeto
+literal, classe, e até <code>typeof</code> de um valor. O que ele não aceita é valor: <code>keyof
+produto</code> com <code>produto</code> minúsculo é erro, porque ali se espera um tipo. Para usar as chaves de
+um valor existente você escreve <code>keyof typeof produto</code> — a seção 8 mostra o padrão.</p>
+
+<dl class="anatomy">
+<dt>keyof Tipo</dt>
+<dd>A união dos nomes de propriedade do tipo. <code>keyof Produto</code> é
+<code>'nome' | 'preco'</code>.</dd>
+<dt>T[K]</dt>
+<dd>Tipo indexado: o tipo da propriedade <code>K</code> em <code>T</code>. <code>Produto['nome']</code> é
+<code>string</code>.</dd>
+<dt>T[keyof T]</dt>
+<dd>A união de todos os valores possíveis do tipo. Em <code>Produto</code>, <code>string | number</code>.</dd>
+<dt>&lt;K extends keyof T&gt;</dt>
+<dd>Restrição de chave: só entra um nome que exista em <code>T</code>. É o que torna
+<code>obj[chave]</code> verificável.</dd>
+<dt>&lt;T, K extends keyof T&gt;</dt>
+<dd>A dupla completa. O <code>T</code> vem do argumento; o <code>K</code> vem do literal que você
+escreveu.</dd>
+<dt>keyof typeof obj</dt>
+<dd>As chaves de um valor. Precisa de <code>as const</code> no objeto para que os nomes sejam
+literais.</dd>
+</dl>
+
+<h2>2. Um operador de tipo, não de execução</h2>
+<p><code>keyof</code> vive no mundo dos tipos. Ele é resolvido durante a compilação, vira uma união de literais
+e desaparece. No JavaScript emitido não há vestígio: um <code>type Chave = keyof Produto</code> some
+inteiro, e uma anotação <code>const c: keyof Produto</code> fica só <code>const c = 'nome'</code>. Se você
+precisa da lista de chaves em execução, quem dá isso é <code>Object.keys</code>, e ele devolve
+<code>string[]</code>, um tipo bem menos preciso.</p>
+<p>A diferença de precisão é enorme e vale entender o porquê. <code>Object.keys</code> é uma função de
+execução: ela olha o objeto que existe naquele momento e devolve as chaves que encontrarem. O compilador não
+tem acesso ao objeto em execução, então só pode prometer “uma lista de textos”. Já <code>keyof</code> é
+calculado em cima do <em>tipo</em>, que ele conhece por inteiro, e por isso consegue ser exato.</p>
+<p>Essa assimetria é a origem de metade dos erros desta aula: você tem a lista exata no tipo e a lista frouxa
+na execução, e precisa fazer as duas conversarem. A ponte é a asserção
+<code>as (keyof T)[]</code>, que diz ao compilador “confie, são as chaves” — e que a seção 9 mostra em uso,
+com as ressalvas do caso.</p>
+
+<pre class="term">$ npx tsc --noEmit
+main.ts:2:7 - error TS2820: Type '"precoo"' is not assignable to type 'keyof Produto'. Did you mean '"preco"'?
+
+2 const chave: keyof Produto = 'precoo';
+        ~~~~~
+</pre>
+<p>Repare que a mensagem cita <code>keyof Produto</code>, não a união expandida. Quando quiser ver a união, é
+só anotar com ela: <code>const chave: 'nome' | 'preco' = …</code>, e o compilador imprime
+<code>Type '"precoo"' is not assignable to type '"nome" | "preco"'</code>. As duas formas são o mesmo
+tipo.</p>
+
+<h2>3. keyof com índice, array, any e objeto vazio</h2>
+<p>Em tipos com assinatura de índice, <code>keyof</code> devolve o tipo do índice. Para
+<code>{ [chave: string]: number }</code>, o resultado é <code>string | number</code> — o <code>string</code>
+do índice e o <code>number</code> implícito que JavaScript aceita como chave numérica. Para
+<code>keyof any</code>, o resultado é <code>string | number | symbol</code>, que é o conjunto de tudo o que
+pode ser chave de objeto em JavaScript.</p>
+<p>Em arrays, o resultado é grande e quase nunca o que você quer: <code>keyof string[]</code> inclui
+<code>number</code> e todos os nomes de método (<code>length</code>, <code>push</code>,
+<code>map</code>…). Por isso, ao lidar com lista, o tipo útil é <code>number</code>, e não
+<code>keyof</code>. Já em objeto vazio, <code>keyof {}</code> é <code>never</code> — nenhuma chave, e
+qualquer tentativa de atribuir uma dá erro, porque não há propriedade alguma.</p>
+<p>Esses casos parecem curiosidade, mas explicam mensagens estranhas. Quando você usa <code>Record&lt;string,
+number&gt;</code> — que é o mesmo que o tipo com índice — e escreve <code>keyof</code>, recebe
+<code>string | number</code> e não <code>string</code>. Isso muda a restrição de uma função e,
+consequentemente, quais chamadas compilam. Ler o tipo antes de restringir é hábito que economiza uma
+tarde.</p>
+
+<div class="table-wrap">
+<table class="ref">
+<thead><tr><th>Tipo</th><th><code>keyof</code> devolve</th><th>Observação</th></tr></thead>
+<tbody>
+<tr><td><code>Produto</code></td><td><code>'nome' | 'preco'</code></td><td>os nomes exatos</td></tr>
+<tr><td><code>{ [k: string]: number }</code></td><td><code>string | number</code></td><td>o tipo do índice e o numérico</td></tr>
+<tr><td><code>string[]</code></td><td><code>number</code> e os métodos</td><td>quase nunca é o que se quer</td></tr>
+<tr><td><code>{}</code></td><td><code>never</code></td><td>não há chave nenhuma</td></tr>
+<tr><td><code>any</code></td><td><code>string | number | symbol</code></td><td>tudo o que pode ser chave</td></tr>
+<tr><td><code>A | B</code></td><td>só as chaves comuns</td><td>união encolhe a lista</td></tr>
+</tbody>
+</table>
+</div>
+
+<h2>4. O tipo indexado <code>T[K]</code></h2>
+<p>Do mesmo jeito que você acessa uma propriedade com colchetes em execução, você acessa um tipo com colchetes
+na anotação: <code>Produto['nome']</code> é <code>string</code> e <code>Produto['preco']</code> é
+<code>number</code>. Com uma união no índice, o resultado é a união dos tipos correspondentes:
+<code>Produto['nome' | 'preco']</code> é <code>string | number</code>. E <code>Produto[keyof
+Produto]</code> é a forma de escrever “qualquer valor deste objeto”.</p>
+<p>Em arrays, <code>string[][number]</code> dá <code>string</code>: o tipo do elemento. Em tuplas,
+<code>[string, number][0]</code> dá <code>string</code> e <code>[1]</code> dá <code>number</code>. É a mesma
+regra do acesso, aplicada ao tipo — e é assim que se extrai o tipo de um item sem repetir a anotação em dois
+lugares.</p>
+<p>Juntando com genérico, você chega ao retorno que segue a chave: <code>function pegar&lt;T, K extends keyof
+T&gt;(obj: T, chave: K): T[K]</code>. O retorno não é a união de todos os valores; é o tipo exato daquela
+chave. <code>pegar(produto, 'preco')</code> devolve <code>number</code> e
+<code>pegar(produto, 'nome')</code> devolve <code>string</code>, sem <code>any</code> e sem
+<code>as</code>.</p>
+
+<div class="tryts" data-goal="ok:;;rodou:32.90">
+  <p class="try-task">O retorno está fixo em <code>string | number</code>, então a conta com
+  <code>toFixed</code> não compila. Troque o retorno pelo tipo indexado <code>T[K]</code> e veja
+  <code>32.90</code> aparecer.</p>
+<pre class="ts">function pegar&lt;T, K extends keyof T&gt;(obj: T, chave: K): string | number {
+  return obj[chave];
+}
+
+const preco = pegar({ nome: 'Café', preco: 32.9 }, 'preco');
+
+console.log(preco.toFixed(2));
+</pre>
+<pre class="out">
+diagnósticos
+  TS2322 · linha 2, coluna 3 · Type 'T[K]' is not assignable to type 'string | number'. Type 'T[keyof T]' is not assignable to type 'string | number'. Type 'T[string] | T[number] | T[symbol]' is not assignable to type 'string | number'. Type 'T[string]' is not assignable to type 'string | number'.
+  TS2339 · linha 7, coluna 19 · Property 'toFixed' does not exist on type 'string | number'. Property 'toFixed' does not exist on type 'string'.
+js emitido
+  "use strict";
+  function pegar(obj, chave) {
+      return obj[chave];
+  }
+  const preco = pegar({ nome: 'Café', preco: 32.9 }, 'preco');
+  console.log(preco.toFixed(2));
+rodou
+  32.90
+</pre>
+<pre class="solucao">function pegar&lt;T, K extends keyof T&gt;(obj: T, chave: K): T[K] {
+  return obj[chave];
+}
+
+const preco = pegar({ nome: 'Café', preco: 32.9 }, 'preco');
+
+console.log(preco.toFixed(2));
+</pre>
+</div>
+
+<h2>5. A dupla <code>&lt;T, K extends keyof T&gt;</code></h2>
+<p>Esta é a assinatura mais copiada do TypeScript, e vale entender cada pedaço. <code>T</code> é o tipo do
+objeto, inferido do primeiro argumento. <code>K</code> é o tipo da chave, restrito a
+<code>keyof T</code> — ou seja, tem de ser um dos nomes de propriedade de <code>T</code>. O retorno
+<code>T[K]</code> é o tipo daquela propriedade. O compilador descobre <code>K</code> pelo literal que você
+passou na chamada: <code>'preco'</code> dá <code>K = 'preco'</code>.</p>
+<p>A ordem dos parâmetros não é decorativa. <code>K extends keyof T</code> só pode ser escrito depois de
+<code>T</code>, porque referencia o anterior. Inverter dá <code>TS2304</code>, “Cannot find name 'T'”, ou
+<code>TS2744</code> dependendo do contexto. É a mesma regra do valor padrão que referencia o anterior, da
+aula de parâmetros padrão.</p>
+<p>Por que não usar <code>&lt;K extends string&gt;</code> e pronto? Porque <code>string</code> aceita
+<code>'precoo'</code>, e o acesso devolveria <code>undefined</code> em execução. A restrição com
+<code>keyof</code> fecha a lista de nomes aceitos e é o que transforma uma função de acesso em uma função
+segura. O erro de digitação passa a ser diagnosticado na chamada, com sugestão de correção.</p>
+
+<div class="tryts" data-goal="ok:;;rodou:Café">
+  <p class="try-task">A função recebe <code>chave: string</code> e o compilador não consegue indexar o objeto.
+  Troque pela dupla genérica <code>&lt;T, K extends keyof T&gt;</code>, com retorno <code>T[K]</code>, para a
+  caixa compilar e imprimir <code>Café</code>.</p>
+<pre class="ts">function pegar(obj: { nome: string }, chave: string) {
+  return obj[chave];
+}
+
+console.log(pegar({ nome: 'Café' }, 'nome'));
+</pre>
+<pre class="out">
+diagnósticos
+  TS7053 · linha 2, coluna 10 · Element implicitly has an 'any' type because expression of type 'string' can't be used to index type '{ nome: string; }'. No index signature with a parameter of type 'string' was found on type '{ nome: string; }'.
+js emitido
+  "use strict";
+  function pegar(obj, chave) {
+      return obj[chave];
+  }
+  console.log(pegar({ nome: 'Café' }, 'nome'));
+rodou
+  Café
+</pre>
+<pre class="solucao">function pegar&lt;T, K extends keyof T&gt;(obj: T, chave: K): T[K] {
+  return obj[chave];
+}
+
+console.log(pegar({ nome: 'Café' }, 'nome'));
+</pre>
+</div>
+
+<h2>6. Dentro da função, <code>obj[chave]</code> é seguro</h2>
+<p>Sem restrição, o acesso por colchetes com uma chave de tipo <code>string</code> gera
+<code>TS7053</code>: “Element implicitly has an 'any' type because expression of type 'string' can't be used to
+index type…”. O compilador está dizendo que não sabe se aquela chave existe, e que o resultado seria
+<code>any</code> — o que ele recusa no modo estrito. É o erro número um de quem vem de JavaScript e escreve
+<code>obj[chave]</code> naturalmente.</p>
+<p>Com <code>K extends keyof T</code>, o compilador sabe que <code>chave</code> é uma das chaves válidas e
+aceita <code>obj[chave]</code>, com o tipo <code>T[K]</code>. É uma das poucas situações em que a restrição
+muda a compilação do corpo da função, e não só a entrada. Vale reparar: <code>T[K]</code> não é
+<code>any</code> nem <code>unknown</code>; é o tipo daquela propriedade, decidido na chamada.</p>
+<p>Se você tentar forçar com <code>&lt;K extends string&gt;</code>, o erro muda de código e de lugar:
+<code>TS2536: Type 'K' cannot be used to index type 'T'</code>. A mensagem é curta e clara, e a correção é a
+mesma — trocar <code>string</code> por <code>keyof T</code>. Decorar os dois códigos ajuda a reconhecer o
+problema em segundos.</p>
+
+<p>Um contraste que ajuda a fixar: em linguagem que exige reflexão para isso, você chamaria uma API de
+execução. Aqui não: a função <code>pegar</code> não sabe nada do objeto em execução, porque o tipo foi apagado.
+O JavaScript de <code>obj[chave]</code> funciona igual, porque a chave é uma string de verdade. A precisão
+existe só na compilação e não custa nada na execução.</p>
+
+<h2>7. keyof de união e de interseção</h2>
+<p>Quando o tipo é uma união, <code>keyof</code> devolve apenas as chaves comuns às duas partes. Se
+<code>A</code> tem <code>a</code> e <code>b</code>, e <code>B</code> tem <code>b</code> e <code>c</code>,
+então <code>keyof (A | B)</code> é <code>'b'</code>. Faz sentido: em um valor que pode ser A ou B, só é
+seguro acessar o que existe nos dois. Já <code>keyof (A &amp; B)</code> é <code>'a' | 'b' | 'c'</code>,
+porque a interseção tem todas as propriedades.</p>
+<p>Essa diferença explica um erro comum em código com discriminated unions: você tem uma união de formatos de
+pedido e escreve <code>keyof</code> esperando todas as chaves, mas recebe só o campo comum — normalmente o
+discriminante. A solução é distribuir o operador ou usar um mapped type, assunto de outra aula; o importante
+agora é saber que o resultado é menor do que parece.</p>
+<p>Em interseção, o perigo é diferente: a lista é maior, mas cada chave pode ter tipos diferentes em cada
+parte. Se <code>A</code> tem <code>valor: string</code> e <code>B</code> tem <code>valor: number</code>, a
+interseção fica com <code>never</code> nesse campo — e o acesso vira erro. Chaves com o mesmo nome e tipos
+incompatíveis são armadilha silenciosa em tipos compostos.</p>
+
+<h2>8. keyof typeof: as chaves de um objeto constante</h2>
+<p>Para ler as chaves de um valor que já existe, combine com <code>typeof</code>:
+<code>const config = { tema: 'claro', idioma: 'pt' } as const</code> e
+<code>type ChaveConfig = keyof typeof config</code>, que vale <code>'tema' | 'idioma'</code>. Sem o
+<code>as const</code>, os valores viram <code>string</code> e a chave ainda é literal — mas o valor não, e
+você perde a precisão que talvez fosse usar depois.</p>
+<p>Esse padrão é o jeito canônico de derivar tipos de uma fonte única. Você define o objeto de configuração
+com os valores reais, deriva o tipo das chaves e o tipo dos valores, e passa a ter um lugar só para mudar.
+Quando alguém acrescenta uma opção nova, todos os <code>switch</code> e <code>Record</code> que usam o tipo
+derivado passam a exigir o caso novo — o compilador lista o que falta.</p>
+<p>É também o que permite a função <code>function definir(chave: keyof typeof config, valor: string)</code>
+recusar <code>definir('temaa', …)</code>. Na loja, a Ana usa isso para as chaves de <code>localStorage</code>:
+um objeto com as chaves reais e um tipo derivado, para nunca gravar com nome errado. A próxima aula é
+justamente sobre <code>typeof</code> na posição de tipo.</p>
+
+<h2>9. <code>Object.keys</code> não é <code>keyof</code></h2>
+<p>O erro mais frequente de todos: percorrer um objeto com <code>Object.keys(obj)</code> e indexar
+<code>obj[chave]</code>. O <code>Object.keys</code> devolve <code>string[]</code>, e <code>string</code> não
+é chave válida para um tipo fechado — o compilador responde com <code>TS7053</code>. A função está correta em
+execução e o tipo é que não combina; é por isso que o erro confunde.</p>
+<p>Existem dois consertos honestos. O primeiro é a asserção: <code>const chaves = Object.keys(obj) as
+(keyof typeof obj)[]</code>. Você assume a responsabilidade e o acesso passa a compilar. O segundo é não
+precisar das chaves: se o objetivo é listar pares, use <code>Object.entries</code> e trabalhe com a tupla
+<code>[string, T]</code>, aceitando que a chave é texto em execução. O que não se faz é trocar o tipo do
+objeto por <code>Record&lt;string, any&gt;</code> só para calar o erro.</p>
+<p>A asserção tem limite e vale dizer qual: <code>Object.keys</code> inclui chaves que existem em execução e
+não estão no tipo — propriedades acrescentadas depois, por exemplo. Nesse caso a asserção mente, e o valor
+lido pode ser <code>undefined</code> sem o tipo saber. Em código que só percorre objetos literais fechados, o
+risco é baixo; em objeto vindo de fora, prefira validar antes.</p>
+
+<div class="tryts" data-goal="rodou:nome: Café | preco: 32.9;;nao:TS7053">
+  <p class="try-task">A função percorre as chaves com <code>Object.keys</code> e indexa o objeto, o que gera
+  <code>TS7053</code>. Assuma a lista de chaves com <code>as (keyof typeof obj)[]</code> e a meta passa a
+  imprimir <code>nome: Café | preco: 32.9</code> sem o diagnóstico.</p>
+<pre class="ts">const produto = { nome: 'Café', preco: 32.9 };
+
+function listarChaves(obj: { nome: string; preco: number }): string[] {
+  return Object.keys(obj).map((chave) =&gt; chave + ': ' + obj[chave]);
+}
+
+console.log(listarChaves(produto).join(' | '));
+</pre>
+<pre class="out">
+diagnósticos
+  TS7053 · linha 4, coluna 57 · Element implicitly has an 'any' type because expression of type 'string' can't be used to index type '{ nome: string; preco: number; }'. No index signature with a parameter of type 'string' was found on type '{ nome: string; preco: number; }'.
+js emitido
+  "use strict";
+  const produto = { nome: 'Café', preco: 32.9 };
+  function listarChaves(obj) {
+      return Object.keys(obj).map((chave) =&gt; chave + ': ' + obj[chave]);
+  }
+  console.log(listarChaves(produto).join(' | '));
+rodou
+  nome: Café | preco: 32.9
+</pre>
+<pre class="solucao">const produto = { nome: 'Café', preco: 32.9 };
+
+function listarChaves(obj: { nome: string; preco: number }): string[] {
+  const chaves = Object.keys(obj) as (keyof typeof obj)[];
+  return chaves.map((chave) =&gt; chave + ': ' + obj[chave]);
+}
+
+console.log(listarChaves(produto).join(' | '));
+</pre>
+</div>
+
+<h2>10. Ler os erros de <code>keyof</code></h2>
+<p>Quatro códigos aparecem nesta aula e cada um aponta um problema diferente. <code>TS2820</code> é chave
+inválida em atribuição, com sugestão de correção. <code>TS7053</code> é indexação com <code>string</code> onde
+o tipo exige um nome conhecido. <code>TS2536</code> é o <code>K</code> que não pode indexar o
+<code>T</code>, sintoma de restrição com <code>string</code> em vez de <code>keyof</code>. E
+<code>TS2345</code> aparece na chamada quando a chave não existe no objeto passado.</p>
+<p>A leitura é sempre a mesma pergunta: qual é a união de chaves válidas? Se a mensagem cita
+<code>keyof Produto</code>, expanda na cabeça para <code>'nome' | 'preco'</code> e compare com o texto que
+você escreveu. Se cita <code>string</code>, o problema é a restrição — troque por <code>keyof T</code>. Se
+cita <code>T[K]</code>, o problema é o retorno, e não a chave.</p>
+<p>Vale treinar esse olho porque <code>keyof</code> é a base dos utility types que vêm depois:
+<code>Pick</code>, <code>Omit</code>, <code>Record</code> e os mapped types todos começam com
+<code>K extends keyof T</code>. Quem entende a dupla agora lê a assinatura de uma biblioteca inteira sem
+consultar documentação — e reconhece, no editor, por que um argumento está sendo recusado.</p>
+
+<pre class="term">$ npx tsc --noEmit
+main.ts:4:57 - error TS7053: Element implicitly has an 'any' type because expression of type 'string' can't be used to index type '{ nome: string; preco: number; }'.
+  No index signature with a parameter of type 'string' was found on type '{ nome: string; preco: number; }'.
+
+4   return Object.keys(obj).map((chave) =&gt; chave + ': ' + obj[chave]);
+                                                            ~~~~~~~~~~
+</pre>
+<p>O sublinhado cobre exatamente <code>obj[chave]</code>, e a segunda linha da mensagem diz o que falta: “no
+index signature”. Ou o objeto declara um índice (e aí qualquer string vale), ou a chave é restrita a
+<code>keyof</code>. Como o objeto é fechado, o caminho certo é a asserção na lista de chaves, como a caixa
+anterior mostrou.</p>
+
+<div class="table-wrap">
+<table class="ref">
+<thead><tr><th>Erro</th><th>Quando aparece</th><th>Conserto</th></tr></thead>
+<tbody>
+<tr><td><code>TS2820</code></td><td>chave inválida numa anotação com <code>keyof</code></td><td>use a chave sugerida</td></tr>
+<tr><td><code>TS7053</code></td><td><code>obj[string]</code> em tipo fechado</td><td>restrinja a <code>keyof T</code> ou asserir as chaves</td></tr>
+<tr><td><code>TS2536</code></td><td><code>K extends string</code> tentando indexar <code>T</code></td><td>troque por <code>keyof T</code></td></tr>
+<tr><td><code>TS2345</code></td><td>chave que não existe no objeto passado</td><td>corrija a chave na chamada</td></tr>
+</tbody>
+</table>
+</div>
+
+<div class="cenario">
+<p class="cen-titulo">A busca por propriedade que devolvia undefined</p>
+<p>A Ana tinha <code>function campo(obj: any, chave: string)</code> e passava <code>'precco'</code> de vez em
+quando. O retorno era <code>undefined</code> e a tela ficava vazia sem erro. Trocado por
+<code>&lt;T, K extends keyof T&gt;</code>, o erro de digitação passou a ser recusado na chamada, com sugestão
+do nome certo. A função ficou uma linha menor e o bug desapareceu.</p>
+</div>
+
+<div class="cenario">
+<p class="cen-titulo">O keyof que só tinha o discriminante</p>
+<p>Ela tinha uma união de três formatos de pedido e escreveu <code>keyof Pedido</code> esperando ver todos os
+campos. Recebeu só <code>'tipo'</code>, o campo comum. O código que tentava ler <code>total</code> não
+compilava, e a mensagem parecia errada. Não era: em união, <code>keyof</code> dá a interseção das chaves. A
+solução foi estreitar com <code>if (pedido.tipo === 'online')</code> antes de acessar.</p>
+</div>
+
+<div class="cenario">
+<p class="cen-titulo">As chaves do localStorage</p>
+<p>O time gravava com nomes de chave escritos à mão e vivia com dado sumido. Criaram
+<code>const CHAVES = { carrinho: 'carrinho', tema: 'tema' } as const</code> e o tipo
+<code>keyof typeof CHAVES</code>. A partir dali, gravar com nome inexistente virou erro de compilação, e o
+autocompletar passou a sugerir as chaves reais. Uma linha de tipo resolveu um mês de bugs.</p>
+</div>
+
+<div class="exercise">
+<p class="ex-titulo">Complete a assinatura</p>
+<div class="ex-code">function pegar&lt;T, K extends <input data-answer="keyof T|keyof T">&gt;(
+  obj: T,
+  chave: K
+): <input data-answer="T[K]"> {
+  return obj[chave];
+}
+
+const preco = pegar({ nome: 'Café', preco: 32.9 }, 'preco');</div>
+<p class="ex-dica">Dica: a restrição do <code>K</code> é o conjunto de chaves de <code>T</code>; o retorno é
+o tipo indexado daquela chave. Sem o <code>[K]</code>, o retorno seria a união de todos os valores.</p>
+</div>
+
+<div class="mc" data-answer="2"><p class="mc-q">1. O que é <code>keyof Produto</code>, com
+<code>Produto { nome: string; preco: number }</code>?</p>
+<label><input type="radio" name="q1"> uma lista de strings em execução, igual a <code>Object.keys</code></label>
+<label><input type="radio" name="q1"> a união de literais <code>'nome' | 'preco'</code></label>
+<label><input type="radio" name="q1"> o tipo dos valores do produto</label>
+</div>
+<div class="mc" data-answer="3"><p class="mc-q">2. Para que serve o retorno <code>T[K]</code> numa função de
+acesso?</p>
+<label><input type="radio" name="q2"> para devolver <code>any</code> quando a chave não existe</label>
+<label><input type="radio" name="q2"> para converter o valor em texto</label>
+<label><input type="radio" name="q2"> para devolver o tipo exato da propriedade escolhida</label>
+</div>
+<div class="mc" data-answer="1"><p class="mc-q">3. Por que <code>Object.keys(obj).map((k) =&gt; obj[k])</code>
+costuma dar <code>TS7053</code>?</p>
+<label><input type="radio" name="q3"> porque <code>Object.keys</code> devolve <code>string[]</code>, e
+<code>string</code> não é uma chave conhecida do tipo</label>
+<label><input type="radio" name="q3"> porque <code>map</code> não aceita callback em TypeScript</label>
+<label><input type="radio" name="q3"> porque <code>keyof</code> e <code>Object.keys</code> são o mesmo
+operador</label>
+</div>
+
+<h2>Resumo</h2>
+<p><code>keyof Tipo</code> devolve a união dos nomes de propriedade do tipo — <code>keyof Produto</code> é
+<code>'nome' | 'preco'</code> — e existe só em tempo de compilação, sem vestígio no JavaScript. Combinado com
+restrição, ele fecha a lista de chaves válidas: <code>&lt;K extends keyof T&gt;</code>. O tipo indexado
+<code>T[K]</code> devolve o tipo exato daquela propriedade, e é ele que dá à função de acesso um retorno
+preciso em vez de uma união. Sem a restrição, o acesso por colchetes com <code>string</code> gera
+<code>TS7053</code>; com <code>string</code> no lugar de <code>keyof</code>, gera <code>TS2536</code>. Em
+união, <code>keyof</code> devolve só as chaves comuns; em interseção, todas. Em objeto com assinatura de
+índice, devolve o tipo do índice (<code>string | number</code>); em objeto vazio, <code>never</code>. Para as
+chaves de um valor, use <code>keyof typeof obj</code>, com <code>as const</code> se quiser literais.
+<code>Object.keys</code> não é <code>keyof</code>: devolve <code>string[]</code> e exige asserção quando você
+precisa indexar. Na próxima aula, <code>typeof</code> na posição de tipo completa o par que sustenta todos os
+utility types.</p>
+
+<div class="pager"></div>
+</div>
+</main>
+</div>
+
+<script src="assets/site.js"></script>
+</body>
+</html>

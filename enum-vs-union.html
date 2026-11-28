@@ -1,0 +1,491 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>enum ou union | Guia TypeScript</title>
+<meta name="description" content="enum ou união de literais: quando cada um ganha, o custo do enum no JavaScript emitido, o objeto as const com keyof typeof e como migrar de um para o outro.">
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="assets/style.css">
+<script>(function(){try{var t=localStorage.getItem("tema");if(t)document.documentElement.setAttribute("data-theme",t);}catch(e){}})();</script>
+</head>
+<body>
+<div class="layout">
+<nav class="sidebar" id="sidebar" aria-label="Tópicos"></nav>
+<main class="main">
+<div class="content">
+<div class="pager"></div>
+
+<h1>enum ou <span class="hl">union</span></h1>
+<p class="intro">A decisão chegou ao time da Ana numa reunião de vinte minutos que virou uma hora: as listas
+fechadas do sistema deviam virar <code>enum</code> ou união de literais? Metade do time veio de Java e queria
+enum em tudo; a outra metade achava enum coisa do passado e queria texto solto em todo lugar. Os dois lados
+tinham razão em partes diferentes, e é isso que esta aula organiza. As duas ferramentas fecham uma lista de
+valores, mudam de custo no arquivo final e se comportam de maneira diferente quando o assunto é iterar, gravar
+em banco ou publicar um contrato. Vamos ver o que cada uma faz, quanto pesa e em que situação cada uma ganha —
+com a loja da Ana como exemplo.</p>
+
+<div class="note">
+<strong>Você vai aprender</strong>
+<ul>
+  <li>Como escrever uma união de literais e o que ela impede.</li>
+  <li>O que o enum tem que a união não tem, e quanto isso custa no JavaScript emitido.</li>
+  <li>O meio-termo <code>as const</code> com <code>keyof typeof</code>.</li>
+  <li>Comparação item por item: iteração, JSON, renomear, validar entrada.</li>
+  <li>Onde a união ganha (switch exclusivo, <code>Record</code>) e onde o enum ganha.</li>
+  <li>Como migrar de um para o outro sem quebrar o que está gravado.</li>
+</ul>
+</div>
+
+<h2>1. Duas formas de fechar uma lista</h2>
+<p>Fechar uma lista significa dizer, no tipo, que aquele valor só pode ser um dos poucos que você escolheu. A
+união de literais faz isso com a barra vertical: <code>type Tamanho = 'pequeno' | 'medio' | 'grande'</code>. A
+partir daí, <code>const t: Tamanho = 'medio'</code> compila e <code>'médio'</code>, com acento, não. O enum
+faz o mesmo com nomes: <code>enum Tamanho { Pequeno = 'pequeno', ... }</code>, e o valor usado é
+<code>Tamanho.Medio</code>.</p>
+<p>As duas coisas criam um tipo que o compilador confere. As duas dão autocomplete no editor. As duas impedem
+que um texto inventado entre onde o tipo é pedido. A diferença não está na proteção, está em tudo o mais:
+o que existe em tempo de execução, quanto ocupa no arquivo final, como aparece no JSON e o que acontece quando
+alguém quer renomear um valor.</p>
+<p>Vale guardar uma distinção de vocabulário, porque ela decide metade das discussões. A união de literais é
+um <em>tipo</em>: não existe quando o programa roda, some na compilação, custa zero bytes. O enum é um
+<em>tipo e um valor</em>: gera um objeto de verdade, com propriedades, que pode ser lido em execução. Quem
+precisa do objeto escolhe enum; quem só precisa da conferência escolhe união.</p>
+<p>Existe ainda um terceiro caminho que confunde por parecer enum e não ser: um objeto literal com
+<code>as const</code>, que guarda os valores e deixa derivar o tipo com <code>keyof typeof</code>. Ele existe em
+tempo de execução, não tem a mágica do enum e é a escolha de muita gente hoje em dia. A seção 5 mostra como
+escrever.</p>
+
+<h2>2. A união de literais</h2>
+<p>A sintaxe é a mais econômica das três: uma linha de <code>type</code> com os valores separados por
+<code>|</code>. Não gera objeto, não gera função, não aparece no arquivo final. No JavaScript emitido, o
+<code>type</code> inteiro desaparece e sobra só o código que usava os valores — o que, para quem se importa com
+tamanho de pacote, é o melhor resultado possível.</p>
+<p>Ao usar, você escreve o texto direto: <code>precoDoCafe('medio')</code>. Isso tem uma vantagem e uma
+desvantagem. A vantagem é que o valor é legível em qualquer lugar — no JSON, no log, na URL, no teste. A
+desvantagem é que o texto é digitado à mão em cada chamada, então um erro de digitação vira
+<code>TS2345</code> em vez de ser impossível de escrever. Com enum, você não digita o texto: escolhe o membro
+no autocomplete e o erro de digitação não existe.</p>
+<p>Outra consequência: renomear um valor de união é mais chato. O TypeScript até ajuda — trocar o literal no
+<code>type</code> faz os usos com o valor antigo darem erro —, mas a ferramenta de renomear do editor não
+acompanha texto literal com a mesma segurança que acompanha um membro de enum. Em código grande, isso pesa.</p>
+<p>O ponto forte real da união é a combinação com o resto da linguagem: ela é a forma natural de tipar
+parâmetros que aceitam poucas opções, de restringir uma propriedade de objeto e de escrever o
+<code>switch</code> exclusivo da seção 6. Onde o valor é só um rótulo, a união é a ferramenta mais leve que
+existe.</p>
+
+<div class="tryts" data-goal="ok:;;rodou:7">
+  <p class="try-task">A função só aceita <code>'pequeno'</code>, <code>'medio'</code> ou
+  <code>'grande'</code>, e a chamada usou <code>'médio'</code>, com acento. Corrija o argumento para a caixa
+  compilar e imprimir o preço do médio.</p>
+<pre class="ts">type Tamanho = 'pequeno' | 'medio' | 'grande';
+
+function precoDoCafe(tamanho: Tamanho): number {
+  if (tamanho === 'pequeno') return 5;
+  if (tamanho === 'medio') return 7;
+  return 9;
+}
+
+console.log(precoDoCafe('médio'));
+</pre>
+<pre class="out">
+diagnósticos
+  TS2345 · linha 9, coluna 25 · Argument of type '"médio"' is not assignable to parameter of type 'Tamanho'.
+js emitido
+  "use strict";
+  function precoDoCafe(tamanho) {
+      if (tamanho === 'pequeno')
+          return 5;
+      if (tamanho === 'medio')
+          return 7;
+      return 9;
+  }
+  console.log(precoDoCafe('médio'));
+rodou
+  9
+</pre>
+<pre class="solucao">type Tamanho = 'pequeno' | 'medio' | 'grande';
+
+function precoDoCafe(tamanho: Tamanho): number {
+  if (tamanho === 'pequeno') return 5;
+  if (tamanho === 'medio') return 7;
+  return 9;
+}
+
+console.log(precoDoCafe('medio'));
+</pre>
+</div>
+
+<h2>3. O preço de gravar texto</h2>
+<p>União de literais obriga a decidir o texto e mantê-lo estável, porque ele vira dado gravado. Se amanhã o
+time quiser <code>'medium'</code> em vez de <code>'medio'</code>, não é só trocar o tipo: é migrar o banco, os
+arquivos exportados e o que estiver em cache. O mesmo vale para enum de texto, com uma diferença: no enum, o
+valor está escrito uma vez só, num lugar, e o resto do código usa o membro.</p>
+<p>Esse é um argumento forte a favor do enum, e muitas vezes o único que importa. Com <code>Tamanho.Medio</code>
+espalhado pelo código, mudar o valor de <code>'medio'</code> para <code>'medium'</code> é uma linha. Com o
+literal repetido em vinte chamadas, é uma busca e substituição que o compilador não consegue conferir de
+verdade — porque texto literal não é símbolo.</p>
+<p>A contrapartida é que enum exige que o valor do membro seja constante. Você não pode usar uma variável no
+lado direito, e não pode calcular valor a partir de outra coisa. Para listas que vêm de um banco ou de um
+arquivo de configuração, enum não serve; e aí a união também não serve sozinha, porque o tipo precisa ser
+escrito à mão de qualquer forma.</p>
+<p>Uma saída comum em projeto grande é derivar o tipo do dado: um objeto <code>as const</code> com os valores,
+e <code>type Chave = keyof typeof OBJETO</code>. O texto continua num lugar só, o tipo é calculado, e a lista
+existe em tempo de execução para iterar. É o caminho do meio que a próxima seção mostra.</p>
+
+<div class="cenario">
+<p class="cen-titulo">O texto que mudou de idioma</p>
+<p>Metade dos pedidos da loja tinha <code>'medio'</code> e metade <code>'medium'</code>, porque a integração
+com o aplicativo usava inglês. Como o literal estava repetido em cada função, o conserto foi uma busca manual
+por vinte arquivos — e dois passaram batido. Com enum de texto, a troca teria sido uma linha no membro, e o
+compilador teria apontado todos os usos.</p>
+</div>
+
+<h2>4. O enum de texto, de novo</h2>
+<p>O enum de texto já foi apresentado na aula anterior; aqui ele entra na comparação, não no detalhe. Em
+resumo: cada membro tem valor explícito, o objeto existe em tempo de execução, não há mapeamento reverso e o
+compilador dá uma sugestão boa quando alguém digita o valor solto. O custo é o objeto gerado — algumas linhas
+no arquivo final, que para uma aplicação de loja é irrelevante e para uma biblioteca pequena pode ser o
+critério.</p>
+<p>O ganho que a união não tem é a lista em execução. Se a tela precisa montar um <code>&lt;select&gt;</code>
+com os tamanhos disponíveis, o enum entrega a lista pronta com <code>Object.values</code>, sem repetir o texto
+em outro lugar. Com união de literais, alguém precisa escrever a lista de novo — e é aí que a lista do
+<code>type</code> e a lista da tela começam a divergir.</p>
+<p>O segundo ganho é o símbolo. <code>Tamanho.Medio</code> é uma referência que o editor renomeia em todo o
+projeto, que o compilador confere e que não colide com texto solto de outra origem. Em código de time grande,
+isso vale mais do que os bytes.</p>
+<p>O terceiro ganho é o contrato publicado. Se a classe vai virar biblioteca, expor um enum é mais estável do
+que expor uma união de literais: quem consome recebe um objeto com nomes e não precisa repetir os textos nos
+testes.</p>
+
+<pre class="term" data-title="main.ts — o enum e o que ele entrega" data-cwd="~/loja">enum Tamanho {
+  Pequeno = 'pequeno',
+  Medio = 'medio',
+  Grande = 'grande'
+}
+
+const opcoes = Object.values(Tamanho);
+// ['pequeno', 'medio', 'grande'] — pronto para a tela
+
+function rotulo(t: Tamanho): string {
+  return t === Tamanho.Pequeno ? 'P' : t === Tamanho.Medio ? 'M' : 'G';
+}
+
+console.log(opcoes.join(' | '), rotulo(Tamanho.Medio));
+</pre>
+
+<h2>5. O meio-termo: objeto as const</h2>
+<p>Entre a união (zero bytes, nada em execução) e o enum (objeto completo) existe o objeto literal com
+<code>as const</code>. Você escreve <code>const TAMANHOS = { pequeno: 'P', medio: 'M', grande: 'G' } as
+const</code> e deriva dois tipos: <code>keyof typeof TAMANHOS</code> para as chaves e
+<code>typeof TAMANHOS[keyof typeof TAMANHOS]</code> para os valores. O objeto existe em execução, então dá
+para iterar; e o tipo é calculado, então não há duas listas para manter.</p>
+<p>O <code>as const</code> é o que faz a diferença. Sem ele, o objeto é inferido com valores <code>string</code>
+e chaves amplas, e o tipo derivado vira <code>string</code> — a proteção desaparece. Com ele, cada valor é
+tratado como literal e <code>keyof typeof</code> devolve a união exata das chaves.</p>
+<p>O que esse caminho não tem é o símbolo: <code>TAMANHOS.grande</code> é uma propriedade de objeto, e o
+editor até renomeia bem, mas o compilador não tem a mesma noção de membro de enum. Na prática funciona bem em
+99% dos casos e é o que muita gente usa hoje, inclusive quem quer evitar enum por preferência de estilo.</p>
+<p>A desvantagem honesta é a verbosidade do tipo derivado e o fato de que o objeto é mutável se alguém não
+colocar <code>as const</code> e <code>readonly</code> — e aí o primeiro <code>delete</code> acidental muda o
+tipo sem ninguém perceber.</p>
+
+<dl class="anatomy">
+<dt>const TAMANHOS = { … }</dt>
+<dd>O objeto que guarda chave e valor. Ele existe em tempo de execução, então dá para percorrer com
+<code>Object.keys</code> e <code>Object.values</code>.</dd>
+<dt>as const</dt>
+<dd>A parte que faz o tipo funcionar. Sem ela, <code>'P'</code> é inferido como <code>string</code> e a
+união derivada vira <code>string</code> — a proteção desaparece.</dd>
+<dt>keyof typeof TAMANHOS</dt>
+<dd>O tipo das chaves: <code>'pequeno' | 'medio' | 'grande'</code>. É a união que você usaria escrita à
+mão, agora calculada do objeto.</dd>
+<dt>typeof TAMANHOS[keyof …]</dt>
+<dd>O tipo dos valores, também literal: <code>'P' | 'M' | 'G'</code>. Útil quando a função devolve só a
+letra e não a chave.</dd>
+<dt>Record&lt;Tamanho, string&gt;</dt>
+<dd>A tabela que exige uma entrada para cada chave da união. Esquecer uma dá <code>TS2741</code> — é a
+contrapartida da união para dados em forma de tabela.</dd>
+</dl>
+
+<div class="tryts" data-goal="ok:;;js:grande: 'G'">
+  <p class="try-task">A tabela <code>ETIQUETA</code> promete uma letra para cada tamanho, mas esqueceu o
+  <code>grande</code> e o compilador responde <code>TS2741</code>. Acrescente a chave que falta.</p>
+<pre class="ts">type Tamanho = 'pequeno' | 'medio' | 'grande';
+
+const ETIQUETA: Record&lt;Tamanho, string&gt; = {
+  pequeno: 'P',
+  medio: 'M'
+};
+
+console.log('etiqueta ' + ETIQUETA.grande);
+</pre>
+<pre class="out">
+diagnósticos
+  TS2741 · linha 3, coluna 7 · Property 'grande' is missing in type '{ pequeno: string; medio: string; }' but required in type 'Record&lt;Tamanho, string&gt;'.
+js emitido
+  "use strict";
+  const ETIQUETA = {
+      pequeno: 'P',
+      medio: 'M'
+  };
+  console.log('etiqueta ' + ETIQUETA.grande);
+rodou
+  etiqueta undefined
+</pre>
+<pre class="solucao">type Tamanho = 'pequeno' | 'medio' | 'grande';
+
+const ETIQUETA: Record&lt;Tamanho, string&gt; = {
+  pequeno: 'P',
+  medio: 'M',
+  grande: 'G'
+};
+
+console.log('etiqueta ' + ETIQUETA.grande);
+</pre>
+</div>
+
+<h2>6. O switch exclusivo</h2>
+<p>Este é o argumento mais técnico a favor da união de literais, e vale entender bem. Quando o tipo é uma
+união, o compilador consegue provar que o <code>switch</code> cobriu todos os casos — e avisa quando você
+esquece um. A prova é feita com um truque: no <code>default</code>, o valor que sobra tem tipo
+<code>never</code>, e atribuir <code>never</code> a qualquer coisa é aceito. Se você esquecer um caso, o valor
+que sobra não é <code>never</code> e a atribuição falha com <code>TS2322</code>.</p>
+<p>Com enum de texto, o mesmo truque funciona, porque o tipo do enum também é uma união dos membros. A
+diferença aparece no enum numérico: como ele aceita qualquer número, o <code>default</code> nunca é
+<code>never</code> e a checagem de exaustão não protege nada. Mais um ponto contra o enum numérico.</p>
+<p>Onde esse recurso paga: converter um estado em rótulo, em classe CSS, em mensagem. Quando a lista ganha um
+item novo, o compilador aponta todos os <code>switch</code> que precisam ser revistos. É a diferença entre
+descobrir na hora e descobrir na tela do cliente.</p>
+
+<pre class="term" data-title="main.ts — a checagem de exaustão" data-cwd="~/loja">type Situacao = 'pago' | 'pendente';
+
+function rotulo(s: Situacao): string {
+  switch (s) {
+    case 'pago':
+      return 'Pago';
+    case 'pendente':
+      return 'Pendente';
+    default:
+      const nunca: never = s;   // se faltar um caso, isto deixa de compilar
+      return nunca;
+  }
+}
+
+console.log(rotulo('pago'));
+</pre>
+
+<p>Se amanhã alguém acrescentar <code>'cancelado'</code> ao tipo, a linha <code>const nunca: never = s</code>
+passa a dar erro — e o erro é a lista de lugares que precisam de atenção. É uma das poucas formas de o
+compilador avisar sobre mudança em dado, e custa três linhas.</p>
+
+<div class="cenario">
+<p class="cen-titulo">O caso que ninguém tratou</p>
+<p>O time acrescentou <code>'cancelado'</code> à união <code>Situacao</code> e esqueceu de atualizar a função
+que monta o rótulo da tela. O <code>switch</code> tinha um <code>default</code> que devolvia
+<code>'Pendente'</code>, então o pedido cancelado apareceu como pendente para o cliente. O compilador ficou
+quieto porque o <code>default</code> cobria tudo. Acrescentar a linha <code>const nunca: never = s</code> no
+<code>default</code> teria transformado o esquecimento em <code>TS2322</code> antes do deploy.</p>
+</div>
+
+<h2>7. Comparando item por item</h2>
+<p>Com tudo na mesa, a comparação fica objetiva. O que muda entre as três opções não é o nível de segurança —
+as três conferem valores —, mas o que existe em execução, o que ocupa espaço e o que é fácil de mudar
+depois.</p>
+
+<div class="table-wrap">
+<table class="ref">
+<thead><tr><th>Critério</th><th>união de literais</th><th>enum de texto</th><th>objeto as const</th></tr></thead>
+<tbody>
+<tr><td>custo no JavaScript emitido</td><td>nenhum</td><td>objeto com N propriedades</td><td>objeto com N propriedades</td></tr>
+<tr><td>iterar em tempo de execução</td><td>não</td><td>sim, com <code>Object.values</code></td><td>sim, com <code>Object.keys</code></td></tr>
+<tr><td>valor gravado legível</td><td>sim</td><td>sim</td><td>sim</td></tr>
+<tr><td>renomear com segurança</td><td>razoável</td><td>boa</td><td>boa</td></tr>
+<tr><td>checagem de exaustão</td><td>sim</td><td>sim</td><td>sim, pelas chaves</td></tr>
+<tr><td>sugestão automática no erro</td><td>não</td><td>sim (<code>TS2820</code>)</td><td>não</td></tr>
+</tbody>
+</table>
+</div>
+
+<p>Duas linhas dessa tabela decidem a maioria dos casos. Se a tela precisa da lista, união sozinha não serve —
+vá de enum de texto ou de objeto <code>as const</code>. Se o valor só circula entre funções, a união é a mais
+barata e não tem manutenção.</p>
+<p>E uma linha esconde uma armadilha: “renomear com segurança”. Com união, o editor renomeia literais com
+menos garantia, e o compilador só avisa onde o tipo é usado de forma explícita. Em código grande, isso pode
+significar um fim de semana de busca manual.</p>
+<p>Vale notar também o que as três opções têm em comum: todas produzem um tipo que o compilador confere, e
+todas deixam o valor legível em JSON se você escolher texto. Nenhuma delas protege contra valor errado vindo
+de fora do programa — para isso existe validação na fronteira, com checagem explícita de cada texto recebido.
+Tipo não substitui validação, nem quando o tipo é um enum.</p>
+
+<h2>8. Erros de quem está migrando</h2>
+<p>A migração costuma ir de união para enum ou de enum numérico para texto, e cada direção tem tropeços
+previsíveis. De união para enum, o erro mais comum é esquecer que o valor agora é um membro: o código antigo
+que comparava com <code>'pago'</code> continua compilando, mas você perde a navegação e a possibilidade de
+renomear. O conserto é trocar as comparações por <code>Situacao.Pago</code>, uma a uma.</p>
+<p>De enum numérico para texto, o estrago é maior e é o objetivo da migração: os números soltos param de
+compilar, e cada um deles é um lugar que estava passando sem proteção. Espere uma tarde de trabalho e comemore
+quando os erros aparecerem, porque cada erro é um bug que não vai acontecer.</p>
+<div class="table-wrap">
+<table class="ref">
+<thead><tr><th>Migração</th><th>Erro típico</th><th>Conserto</th></tr></thead>
+<tbody>
+<tr><td>união → enum de texto</td><td>comparações com o texto solto continuam compilando</td><td>trocar por <code>Enum.Membro</code> em cada comparação</td></tr>
+<tr><td>enum numérico → texto</td><td><code>TS2345</code> em cada número solto</td><td>usar o membro; os erros são os bugs que sumiram</td></tr>
+<tr><td>enum → objeto <code>as const</code></td><td>esquecer <code>as const</code> e perder a união</td><td>acrescentar <code>as const</code> e conferir <code>keyof typeof</code></td></tr>
+<tr><td>união → tabela <code>Record</code></td><td><code>TS2741</code> por chave faltando</td><td>completar a tabela: é o compilador cobrando cobertura</td></tr>
+</tbody>
+</table>
+</div>
+
+<p>Há um erro de tipo específico que vale conhecer: quando você tem <code>type Tamanho = ...</code> e
+<code>enum Tamanho { ... }</code> no mesmo arquivo, o compilador não reclama se as declarações estiverem em
+escopos diferentes, mas o leitor se perde. Renomeie um dos dois. Outro: passar <code>Tamanho.Pequeno</code>
+para uma função que espera a união funciona se os valores coincidirem, mas o contrário não — e é aí que
+aparecem os <code>TS2345</code> durante a migração.</p>
+
+<div class="cenario">
+<p class="cen-titulo">O as const esquecido</p>
+<p>O time trocou um enum por objeto e esqueceu o <code>as const</code>. Os tipos das propriedades viraram
+<code>string</code>, o <code>keyof typeof</code> deixou de ser uma união fechada e o compilador passou a aceitar
+qualquer chave. Nada deu erro — só a proteção sumiu, silenciosamente. Três meses depois, um
+<code>TAMANHOS.pequno</code> com erro de digitação compilou e a tela ficou sem a letra.</p>
+</div>
+
+<h2>9. Escolhendo para a loja</h2>
+<p>Uma regra prática que funciona na maioria dos projetos: se o valor é um rótulo que circula entre funções e
+nunca precisa virar lista, use união de literais. Se a tela, o relatório ou o teste precisam percorrer os
+valores, use enum de texto ou objeto <code>as const</code>. Se o valor vem de fora com significado fixo, use
+enum numérico com valores explícitos — o caso raro em que ele é a resposta certa.</p>
+<p>Para a loja da Ana, a decisão ficou assim: <code>Tamanho</code> e <code>Situacao</code> viraram enum de
+texto, porque a tela monta as opções e o valor é gravado no pedido. <code>Corredor</code>, que só existe para
+ordenar a prateleira, virou união de literais. As categorias vindas do banco ficaram como objeto
+<code>as const</code> derivado do arquivo de configuração.</p>
+<p>O que importa não é a escolha individual, é a consistência. Um projeto em que metade das listas é enum e a
+outra metade é união, sem critério escrito, gasta mais tempo em revisão do que em código. Escreva o critério
+num arquivo de convenções e siga — o próximo a entrar no time agradece.</p>
+<p>E revise a decisão quando o uso mudar. Uma união que virou lista de tela precisa de objeto; um enum que só
+serve de parâmetro e nunca é iterado pode emagrecer para união. Tipo é código: acompanha o uso.</p>
+
+<div class="tryts" data-goal="nao:TS2345;;rodou:14">
+  <p class="try-task">O objeto <code>pedido</code> é inferido com <code>tamanho: string</code>, e a função
+  exige a união, o que gera <code>TS2345</code>. Marque o objeto com <code>as const</code> para o valor virar
+  literal e a conta compilar.</p>
+<pre class="ts">type Tamanho = 'pequeno' | 'medio' | 'grande';
+
+function precoDoCafe(tamanho: Tamanho): number {
+  return tamanho === 'pequeno' ? 5 : tamanho === 'medio' ? 7 : 9;
+}
+
+const pedido = { tamanho: 'medio', quantidade: 2 };
+
+console.log(precoDoCafe(pedido.tamanho) * pedido.quantidade);
+</pre>
+<pre class="out">
+diagnósticos
+  TS2345 · linha 9, coluna 25 · Argument of type 'string' is not assignable to parameter of type 'Tamanho'.
+js emitido
+  "use strict";
+  function precoDoCafe(tamanho) {
+      return tamanho === 'pequeno' ? 5 : tamanho === 'medio' ? 7 : 9;
+  }
+  const pedido = { tamanho: 'medio', quantidade: 2 };
+  console.log(precoDoCafe(pedido.tamanho) * pedido.quantidade);
+rodou
+  14
+</pre>
+<pre class="solucao">type Tamanho = 'pequeno' | 'medio' | 'grande';
+
+function precoDoCafe(tamanho: Tamanho): number {
+  return tamanho === 'pequeno' ? 5 : tamanho === 'medio' ? 7 : 9;
+}
+
+const pedido = { tamanho: 'medio', quantidade: 2 } as const;
+
+console.log(precoDoCafe(pedido.tamanho) * pedido.quantidade);
+</pre>
+</div>
+
+<h2>10. Ler o diagnóstico na migração</h2>
+<p>Durante uma migração, os diagnósticos viram lista de tarefas. <code>TS2345</code> aparece quando um valor
+antigo (texto solto, número) chega onde o tipo novo é pedido; <code>TS2322</code> aparece quando a atribuição
+não é compatível, inclusive no caso do <code>never</code> da checagem de exaustão; <code>TS2741</code> aparece
+quando uma tabela <code>Record</code> deixa de cobrir todas as chaves.</p>
+<p>A leitura eficiente é agrupar por arquivo e resolver de baixo para cima: primeiro os tipos e as constantes,
+depois as funções, por último as chamadas. Consertar a chamada antes do tipo faz o erro voltar no mesmo lugar.
+E vale rodar o compilador a cada grupo, porque uma correção costuma apagar vários erros de uma vez.</p>
+
+<pre class="term" data-cwd="~/loja">$ npx tsc --noEmit
+
+main.ts:9:25 - error TS2345: Argument of type 'string' is not assignable to
+parameter of type 'Tamanho'.
+
+9 console.log(precoDoCafe(pedido.tamanho) * pedido.quantidade);
+                          ~~~~~~~~~~~~~~
+Found 1 error in main.ts:9
+</pre>
+
+<p>Note que a mensagem fala de <code>string</code>, e não de <code>'medio'</code>. Isso acontece porque um
+objeto literal comum tem as propriedades alargadas para o tipo geral: <code>'medio'</code> vira
+<code>string</code> na hora de montar o objeto. O conserto é dizer ao compilador que aquele valor é literal —
+com <code>as const</code> no objeto ou com anotação explícita no campo. O erro parecia sobre a função, mas era
+sobre o objeto.</p>
+
+<div class="exercise">
+<p class="ex-titulo">Complete a lista fechada</p>
+<div class="ex-code"><input data-answer="type"> Tamanho = 'pequeno' | 'medio' | 'grande';
+
+const ETIQUETA: <input data-answer="Record"> <span>&lt;</span>Tamanho, string&gt; = {
+  pequeno: 'P',
+  medio: 'M',
+  grande: 'G'
+};
+
+const pedido = { tamanho: 'medio' } <input data-answer="as const">;
+
+console.log(ETIQUETA[pedido.tamanho]);</div>
+<p class="ex-dica">Dica: a lista de textos se declara com <code>type</code>; a tabela que exige uma entrada
+para cada chave usa <code>Record&lt;Tamanho, string&gt;</code>; e <code>as const</code> impede que o literal
+seja alargado para <code>string</code>.</p>
+</div>
+
+<div class="mc" data-answer="2"><p class="mc-q">1. Qual é o custo de uma união de literais no JavaScript
+emitido?</p>
+<label><input type="radio" name="q1"> um objeto com uma propriedade por valor</label>
+<label><input type="radio" name="q1"> nenhum: o tipo desaparece na compilação</label>
+<label><input type="radio" name="q1"> uma função de verificação para cada valor</label>
+</div>
+<div class="mc" data-answer="3"><p class="mc-q">2. A tela precisa montar um <code>&lt;select&gt;</code> com
+todos os tamanhos. Qual escolha entrega a lista em execução?</p>
+<label><input type="radio" name="q2"> união de literais, porque o tipo está disponível</label>
+<label><input type="radio" name="q2"> qualquer uma das três, sem diferença</label>
+<label><input type="radio" name="q2"> enum de texto ou objeto <code>as const</code></label>
+</div>
+<div class="mc" data-answer="1"><p class="mc-q">3. Por que <code>const pedido = { tamanho: 'medio' }</code> não
+serve para uma função que pede <code>Tamanho</code>?</p>
+<label><input type="radio" name="q3"> porque o valor é alargado para <code>string</code> ao montar o objeto</label>
+<label><input type="radio" name="q3"> porque objeto literal nunca aceita texto</label>
+<label><input type="radio" name="q3"> porque falta declarar o campo como <code>readonly</code></label>
+</div>
+
+<h2>Resumo</h2>
+<p>União de literais e enum fecham a mesma lista e protegem do mesmo jeito; o que muda é o que existe em
+execução. A união custa zero bytes, aceita a checagem de exaustão com <code>never</code> e é a mais leve para
+valores que só circulam entre funções, mas não oferece lista para iterar e renomear texto literal é menos
+seguro. O enum de texto gera um objeto, entrega a lista com <code>Object.values</code>, dá sugestão automática
+no erro (<code>TS2820</code>) e concentra o texto num lugar só — cobrando algumas linhas no arquivo final. O
+objeto com <code>as const</code> mais <code>keyof typeof</code> é o meio-termo: existe em execução, deriva o
+tipo e não tem a mágica do enum; sem <code>as const</code>, a proteção some em silêncio. Regra curta: valor que
+só circula, união; valor que a tela percorre, enum de texto ou objeto; valor vindo de fora com significado
+fixo, enum numérico com valores explícitos. E, na migração, os erros são a lista de tarefas: agrupe por
+arquivo, conserte de baixo para cima. Com isso você fecha o bloco de classes e enums do nível 1 — o próximo
+passo é o mundo dos generics, onde o tipo vira parâmetro.</p>
+
+<div class="pager"></div>
+</div>
+</main>
+</div>
+
+<script src="assets/site.js"></script>
+</body>
+</html>

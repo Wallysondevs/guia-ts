@@ -1,0 +1,423 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>TS2554: número de argumentos | Guia TypeScript</title>
+<meta name="description" content="TS2554 no TypeScript: o que significa Expected 2 arguments but got 1, argumento faltando e sobrando, opcionais, rest e o irmão TS2555 do at least.">
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="assets/style.css">
+<script>(function(){try{var t=localStorage.getItem("tema");if(t)document.documentElement.setAttribute("data-theme",t);}catch(e){}})();</script>
+</head>
+<body>
+<div class="layout">
+<nav class="sidebar" id="sidebar" aria-label="Tópicos"></nav>
+<main class="main">
+<div class="content">
+<div class="pager"></div>
+
+<h1>TS2554: número de <span class="hl">argumentos</span></h1>
+<p class="intro">A Ana criou a função <code>total(preco, qtd)</code> para calcular o valor de uma compra e, no
+relatório, chamou <code>total(4.5)</code> — faltou a quantidade. O terminal respondeu
+<code>TS2554 · Expected 2 arguments, but got 1</code>. É o diagnóstico mais direto de todos os que você viu
+até aqui: não discute tipo, não fala de nulidade, só conta. E é justamente por ser direto que ele confunde
+pouco e ensina muito — se o compilador sabe quantos argumentos a função pede, é porque a assinatura é o
+contrato, inclusive na quantidade. Esta aula é sobre faltar, sobrar, ser opcional e virar lista com
+<code>...</code>.</p>
+
+<div class="note">
+<strong>Você vai aprender</strong>
+<ul>
+  <li>O que a mensagem “expected N arguments, but got M” está contando.</li>
+  <li>As duas causas: argumento faltando e argumento sobrando.</li>
+  <li>Como ler “Expected 1-2 arguments” quando há parâmetro opcional ou valor padrão.</li>
+  <li>O papel do parâmetro de repouso e quando o código muda para TS2555.</li>
+  <li>Por que callback e método de array raramente dão esse erro.</li>
+  <li>Como resolver quando a assinatura da biblioteca mudou de versão.</li>
+</ul>
+</div>
+
+<h2>1. O que a mensagem está contando</h2>
+<p>A frase “expected 2 arguments, but got 1” quer dizer: a função declara dois parâmetros obrigatórios e você
+passou um argumento. O primeiro número é o que a assinatura pede; o segundo é o que chegou. Não há tipo
+envolvido, não há conversão possível e nenhuma anotação de valor resolve: o que falta é um pedaço da
+chamada.</p>
+<p>Repare que o compilador conta, não adivinha. Ele sabe que <code>total</code> recebe <code>preco: number,
+qtd: number</code> e que a chamada tem um valor só. A conclusão é imediata e o diagnóstico é exato. Isso faz
+do TS2554 o erro mais fácil de consertar da série — e, ao mesmo tempo, o mais fácil de ignorar quando o
+programa “funciona”: em JavaScript, <code>qtd</code> seria <code>undefined</code>, a multiplicação viraria
+<code>NaN</code> e o relatório imprimiria <code>NaN</code> ou <code>null</code>.</p>
+<p>Vale separar de dois vizinhos que a mensagem parece imitar. Se o problema fosse o tipo do argumento, o
+código seria TS2345 e a frase citaria dois tipos. Se a função tivesse várias assinaturas, o código seria
+TS2769 e a mensagem listaria tentativas. O 2554 é puro: contagem de argumentos contra a assinatura. Ler o
+número do erro é o que evita tentar converter um valor que, na verdade, só precisava ser acompanhado de
+outro.</p>
+
+<h2>2. Por que a assinatura é o contrato</h2>
+<p>Uma função é um contrato com três cláusulas: quais tipos entram, quantos valores entram e qual tipo sai. O
+TypeScript confere as três. A contagem parece a mais boba das cláusulas, mas é a que mais aparece em código
+de gente começando, porque em JavaScript passar de menos sempre “funcionou”. O parâmetro que faltou vira
+<code>undefined</code>, e <code>undefined</code> só dá problema quando alguém usa — às vezes três funções
+depois, longe da chamada errada.</p>
+<p>Na loja da Ana, a conta fechada de <code>preco * undefined</code> é <code>NaN</code>, e <code>NaN</code>
+contamina toda soma seguinte. O compilador pega isso na chamada, e é o único lugar onde o conserto é barato:
+uma linha, um valor.</p>
+<p>O mesmo raciocínio vale para argumento a mais. Passar três valores para uma função de dois parâmetros não é
+erro em JavaScript — o terceiro é ignorado em silêncio. Em TypeScript, é erro: a assinatura diz dois, e a
+chamada diz três. Quem ignora o aviso costuma descobrir o problema quando percebe que o terceiro valor nunca
+era usado e que a regra de negócio que ele representava nunca foi aplicada.</p>
+
+<h2>3. Faltando argumento</h2>
+<p>É o caso mais comum e o mais fácil de achar: a mensagem diz quantos faltaram e a coluna aponta a chamada. O
+conserto é passar o valor que falta — e pensar se ele está disponível naquele ponto do código. Quando não
+está, a pergunta muda de lugar: falta o dado na função chamadora? A função precisa mesmo dos dois valores?</p>
+<p>Às vezes o conserto certo é na assinatura, não na chamada. Se a quantidade é opcional de verdade — uma
+compra de uma unidade, por exemplo —, o parâmetro deve ser <code>qtd = 1</code> ou
+<code>qtd?: number</code>. Aí a chamada de um argumento passa a ser válida e a mensagem muda para “Expected
+1-2 arguments”. Decidir isso é decidir a regra de negócio: toda venda tem quantidade, ou a quantidade pode
+ser omitida com valor padrão?</p>
+<p>Há um terceiro caminho, que é dividir a função. Quando uma função tem cinco parâmetros obrigatórios, quase
+todo chamador erra a ordem ou esquece um. Receber um objeto — <code>total({ preco, qtd })</code> — troca cinco
+posições memorizáveis por cinco nomes visíveis, e o TS2554 desaparece porque não há mais contagem a errar. É
+a evolução natural das APIs que crescem.</p>
+
+<div class="tryts" data-goal="ok:;;rodou:9">
+  <p class="try-task">A chamada passa só o preço, e a função precisa dos dois valores. Complete a chamada com
+  a quantidade para o painel ficar sem diagnóstico e imprimir <code>9</code>.</p>
+<pre class="ts">function total(preco: number, qtd: number): number {
+  return preco * qtd;
+}
+
+console.log(total(4.5));
+</pre>
+<pre class="out">
+diagnósticos
+  TS2554 · linha 5, coluna 13 · Expected 2 arguments, but got 1.
+js emitido
+  "use strict";
+  function total(preco, qtd) {
+      return preco * qtd;
+  }
+  console.log(total(4.5));
+rodou
+  null
+</pre>
+<pre class="solucao">function total(preco: number, qtd: number): number {
+  return preco * qtd;
+}
+
+console.log(total(4.5, 2));
+</pre>
+</div>
+
+<pre class="term">$ npx tsc --noEmit
+
+main.ts:5:13 - error TS2554: Expected 2 arguments, but got 1.
+
+5 console.log(total(4.5));
+            ~~~~~~~~~~~
+
+Found 1 error in main.ts:5
+</pre>
+<p>A sublinha cobre a chamada inteira, inclusive o nome da função — diferente do TS2345, que marca só o
+argumento culpado. Isso é coerente: aqui o problema é a chamada como um todo, não um valor específico. Se a
+função tem dez chamadas e uma está errada, esse é o formato que mostra qual delas quebrar.</p>
+
+<dl class="anatomy">
+<dt>Expected 2 arguments</dt>
+<dd>Quantos argumentos a assinatura exige. Quando há parâmetro opcional ou valor padrão, vira uma faixa:
+<code>Expected 1-2 arguments</code>. Quando há repouso, aparece como “at least”, com outro código.</dd>
+<dt>but got 1</dt>
+<dd>Quantos você passou. Se o número for maior que o esperado, sobrou argumento; se for menor, faltou. A
+diferença entre os dois números é quantos valores ajustar.</dd>
+<dt>total</dt>
+<dd>O nome da função chamada. Em cadeia de métodos, é o que mostra qual elo da cadeia recebeu a contagem
+errada.</dd>
+<dt>main.ts:5:13</dt>
+<dd>Linha e coluna da chamada. Não é a declaração da função: a declaração está certa, quem chamou errado foi
+o código daquela linha.</dd>
+<dt>~~~~~~~~~~~ (tils)</dt>
+<dd>Cobrem a chamada inteira, nome incluído. É a assinatura visual do erro de contagem, e o que o diferencia
+do TS2345 no editor.</dd>
+<dt>TS2554</dt>
+<dd>O número do diagnóstico. Para o caso de repouso com mínimo obrigatório, o código muda para TS2555 —
+mesma família, outra contagem.</dd>
+</dl>
+
+<h2>4. Argumento a mais</h2>
+<p>Argumento sobrando costuma ser resto de refatoração. A função tinha três parâmetros, alguém removeu o
+terceiro e esqueceu de tirar o valor da chamada — ou, no sentido contrário, a chamada foi copiada de um
+exemplo com mais parâmetros. A mensagem é “Expected 2 arguments, but got 3”, e a coluna aponta a chamada
+inteira.</p>
+<p>Como JavaScript ignora o excedente, esse erro costuma passar anos escondido em código que veio do
+JavaScript puro. Quando o arquivo vira <code>.ts</code>, ele aparece de uma vez, e a tentação é calar. Não
+cale: o argumento a mais é a pista de uma intenção que se perdeu. Se aquele valor importa, a função precisa
+dele; se não importa, quem chamou está carregando coisa à toa.</p>
+<p>Há uma exceção legítima: funções de callback. O <code>forEach</code> chama sua função com três argumentos
+— item, índice, array —, e você pode declarar só o primeiro. Isso é permitido porque menos parâmetros é
+compatível com mais argumentos; o contrário é que dá erro. Essa assimetria explica por que callbacks são
+tolerantes e funções comuns não.</p>
+
+<div class="tryts" data-goal="erro:TS2554;;js:total(4.5, 2, 10)">
+  <p class="try-task">A chamada compila e imprime 9. Provoque o erro: acrescente um terceiro argumento,
+  <code>10</code>, na chamada de <code>total</code>, e confirme o TS2554 no painel. Em JavaScript esse valor
+  seria ignorado; aqui, a assinatura recusa.</p>
+<pre class="ts">function total(preco: number, qtd: number): number {
+  return preco * qtd;
+}
+
+console.log(total(4.5, 2));
+</pre>
+<pre class="out">
+diagnósticos
+  nenhum — compila sem erro
+js emitido
+  "use strict";
+  function total(preco, qtd) {
+      return preco * qtd;
+  }
+  console.log(total(4.5, 2));
+rodou
+  9
+</pre>
+<pre class="solucao">function total(preco: number, qtd: number): number {
+  return preco * qtd;
+}
+
+console.log(total(4.5, 2, 10));
+</pre>
+</div>
+
+<div class="cenario">
+<p class="cen-titulo">O cupom que ninguém aplicava</p>
+<p>A função <code>aplicarDesconto(total, cupom, cliente)</code> perdeu o terceiro parâmetro numa refatoração, e
+as chamadas continuaram passando o cliente. Os testes passaram, a tela funcionou e o desconto de fidelidade
+parou de ser aplicado. O TS2554 “expected 2 arguments, but got 3” apareceu no primeiro <code>tsc</code> depois
+da mudança — na hora certa, e não no fim do mês.</p>
+</div>
+
+<h2>5. Opcionais e valores padrão</h2>
+<p>Quando um parâmetro é opcional — <code>desconto?: number</code> — ou tem valor padrão —
+<code>desconto = 0</code> —, a contagem vira uma faixa. A mensagem passa a “Expected 1-2 arguments, but got
+3”, e isso informa duas coisas: o mínimo obrigatório é um e o máximo aceito é dois. Se você passou três,
+precisa remover um ou acrescentar o parâmetro que o receberia.</p>
+<p>O detalhe importante é que opcional vem sempre por último. <code>function f(a?: number, b: number)</code> não
+faz sentido — se você omite o primeiro, como passa o segundo? O TypeScript recusa essa declaração, e a regra é
+a mesma em qualquer linguagem com parâmetros posicionais. Quando você precisa de “qualquer combinação”,
+receber objeto é o caminho.</p>
+<p>Valor padrão e opcional parecem iguais na chamada e são diferentes no corpo. Com <code>desconto?: number</code>,
+dentro da função o tipo é <code>number | undefined</code> e você trata a ausência. Com
+<code>desconto = 0</code>, o tipo dentro do corpo é <code>number</code>, porque o padrão já resolveu a
+ausência. A contagem aceita é a mesma; o trabalho interno, não.</p>
+
+<div class="tryts" data-goal="nao:TS2554;;rodou:Café (-10%)">
+  <p class="try-task">A função aceita de um a dois argumentos, e a chamada passa três. Remova o valor que
+  ninguém recebe para o painel ficar sem TS2554 e continuar imprimindo <code>Café (-10%)</code>.</p>
+<pre class="ts">function etiqueta(nome: string, desconto?: number): string {
+  return desconto ? nome + ' (-' + desconto + '%)' : nome;
+}
+
+console.log(etiqueta('Café', 10, true));
+</pre>
+<pre class="out">
+diagnósticos
+  TS2554 · linha 5, coluna 34 · Expected 1-2 arguments, but got 3.
+js emitido
+  "use strict";
+  function etiqueta(nome, desconto) {
+      return desconto ? nome + ' (-' + desconto + '%)' : nome;
+  }
+  console.log(etiqueta('Café', 10, true));
+rodou
+  Café (-10%)
+</pre>
+<pre class="solucao">function etiqueta(nome: string, desconto?: number): string {
+  return desconto ? nome + ' (-' + desconto + '%)' : nome;
+}
+
+console.log(etiqueta('Café', 10));
+</pre>
+</div>
+
+<h2>6. Rest e o “at least”</h2>
+<p>O parâmetro de repouso — <code>...extras: string[]</code> — aceita qualquer quantidade a partir de zero.
+Por isso uma função só com repouso nunca dá TS2554: <code>function somar(...valores: number[])</code> pode ser
+chamada sem argumento nenhum e devolve zero. Quando existe um parâmetro obrigatório antes do repouso, a
+contagem mínima muda: <code>function etiqueta(nome: string, ...extras: string[])</code> exige pelo menos um
+argumento.</p>
+<p>Nesse caso o diagnóstico muda de código: sai <strong>TS2555</strong>, “Expected at least 1 arguments, but
+got 0”. É o mesmo assunto com outra contagem — mínimo em vez de total. Saber que o número muda evita procurar
+no lugar errado; o conserto é idêntico: passar o argumento obrigatório.</p>
+<p>Vale lembrar de uma pegadinha do repouso: ele precisa ser o último parâmetro, e o tipo anotado é sempre de
+array. Escrever <code>...extras: string</code> dá erro na declaração; escrever <code>string[]</code> é o
+certo. E dentro do corpo, <code>extras</code> é uma lista normal, com <code>length</code>,
+<code>map</code> e <code>join</code>.</p>
+
+<div class="cenario">
+<p class="cen-titulo">O relatório com lista de extras</p>
+<p>O relatório de fechamento aceitava um nome de arquivo e uma lista variável de filtros. Alguém chamou
+<code>gerar()</code> sem o nome, e o erro saiu como TS2555 — “expected at least 1 arguments” —, não como 2554.
+A Ana estranhou o número novo até entender que o repouso muda a contagem mínima. O conserto foi passar o nome
+do arquivo, e o resto continuou variável.</p>
+</div>
+
+<h2>7. Callback e a contagem que não reclama</h2>
+<p>Callback é o lugar onde a contagem é tolerante, e entender por quê evita confusão. O
+<code>forEach</code> passa três argumentos para a sua função: o item, o índice e o array. Se você declara
+<code>(item) =&gt; …</code>, recebe só o primeiro e o TypeScript aceita — porque uma função com menos
+parâmetros é compatível com uma que recebe mais. O contrário não vale: declarar quatro parâmetros onde o
+método passa três não compila, e o diagnóstico sai como TS2345, com a nota “target signature provides too few
+arguments. Expected 4 or more, but got 3”.</p>
+<p>Essa assimetria tem nome técnico (compatibilidade de aridade) e uma consequência prática: você nunca é
+obrigado a declarar todos os parâmetros de um callback, mas não pode inventar novos. É por isso que
+<code>map((p) =&gt; p * 2)</code> funciona e <code>map((p, i, arr, extra) =&gt; …)</code> reclama.</p>
+<p>Existe um caso clássico de confusão por causa disso: <code>['1','2'].map(parseInt)</code> compila mas dá
+resultado errado, porque <code>parseInt</code> aceita dois parâmetros e o <code>map</code> passa o índice como
+segundo — a raiz vira 0 e 1. O TS2554 não aparece aqui, e é uma boa lembrança de que a conferência de
+contagem não substitui a leitura da documentação.</p>
+
+<h2>8. TS2554 e os vizinhos</h2>
+<p>Quatro códigos convivem nas chamadas de função. O <strong>TS2554</strong> é contagem fora da faixa: faltou
+ou sobrou argumento. O <strong>TS2555</strong> é o mínimo do repouso, “expected at least N”. O
+<strong>TS2345</strong> é tipo do argumento errado, com a contagem certa. O <strong>TS2769</strong> é lista de
+sobrecargas todas recusadas, que pode ser por tipo, por contagem ou pelos dois.</p>
+<p>A pergunta que separa é simples: a mensagem cita tipos? Se cita dois tipos e um “not assignable”, é 2345. Se
+cita “expected N arguments” e dois números, é 2554 ou 2555. Se lista “Overload 1 of 3”, é 2769. Em caso de
+dúvida, olhe o código no painel antes de mexer no código.</p>
+
+<div class="table-wrap">
+<table class="ref">
+<thead><tr><th>Código</th><th>Pista na mensagem</th><th>Primeiro conserto</th></tr></thead>
+<tbody>
+<tr><td><code>TS2554</code></td><td>“expected 2 arguments, but got 1”</td><td>acertar a quantidade na chamada</td></tr>
+<tr><td><code>TS2555</code></td><td>“expected at least 1 arguments”</td><td>passar o obrigatório antes do repouso</td></tr>
+<tr><td><code>TS2345</code></td><td>“argument of type … is not assignable”</td><td>converter o valor do argumento</td></tr>
+<tr><td><code>TS2769</code></td><td>“no overload matches this call”</td><td>escolher a sobrecarga e ajustar os tipos</td></tr>
+<tr><td><code>TS7006</code></td><td>“parameter implicitly has an 'any' type”</td><td>anotar o parâmetro na declaração</td></tr>
+</tbody>
+</table>
+</div>
+
+<div class="table-wrap">
+<table class="ref">
+<thead><tr><th>Assinatura</th><th>Chamada válida</th><th>Mensagem quando erra</th></tr></thead>
+<tbody>
+<tr><td><code>(a: number, b: number)</code></td><td>exatamente 2</td><td>Expected 2 arguments</td></tr>
+<tr><td><code>(a: number, b?: number)</code></td><td>1 ou 2</td><td>Expected 1-2 arguments</td></tr>
+<tr><td><code>(a: number, b = 0)</code></td><td>1 ou 2</td><td>Expected 1-2 arguments</td></tr>
+<tr><td><code>(a: string, ...resto: string[])</code></td><td>1 ou mais</td><td>TS2555: expected at least 1</td></tr>
+<tr><td><code>(...valores: number[])</code></td><td>qualquer quantidade</td><td>nenhuma: sempre válida</td></tr>
+<tr><td><code>({ a, b }: Opcoes)</code></td><td>1 objeto</td><td>Expected 1 arguments</td></tr>
+</tbody>
+</table>
+</div>
+
+<h2>9. Quando a assinatura da biblioteca mudou</h2>
+<p>Uma das causas mais desconcertantes de TS2554 é a atualização de dependência. A biblioteca mudou a função
+para receber um objeto de opções, e o seu código antigo continua passando três argumentos posicionais. O erro
+aparece em massa, em vários arquivos, e parece que “o TypeScript ficou mais rígido”. Não ficou: a assinatura
+mudou, e o compilador está mostrando onde.</p>
+<p>O conserto é ler a nova assinatura — passar o mouse na função, ou abrir o <code>.d.ts</code> — e ajustar as
+chamadas. Em geral a mudança é de posicional para objeto, o que resolve o problema de ordem de uma vez: em
+vez de <code>criar(nome, preco, estoque)</code>, passa-se <code>criar({ nome, preco, estoque })</code>. O
+TS2554 desaparece e o código fica mais legível.</p>
+<p>Existe também o caso do <code>bind</code>. <code>fn.bind(null, 1)</code> fixa o primeiro argumento, e o
+tipo da função resultante perde esse parâmetro. Se você depois chama a função ligada passando o mesmo valor de
+novo, a contagem estoura com TS2554. É um erro de leitura da assinatura, não de lógica — e a mensagem, com o
+número certo, indica o caminho.</p>
+
+<div class="cenario">
+<p class="cen-titulo">A biblioteca que virou objeto de opções</p>
+<p>Depois de um <code>npm update</code>, o gerador de etiquetas da Ana passou a exigir
+<code>gerar({ produto, largura })</code> em vez de <code>gerar(produto, largura)</code>. O TS2554 apareceu em
+onze arquivos de uma vez. Em vez de consertar um por um, ela trocou a função interna por um adaptador que
+recebe posicional e chama objeto — e o resto do código nem soube da mudança.</p>
+</div>
+
+<h2>10. Um roteiro de trinta segundos</h2>
+<p>Pergunta um: quantos números a mensagem cita? O primeiro é o esperado, o segundo é o que você passou. A
+diferença diz se faltou ou sobrou, e quantos valores ajustar. Pergunta dois: a função está correta e a chamada
+errada, ou a assinatura é que deveria ser mais permissiva? Pergunta três: existe parâmetro opcional ou valor
+padrão que resolveria sem inventar dado?</p>
+<p>Se a função tem muitos parâmetros e o erro se repete entre chamadores, considere receber um objeto. Não é
+preciosismo: cinco posições memorizáveis é o tipo de contrato que ninguém lembra de cabeça, e o TS2554 só
+existe porque a posição importa. Com objeto, cada valor tem nome e a ordem deixa de ser problema.</p>
+
+<pre class="term">$ npx tsc --noEmit && node main.js
+9
+Café (-10%)
+Café / pão / bolo
+
+$ echo $?
+0
+</pre>
+<p>Três chamadas com contagens diferentes — duas, duas e três, esta última por causa do repouso — e nenhum
+diagnóstico. O compilador aprovou cada uma contra a assinatura certa. É o tipo de silêncio que você quer ver
+antes de subir o relatório do dia.</p>
+
+<div class="exercise">
+<p class="ex-titulo">Acerte as chamadas</p>
+<div class="ex-code">function total(preco: number, qtd: number): number {
+  return preco * qtd;
+}
+
+console.log(total(4.5, <input data-answer="2">));
+
+function etiqueta(nome: string, desconto?: number): string {
+  return desconto ? nome + ' (-' + desconto + '%)' : nome;
+}
+
+console.log(etiqueta('Café'<input data-answer=", 10">));
+
+function titulo(nome: string, ...extras: string[]): string {
+  return [nome, ...extras].join(' / ');
+}
+
+console.log(titulo(<input data-answer="'Café'">, 'pão', 'bolo'));</div>
+<p class="ex-dica">Dica: <code>total</code> exige dois argumentos, então o segundo precisa existir. Em
+<code>etiqueta</code>, o desconto é opcional — a chamada de um argumento é válida, e a de dois também. No
+repouso, o primeiro parâmetro é obrigatório: sem ele, o erro passa a ser TS2555, que também é contagem.</p>
+</div>
+
+<div class="mc" data-answer="1"><p class="mc-q">1. O que “Expected 2 arguments, but got 1” informa?</p>
+<label><input type="radio" name="q1"> que a função espera dois e recebeu um argumento</label>
+<label><input type="radio" name="q1"> que o primeiro argumento tem o tipo errado</label>
+<label><input type="radio" name="q1"> que a função não existe na biblioteca</label>
+</div>
+<div class="mc" data-answer="3"><p class="mc-q">2. Por que uma chamada com argumento a mais dá erro em
+TypeScript e não em JavaScript?</p>
+<label><input type="radio" name="q2"> porque o JavaScript não aceita mais de dois parâmetros</label>
+<label><input type="radio" name="q2"> porque o excesso vira <code>undefined</code></label>
+<label><input type="radio" name="q2"> porque a assinatura define o máximo e o excedente seria ignorado em silêncio</label>
+</div>
+<div class="mc" data-answer="2"><p class="mc-q">3. O que muda quando a função tem
+<code>...extras: string[]</code> depois de um parâmetro obrigatório?</p>
+<label><input type="radio" name="q3"> nada: o código continua TS2554</label>
+<label><input type="radio" name="q3"> a mensagem vira TS2555, com “expected at least”</label>
+<label><input type="radio" name="q3"> o erro passa a ser TS2345</label>
+</div>
+
+<h2>Resumo</h2>
+<p>TS2554 é contagem de argumentos fora da assinatura: “expected N arguments, but got M”. Faltando argumento,
+sobrando argumento ou os dois ao mesmo tempo, a leitura é a mesma — compare os dois números, veja quantos
+valores ajustar, e a coluna mostra a chamada inteira, não um argumento específico. Parâmetro opcional e valor
+padrão transformam a contagem numa faixa (“expected 1-2 arguments”); repouso transforma em mínimo e muda o
+código para TS2555 (“expected at least 1”). Callback é tolerante porque menos parâmetros é compatível com mais
+argumentos — o contrário dá erro —, e isso explica por que métodos de array quase nunca reclamam. Os consertos
+honestos são passar o valor que falta, remover o que sobrou, declarar o parâmetro como opcional com padrão
+sensato, ou trocar a lista de parâmetros por um objeto de opções quando a função cresce. E quando a assinatura
+muda de versão da biblioteca, o erro aparece em massa: é a hora de ler a nova assinatura e ajustar de uma vez.
+Com isso você fechou a série dos oito erros do compilador deste nível — cada um deles diz a mesma coisa de um
+jeito diferente: o tipo é um contrato, e a mensagem está certa. O passo seguinte é levar essa leitura para o
+código de verdade: quando um desses oito aparecer no seu terminal, comece pelo número, traduza a frase e
+escolha entre converter, alargar ou corrigir o valor. Você não precisa decorar mensagem nenhuma — precisa
+saber onde olhar.</p>
+
+<div class="pager"></div>
+</div>
+</main>
+</div>
+
+<script src="assets/site.js"></script>
+</body>
+</html>

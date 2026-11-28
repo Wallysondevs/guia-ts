@@ -1,0 +1,455 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Arquivos .d.ts | Guia TypeScript</title>
+<meta name="description" content="Arquivos .d.ts no TypeScript: o que é uma declaração sem implementação, declare, declaration no build, @types, declare module e declare global, e os erros TS7016 e TS1183.">
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="assets/style.css">
+<script>(function(){try{var t=localStorage.getItem("tema");if(t)document.documentElement.setAttribute("data-theme",t);}catch(e){}})();</script>
+</head>
+<body>
+<div class="layout">
+<nav class="sidebar" id="sidebar" aria-label="Tópicos"></nav>
+<main class="main">
+<div class="content">
+<div class="pager"></div>
+
+<h1>Arquivos <span class="hl">.d.ts</span></h1>
+<p class="intro">A loja da Ana usa uma biblioteca de impressão de cupom que não tem tipo nenhum, e o editor
+pinta a linha inteira de vermelho. A solução não é reescrever a biblioteca: é escrever um arquivo que
+descreve o que ela faz — sem implementar nada. Esse é o arquivo <code>.d.ts</code>, o irmão do
+<code>.ts</code> que só existe para o compilador. Nesta aula você vê o que ele é, como o <code>tsc</code>
+gera um para você, como declarar o que não tem tipo e por que uma declaração pode mentir sem ninguém
+perceber.</p>
+
+<div class="note">
+<strong>Você vai aprender</strong>
+<ul>
+  <li>O que é uma declaração de tipo sem implementação e por que ela não gera JavaScript.</li>
+  <li>As formas de <code>declare</code>: <code>const</code>, <code>function</code>, <code>class</code>,
+  <code>namespace</code>, <code>module</code> e <code>global</code>.</li>
+  <li>Como pedir ao <code>tsc</code> que gere os <code>.d.ts</code> do seu projeto.</li>
+  <li>Onde o compilador procura declarações: <code>@types</code>, <code>typeRoots</code> e o campo
+  <code>types</code>.</li>
+  <li>O que fazer com a biblioteca que não publica tipos.</li>
+  <li>Como ler <code>TS7016</code>, <code>TS2669</code> e <code>TS1183</code>.</li>
+</ul>
+</div>
+
+<h2>1. O arquivo que descreve sem executar</h2>
+<p>Um arquivo <code>.d.ts</code> é um arquivo de declaração: ele contém só formato, nunca implementação. O
+compilador lê, aprende que existe um objeto com certos campos e funções, e usa isso para conferir o seu
+código. O arquivo não é compilado para JavaScript, não é carregado em tempo de execução e não aparece no
+<code>dist</code>. Ele é informação pura, do mesmo jeito que uma anotação de tipo dentro de um
+<code>.ts</code>, só que num arquivo separado.</p>
+<p>A palavra que aparece em quase toda linha de um <code>.d.ts</code> é <code>declare</code>. Ela quer dizer
+“isto existe em algum lugar, confie em mim, não procure a implementação aqui”. Sem ela, o compilador
+cobraria um corpo; com ela, ele aceita a promessa. É a diferença entre dizer “a função é assim” e dizer “a
+função é assim e aqui está o código dela”.</p>
+<p>Na prática, você encontra <code>.d.ts</code> em três situações. Dentro de um pacote do npm, descrevendo a
+API que o pacote oferece. Em um projeto, quando o time precisa descrever um código global ou um arquivo que
+não é JavaScript — imagem, CSS, JSON. E ao lado do seu próprio código, quando você liga
+<code>declaration</code> no <code>tsconfig.json</code> para publicar a biblioteca com tipos.</p>
+<p>O nome do arquivo não é decorativo: o compilador trata <code>precos.d.ts</code> como o par de
+<code>precos.ts</code> e usa um para conferir o outro. Se o <code>.ts</code> existir, o <code>.d.ts</code>
+dele é recusado — não se declara duas vezes a mesma coisa no mesmo projeto. É por isso que os
+<code>.d.ts</code> de pacote ficam dentro de <code>node_modules</code>, longe da fonte.</p>
+
+<h2>2. As formas de declare</h2>
+<p>Cada tipo de coisa que existe em JavaScript tem a sua forma de ser declarada. Variável vira
+<code>declare const</code> ou <code>declare let</code>; função vira <code>declare function</code>, com a
+assinatura e sem corpo; classe vira <code>declare class</code>, com os campos e as assinaturas de método.
+Namespace vira <code>declare namespace</code>, e módulo inteiro vira <code>declare module</code>, que é o
+assunto da seção 5.</p>
+<p>A forma que mais assusta é <code>declare global</code>. Ela não declara nada por si: abre um bloco para
+acrescentar coisas ao escopo global, e só funciona dentro de um arquivo que seja módulo. Num script, o
+compilador recusa com <code>TS2669</code>, “Augmentations for the global scope can only be directly nested
+in external modules”. A razão é lógica: num script, tudo já é global, e o bloco seria redundante.</p>
+<p>Uma regra prática que evita 90% dos erros: dentro de um <code>.d.ts</code>, nada tem corpo. Se você
+escreveu uma chave com código dentro, o compilador reclama com <code>TS1183</code>, “An implementation cannot
+be declared in ambient contexts”. Contexto ambiente é o nome que ele dá para o lugar onde só cabem
+declarações.</p>
+<p>E o inverso também vale: <code>declare</code> não cria nada. Ele não instala a função, não cria a
+variável, não define a classe. Se ninguém implementar aquilo em tempo de execução, o código compila
+perfeitamente e quebra na primeira chamada — e é justamente esse o buraco que separa declaração de
+implementação.</p>
+
+<dl class="anatomy">
+<dt>declare const LOJA_VERSAO: string;</dt>
+<dd>Promete uma variável global chamada <code>LOJA_VERSAO</code>. Não gera JavaScript e não impede ninguém
+de esquecer de criá-la.</dd>
+<dt>declare function cupom(texto: string): void;</dt>
+<dd>Promete uma função. A assinatura completa, sem corpo; quem chama com o argumento errado é avisado na
+hora.</dd>
+<dt>declare class Produto { nome: string }</dt>
+<dd>Promete um construtor. Diferente de <code>interface</code>, permite <code>new</code> — o compilador
+acredita que existe uma classe de verdade naquele nome.</dd>
+<dt>declare namespace Impressora { … }</dt>
+<dd>Promete um objeto com membros, típico de biblioteca global. Sempre sem corpo; o conteúdo são assinaturas
+e tipos.</dd>
+<dt>declare module 'impressora' { … }</dt>
+<dd>Descreve o que um módulo exporta, para pacote que não publica tipos. Dentro do bloco, vale
+<code>export</code> normal.</dd>
+<dt>declare global { interface Window { … } }</dt>
+<dd>Abre o escopo global para aumento de tipo. Só funciona em arquivo que já é módulo; num script dá
+<code>TS2669</code>.</dd>
+</dl>
+
+<div class="tryts" data-goal="ok:;;rodou:R$ 4.50">
+  <p class="try-task">Aqui a declaração veio com corpo — o erro clássico de quem cola um trecho de
+  <code>.d.ts</code> dentro de um <code>.ts</code>. O compilador recusa e o JavaScript emitido fica sem a
+  função. Tire a palavra <code>declare</code> e deixe a implementação de verdade.</p>
+<pre class="ts">declare function formatarPreco(valor: number): string {
+  return 'R$ ' + valor.toFixed(2);
+}
+
+console.log(formatarPreco(4.5));
+</pre>
+<pre class="out">
+diagnósticos
+  TS1183 · linha 1, coluna 55 · An implementation cannot be declared in ambient contexts.
+js emitido
+  "use strict";
+  console.log(formatarPreco(4.5));
+rodou
+  ⨯ formatarPreco is not defined
+</pre>
+<pre class="solucao">function formatarPreco(valor: number): string {
+  return 'R$ ' + valor.toFixed(2);
+}
+
+console.log(formatarPreco(4.5));
+</pre>
+</div>
+
+<h2>3. O tsc gera os .d.ts para você</h2>
+<p>Quando o projeto é uma biblioteca, o <code>.d.ts</code> não é escrito à mão: ele é gerado. Basta ligar
+<code>"declaration": true</code> no <code>tsconfig.json</code>, ou passar <code>--declaration</code> na linha
+de comando, e o <code>tsc</code> emite um <code>.d.ts</code> ao lado de cada <code>.js</code>. Se você só
+quer os tipos e não o JavaScript — caso de pacote que já é compilado por outra ferramenta —, use
+<code>"emitDeclarationOnly": true</code>.</p>
+<p>O resultado é previsível e vale olhar uma vez na vida. Funções exportadas viram
+<code>export declare function</code>; interfaces e types são copiados; comentários de documentação
+(<code>/** ... */</code>) são preservados; corpos somem. Um import que só traz tipo aparece como
+<code>import type</code>, mesmo que você tenha escrito sem a palavra — a ferramenta é mais explícita que a
+fonte.</p>
+<p>Quem escreve declaração à mão em vez de gerar paga um preço alto: as duas versões divergem. Você
+acrescenta um parâmetro na função e esquece o <code>.d.ts</code>; o compilador continua conferindo o seu
+código contra o arquivo velho, e quem usa a biblioteca vê uma assinatura que não existe mais. A regra do
+time da Ana é curta: <code>.d.ts</code> do próprio código é gerado, nunca digitado.</p>
+<p>Existe um caso em que vale gerar e <em>não</em> publicar o JavaScript, para biblioteca escrita em
+TypeScript e distribuída como tipos puros, e um caso em que vale gerar com mapa
+(<code>"declarationMap": true</code>), para o “ir para a definição” cair na fonte e não no arquivo de
+declaração. Nenhum dos dois é obrigatório; os dois são baratos e úteis.</p>
+
+<pre class="term">$ npx tsc --declaration --outDir dist
+$ cat dist/tipos.d.ts
+export interface Produto {
+    nome: string;
+    preco: number;
+}
+export type Formato = "simples" | "comdesconto";
+$ cat dist/precos.d.ts
+import type { Produto } from "./tipos";
+export declare function etiqueta(p: Produto): string;
+$ cat dist/tipos.js
+export {};
+</pre>
+
+<h2>4. Onde o compilador procura declarações</h2>
+<p>Para um pacote do npm, a busca é em três lugares, nesta ordem. Primeiro, o campo <code>"types"</code> (ou
+<code>"typings"</code>) do <code>package.json</code> do pacote, que aponta o arquivo de declaração principal.
+Segundo, um <code>index.d.ts</code> na raiz do pacote. Terceiro, um pacote separado em
+<code>node_modules/@types/nome</code> — é assim que funcionam as bibliotecas que têm tipo publicado por
+voluntários, no repositório DefinitelyTyped.</p>
+<p>No projeto, quem manda é <code>include</code> e <code>files</code>: todo <code>.d.ts</code> dentro das
+pastas incluídas entra na compilação. <code>typeRoots</code> diz onde procurar os pacotes de tipo, e
+<code>types</code> limita quais entram automaticamente — é a opção que resolve o problema clássico de o build
+conhecer <code>describe</code> e <code>it</code> do Jest, porque o <code>@types/jest</code> foi carregado
+globalmente sem ninguém pedir.</p>
+<p>As declarações da biblioteca padrão também são <code>.d.ts</code>: <code>lib.es2022.d.ts</code>,
+<code>lib.dom.d.ts</code> e companhia vêm com o TypeScript e são escolhidas pelo campo <code>lib</code>. Se
+<code>document</code> não existe no seu projeto, é porque a <code>lib</code> não inclui <code>dom</code> — não
+porque falta instalar nada.</p>
+<p>Existe ainda a referência explícita, <code>/// &lt;reference path="./tipos.d.ts" /&gt;</code>, que
+carrega um arquivo à mão. Ela sobrevive de projetos antigos e hoje é sinal de configuração mal feita: se o
+arquivo precisa da diretiva para ser visto, o <code>include</code> está errado.</p>
+
+<div class="table-wrap">
+<table class="ref">
+<thead><tr><th>Onde</th><th>O que é</th><th>Quando aparece</th></tr></thead>
+<tbody>
+<tr><td><code>"types"</code> no <code>package.json</code></td><td>arquivo de declaração do pacote</td><td>primeira coisa que o compilador olha</td></tr>
+<tr><td><code>node_modules/@types/x</code></td><td>tipos publicados à parte</td><td>pacote escrito em JS, tipos na comunidade</td></tr>
+<tr><td><code>include</code> / <code>files</code></td><td>arquivos do projeto</td><td>todo <code>.d.ts</code> seu entra por aqui</td></tr>
+<tr><td><code>typeRoots</code> / <code>types</code></td><td>pastas e pacotes de tipo</td><td>quando você quer controlar o que entra</td></tr>
+<tr><td><code>lib</code></td><td>declarações da linguagem e do DOM</td><td>sempre; muda com o <code>target</code></td></tr>
+</tbody>
+</table>
+</div>
+
+<div class="cenario">
+<p class="cen-titulo">O @types que ninguém instalou</p>
+<p>O projeto da Ana importava <code>lodash</code> e o editor sublinhava a linha com <code>TS7016</code>. A
+primeira tentativa foi um <code>// @ts-ignore</code> em cada arquivo que importava. A segunda foi editar o
+<code>.d.ts</code> dentro de <code>node_modules</code> — que sumiu no próximo <code>npm install</code>. O
+conserto de verdade foi <code>npm i -D @types/lodash</code>: um comando, tipos completos, e nenhum
+<code>any</code> escondido no meio do código.</p>
+</div>
+
+<h2>5. declare module: o pacote sem tipos</h2>
+<p>A biblioteca de impressão da Ana é JavaScript puro, sem <code>.d.ts</code> e sem <code>@types</code>. Ao
+importar, o compilador acusa <code>TS7016</code>, “Could not find a declaration file for module
+'impressora'”, e sugere as duas saídas: instalar um pacote de tipos ou escrever uma declaração. Quando não
+existe pacote de tipos, a segunda opção é a única.</p>
+<p>A forma mais simples é uma linha: <code>declare module 'impressora';</code>. Isso diz “existe esse
+módulo, o conteúdo é <code>any</code>” e cala o erro — sem nenhuma proteção. A forma útil descreve o que o
+módulo exporta: <code>declare module 'impressora' { export function cupom(texto: string): void; }</code>. A
+partir daí, chamar <code>cupom(42)</code> é erro de compilação, e o seu código ganha a mesma segurança de
+uma biblioteca tipada.</p>
+<p>O mesmo mecanismo resolve arquivos que não são JavaScript. Um <code>declare module '*.css'</code> com
+<code>const conteudo: string; export default conteudo;</code> faz o import de CSS compilar em projeto que usa
+bundler. O mesmo vale para <code>*.svg</code>, <code>*.png</code> e qualquer coisa que o bundler saiba
+transformar em módulo.</p>
+<p>O arquivo onde essas declarações moram costuma se chamar <code>shims.d.ts</code> ou
+<code>ambient.d.ts</code> e fica numa pasta incluída pelo <code>tsconfig.json</code>. É um arquivo global, sem
+<code>import</code> nem <code>export</code>, porque dentro dele cada <code>declare module</code> já é um
+escopo próprio. Se você puser um <code>export</code> no topo, todos os <code>declare module</code> de dentro
+deixam de valer como ambiente — e o erro volta, agora mais confuso.</p>
+
+<pre class="term">$ npx tsc --noEmit
+src/caixa.ts:3:20 - error TS7016: Could not find a declaration file for module 'impressora'. '/home/ana/loja/node_modules/impressora/index.js' implicitly has an 'any' type.
+  Try `npm i --save-dev @types/impressora` if it exists or add a new declaration (.d.ts) file containing `declare module 'impressora';`
+
+Found 1 error.
+</pre>
+
+<h2>6. Aumentar o global com declare global</h2>
+<p>Às vezes o tipo já existe e você só quer acrescentar um campo. Um exemplo da loja: o script de análise
+grava a versão da loja em <code>window.lojaVersao</code>, e o TypeScript não conhece esse campo. O aumento é
+uma interface com o mesmo nome, declarada no escopo global:</p>
+<p>Em arquivo de script, essa interface se funde com a <code>Window</code> da biblioteca padrão e o campo
+passa a existir para todo o projeto. Em arquivo de módulo, a interface seria local, e por isso existe o
+bloco <code>declare global { ... }</code> para dizer “isto vai para o escopo global”. O detalhe que quebra
+é que <code>declare global</code> só é aceito em módulo: num script, o compilador responde
+<code>TS2669</code>.</p>
+<p>E o mais importante: aumentar tipo não cria nada. Depois de declarar <code>window.lojaVersao</code>, o
+compilador aceita a leitura, mas quem precisa escrever o valor é o código de verdade — e se ninguém
+escrever, a leitura devolve <code>undefined</code>, com o tipo prometendo <code>string</code>. É a mesma
+mentira da seção 7, num lugar onde ela é ainda mais fácil de acreditar.</p>
+<p>O uso mais comum em projeto real é com biblioteca de servidor: acrescentar <code>cliente</code> ao
+<code>Request</code> do Express, ou <code>usuario</code> ao objeto de sessão. O padrão é o mesmo — declarar
+a interface no escopo certo e deixar a fusão fazer o trabalho. Guarde o número do erro:
+<code>TS2669</code> significa “você tentou aumentar o global num arquivo que não é módulo”.</p>
+
+<div class="tryts" data-goal="ok:;;rodou:sem window">
+  <p class="try-task">O aumento de tipo está dentro de <code>declare global</code>, num arquivo que não é
+  módulo, e o compilador recusa. Como este arquivo já é global por natureza, basta declarar a interface
+  direto. Tire o bloco e mantenha a interface — a saída mostra que o tipo existe para o compilador e o
+  <code>window</code> continua não existindo na execução.</p>
+<pre class="ts">declare global {
+  interface Window {
+    lojaVersao: string;
+  }
+}
+
+console.log(typeof window === 'undefined' ? 'sem window' : window.lojaVersao);
+</pre>
+<pre class="out">
+diagnósticos
+  TS2669 · linha 1, coluna 9 · Augmentations for the global scope can only be directly nested in external modules or ambient module declarations.
+  TS2339 · linha 7, coluna 67 · Property 'lojaVersao' does not exist on type 'Window &amp; typeof globalThis'.
+js emitido
+  "use strict";
+  console.log(typeof window === 'undefined' ? 'sem window' : window.lojaVersao);
+rodou
+  sem window
+</pre>
+<pre class="solucao">interface Window {
+  lojaVersao: string;
+}
+
+console.log(typeof window === 'undefined' ? 'sem window' : window.lojaVersao);
+</pre>
+</div>
+
+<h2>7. O .d.ts pode mentir</h2>
+<p>Uma declaração é uma promessa, e o compilador não tem como verificá-la. Ele confia. Se o
+<code>.d.ts</code> diz que existe uma função <code>formatarPreco</code>, o compilador confere todas as
+chamadas contra ela e não pergunta se a função está lá. Quando não está, o programa compila sem um único
+diagnóstico e quebra na primeira execução, com <code>formatarPreco is not defined</code>.</p>
+<p>Esse é o preço de separar tipo de implementação, e ele aparece de três formas. A primeira é a declaração
+de algo que nunca foi implementado, como no caso acima. A segunda é a declaração desatualizada: a função
+ganhou um parâmetro e o <code>.d.ts</code> continuou com a assinatura antiga, então quem chama passa o
+número errado de argumentos e o compilador acha tudo certo. A terceira é a declaração otimista, escrita à
+mão para uma biblioteca sem tipos, prometendo um método que a biblioteca não tem.</p>
+<p>Contra a primeira e a segunda, a defesa é não escrever à mão o que dá para gerar, e rodar o build de
+tipos junto com o build normal. Contra a terceira, é escrever pouco: declare só as funções que o projeto usa
+de fato, e teste esses usos. Cada linha a mais num <code>declare module</code> improvisado é uma promessa que
+ninguém vai verificar.</p>
+<p>Há ainda o <code>skipLibCheck</code>, que pula a conferência <em>dentro</em> dos <code>.d.ts</code> de
+terceiros. Ele deixa o build mais rápido e esconde erros que não são seus — normalmente é a escolha certa.
+Só não confunda: ele não desliga a conferência do seu código contra as declarações; ele só não confere se as
+declarações são internamente consistentes.</p>
+
+<div class="tryts" data-goal="rodou:loja v1.2.0">
+  <p class="try-task">A caixa declara uma constante global e usa — e o painel compila sem nenhum
+  diagnóstico. Só que declaração não cria valor: a execução falha. Troque a declaração por uma constante de
+  verdade com a versão <code>1.2.0</code>.</p>
+<pre class="ts">declare const LOJA_VERSAO: string;
+
+console.log(`loja v${LOJA_VERSAO}`);
+</pre>
+<pre class="out">
+diagnósticos
+  nenhum — compila sem erro
+js emitido
+  "use strict";
+  console.log(`loja v${LOJA_VERSAO}`);
+rodou
+  ⨯ LOJA_VERSAO is not defined
+</pre>
+<pre class="solucao">const LOJA_VERSAO: string = '1.2.0';
+
+console.log(`loja v${LOJA_VERSAO}`);
+</pre>
+</div>
+
+<div class="cenario">
+<p class="cen-titulo">A declaração que ficou para trás</p>
+<p>O time escreveu à mão um <code>.d.ts</code> para uma biblioteca de frete, e seis meses depois a
+biblioteca mudou a ordem dos parâmetros. O <code>.d.ts</code> continuou com a ordem antiga, o compilador
+aprovou todas as chamadas e o cálculo do frete passou a usar o CEP como peso. Nenhum diagnóstico, nenhum
+teste falhando — só o valor errado na tela. A correção foi gerar os tipos da biblioteca a partir da fonte
+dela e apagar o arquivo escrito à mão.</p>
+</div>
+
+<h2>8. Publicando tipos junto com o pacote</h2>
+<p>Se você publica uma biblioteca em TypeScript, os tipos vão junto. O caminho é ligar
+<code>"declaration": true</code>, apontar <code>"types": "dist/index.d.ts"</code> no
+<code>package.json</code> e publicar a pasta <code>dist</code> inteira. Quem instalar recebe JavaScript e
+tipos, e o editor funciona na primeira importação, sem <code>@types</code> nenhum.</p>
+<p>Em pacote moderno com <code>exports</code>, o campo <code>"types"</code> precisa aparecer dentro de cada
+condição, e sempre antes de <code>"import"</code> e <code>"require"</code>. A ordem importa porque a
+resolução é sequencial: o Node e o TypeScript param no primeiro campo que reconhecem. Um <code>exports</code>
+com <code>types</code> fora de ordem é a causa mais comum de “os tipos não aparecem” em pacote publicado com
+ESM e CommonJS ao mesmo tempo.</p>
+<p>Se a biblioteca é JavaScript e você não quer manter tipos, a alternativa é publicar o pacote
+<code>@types/nome</code> no repositório DefinitelyTyped. É o caminho de milhares de pacotes antigos, e
+funciona bem: os tipos evoluem separados do código, com testes próprios. O custo é a sincronia entre os
+dois repositórios.</p>
+<p>Uma recomendação de quem já quebrou isso: trate o <code>.d.ts</code> como parte da API pública. Mudar uma
+assinatura nele é mudança incompatível, mesmo que o JavaScript continue aceitando a chamada antiga. Semver
+vale para tipo também.</p>
+
+<div class="cenario">
+<p class="cen-titulo">O pacote que publicou código e esqueceu os tipos</p>
+<p>A Ana publicou o pacote de cupom com <code>dist/index.js</code> e esqueceu de gerar as declarações. Quem
+instalou recebeu <code>TS7016</code> e passou a usar <code>// @ts-ignore</code> em cada import. Duas horas
+depois ela publicou a versão com <code>"types"</code> apontando para o <code>.d.ts</code> e o problema
+sumiu para todos. O conserto era de dez minutos; o custo de não ter feito ficou na reputação do pacote.</p>
+</div>
+
+<h2>9. Os erros que aparecem</h2>
+<p><code>TS7016</code> é o mais comum de todos: o módulo existe e não tem declaração. A mensagem já traz as
+duas saídas e, quando o módulo tem <code>@types</code> publicado, o nome exato do pacote para instalar.
+<code>TS2669</code> é o <code>declare global</code> em arquivo que não é módulo. <code>TS1183</code> é a
+declaração com corpo, ou seja, implementação em contexto onde só cabem assinaturas.</p>
+<p>Há ainda <code>TS2664</code>, “Invalid module name in augmentation”, que aparece quando o
+<code>declare module</code> aponta para um módulo que o compilador não consegue resolver — o caso típico de
+aumentar um pacote que não está instalado. E <code>TS2307</code>, o velho “Cannot find module”, que aqui
+significa que nem o <code>.js</code> nem o <code>.d.ts</code> foram encontrados.</p>
+<p>A leitura útil é sempre a mesma: o problema está no arquivo que descreve ou no arquivo que é descrito? Se
+a mensagem cita <code>.d.ts</code>, o problema é de declaração — instalar, gerar, corrigir ou remover. Se cita
+o <code>.js</code>, o problema é de caminho ou de pacote não instalado. Separar as duas famílias economiza
+metade do tempo de conserto.</p>
+
+<div class="table-wrap">
+<table class="ref">
+<thead><tr><th>Código</th><th>O que aconteceu</th><th>Primeiro passo</th></tr></thead>
+<tbody>
+<tr><td><code>TS7016</code></td><td>módulo sem declaração de tipos</td><td>instalar <code>@types/x</code> ou escrever <code>declare module</code></td></tr>
+<tr><td><code>TS1183</code></td><td>corpo dentro de declaração ambiente</td><td>tirar o <code>declare</code> ou o corpo</td></tr>
+<tr><td><code>TS2669</code></td><td><code>declare global</code> em script</td><td>declarar direto, ou virar módulo</td></tr>
+<tr><td><code>TS2664</code></td><td>nome de módulo inválido no aumento</td><td>conferir o nome do pacote instalado</td></tr>
+<tr><td><code>TS2307</code></td><td>nem JS nem declaração encontrados</td><td>conferir caminho e instalação</td></tr>
+</tbody>
+</table>
+</div>
+
+<h2>10. Higiene de declarações</h2>
+<p>Quatro regras resolvem o assunto no dia a dia. A primeira: gere, não digite. Se o código é seu, o
+<code>.d.ts</code> sai do <code>tsc</code>. A segunda: não edite <code>note_modules</code> nem
+<code>.d.ts</code> de terceiro; a mudança some no próximo <code>npm install</code> e ninguém lembra por quê.
+Se a declaração está errada, o caminho é o repositório do pacote ou um <code>declare module</code> seu que
+sobrescreva o comportamento.</p>
+<p>A terceira: um arquivo de ambiente por assunto, não um depósito. <code>shims.d.ts</code> com cinco
+<code>declare module</code> de assets, <code>globais.d.ts</code> com o que o servidor injeta,
+<code>impressora.d.ts</code> com a biblioteca sem tipos. Um arquivo por assunto é mais fácil de apagar
+quando o assunto deixa de existir. A quarta: versione junto com o código que descreve. Declaração que mora
+em pasta separada e é atualizada “quando dá tempo” é a origem da seção 7.</p>
+<p>Vale também saber o que <em>não</em> colocar num <code>.d.ts</code>: lógica, valor padrão, validação.
+Nada disso é declaração, e o compilador recusa. Se você sentiu vontade de escrever um <code>if</code> ali, o
+arquivo é o errado — provavelmente é hora de uma função de verdade em um <code>.ts</code>.</p>
+<p>Por último: apague o que não é usado. Um <code>.d.ts</code> global entra em toda compilação, e um
+<code>declare module</code> para um pacote que o projeto não usa mais é peso morto que confunde a próxima
+pessoa que for investigar um erro de tipo.</p>
+
+<div class="mc" data-answer="2"><p class="mc-q">1. O que um arquivo <code>.d.ts</code> gera no
+<code>dist</code>?</p>
+<label><input type="radio" name="q1"> um <code>.js</code> com as funções vazias</label>
+<label><input type="radio" name="q1"> nada: ele não é compilado para JavaScript</label>
+<label><input type="radio" name="q1"> um <code>.json</code> com o mapa de tipos</label>
+</div>
+<div class="mc" data-answer="3"><p class="mc-q">2. O compilador acusou <code>TS1183</code>. O que você fez?</p>
+<label><input type="radio" name="q2"> usou um tipo antes de declará-lo</label>
+<label><input type="radio" name="q2"> chamou uma função com o número errado de argumentos</label>
+<label><input type="radio" name="q2"> escreveu um corpo de função numa declaração ambiente</label>
+</div>
+<div class="mc" data-answer="1"><p class="mc-q">3. De onde vem a segurança de tipos de uma declaração escrita à
+mão para uma biblioteca sem tipos?</p>
+<label><input type="radio" name="q3"> da sua promessa: o compilador confia e não verifica a implementação</label>
+<label><input type="radio" name="q3"> do compilador, que confere o <code>.d.ts</code> contra o <code>.js</code></label>
+<label><input type="radio" name="q3"> do bundler, que injeta as verificações em tempo de execução</label>
+</div>
+
+<div class="exercise">
+<p class="ex-titulo">Complete as declarações</p>
+<div class="ex-code"><input data-answer="declare"> function cupom(texto: string): void;
+
+<input data-answer="declare"> module 'impressora' {
+  export function cupom(texto: string): void;
+}
+
+<input data-answer="declare"> global {
+  interface Window { lojaVersao: string }
+}</div>
+<p class="ex-dica">Dica: as três lacunas pedem a mesma palavra — a que diz “isto existe em outro lugar, não
+procure a implementação aqui”. Repare que o terceiro bloco só vale em arquivo que já é módulo.</p>
+</div>
+
+<h2>Resumo</h2>
+<p>Um arquivo <code>.d.ts</code> descreve formato sem implementar nada, não é compilado para JavaScript e
+serve para o compilador conferir o seu código contra o que existe em outro lugar. A palavra
+<code>declare</code> marca cada linha: variável, função, classe, namespace, módulo ou bloco global. Declarar
+não cria: se ninguém implementar, o código compila sem diagnóstico e quebra na execução — a lição que a
+segunda caixa mostra. Corpo dentro de declaração dá <code>TS1183</code>, e <code>declare global</code> em
+arquivo que não é módulo dá <code>TS2669</code>. Para o seu próprio código, os <code>.d.ts</code> são
+gerados com <code>"declaration": true</code> e publicados pelo campo <code>"types"</code> do
+<code>package.json</code>, com atenção à ordem dentro de <code>exports</code>. Para biblioteca sem tipos, a
+saída é instalar <code>@types/nome</code> ou escrever um <code>declare module</code> enxuto — e assumir que
+a promessa não é verificada. O compilador procura declarações no campo <code>types</code> do pacote, num
+<code>index.d.ts</code> na raiz e em <code>node_modules/@types</code>; no projeto, em tudo o que o
+<code>include</code> alcança, com <code>typeRoots</code> e <code>types</code> para controlar. Na próxima
+aula, o pacote de opções que muda o rigor de tudo isso: o modo strict.</p>
+
+<div class="pager"></div>
+</div>
+</main>
+</div>
+
+<script src="assets/site.js"></script>
+</body>
+</html>

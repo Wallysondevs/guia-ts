@@ -1,0 +1,562 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>getters e setters | Guia TypeScript</title>
+<meta name="description" content="getters e setters no TypeScript: readonly para escrever só no construtor, o get que calcula na leitura, o set com validação e os erros TS2540 e TS2322 explicados.">
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="assets/style.css">
+<script>(function(){try{var t=localStorage.getItem("tema");if(t)document.documentElement.setAttribute("data-theme",t);}catch(e){}})();</script>
+</head>
+<body>
+<div class="layout">
+<nav class="sidebar" id="sidebar" aria-label="Tópicos"></nav>
+<main class="main">
+<div class="content">
+<div class="pager"></div>
+
+<h1>getters e <span class="hl">setters</span></h1>
+<p class="intro">A Ana descobriu esta semana que o cupom de desconto da loja tem um código que não pode mudar
+depois de impresso — mudou o código, muda a promoção inteira — e que o preço de venda precisa passar por três
+regras antes de ser gravado: não pode ser negativo, não pode ser zero e não pode ser texto. As duas coisas
+parecem o mesmo problema, mas não são. Uma é proibir a escrita; a outra é escrever com regra. O TypeScript
+resolve a primeira com <code>readonly</code> e a segunda com os acessores <code>get</code> e <code>set</code>,
+que fazem a leitura e a escrita parecerem um campo comum quando, por dentro, existe código rodando. Nesta
+aula você vai ver os dois, com as mensagens que eles produzem.</p>
+
+<div class="note">
+<strong>Você vai aprender</strong>
+<ul>
+  <li>O que <code>readonly</code> proíbe, onde ele é permitido e por que ele não é um “private de escrita”.</li>
+  <li>Como ler <code>TS2540</code>, o erro de atribuir a uma propriedade somente leitura.</li>
+  <li>Como escrever um <code>get</code> que calcula na hora da leitura e por que ele precisa de tipo de retorno.</li>
+  <li>Como o <code>set</code> vira o lugar da validação e o que acontece quando ele não existe.</li>
+  <li>Por que <code>get</code> e <code>set</code> com o mesmo nome formam uma propriedade só.</li>
+  <li>Quando trocar acessores por métodos comuns e quando nem criar acessor.</li>
+</ul>
+</div>
+
+<h2>1. Ler e escrever são coisas diferentes</h2>
+<p>Um campo de classe, para o compilador, tem duas capacidades: pode ser lido e pode ser escrito. Quase todo
+mundo pensa no campo como um pacote fechado — se existe, dá para fazer as duas coisas —, mas o TypeScript
+permite separar. Existe campo que só se lê depois de criado; existe propriedade que se lê por meio de uma
+conta; existe propriedade que, na escrita, passa por uma regra. Separar leitura de escrita é o que permite
+tratar o cupom (nunca muda) e o preço (muda, mas com critério) na mesma classe sem confundir os dois.</p>
+<p><code>readonly</code> é a ferramenta mais simples dessa família e não tem nada a ver com visibilidade: um
+campo <code>readonly</code> pode ser público e todo o mundo lê; o que ele não aceita é uma segunda escrita
+fora do construtor. Já os acessores <code>get</code> e <code>set</code> são métodos com nome de campo: você
+escreve <code>get preco()</code> e <code>set preco(valor)</code> e usa como se fosse <code>obj.preco</code>,
+sem parênteses. O JavaScript chama a função certa em cada situação, e o TypeScript confere os dois lados.</p>
+<p>A diferença de intenção é o que importa na hora de escolher. <code>readonly</code> diz “este valor nasce
+junto com o objeto e não muda”. Acessores dizem “este valor é calculado ou conferido sempre que alguém mexe
+nele”. Um campo público e mutável diz “não tem regra nenhuma”. Três frases diferentes, três ferramentas.</p>
+<p>Antes de seguir, uma expectativa para ajustar: nenhuma das três protege dado em tempo de execução. O
+<code>readonly</code> some do JavaScript emitido, como todo modificador; os acessores, não — eles viram
+<code>get</code> e <code>set</code> de verdade no protótipo. É por isso que o <code>readonly</code> engana
+tanto quem vem de linguagens com campos congelados.</p>
+
+<h2>2. readonly: escrito uma vez, no construtor</h2>
+<p>Um campo <code>readonly</code> pode ser preenchido na declaração ou dentro do construtor da própria classe.
+Depois disso, toda atribuição é recusada com <code>TS2540</code> — a mensagem “cannot assign to … because it
+is a read-only property” quer dizer “não dá para atribuir porque a propriedade é somente leitura”. Note que o
+erro aparece em qualquer lugar fora do construtor: num método da própria classe também.</p>
+<p>Essa restrição é exatamente o que a Ana quer para o cupom. O código nasce no construtor, quando o cupom é
+criado, e nunca mais muda. Se alguém tentar trocar, o compilador recusa antes de o programa rodar — e o
+programa nem chega a rodar com o valor errado, o que é o melhor tipo de erro.</p>
+<p>Um detalhe que surpreende: <code>readonly</code> não impede que o <em>conteúdo</em> de um objeto mude. Em
+<code>readonly itens: string[]</code>, você não pode atribuir outro array ao campo, mas pode chamar
+<code>itens.push('bolo')</code> à vontade, porque o array continua o mesmo objeto. Para congelar o conteúdo
+existe <code>readonly string[]</code>, que impede os métodos de escrita e dá <code>TS2339</code> quando
+alguém tenta <code>push</code>. São dois “readonly” com efeitos diferentes, e o da esquerda é o do campo.</p>
+<p>Também vale saber onde ele é aceito: campo de classe, propriedade de interface e item de tupla. Em
+variável local, <code>readonly</code> não existe — para isso você usa <code>const</code>, que já impede
+reatribuição. E <code>readonly</code> não é palavra de interface de função nem de parâmetro; se precisar
+disso, o caminho é um tipo com propriedades readonly.</p>
+
+<div class="tryts" data-goal="ok:;;rodou:CAFE10">
+  <p class="try-task">O <code>codigo</code> do cupom é <code>readonly</code> e o código tenta trocá-lo depois
+  de criado, o que dá <code>TS2540</code>. Apague a reatribuição para o valor original valer.</p>
+<pre class="ts">class ItemCupom {
+  readonly codigo: string = 'CAFE10';
+  desconto: number = 0.1;
+}
+
+const cupom = new ItemCupom();
+
+cupom.codigo = 'PAO20';
+
+console.log(cupom.codigo);
+</pre>
+<pre class="out">
+diagnósticos
+  TS2540 · linha 8, coluna 7 · Cannot assign to 'codigo' because it is a read-only property.
+js emitido
+  "use strict";
+  class ItemCupom {
+      codigo = 'CAFE10';
+      desconto = 0.1;
+  }
+  const cupom = new ItemCupom();
+  cupom.codigo = 'PAO20';
+  console.log(cupom.codigo);
+rodou
+  PAO20
+</pre>
+<pre class="solucao">class ItemCupom {
+  readonly codigo: string = 'CAFE10';
+  desconto: number = 0.1;
+}
+
+const cupom = new ItemCupom();
+
+console.log(cupom.codigo);
+</pre>
+</div>
+
+<div class="cenario">
+<p class="cen-titulo">O cupom que mudou de código no meio da promoção</p>
+<p>Antes do <code>readonly</code>, um laço de importação trocava o código do cupom a cada linha lida, e o
+último vencia: os primeiros cinquenta cupons impressos apontavam para a promoção errada. O compilador não
+tinha o que dizer, porque o campo era público e o tipo era <code>string</code> dos dois lados. Com
+<code>readonly</code>, a linha nem compila, e o laço foi obrigado a criar um cupom por linha — que era o que
+fazia sentido desde o começo.</p>
+</div>
+
+<h2>3. readonly fora da classe</h2>
+<p><code>readonly</code> também aparece em interfaces, e ali o efeito é um pouco diferente: ele promete que
+ninguém escreve naquele campo, mas não impede que o objeto tenha sido criado com um valor qualquer. Uma
+interface <code>Produto</code> com <code>readonly id: string</code> aceita <code>{ id: 'cafe-1', preco: 32.9
+}</code> e recusa <code>cafe.id = 'pao-1'</code> com o mesmo <code>TS2540</code>. Quem implementa a interface
+pode até declarar o campo sem <code>readonly</code> — o compilador aceita, porque a promessa é sobre o uso, não
+sobre a declaração.</p>
+<p>Há um parente que confunde: <code>Readonly&lt;T&gt;</code>, o tipo utilitário que transforma todas as
+propriedades de <code>T</code> em readonly de uma vez, sem repetir palavra por palavra. Ele é a forma prática
+de dizer “esta cópia não deve ser alterada” numa função que recebe um produto e só quer ler. O nível 2 cobre
+os utility types em detalhe; por ora, reconheça o nome quando aparecer.</p>
+<p>E há o caso dos arrays, que rende mais erro do que parece. <code>readonly string[]</code> é um array que só
+aceita leitura: <code>push</code>, <code>pop</code>, <code>sort</code> e companhia não existem no tipo, e o
+diagnóstico é <code>TS2339</code>, “a propriedade push não existe”. Para o carrinho que atravessa uma função
+de relatório, é o tipo honesto: a função não deveria mexer na lista. Para uma função que precisa acrescentar
+itens, o tipo tem de ser <code>string[]</code> mesmo.</p>
+
+<pre class="term" data-title="main.ts" data-cwd="~/loja">interface Produto {
+  readonly id: string;
+  preco: number;
+}
+
+const cafe: Produto = { id: 'cafe-1', preco: 32.9 };
+cafe.id = 'pao-1';        // TS2540: cannot assign to 'id' (read-only)
+
+const itens: readonly string[] = ['café', 'pão'];
+itens.push('bolo');       // TS2339: 'push' does not exist on 'readonly string[]'
+</pre>
+
+<p>Repare que os dois erros são de famílias diferentes: um é atribuição a propriedade somente leitura, o
+outro é propriedade que não existe no tipo. A leitura correta de cada um muda o conserto. No primeiro,
+pergunte “por que estou escrevendo aqui?”; no segundo, “por que o tipo não tem este método?”.</p>
+
+<h2>4. get: leitura que calcula</h2>
+<p>Um acessor <code>get</code> é uma função que roda quando alguém lê a propriedade. Em vez de guardar o preço
+com desconto num campo e lembrar de atualizá-lo a cada reajuste, a Ana escreve
+<code>get precoComDesconto(): number</code> e deixa a conta acontecer na leitura. O valor nunca fica
+desatualizado porque ele não existe até ser pedido. A sintaxe é <code>get nome(): Tipo { ... }</code> dentro da
+classe, e o uso é <code>cafe.precoComDesconto</code>, sem parênteses e sem chamada explícita.</p>
+<p>O tipo de retorno pode ser inferido, mas em acessor vale anotar. A razão é a mesma das funções públicas:
+quem lê o código quer saber o que sai dali sem abrir o corpo. Além disso, a anotação faz o compilador conferir
+o <code>return</code> — e é aí que aparece o erro mais comum, o retorno formatado. <code>toFixed</code>
+devolve texto; se o acessor promete <code>number</code>, o compilador responde <code>TS2322</code>. Formatar é
+trabalho de quem imprime, não de quem calcula.</p>
+<p>Um acessor só de leitura é, para o compilador, uma propriedade readonly: tentar atribuir dá
+<code>TS2540</code>, a mesma mensagem da seção 2. A diferença está no motivo — ali o campo estava protegido,
+aqui não existe campo nenhum para receber o valor; só existe código de leitura.</p>
+<p>Um cuidado de desempenho que vale mencionar cedo: acessor roda a cada leitura. Se o corpo faz uma conta
+simples, ninguém percebe. Se faz um laço sobre duzentos itens, cada <code>console.log</code> do valor custa o
+laço inteiro. Quando o cálculo é caro, guarde o resultado num campo e atualize quando os dados mudarem — o
+acessor é conveniência de leitura, não cache.</p>
+
+<div class="tryts" data-goal="ok:;;nao:toFixed">
+  <p class="try-task">O acessor promete <code>number</code> e devolve texto, porque <code>toFixed</code>
+  formata. Devolva o número da conta para a caixa compilar sem o <code>TS2322</code>.</p>
+<pre class="ts">class Produto {
+  private _preco: number;
+
+  constructor(preco: number) {
+    this._preco = preco;
+  }
+
+  get precoComDesconto(): number {
+    return (this._preco * 0.9).toFixed(2);
+  }
+}
+
+const cafe = new Produto(32.9);
+
+console.log(cafe.precoComDesconto);
+</pre>
+<pre class="out">
+diagnósticos
+  TS2322 · linha 9, coluna 5 · Type 'string' is not assignable to type 'number'.
+js emitido
+  "use strict";
+  class Produto {
+      _preco;
+      constructor(preco) {
+          this._preco = preco;
+      }
+      get precoComDesconto() {
+          return (this._preco * 0.9).toFixed(2);
+      }
+  }
+  const cafe = new Produto(32.9);
+  console.log(cafe.precoComDesconto);
+rodou
+  29.61
+</pre>
+<pre class="solucao">class Produto {
+  private _preco: number;
+
+  constructor(preco: number) {
+    this._preco = preco;
+  }
+
+  get precoComDesconto(): number {
+    return this._preco * 0.9;
+  }
+}
+
+const cafe = new Produto(32.9);
+
+console.log(cafe.precoComDesconto);
+</pre>
+</div>
+
+<h2>5. set: escrita com regra</h2>
+<p>O acessor <code>set</code> roda quando alguém atribui à propriedade. A assinatura é <code>set nome(valor:
+Tipo)</code>, e o corpo recebe o valor e decide o que fazer: conferir, converter, recusar. É o lugar natural da
+validação. A Ana escreveu <code>set preco(valor: number)</code> que recusa valor menor ou igual a zero e só
+então guarda no campo <code>_preco</code>; qualquer <code>produto.preco = 0</code> passa a estourar com a
+mensagem que ela mesma escreveu.</p>
+<p>O tipo do parâmetro é o tipo da escrita. Se o setter aceita <code>number</code>, escrever texto dá
+<code>TS2322</code>. Isso é valioso: o compilador impede o erro de tipo e o seu código impede o erro de
+domínio. As duas guardas são diferentes e se completam — nenhuma delas substitui a outra.</p>
+<p>Um acessor <code>set</code> sem <code>get</code> é uma armadilha silenciosa. O TypeScript aceita, e ler a
+propriedade compila; mas em tempo de execução não existe leitura, então o valor vem <code>undefined</code>. É
+o tipo de erro que passa em revisão e aparece na tela. Se a escrita tem regra, quase sempre a leitura também
+precisa existir para conferir o resultado.</p>
+<p>Repare que o setter não pode devolver nada — a atribuição não tem valor útil. E ele não pode ter tipo de
+retorno na assinatura; se você escrever <code>set preco(valor: number): void</code>, o compilador recusa. O
+<code>void</code> ali é implícito.</p>
+
+<div class="tryts" data-goal="rodou:39.9;;nao:TS2540">
+  <p class="try-task">O preço tem um <code>get</code>, mas não tem <code>set</code>, e a linha que tenta
+  reajustar recebe <code>TS2540</code>. Escreva o acessor <code>set preco(valor: number)</code> que guarda o
+  valor em <code>_preco</code>.</p>
+<pre class="ts">class Produto {
+  private _preco: number;
+
+  constructor(preco: number) {
+    this._preco = preco;
+  }
+
+  get preco(): number {
+    return this._preco;
+  }
+}
+
+const cafe = new Produto(32.9);
+
+cafe.preco = 39.9;
+
+console.log(cafe.preco);
+</pre>
+<pre class="out">
+diagnósticos
+  TS2540 · linha 15, coluna 6 · Cannot assign to 'preco' because it is a read-only property.
+js emitido
+  "use strict";
+  class Produto {
+      _preco;
+      constructor(preco) {
+          this._preco = preco;
+      }
+      get preco() {
+          return this._preco;
+      }
+  }
+  const cafe = new Produto(32.9);
+  cafe.preco = 39.9;
+  console.log(cafe.preco);
+rodou
+  ⨯ Cannot set property preco of #&lt;Produto&gt; which has only a getter
+</pre>
+<pre class="solucao">class Produto {
+  private _preco: number;
+
+  constructor(preco: number) {
+    this._preco = preco;
+  }
+
+  get preco(): number {
+    return this._preco;
+  }
+
+  set preco(valor: number) {
+    if (valor &lt;= 0) {
+      throw new Error('preço precisa ser positivo');
+    }
+    this._preco = valor;
+  }
+}
+
+const cafe = new Produto(32.9);
+
+cafe.preco = 39.9;
+
+console.log(cafe.preco);
+</pre>
+</div>
+
+<div class="cenario">
+<p class="cen-titulo">O preço negativo que passou pelo compilador</p>
+<p>Um ajuste em lote multiplicou alguns preços por <code>-1</code> e gravou tudo direto no campo público. O
+tipo era <code>number</code>, então o compilador não tinha objeção, e a loja ficou com três produtos de preço
+negativo até o primeiro cliente reclamar. Depois do setter com a checagem, o mesmo lote estoura na primeira
+linha, com a mensagem que a Ana escreveu — e a lista de produtos errados não chega a existir.</p>
+</div>
+
+<h2>6. get e set com o mesmo nome formam uma propriedade só</h2>
+<p>Quando o <code>get</code> e o <code>set</code> têm o mesmo nome, o compilador entende que são duas faces de
+uma propriedade. De fora, <code>cafe.preco</code> lê e <code>cafe.preco = 39.9</code> escreve, sem que
+ninguém precise saber que existe código no meio. É o mesmo nome do campo, mas o campo de verdade tem outro —
+<code>_preco</code> —, e é essa separação que permite ter regra.</p>
+<p>No JavaScript emitido, o par vira <code>get preco()</code> e <code>set preco(valor)</code> dentro da classe,
+e o acesso passa pelo motor da linguagem. Isso significa que o acessor funciona também para quem usa a classe
+de JavaScript puro: diferente do <code>private</code>, ele não é apagado. Se a Ana publicar a classe numa
+biblioteca, quem consumir de JavaScript continua passando pela validação.</p>
+<p>Um detalhe do TypeScript que vale conhecer: o tipo da leitura e o tipo da escrita podem ser diferentes. O
+caso clássico é aceitar <code>string</code> na escrita e devolver <code>number</code> na leitura, convertendo
+com <code>Number()</code> no setter. Funciona e é tentador, mas cria uma assimetria que confunde: o mesmo
+<code>preco</code> aceita <code>'39,90'</code> e devolve <code>39.9</code>. Prefira manter um tipo só e
+converter na fronteira, onde o dado entra no sistema.</p>
+<p>Se você precisa só ler, escreva só o <code>get</code>. Se precisa só escrever, pense duas vezes — a
+assimetria que acabamos de ver costuma ser sintoma de que a propriedade deveria ser um método com nome de
+verbo, tipo <code>reajustar(valor)</code>.</p>
+
+<dl class="anatomy">
+<dt>get preco(): number</dt>
+<dd>A leitura. A palavra <code>get</code> vem antes do nome, e depois dos parênteses vazios vem o tipo
+devolvido — que o compilador confere em todo <code>return</code>.</dd>
+<dt>return this._preco;</dt>
+<dd>O corpo da leitura. Aqui pode haver conta, conversão ou só a devolução do campo interno; é o único
+lugar que sabe de onde o valor vem.</dd>
+<dt>set preco(valor: number)</dt>
+<dd>A escrita. Um parâmetro só, com tipo, e nenhuma anotação de retorno: a atribuição não devolve nada e
+o <code>void</code> é implícito.</dd>
+<dt>if (valor &lt;= 0) throw …</dt>
+<dd>A regra da escrita. É o motivo de o acessor existir; sem regra, o campo público faria o mesmo com
+menos linhas.</dd>
+<dt>cafe.preco = 39.9</dt>
+<dd>O uso, do lado de fora. Parece atribuição de campo, mas o motor chama o <code>set</code> — e a
+validação roda mesmo para quem usa a classe de JavaScript puro.</dd>
+</dl>
+
+<pre class="term" data-title="main.ts e o main.js" data-cwd="~/loja">// main.ts
+class Produto {
+  private _preco = 0;
+
+  get preco(): number {
+    return this._preco;
+  }
+
+  set preco(valor: number) {
+    this._preco = valor;
+  }
+}
+
+// main.js — o acessor sobrevive à compilação
+class Produto {
+    _preco = 0;
+    get preco() {
+        return this._preco;
+    }
+    set preco(valor) {
+        this._preco = valor;
+    }
+}
+</pre>
+
+<h2>7. O campo por trás do acessor</h2>
+<p>Todo par <code>get</code>/<code>set</code> precisa de um lugar para guardar o valor de verdade. A convenção
+mais usada é o sublinhado na frente: <code>private _preco: number</code>. O sublinhado não tem significado para
+o TypeScript — é só um aviso visual de “este campo é interno, use o acessor”. Quem chama de dentro da classe
+deve usar o acessor, não o campo, para não pular a validação.</p>
+<p>A alternativa moderna é a cerquilha: <code>#preco</code>. Ela tem a vantagem de ser privada em tempo de
+execução, e a desvantagem de não ser visível para subclasses e de ter regras próprias de serialização. Para
+código de aplicação em TypeScript, o par <code>private _preco</code> costuma ser suficiente e mais fácil de
+depurar; para biblioteca, a cerquilha protege mais.</p>
+<p>Existe ainda o atalho do construtor com modificador — <code>constructor(private _preco: number)</code> —,
+que declara e atribui em uma linha. Ele funciona bem com acessores, desde que o construtor use
+<code>this.preco = ...</code> se quiser passar pela validação. Se atribuir direto em <code>this._preco</code>,
+a regra do setter é ignorada exatamente no momento da criação, e é comum um objeto nascer com valor inválido
+por causa disso.</p>
+<p>Um cuidado de nomenclatura que economiza confusão com o time: nunca dê ao campo e ao acessor nomes que
+diferem só por maiúscula ou por acento. <code>_preco</code> e <code>preco</code> é o padrão aceito;
+<code>Preco</code> e <code>preco</code> gera discussão em toda revisão.</p>
+<p>Vale combinar também onde a regra mora. Se o construtor passa pelo setter, a validação vale para toda
+criação; se atribui direto no campo, o objeto pode nascer com valor que o setter recusaria. As duas escolhas
+são defensáveis — a primeira é mais segura, a segunda evita depender de <code>this</code> durante a
+construção —, mas precisam estar escritas em algum lugar, porque quem lê o construtor não adivinha a
+intenção.</p>
+
+<h2>8. Quando não usar acessor</h2>
+<p>Acessor tem custo: mais linhas, mais nomes, uma camada a mais para quem depura. O caso que quase nunca se
+justifica é o getter que só devolve o campo e o setter que só atribui, sem regra nenhuma. Nesse caso, o campo
+público faz o mesmo com uma linha e sem confundir ninguém. Acessor é para quando existe conta (get) ou regra
+(set).</p>
+<p>O segundo caso é a validação que precisa ser assíncrona ou que depende de outra entidade — conferir se o
+preço é compatível com o fornecedor, por exemplo. Setter não pode ser assíncrono, e transformar a operação numa
+chamada de rede escondida atrás de uma atribuição é uma das piores surpresas que se pode preparar para quem
+mantém o código. Nesse cenário, o caminho é um método com nome de verbo, que deixa claro que algo acontece.</p>
+<p>O terceiro é o acessor que muda o tipo. Se <code>get</code> devolve <code>number</code> e <code>set</code>
+aceita <code>string</code>, a propriedade tem dois tipos ao mesmo tempo e o leitor precisa descobrir qual vale
+em cada linha. Mais uma vez: converta na fronteira, não no meio do objeto.</p>
+<p>O quarto, e mais comum em projeto antigo, é o acessor que só existe porque a equipe veio de Java e o padrão
+era “get e set para tudo”. Em TypeScript, campo público é cidadão de primeira classe; use acessor quando ele
+fizer algo, e não para cumprir ritual.</p>
+
+<div class="table-wrap">
+<table class="ref">
+<thead><tr><th>Situação</th><th>Use</th><th>Por quê</th></tr></thead>
+<tbody>
+<tr><td>O código do cupom não muda depois de criado</td><td><code>readonly</code></td><td>uma escrita no construtor e mais nada</td></tr>
+<tr><td>O total é a soma dos itens</td><td>só <code>get</code></td><td>calcula na leitura e nunca fica velho</td></tr>
+<tr><td>O preço não pode ser negativo</td><td><code>get</code> e <code>set</code></td><td>a escrita passa pela regra; a leitura devolve o guardado</td></tr>
+<tr><td>Precisa conferir o fornecedor antes de gravar</td><td>método <code>reajustar()</code></td><td>setter não pode ser assíncrono nem parecer atribuição</td></tr>
+<tr><td>O campo não tem regra nenhuma</td><td>campo público</td><td>acessor sem regra só acrescenta cerimônia</td></tr>
+</tbody>
+</table>
+</div>
+
+<h2>9. Os erros desta aula</h2>
+<p>Dois códigos dominam, e o terceiro aparece quando o acessor devolve o tipo errado. <code>TS2540</code> é
+atribuição a propriedade somente leitura: acontece com campo <code>readonly</code>, com acessor só de leitura e
+com campo de interface readonly. A pergunta é sempre “de onde vem esta escrita?”. <code>TS2322</code> dentro de
+um <code>get</code> é retorno que não bate com a anotação — quase sempre <code>toFixed</code> ou
+<code>String()</code> no caminho.</p>
+
+<div class="table-wrap">
+<table class="ref">
+<thead><tr><th>Código</th><th>Onde aparece</th><th>O que fazer</th></tr></thead>
+<tbody>
+<tr><td><code>TS2540</code></td><td>atribuição a campo <code>readonly</code></td><td>mover a escrita para o construtor</td></tr>
+<tr><td><code>TS2540</code></td><td>atribuição a propriedade com só <code>get</code></td><td>escrever o <code>set</code> que faltou</td></tr>
+<tr><td><code>TS2322</code></td><td><code>return</code> de um <code>get</code></td><td>devolver o número e formatar fora</td></tr>
+<tr><td><code>TS2339</code></td><td><code>push</code> em <code>readonly string[]</code></td><td>copiar com <code>[...itens]</code> antes de mudar</td></tr>
+<tr><td><code>TS2564</code></td><td>campo <code>_preco</code> sem inicialização</td><td>valor padrão ou atribuição no construtor</td></tr>
+</tbody>
+</table>
+</div>
+
+<p>Há um terceiro diagnóstico que não tem código próprio e por isso passa batido: nenhum. Quando o
+acessor existe mas o campo interno não, ou quando o setter grava em <code>this.preco</code> em vez de
+<code>this._preco</code>, o compilador não reclama e o programa entra em recursão infinita — o setter chamando
+a si mesmo até estourar a pilha. É o tipo de erro que só o teste pega, e vale conferir o nome do campo em
+toda atribuição dentro do setter.</p>
+
+<div class="cenario">
+<p class="cen-titulo">O setter sozinho que devolvia nada</p>
+<p>A Ana criou <code>set estoque(valor: number)</code> para validar a entrada e esqueceu o <code>get</code>. O
+compilador aceitou; a tela mostrou <code>undefined</code> em todas as linhas. Em tempo de execução, uma
+propriedade com só setter não tem leitura: a atribuição é aceita e a leitura devolve nada. O conserto foi
+acrescentar <code>get estoque(): number</code> lendo o campo guardado — e a lição ficou: acessor vem em par
+quando o dado precisa ser conferido depois.</p>
+</div>
+
+<h2>10. Ler o diagnóstico</h2>
+<p>Diagnóstico de <code>readonly</code> e de acessor é dos mais fáceis de ler, porque a mensagem nomeia a
+propriedade e a razão. Em <code>TS2540</code>, procure a palavra <em>read-only</em> e identifique qual das três
+causas se aplica: campo <code>readonly</code>, acessor só de leitura ou propriedade de interface readonly. Em
+<code>TS2322</code> no corpo de um <code>get</code>, compare o tipo anotado com o que o <code>return</code>
+produz — a mensagem diz exatamente os dois, e o caminho é sempre tirar a formatação de dentro do cálculo.</p>
+<p>Uma dica de leitura de código alheio: ao abrir uma classe cheia de acessores, procure primeiro os campos com
+sublinhado e as regras dos setters. Ali está o modelo de verdade. O resto — métodos, construtor, imports — é
+consequência. E se um setter tiver mais de cinco linhas, quase sempre ele está pedindo para virar método com
+nome próprio.</p>
+
+<pre class="term" data-cwd="~/loja">$ npx tsc --noEmit
+
+main.ts:15:6 - error TS2540: Cannot assign to 'preco' because it is a read-only property.
+
+15 cafe.preco = 39.9;
+        ~~~~~
+Found 1 error in main.ts:15
+</pre>
+
+<p>A coluna aponta o nome da propriedade, não o <code>=</code>. Isso ajuda a distinguir os casos: se a marca
+estivesse no lado direito, o problema seria o tipo do valor; no nome, é a permissão de escrita. É uma diferença
+pequena na tela e enorme no conserto.</p>
+
+<div class="exercise">
+<p class="ex-titulo">Complete o par de acessores</p>
+<div class="ex-code">class Produto {
+  private <input data-answer="_preco">: number;
+
+  constructor(preco: number) {
+    this._preco = preco;
+  }
+
+  <input data-answer="get"> preco(): number {
+    return this._preco;
+  }
+
+  <input data-answer="set"> preco(valor: number) {
+    if (valor &lt;= 0) {
+      throw new Error('preço precisa ser positivo');
+    }
+    this._preco = valor;
+  }
+}</div>
+<p class="ex-dica">Dica: o campo interno segue a convenção com sublinhado. A leitura é declarada com
+<code>get</code> e a escrita com <code>set</code>, ambos com o mesmo nome da propriedade pública e sem
+parênteses no uso.</p>
+</div>
+
+<div class="mc" data-answer="2"><p class="mc-q">1. O que <code>readonly</code> impede?</p>
+<label><input type="radio" name="q1"> qualquer leitura fora da classe</label>
+<label><input type="radio" name="q1"> atribuição depois do construtor, em qualquer lugar</label>
+<label><input type="radio" name="q1"> que o conteúdo de um array guardado no campo mude</label>
+</div>
+<div class="mc" data-answer="3"><p class="mc-q">2. Um acessor <code>get preco(): number</code> devolve
+<code>this._preco.toFixed(2)</code>. O que acontece?</p>
+<label><input type="radio" name="q2"> o compilador converte o texto em número</label>
+<label><input type="radio" name="q2"> compila, e o valor sai arredondado</label>
+<label><input type="radio" name="q2"> erro <code>TS2322</code>: texto não é número</label>
+</div>
+<div class="mc" data-answer="1"><p class="mc-q">3. Qual é o melhor lugar para a validação “preço não pode ser
+negativo”?</p>
+<label><input type="radio" name="q3"> no <code>set</code> da propriedade, que roda em toda escrita</label>
+<label><input type="radio" name="q3"> no <code>get</code>, conferindo antes de devolver</label>
+<label><input type="radio" name="q3"> no campo público, porque o tipo já garante</label>
+</div>
+
+<h2>Resumo</h2>
+<p><code>readonly</code> e acessores resolvem problemas vizinhos e diferentes. O <code>readonly</code> permite
+uma escrita, no construtor, e recusa todas as outras com <code>TS2540</code>; ele existe em campo de classe,
+propriedade de interface e item de tupla, e não congela o conteúdo de arrays — para isso existe
+<code>readonly Tipo[]</code>. O <code>get</code> calcula na leitura e precisa de tipo de retorno para o
+compilador conferir o <code>return</code>; devolver texto onde se prometeu número é <code>TS2322</code>, e
+formatar é trabalho de quem imprime. O <code>set</code> é o lugar da validação: recebe o valor, confere e só
+então grava no campo interno. Um <code>set</code> sem <code>get</code> compila e engana, porque a leitura
+devolve <code>undefined</code>. O par com o mesmo nome vira uma propriedade só, e os acessores sobrevivem à
+compilação — diferente do <code>readonly</code>, que é apagado. Na próxima aula a loja passa a ter contratos:
+<code>implements</code>, o jeito de dizer que uma classe cumpre uma interface.</p>
+
+<div class="pager"></div>
+</div>
+</main>
+</div>
+
+<script src="assets/site.js"></script>
+</body>
+</html>

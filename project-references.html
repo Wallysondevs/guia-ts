@@ -1,0 +1,496 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Referências de projeto | Guia TypeScript</title>
+<meta name="description" content="Referências de projeto no TypeScript: composite, references no tsconfig, tsc -b em ordem, .tsbuildinfo, TS6305 e TS6307, e a diferença entre references, paths e workspaces.">
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="assets/style.css">
+<script>(function(){try{var t=localStorage.getItem("tema");if(t){document.documentElement.setAttribute("data-theme",t);}catch(e){}})();</script>
+</head>
+<body>
+<div class="layout">
+<nav class="sidebar" id="sidebar" aria-label="Tópicos"></nav>
+<main class="main">
+<div class="content">
+<div class="pager"></div>
+
+<h1>Referências de <span class="hl">projeto</span></h1>
+<p class="intro">O monorepo da Ana já tem cinco pacotes e um script chamado <code>build-tudo.sh</code> que
+compila na ordem escrita à mão. Na primeira vez que alguém acrescentou um pacote novo no meio, o build passou a
+falhar de um jeito estranho: o app reclamava de um tipo que existia no fonte e não existia no pacote. O
+<strong>referências de projeto</strong> é o recurso do TypeScript que resolve isso por dentro da ferramenta: o
+compilador passa a saber que um projeto depende de outro, constrói na ordem certa e só reconstrói o que mudou.
+Nesta aula a Ana troca o script caseiro por <code>tsc -b</code> e aprende por que ele exige
+<code>composite</code>, o que é o <code>.tsbuildinfo</code> e como ler os erros que só aparecem em projeto
+composto.</p>
+
+<div class="note">
+<strong>Você vai aprender</strong>
+<ul>
+  <li>O que <code>references</code> declara e por que ele existe.</li>
+  <li>O que <code>composite: true</code> liga por baixo, como <code>declaration</code>.</li>
+  <li>Como o <code>tsc -b</code> decide a ordem e o que o <code>.tsbuildinfo</code> guarda.</li>
+  <li>Como os tipos atravessam a fronteira entre projetos.</li>
+  <li>Por que o editor mostra um tipo que o build não vê, e vice-versa.</li>
+  <li>Como ler <code>TS6305</code>, <code>TS6306</code>, <code>TS6307</code> e <code>TS6310</code>.</li>
+  <li>Quando usar referências, <code>paths</code> ou workspaces — e quando os três convivem bem.</li>
+</ul>
+</div>
+
+<h2>1. O build que rodava na ordem errada</h2>
+<p>O script da Ana era honesto e frágil ao mesmo tempo. Ele listava, em ordem, os comandos <code>tsc -p</code>
+de cada pacote: primeiro <code>tipos</code>, depois <code>calculos</code>, depois os aplicativos. Enquanto o
+grafo de dependências não mudou, funcionou. No dia em que o serviço de pedidos passou a importar
+<code>@loja/calculos</code>, o script continuou construindo o serviço antes do cálculo, e o build falhou com
+“Cannot find module”. A correção no script foi fácil; o problema é que existia um script de build que precisava
+saber o que o TypeScript já sabia.</p>
+<p>A ideia de referências de projeto é transferir esse conhecimento para a configuração. Em vez de um script
+com ordem escrita à mão, cada projeto declara de quem depende, e o comando <code>tsc -b</code> monta o grafo,
+constrói na ordem certa e aproveita o que não mudou. O mesmo grafo serve para o editor: ele sabe que precisa ler
+a saída do projeto referenciado antes de conferir o que importa dela.</p>
+<p>Há uma diferença conceitual importante em relação ao build de um projeto só. Com referências, cada projeto
+tem a sua própria configuração, o seu próprio <code>rootDir</code> e o seu próprio <code>outDir</code>. O
+compilador deixa de ver “um monte de arquivos” e passa a ver “projetos que produzem declarações”. O app não lê o
+fonte do pacote: ele lê o <code>.d.ts</code> que o pacote gerou. Isso é o que torna o build incremental e é
+também a origem da maior parte dos erros desta aula.</p>
+<p>Vale saber o que referências não fazem. Não instalam dependência, não resolvem módulo em tempo de execução,
+não substituem workspace e não empacotam nada. É uma relação de build e de tipo, declarada em
+<code>tsconfig</code>, entre projetos que continuam sendo projetos separados.</p>
+
+<h2>2. O que uma referência declara</h2>
+<p>Uma referência é uma entrada num array, dentro do <code>tsconfig.json</code>: o caminho para a pasta do outro
+projeto. É pouco texto e bastante consequência. O quadro abaixo é a anatomia do que entra em jogo quando você
+liga esse recurso — vale ler cada item pensando em quem produz e quem consome arquivo.</p>
+
+<dl class="anatomy">
+<dt>composite: true</dt>
+<dd>Marca o projeto como parte de um build composto. Liga sozinho <code>declaration</code>, exige
+<code>rootDir</code> coerente e faz o compilador gerar o <code>.tsbuildinfo</code>.</dd>
+<dt>references</dt>
+<dd>A lista de projetos dos quais este depende. Cada item aponta para a pasta que contém o
+<code>tsconfig.json</code> do outro projeto, e não para um arquivo.</dd>
+<dt>declaration</dt>
+<dd>Obrigatório em projeto composto: o consumidor lê o <code>.d.ts</code> gerado, não o
+<code>.ts</code> original. Sem declaração, não existe nada para o outro projeto importar.</dd>
+<dt>.tsbuildinfo</dt>
+<dd>O arquivo de estado do build. Guarda a versão dos arquivos, das opções e das dependências para o
+compilador saber, no próximo <code>tsc -b</code>, o que precisa ser refeito.</dd>
+<dt>rootDir e outDir</dt>
+<dd>A raiz e a saída de cada projeto. Como cada um tem o seu par, a estrutura de pastas de
+<code>dist</code> fica previsível e os caminhos não se misturam.</dd>
+<dt>include</dt>
+<dd>A lista de arquivos do projeto. Em modo composto, todos os arquivos precisam estar listados — arquivo
+importado e não listado gera <code>TS6307</code>.</dd>
+<dt>disableSourceOfProjectReferenceRedirect</dt>
+<dd>Desliga o atalho que faz o editor ir direto ao <code>.ts</code> do projeto referenciado. Útil quando
+você quer reproduzir no editor exatamente o que o build faz.</dd>
+</dl>
+
+<p>Repare que <code>composite</code> não é um sinônimo de “projeto grande”: é uma promessa de que aquele projeto
+pode ser construído como unidade, com entrada e saída bem definidas. É por isso que ele exige
+<code>declaration</code> e organização de pastas — sem isso, o compilador não teria como saber o que é entrada e
+o que é produto.</p>
+<p>Um erro comum é declarar referência para um projeto que não tem <code>composite</code>. O compilador responde
+com <code>TS6306</code>, “Referenced project must have setting 'composite': true”, e a mensagem já diz o
+conserto. Outro erro é referenciar projeto que desliga emissão, com <code>noEmit</code> — daí o
+<code>TS6310</code>, “may not disable emit”. Projeto referenciado precisa produzir arquivo; projeto que só
+confere não serve como base de outro.</p>
+
+<h2>3. O tsconfig de um projeto composto</h2>
+<p>A Ana reorganizou as configurações. O <code>tsconfig.base.json</code> na raiz guardou o que é comum; cada
+pacote ganhou o seu <code>tsconfig.json</code> com <code>composite</code> e <code>references</code>; e a raiz
+ganhou um <code>tsconfig.json</code> que só referencia os projetos. É esse arquivo da raiz que o
+<code>tsc -b</code> usa para começar o trabalho.</p>
+
+<pre class="term">ana@notebook:~/loja-repo$ cat packages/calculos/tsconfig.json
+{
+  "extends": "../../tsconfig.base.json",
+  "compilerOptions": {
+    "composite": true,
+    "rootDir": "src",
+    "outDir": "dist"
+  },
+  "include": ["src"],
+  "references": [{ "path": "../tipos" }]
+}
+
+ana@notebook:~/loja-repo$ npx tsc -b
+
+ana@notebook:~/loja-repo$ npx tsc -b
+ana@notebook:~/loja-repo$ echo "segundo build sem mudança"
+segundo build sem mudança</pre>
+
+<p>Repare no que <em>não</em> aparece: o segundo <code>tsc -b</code> não imprime nada e volta em milissegundos.
+Ele leu o <code>.tsbuildinfo</code> de cada projeto, comparou com os arquivos e concluiu que nada mudou. Em
+projeto grande, essa diferença é a diferença entre dois minutos e dois segundos — e é o motivo principal de o
+recurso existir.</p>
+<p>A outra coisa que não aparece é o <code>rootDir</code> repetido em cada pacote apontando para a pasta errada.
+Cada projeto tem a sua raiz e a sua saída, e é isso que faz <code>packages/tipos/dist/index.d.ts</code> ser o
+produto previsível que o <code>calculos</code> consome. Se você apontar <code>rootDir</code> para a pasta do
+repositório, o produto vira <code>dist/packages/tipos/src/index.d.ts</code> e todos os caminhos quebram.</p>
+<p>O <code>tsconfig.json</code> da raiz é curto de propósito: ele não compila nada, só lista os projetos em
+<code>references</code>. É o “arquivo de solução”, o mesmo padrão que o Vite usa com
+<code>tsconfig.app.json</code> e <code>tsconfig.node.json</code>. Quem manda no build é o
+<code>tsc -b</code>; o arquivo da raiz é o índice.</p>
+
+<h2>4. tsc -b na prática</h2>
+<p>O comando <code>tsc -b</code> (ou <code>tsc --build</code>) faz três coisas que o <code>tsc -p</code> não
+faz. Primeiro, lê o grafo de referências e constrói na ordem de dependência. Segundo, compara com o
+<code>.tsbuildinfo</code> e pula o que está atualizado. Terceiro, se um projeto falhar, para ali e não segue
+para os dependentes — o que evita um efeito cascata de mensagens confusas.</p>
+<p>Existe um detalhe que confunde no começo: <code>tsc -b</code> não aceita as mesmas opções de linha de comando
+que o <code>tsc -p</code>. Você não passa <code>--strict</code> nem <code>--outDir</code>; as opções moram nos
+arquivos <code>tsconfig</code>. As opções que ele aceita são de orquestração: <code>--watch</code> para
+observar, <code>--force</code> para reconstruir tudo ignorando o cache, <code>--clean</code> para apagar os
+produtos e os <code>.tsbuildinfo</code>, e <code>--verbose</code> para ver o que ele decidiu.</p>
+<p>O <code>--verbose</code> é a melhor ferramenta de diagnóstico do recurso. Ele imprime cada projeto que está
+sendo construído, o motivo (mudou arquivo, mudou opção, mudou dependência) e o que foi pulado. Quando o build
+parece não ver uma mudança, é ali que você descobre se o problema é de cache, de dependência não declarada ou de
+arquivo fora do <code>include</code>.</p>
+
+<div class="cenario">
+<p class="cen-titulo">O CI construía o app antes do pacote</p>
+<p>No começo, o CI da Ana rodava o build de cada pasta em paralelo para ganhar tempo. Funcionava até o dia em
+que o pacote de cálculos mudou e o app foi construído contra o <code>.d.ts</code> antigo, gerando um build que
+passava e um runtime que quebrava. A correção foi trocar cinco comandos em paralelo por um
+<code>tsc -b</code>, que conhece a ordem. O CI ficou mais rápido do que era com paralelismo manual, porque o
+cache por projeto evita recompilar o que não mudou.</p>
+</div>
+
+<h2>5. O tipo que atravessa a fronteira</h2>
+<p>Quando um projeto referencia outro, o tipo que chega é o do <code>.d.ts</code> gerado. Isso significa que
+tipos “exóticos” sobrevivem à travessia exatamente como foram escritos: união de literais, tipo condicional,
+template literal, marca de tipo. O consumidor não ganha uma versão simplificada; ele ganha o tipo declarado.</p>
+<p>Na caixa abaixo, o pacote compartilhado declara <code>Sku = `${string}-${number}`</code>, um código de
+produto com formato obrigatório. O app monta o código concatenando texto e número, o que em TypeScript resulta
+em <code>string</code> — e <code>string</code> não é atribuível ao template. O compilador recusa com
+<code>TS2322</code> e mostra o formato esperado na mensagem.</p>
+
+<div class="tryts" data-goal="ok:;;rodou:cafe-1">
+  <p class="try-task">O tipo <code>Sku</code> exige o formato <code>nome-número</code> e o app monta o código
+  com concatenação, que o compilador vê como <code>string</code>. Escreva o valor como template literal, até a
+  caixa compilar e imprimir <code>cafe-1</code>.</p>
+<pre class="ts">type Sku = `${string}-${number}`;
+
+const sku: Sku = 'cafe-' + 1;
+
+console.log(sku);
+</pre>
+<pre class="out">
+diagnósticos
+  TS2322 · linha 3, coluna 7 · Type 'string' is not assignable to type '`${string}-${number}`'.
+js emitido
+  "use strict";
+  const sku = 'cafe-' + 1;
+  console.log(sku);
+rodou
+  cafe-1
+</pre>
+<pre class="solucao">type Sku = `${string}-${number}`;
+
+const sku: Sku = `cafe-1`;
+
+console.log(sku);
+</pre>
+</div>
+
+<p>A mensagem é “Type 'string' is not assignable to type '`${string}-${number}`'”. Vale notar que o valor em
+tempo de execução é idêntico nos dois casos (<code>cafe-1</code>), e só o segundo compila. Isso ilustra a
+diferença entre o texto que roda e o tipo que o compilador consegue provar: o template literal tem tipo literal,
+a concatenação não.</p>
+<p>União e template literal são os tipos que mais aparecem em pacote compartilhado justamente porque carregam
+regra de negócio. O <code>Sku</code> com formato evita que alguém grave <code>cafe_1</code> ou
+<code>cafe</code> no banco; a união de status evita o typo. E como o tipo mora no pacote referenciado, todos os
+projetos passam a validar a mesma regra.</p>
+
+<h2>6. O .d.ts velho e o campo que não existe</h2>
+<p>Aqui está o erro que mais aparece em projeto composto, e o mais mal interpretado. O app importa
+<code>@loja/tipos</code>; o projeto <code>tipos</code> declarou um campo novo e foi salvo; o app tenta usar o
+campo e o compilador diz que ele não existe. O fonte tem o campo. O que o app lê é o <code>.d.ts</code> antigo
+em <code>dist</code>, porque ninguém rodou o build do pacote depois da alteração.</p>
+<p>Com <code>tsc -b</code>, esse problema desaparece — ele reconstrói a dependência antes. Mas o erro ainda
+aparece em dois cenários reais: quando o build foi rodado com um cache inconsistente, e quando o editor está
+usando o redirecionamento para o fonte e o build não. Essa diferença entre o que o editor vê e o que o build vê
+é a fonte de horas perdidas.</p>
+<p>A caixa abaixo reproduz o sintoma de propósito. O tipo local representa o <code>.d.ts</code> velho, sem o
+campo <code>cupom</code>; a missão pede que você use o campo novo e leia o <code>TS2339</code>. É exatamente a
+mensagem que aparece quando o pacote não foi reconstruído.</p>
+
+<div class="tryts" data-goal="erro:TS2339;;texto:cupom">
+  <p class="try-task">O tipo abaixo representa o <code>.d.ts</code> antigo do projeto referenciado, que ainda
+  não tem o campo <code>cupom</code>. Troque o acesso por <code>pedido.cupom</code> e leia o
+  <code>TS2339</code> — é o sintoma de um build que não rodou.</p>
+<pre class="ts">interface PedidoDoDist {
+  id: number;
+  total: number;
+}
+
+const pedido: PedidoDoDist = { id: 1, total: 44.1 };
+
+console.log(pedido.total);
+</pre>
+<pre class="out">
+diagnósticos
+  nenhum — compila sem erro
+js emitido
+  "use strict";
+  const pedido = { id: 1, total: 44.1 };
+  console.log(pedido.total);
+rodou
+  44.1
+</pre>
+<pre class="solucao">interface PedidoDoDist {
+  id: number;
+  total: number;
+}
+
+const pedido: PedidoDoDist = { id: 1, total: 44.1 };
+
+console.log(pedido.cupom);
+</pre>
+</div>
+
+<p>Note que o JavaScript é emitido e imprime <code>undefined</code> — porque o campo não existe em tempo de
+execução tampouco. O erro de tipo estava avisando de um problema real, não de uma formalidade. Quando o conserto
+é reconstruir o pacote, o aviso desaparece junto com a causa; quando o conserto é escrever o campo, você
+conserta o código.</p>
+<p>Um hábito que economiza tempo: quando um tipo parecer impossível, abra o <code>.d.ts</code> em
+<code>dist</code> e confira se ele tem o que você espera. O arquivo é curto, legível e responde a pergunta em
+cinco segundos.</p>
+
+<h2>7. Quando a assinatura muda e o dist não acompanha</h2>
+<p>O segundo sintoma de <code>dist</code> velho é de quantidade de argumento. Um projeto referenciado mudou a
+função de <code>total(itens)</code> para <code>total(itens, taxa)</code>; o app que consome o
+<code>.d.ts</code> antigo continua chamando com um argumento, e o compilador reclama com
+<code>TS2554</code> — “Expected 1 arguments, but got 2” no sentido inverso: aqui ele reclama que sobrou
+argumento.</p>
+<p>Esse erro é bom, porque aparece no build. O que ele não resolve é a pergunta de processo: o app está escrito
+para a versão nova e o <code>dist</code> é o antigo, ou o app está velho e o pacote é novo? A resposta vem do
+<code>tsc -b --verbose</code>: ele diz qual projeto foi reconstruído e qual foi dado como atualizado.</p>
+<p>A caixa abaixo mostra o erro de excesso de argumento e a correção que compila. O código inicial está escrito
+para a versão nova da função, e o tipo local representa a assinatura antiga; a missão pede que você adapte a
+chamada ao contrato que existe hoje, aplicando a taxa no próprio app.</p>
+
+<div class="tryts" data-goal="ok:;;rodou:R$ 44,10">
+  <p class="try-task">O app chama <code>total</code> com dois argumentos, mas a declaração disponível aceita
+  um só. Ajuste a chamada ao contrato atual, até a caixa compilar e imprimir <code>R$ 44,10</code>.</p>
+<pre class="ts">function total(itens: number[]): number {
+  return itens.reduce((soma, preco) =&gt; soma + preco, 0);
+}
+
+const precos = [4.5, 12.9, 26.7];
+
+console.log('R$ ' + total(precos, 0.1).toFixed(2).replace('.', ','));
+</pre>
+<pre class="out">
+diagnósticos
+  TS2554 · linha 7, coluna 35 · Expected 1 arguments, but got 2.
+js emitido
+  "use strict";
+  function total(itens) {
+      return itens.reduce((soma, preco) =&gt; soma + preco, 0);
+  }
+  const precos = [4.5, 12.9, 26.7];
+  console.log('R$ ' + total(precos, 0.1).toFixed(2).replace('.', ','));
+rodou
+  R$ 44,10
+</pre>
+<pre class="solucao">function total(itens: number[]): number {
+  return itens.reduce((soma, preco) =&gt; soma + preco, 0);
+}
+
+const precos = [4.5, 12.9, 26.7];
+
+console.log('R$ ' + total(precos).toFixed(2).replace('.', ','));
+</pre>
+</div>
+
+<p>No painel, o inicial mostra <code>TS2554</code> e mesmo assim imprime o valor certo — o segundo argumento é
+ignorado em tempo de execução. Isso é um lembrete de que erro de tipo não muda o comportamento sozinho: ele
+aponta o descompasso entre o que você escreveu e o que o contrato diz. Se você ignorar, o descompasso continua
+lá para aparecer no dia em que a função passar a usar a taxa.</p>
+<p>A decisão de projeto por trás: contrato de projeto referenciado é API. Mudar assinatura é mudança
+incompatível, e pede atualização coordenada dos consumidores — o que o monorepo facilita, porque a mudança e o
+consumo estão no mesmo commit e o <code>tsc -b</code> confere tudo antes do merge.</p>
+
+<h2>8. Cache, limpeza e as regras do composto</h2>
+<p>O <code>.tsbuildinfo</code> é um cache e, como todo cache, pode ficar inconsistente. Ele guarda a lista de
+arquivos com versão, as opções do projeto e o resultado da análise. Se você troca de branch e o arquivo de
+estado sobrevive com dados do outro branch, o compilador pode concluir que está tudo em dia quando não está. O
+sintoma é uma mudança que não aparece, por mais que você salve.</p>
+<p>Existem dois remédios e vale conhecer os dois. O primeiro é <code>tsc -b --force</code>, que reconstrói tudo
+ignorando o cache, mantendo os arquivos de estado atualizados. O segundo é <code>tsc -b --clean</code>, que
+apaga os produtos e os <code>.tsbuildinfo</code>; depois é só buildar de novo. O <code>--clean</code> é o que
+resolve caso estranho, e é barato em projeto pequeno.</p>
+<p>Três regras do modo composto pegam quem está começando. A primeira: <code>composite</code> liga
+<code>declaration</code>, então o produto inclui <code>.d.ts</code> sempre — não desligue. A segunda: todos os
+arquivos do projeto precisam estar no <code>include</code>; arquivo importado e não listado gera
+<code>TS6307</code>. A terceira: projeto referenciado não pode ter <code>noEmit</code>, porque ele precisa
+produzir arquivo para o consumidor; se quiser só conferir, use um projeto separado, fora do grafo.</p>
+
+<div class="table-wrap">
+<table class="ref">
+<thead><tr><th>Comando</th><th>O que faz</th><th>Quando usar</th></tr></thead>
+<tbody>
+<tr><td><code>tsc -b</code></td><td>constrói em ordem, pulando o que está atualizado</td><td>build normal</td></tr>
+<tr><td><code>tsc -b --force</code></td><td>reconstrói tudo, ignorando o cache</td><td>suspeita de cache velho</td></tr>
+<tr><td><code>tsc -b --clean</code></td><td>apaga produtos e <code>.tsbuildinfo</code></td><td>antes de um build de release</td></tr>
+<tr><td><code>tsc -b --watch</code></td><td>observa e reconstrói o que muda</td><td>desenvolvimento</td></tr>
+<tr><td><code>tsc -b --verbose</code></td><td>mostra o que foi construído e por quê</td><td>diagnóstico</td></tr>
+</tbody>
+</table>
+</div>
+
+<div class="cenario">
+<p class="cen-titulo">O editor mostrava o tipo novo e o build não</p>
+<p>A Ana acrescentou um campo no pacote e o editor passou a aceitar o uso imediatamente — porque o editor, em
+projeto composto, redireciona para o <code>.ts</code> do pacote referenciado. O build, no CI, lia o
+<code>.d.ts</code> e recusava. As duas coisas estavam “certas” dentro da sua própria lógica, e a confusão custou
+uma tarde. A ferramenta para igualar os dois é
+<code>disableSourceOfProjectReferenceRedirect</code> no tsconfig do app: com ela, o editor passa a ler o
+<code>.d.ts</code> como o build lê.</p>
+</div>
+
+<h2>9. Referências, paths e workspaces: quem faz o quê</h2>
+<p>Três recursos parecidos, três papéis diferentes, e a maior parte da confusão nasce de usá-los como se fossem
+a mesma coisa. Referências de projeto organizam o <em>build</em> e a <em>ordem</em>. <code>paths</code>
+organizam o <em>nome</em> que o import usa dentro do TypeScript. Workspaces organizam a <em>instalação</em> das
+dependências e os atalhos em <code>node_modules</code>. Nenhum substitui o outro.</p>
+<p>Um arranjo comum, e bom, usa os três: workspaces para instalar e criar o atalho de
+<code>@loja/tipos</code>; <code>paths</code> no tsconfig do app para o editor abrir o fonte do pacote durante o
+desenvolvimento; referências para o <code>tsc -b</code> saber a ordem e gerar as declarações. Cada um resolve um
+problema real, e todos convivem sem conflito.</p>
+<p>Vale guardar o teste rápido de cada camada: se o erro é “não acho o módulo” no editor, olhe
+<code>paths</code>; se é “não acho o módulo” em execução, olhe workspace; se é “produto não construído”,
+olhe referências. Três mensagens parecidas, três camadas diferentes.</p>
+<p>O arranjo ruim é usar <code>paths</code> como substituto de referência. Como <code>paths</code> faz o
+compilador achar o arquivo do outro projeto, o build de um projeto só passa a compilar arquivos que pertencem a
+outro — e você perde exatamente o isolamento que o recurso de referências existe para dar. O sintoma é o
+<code>dist</code> de um projeto contendo arquivo do outro, e um build que recompila tudo sempre.</p>
+<p>Se você não precisa de build incremental nem de ordem automática, referências são opcionais. Um script que
+constrói os pacotes na ordem certa resolve monorepo pequeno. Referências passam a valer quando o grafo cresce, o
+build fica lento e alguém esquece de construir o pacote antes do app — ou seja, quase sempre, um pouco depois do
+começo.</p>
+
+<h2>10. Erros comuns em projeto composto</h2>
+<p>Os quatro códigos da família 63 cobrem a maior parte dos problemas, e todos falam de configuração, não de
+lógica. <code>TS6305</code> é o mais comum: “Output file has not been built from source file” — o consumidor
+precisa do produto do projeto referenciado e ele não existe ou está velho. <code>TS6306</code> é falta de
+<code>composite</code> no referenciado. <code>TS6307</code> é arquivo fora do <code>include</code>.
+<code>TS6310</code> é projeto referenciado que desliga emissão.</p>
+<p>Há também os erros de sintoma, sem código: o editor e o build discordando, o cache que não reconstrói, o
+<code>dist</code> com estrutura estranha. Para todos eles, o roteiro é o mesmo: rode
+<code>tsc -b --verbose</code>, veja o que foi construído, confira o <code>.d.ts</code> gerado e, se ainda estiver
+estranho, <code>tsc -b --clean</code> seguido de <code>tsc -b</code>.</p>
+
+<pre class="term">ana@notebook:~/loja-repo$ npx tsc -b --verbose
+
+[12:04:01] Projects in this build:
+    * packages/tipos/tsconfig.json
+    * packages/calculos/tsconfig.json
+    * apps/loja/tsconfig.json
+
+[12:04:01] Project 'packages/tipos/tsconfig.json' is out of date because output
+  file 'dist/index.d.ts' is older than input file 'src/pedido.ts'
+[12:04:01] Building project 'packages/tipos/tsconfig.json'...
+[12:04:02] Project 'apps/loja/tsconfig.json' is up to date because newest input
+  file is older than oldest output file</pre>
+
+<p>A leitura é direta: o <code>tipos</code> estava velho e foi construído; o <code>loja</code> estava em dia e
+foi pulado. Quando o build “não vê” a sua mudança, essa lista é o primeiro lugar para olhar — se o arquivo não
+aparece nas entradas do projeto, ele está fora do <code>include</code>.</p>
+<p>Por último, um erro de expectativa: achar que referências resolvem import em tempo de execução. O Node não lê
+<code>tsconfig</code>. O que faz <code>@loja/calculos</code> funcionar em execução é o workspace (ou o pacote
+publicado), e o que faz o build funcionar é a referência. São camadas diferentes, e cada uma precisa estar
+certa.</p>
+
+<div class="table-wrap">
+<table class="ref">
+<thead><tr><th>Código</th><th>Leitura</th><th>Conserto</th></tr></thead>
+<tbody>
+<tr><td><code>TS6305</code></td><td>o produto do projeto referenciado não foi construído</td><td>rodar <code>tsc -b</code> na raiz</td></tr>
+<tr><td><code>TS6306</code></td><td>projeto referenciado sem <code>composite</code></td><td>ligar <code>composite: true</code> nele</td></tr>
+<tr><td><code>TS6307</code></td><td>arquivo importado fora do <code>include</code></td><td>acrescentar o arquivo ou o padrão</td></tr>
+<tr><td><code>TS6310</code></td><td>projeto referenciado não emite</td><td>tirar <code>noEmit</code> dele</td></tr>
+</tbody>
+</table>
+</div>
+
+<div class="cenario">
+<p class="cen-titulo">O build recompilava tudo a cada commit</p>
+<p>O primeiro <code>tsc -b</code> da Ana não economizava nada: cada build recompilava os cinco projetos. O motivo
+era banal — o CI clonava o repositório do zero e o <code>.tsbuildinfo</code> estava no
+<code>.gitignore</code>, então não havia cache para reaproveitar. Guardar o arquivo de estado entre execuções,
+com a chave do commit, mudou o tempo de build de quarenta segundos para sete. Cache de compilador precisa
+viajar com o CI para valer alguma coisa.</p>
+</div>
+
+<h2>Resumo</h2>
+<p>Referências de projeto são a forma de dizer ao TypeScript que um projeto depende de outro, dentro do próprio
+<code>tsconfig</code>. O projeto referenciado precisa de <code>composite: true</code>, o que liga
+<code>declaration</code> e faz o compilador gerar o <code>.tsbuildinfo</code>; o consumidor lê o
+<code>.d.ts</code> produzido, e não o fonte. O comando é <code>tsc -b</code>, que monta o grafo, constrói na
+ordem de dependência, pula o que está atualizado e para no primeiro erro — com <code>--verbose</code> para
+entender, <code>--force</code> para ignorar o cache e <code>--clean</code> para recomeçar do zero. Os tipos
+atravessam a fronteira sem perder informação: união de literais e template literal chegam ao consumidor
+exatamente como foram declarados, e é isso que faz um <code>Sku</code> com formato valer em todos os projetos.
+O erro que mais aparece é <code>TS6305</code>, produto não construído; os vizinhos são <code>TS6306</code>
+(falta <code>composite</code>), <code>TS6307</code> (arquivo fora do <code>include</code>) e
+<code>TS6310</code> (projeto que não emite). Referências não substituem <code>paths</code> nem workspaces:
+cada um cuida de uma camada — ordem de build, nome do import e instalação — e o arranjo bom usa os três com
+papéis claros. Na próxima aula, a Ana leva esse pacote preparado para o registro e publica a primeira versão da
+biblioteca da loja.</p>
+
+<div class="exercise">
+<p class="ex-titulo">Complete o projeto composto</p>
+<div class="ex-code">// packages/calculos/tsconfig.json
+{
+  "compilerOptions": {
+    "composite": <input data-answer="true">,
+    "rootDir": "src",
+    "outDir": "dist"
+  },
+  "references": [{ "path": "<input data-answer="../tipos">" }]
+}
+
+// na raiz, construir na ordem certa
+npx tsc <input data-answer="-b">
+
+// limpar cache e produtos
+npx tsc -b <input data-answer="--clean"></div>
+<p class="ex-dica">Dica: a opção que marca o projeto como parte de um build composto é booleana e vale
+<code>true</code>. A referência aponta para a pasta do outro projeto, com caminho relativo à pasta atual. O
+comando de build composto é a letra que vem de “build”, e a opção de limpeza tem “clean” no nome.</p>
+</div>
+
+<div class="mc" data-answer="3"><p class="mc-q">1. O que <code>composite: true</code> liga automaticamente no
+projeto?</p>
+<label><input type="radio" name="q1"> a minificação da saída</label>
+<label><input type="radio" name="q1"> a instalação das dependências do projeto</label>
+<label><input type="radio" name="q1"> a geração de declarações e do <code>.tsbuildinfo</code></label>
+</div>
+
+<div class="mc" data-answer="1"><p class="mc-q">2. O app usa um campo que existe no fonte do pacote, mas o
+compilador diz <code>TS2339</code>. Qual é a causa mais provável?</p>
+<label><input type="radio" name="q2"> o <code>.d.ts</code> em <code>dist</code> está velho e o pacote não foi reconstruído</label>
+<label><input type="radio" name="q2"> o TypeScript não aceita campo novo em projeto referenciado</label>
+<label><input type="radio" name="q2"> falta a opção <code>paths</code> no tsconfig do app</label>
+</div>
+
+<div class="mc" data-answer="2"><p class="mc-q">3. Qual é a diferença de papel entre referências de projeto e
+workspaces?</p>
+<label><input type="radio" name="q3"> são a mesma coisa, com nomes diferentes em npm e em TypeScript</label>
+<label><input type="radio" name="q3"> referências cuidam da ordem de build; workspaces cuidam da instalação e dos atalhos</label>
+<label><input type="radio" name="q3"> referências instalam dependência; workspaces compilam em ordem</label>
+</div>
+
+<div class="pager"></div>
+</div>
+</main>
+</div>
+
+<script src="assets/site.js"></script>
+</body>
+</html>

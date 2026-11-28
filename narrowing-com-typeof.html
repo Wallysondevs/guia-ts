@@ -1,0 +1,509 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Narrowing com typeof: estreitar a união | Guia TypeScript</title>
+<meta name="description" content="Narrowing com typeof no TypeScript: os oito resultados do operador, if e retorno cedo, a armadilha do typeof null e por que o unknown exige estreitar.">
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="assets/style.css">
+<script>(function(){try{var t=localStorage.getItem("tema");if(t)document.documentElement.setAttribute("data-theme",t);}catch(e){}})();</script>
+</head>
+<body>
+<div class="layout">
+<nav class="sidebar" id="sidebar" aria-label="Tópicos"></nav>
+<main class="main">
+<div class="content">
+<div class="pager"></div>
+
+<h1>Narrowing com <span class="hl">typeof</span></h1>
+<p class="intro">A Ana já sabe declarar <code>number | string</code> para o preço que vem do banco ou do
+formulário. O problema é o passo seguinte: como usar o valor? Chamar <code>toFixed</code> direto não
+compila, e o compilador está certo — se o texto chegar, o programa quebra. <em>Narrowing</em> é o nome do
+que resolve isso: provar, dentro de um <code>if</code>, qual dos lados da união está na mão, para o
+compilador liberar só o que aquele lado tem. A ferramenta mais usada para essa prova é o
+<code>typeof</code>, que já existia no JavaScript e ganha um poder novo no TypeScript. Nesta aula você vai
+ver os oito resultados possíveis, a armadilha do <code>null</code> e os casos em que ele não estreita
+nada.</p>
+
+<div class="note">
+<strong>Você vai aprender</strong>
+<ul>
+  <li>O que é narrowing e por que ele é a outra metade do union type.</li>
+  <li>Como o <code>typeof</code> estreita um valor dentro de um <code>if</code> e no <code>else</code>.</li>
+  <li>Os oito textos que o operador pode devolver e o que cada um significa.</li>
+  <li>A armadilha clássica: <code>typeof null === 'object'</code>.</li>
+  <li>Por que array e objeto dão o mesmo resultado, e o que usar no lugar.</li>
+  <li>O que <code>typeof</code> <em>não</em> faz, e como o <code>unknown</code> entra nessa história.</li>
+</ul>
+</div>
+
+<h2>1. Estreitar é descobrir qual dos lados</h2>
+<p>Um union type diz “pode ser um ou outro”. Narrowing é o processo de descobrir qual. A palavra vem do
+inglês <em>narrow</em>, estreitar: o tipo começa largo (<code>number | string</code>) e, dentro de um
+trecho de código, fica estreito (<code>number</code>). O compilador acompanha esse estreitamento linha por
+linha e libera as operações que só valem para o tipo estreitado. Fora do trecho, o tipo volta a ser largo,
+porque o compilador não sabe mais o que aconteceu.</p>
+<p>Isso muda a experiência de escrever TypeScript. Sem narrowing, qualquer união é inútil: você não
+consegue fazer nada com o valor além de convertê-lo à força. Com narrowing, a união passa a ser útil e
+segura — e a linguagem deixa de atrapalhar. Todo código profissional de TypeScript é feito de uniões
+estreitadas em algum ponto. A pergunta “como faço para usar o valor?” tem uma resposta só: prove qual é o
+tipo, no próprio código, com uma condição que o compilador entenda.</p>
+<p>A prova precisa estar no código, não no comentário. Um <code>// aqui é número, confia</code> não muda
+nada para o compilador; um <code>if (typeof valor === 'number')</code> muda. É por isso que narrowing é
+uma habilidade de escrever condições, e não de decorar tipos. A partir de agora, todo <code>if</code> que
+você escrever sobre o valor tem um segundo efeito: estreitar o tipo dali até o fim do bloco.</p>
+
+<div class="cenario">
+<p class="cen-titulo">“Mas eu sei que é número”</p>
+<p>A Ana reclamou em voz alta: o valor do preço <em>é</em> número, ela viu no console. Só que o tipo diz
+que pode ser texto, e o compilador trabalha com o tipo, não com o que você viu. A resposta foi converter
+na entrada, com <code>Number(preco)</code>, e deixar o tipo do lado de dentro como
+<code>number</code>. Enquanto a união existir, alguém precisa provar — e quem escreve o código é você.</p>
+</div>
+
+<h2>2. <code>typeof</code> já era do JavaScript</h2>
+<p>Antes de qualquer TypeScript, <code>typeof</code> existe no JavaScript e serve para descobrir o tipo de
+um valor em tempo de execução. Ele devolve sempre um texto: <code>typeof 32.9</code> é
+<code>"number"</code>, <code>typeof 'Café'</code> é <code>"string"</code>. O TypeScript usa isso a seu
+favor: quando vê uma comparação com <code>typeof</code>, ele sabe exatamente quais tipos podem produzir
+aquele texto e estreita a variável de acordo. É um caso raro de sintaxe que já existia e ganhou
+significado novo.</p>
+<p>O detalhe que confunde é que agora existem dois <code>typeof</code>. Um é o do JavaScript, que devolve
+texto e roda no navegador. O outro é o <code>typeof</code> de tipo, que aparece só em posição de tipo,
+como em <code>type T = typeof loja</code>, e serve para extrair o tipo de uma variável. Nesta aula o
+assunto é o primeiro; o segundo é do nível 2. A posição resolve a ambiguidade: se está dentro de uma
+comparação, é o operador de execução; se está na declaração de um tipo, é o outro.</p>
+<p>Vale notar o que o compilador faz com a comparação: ele olha o texto do lado direito, monta a lista de
+tipos que podem produzi-lo e remove da união tudo o que não está na lista. Se a união é
+<code>string | number</code> e a comparação é com <code>"number"</code>, sobra <code>number</code>. Se a
+comparação é com <code>"boolean"</code>, sobra <code>never</code> — e o compilador avisa com
+<code>TS2367</code> que a comparação não tem interseção. Esse mecanismo é simples e é a razão de ele ser
+tão previsível.</p>
+<p>Como o operador é do JavaScript, o custo em tempo de execução é zero — um teste de string que o motor já
+otimiza há décadas. Você não paga nada por estreitar com <code>typeof</code>, ao contrário do que
+acontece com bibliotecas de validação, que percorrem o objeto inteiro. Para dado primitivo, é a ferramenta
+mais barata que existe.</p>
+
+<h2>3. Os oito resultados possíveis</h2>
+<p>O operador devolve um de oito textos, e essa lista fechada é o que permite ao compilador estreitar com
+precisão. São eles: <code>"string"</code>, <code>"number"</code>, <code>"boolean"</code>,
+<code>"undefined"</code>, <code>"object"</code>, <code>"function"</code>, <code>"symbol"</code> e
+<code>"bigint"</code>. Não existe <code>"array"</code>, não existe <code>"null"</code> e não existe
+<code>"integer"</code>: números decimais e inteiros dão <code>"number"</code>, e <code>NaN</code>
+também.</p>
+<p>Como a lista é fechada, o compilador aproveita para pegar erros de digitação. Escrever
+<code>typeof valor === 'Number'</code>, com maiúscula, produz <code>TS2367</code> e uma mensagem que
+mostra a lista inteira: “This comparison appears to be unintentional because the types '\"string\" |
+\"number\" | … | \"function\"' and '\"Number\"' have no overlap”. Você não precisa decorar as oito; basta
+lembrar que a mensagem existe e que ela lista todas.</p>
+<p>Duas consequências práticas: arrays caem em <code>"object"</code>, então <code>typeof</code> não
+distingue lista de objeto; e <code>null</code> também cai em <code>"object"</code>, por um acidente
+histórico do JavaScript que não tem conserto. Esses dois casos ganham seções próprias mais adiante,
+porque são a origem da maior parte dos bugs de narrowing com <code>typeof</code>.</p>
+
+<div class="table-wrap">
+<table class="ref">
+<thead><tr><th>Valor</th><th><code>typeof</code></th><th>Observação</th></tr></thead>
+<tbody>
+<tr><td><code>'Café'</code></td><td><code>"string"</code></td><td>inclui texto vazio e template literal</td></tr>
+<tr><td><code>32.9</code></td><td><code>"number"</code></td><td>inclui <code>NaN</code> e <code>Infinity</code></td></tr>
+<tr><td><code>true</code></td><td><code>"boolean"</code></td><td>os dois valores dão o mesmo texto</td></tr>
+<tr><td><code>undefined</code></td><td><code>"undefined"</code></td><td>variável não inicializada também</td></tr>
+<tr><td><code>null</code></td><td><code>"object"</code></td><td>a armadilha histórica</td></tr>
+<tr><td><code>[1, 2]</code></td><td><code>"object"</code></td><td>array não tem texto próprio</td></tr>
+<tr><td><code>{ preco: 1 }</code></td><td><code>"object"</code></td><td>igual ao array, para o operador</td></tr>
+<tr><td><code>() =&gt; 1</code></td><td><code>"function"</code></td><td>função tem texto próprio</td></tr>
+</tbody>
+</table>
+</div>
+
+<pre class="term">$ cat tipos.js
+console.log(typeof 'Café');       // string
+console.log(typeof 32.9);         // number
+console.log(typeof null);         // object  &lt;- a armadilha
+console.log(typeof [1, 2]);       // object
+console.log(typeof (() =&gt; 1));    // function
+console.log(typeof undefined);    // undefined
+
+$ node tipos.js
+string
+number
+object
+object
+function
+undefined
+</pre>
+<p>Esse é o operador puro, sem TypeScript nenhum. Vale rodar uma vez na vida para ver com os próprios olhos
+que <code>null</code> e array dão o mesmo resultado. Depois disso, a regra fica fácil de lembrar: quando o
+assunto é objeto, <code>typeof</code> só diz “é objeto”; para saber <em>qual</em> objeto, você precisa de
+outra ferramenta.</p>
+
+<h2>4. <code>if</code>, <code>else</code> e o retorno cedo</h2>
+<p>A forma mais comum de estreitar é o <code>if</code> com <code>else</code>. Em
+<code>if (typeof valor === 'number')</code>, dentro do bloco o tipo é <code>number</code>; no
+<code>else</code>, é o resto da união — no caso, <code>string</code>. O compilador entende as duas
+metades, e isso vale também para os operadores <code>&amp;&amp;</code> e <code>||</code>, que estreitam
+dentro da expressão, e para o ternário.</p>
+<p>O padrão que a Ana adotou é o retorno cedo: em vez de aninhar <code>if</code> dentro de
+<code>else</code>, ela trata o caso improvável primeiro e sai da função com <code>return</code>. Depois do
+<code>return</code>, o compilador sabe que aquele caso não existe mais, e o resto da função trabalha com o
+tipo estreitado — sem aninhamento e sem variável extra. Funções de três linhas com dois
+<code>return</code> cedo são mais legíveis do que a mesma lógica com dois níveis de
+<code>if</code>/<code>else</code>.</p>
+<p>Uma sutileza que vale conhecer: o estreitamento vale para a variável, não para uma cópia dela. Se você
+fizer <code>const preco = valor</code> depois do <code>if</code>, a cópia tem o tipo largo de novo. E se
+você atribuir outro valor à variável no meio do bloco, o compilador refaz a conta. Ele não “decora” o
+tipo; ele recalcula a cada linha, como quem lê o código de cima para baixo.</p>
+
+<dl class="anatomy">
+<dt>if (typeof v === 'number')</dt>
+<dd>A comparação que estreita. Dentro do bloco, <code>v</code> é <code>number</code>; no
+<code>else</code>, é o resto da união. Os dois lados precisam ser escritos com o texto exato do
+operador.</dd>
+<dt>return cedo</dt>
+<dd>Sai da função antes do resto do código. Depois do <code>return</code> que trata o caso raro, o
+compilador sabe que aquele tipo não existe mais e segue com a união já estreitada.</dd>
+<dt>&amp;&amp; e ||</dt>
+<dd>Estreitam dentro da própria expressão. Em <code>typeof v === 'object' &amp;&amp; v !== null</code>,
+o lado direito é avaliado com <code>v</code> já sabidamente objeto.</dd>
+<dt>!== null</dt>
+<dd>A comparação de igualdade também estreita: no <code>if</code>, o valor perde o <code>null</code>; no
+<code>else</code>, fica só com ele. É a forma mais curta de tratar nulidade.</dd>
+<dt>Array.isArray(v)</dt>
+<dd>Estreita para o tipo de array. Não é um <code>typeof</code>, mas entra na mesma categoria: uma
+condição que o compilador entende e que roda no JavaScript comum.</dd>
+</dl>
+
+<div class="tryts" data-goal="nao:TS2339">
+  <p class="try-task">A função recebe número ou texto e chama <code>toFixed</code> sem conferir: o painel
+  mostra <code>TS2339</code>. Estreite com <code>typeof</code> para chamar <code>toFixed</code> só no caso
+  numérico e devolver o texto aparado no outro — o código do erro tem de sumir do painel.</p>
+<pre class="ts">function formatar(valor: string | number): string {
+  return 'R$ ' + valor.toFixed(2);
+}
+
+console.log(formatar(4.5));
+</pre>
+<pre class="out">
+diagnósticos
+  TS2339 · linha 2, coluna 24 · Property 'toFixed' does not exist on type 'string | number'. Property 'toFixed' does not exist on type 'string'.
+js emitido
+  "use strict";
+  function formatar(valor) {
+      return 'R$ ' + valor.toFixed(2);
+  }
+  console.log(formatar(4.5));
+rodou
+  R$ 4.50
+</pre>
+<pre class="solucao">function formatar(valor: string | number): string {
+  if (typeof valor === 'number') {
+    return 'R$ ' + valor.toFixed(2);
+  }
+  return valor.trim();
+}
+
+console.log(formatar(4.5));
+</pre>
+</div>
+
+<h2>5. A armadilha: <code>typeof null === 'object'</code></h2>
+<p>Aqui está o erro que aparece em toda revisão de código de quem começou agora. Você tem
+<code>Endereco | null</code> e escreve <code>if (typeof endereco === 'object')</code> para tratar o caso
+“tenho endereço”. O problema é que <code>null</code> também passa nesse teste, porque o
+<code>typeof</code> dele é <code>"object"</code>. O compilador sabe disso e não estreita o
+<code>null</code>: dentro do bloco, <code>endereco</code> continua sendo <code>Endereco | null</code>, e o
+acesso à propriedade dá <code>TS18047</code> — “‘endereco’ is possibly 'null'”.</p>
+<p>Tem duas saídas. A primeira é acrescentar a checagem explícita:
+<code>typeof endereco === 'object' &amp;&amp; endereco !== null</code>. A segunda é mais direta: se a união
+é <code>Endereco | null</code>, você não precisa de <code>typeof</code> nenhum — basta
+<code>if (endereco !== null)</code>. O <code>typeof</code> só é necessário quando a união tem primitivos
+misturados; com <code>null</code>, a comparação de igualdade já resolve e é mais legível.</p>
+<p>Vale diferenciar dois universos: <code>typeof x === 'object'</code> estreita bem quando os outros
+membros da união são primitivos ou funções, porque aí o compilador sabe que <code>null</code> não faz
+parte do tipo. O problema aparece exatamente quando <code>null</code> está na união — e é aí que você
+escreve o <code>&amp;&amp; x !== null</code>. Essa combinação, aliás, é o idioma padrão de validação de
+dado que vem de fora.</p>
+
+<div class="tryts" data-goal="ok:;;rodou:sem endereço">
+  <p class="try-task">O <code>typeof</code> aceita <code>null</code> como objeto, então o bloco roda com
+  <code>null</code> e a caixa quebra ao acessar <code>cidade</code>. Acrescente <code>&amp;&amp; endereco
+  !== null</code> na condição para a caixa compilar e imprimir <code>sem endereço</code>.</p>
+<pre class="ts">type Endereco = { cidade: string };
+
+function cidadeDoCliente(endereco: Endereco | null): string {
+  if (typeof endereco === 'object') {
+    return endereco.cidade;
+  }
+  return 'sem endereço';
+}
+
+console.log(cidadeDoCliente(null));
+</pre>
+<pre class="out">
+diagnósticos
+  TS18047 · linha 5, coluna 12 · 'endereco' is possibly 'null'.
+js emitido
+  "use strict";
+  function cidadeDoCliente(endereco) {
+      if (typeof endereco === 'object') {
+          return endereco.cidade;
+      }
+      return 'sem endereço';
+  }
+  console.log(cidadeDoCliente(null));
+rodou
+  ⨯ Cannot read properties of null (reading 'cidade')
+</pre>
+<pre class="solucao">type Endereco = { cidade: string };
+
+function cidadeDoCliente(endereco: Endereco | null): string {
+  if (typeof endereco === 'object' &amp;&amp; endereco !== null) {
+    return endereco.cidade;
+  }
+  return 'sem endereço';
+}
+
+console.log(cidadeDoCliente(null));
+</pre>
+</div>
+
+<h2>6. Arrays, funções e o que o operador não distingue</h2>
+<p>Com array, <code>typeof</code> entrega <code>"object"</code> como qualquer objeto. Se a união é
+<code>string | string[]</code>, o teste <code>typeof valor === 'object'</code> até funciona, porque o
+compilador sabe que <code>string</code> não produz <code>"object"</code> — o estreitamento acontece. Mas
+a leitura do código fica ruim: quem lê precisa saber que array é objeto para entender a condição. Para
+esses casos existe <code>Array.isArray(valor)</code>, que devolve booleano e estreita para o tipo de
+array. É mais legível e mais preciso.</p>
+<p>Funções têm texto próprio: <code>typeof fn === 'function'</code>. Isso permite uniões como
+<code>(() =&gt; number) | number</code> — a função ou o valor pronto — e o estreitamento funciona nos dois
+sentidos. É um padrão que aparece em bibliotecas de configuração, onde um campo aceita um valor fixo ou
+uma função que calcula o valor na hora. No dia a dia da loja, aparece pouco; é bom reconhecer quando
+ler.</p>
+<p>Para objetos com formas diferentes, <code>typeof</code> é inútil: todo objeto é
+<code>"object"</code>, então a condição nunca separa nada. Nesse caso a ferramenta é o <code>in</code> (a
+propriedade existe?) ou um campo literal de tipo. É a divisão de trabalho desta parte do guia:
+<code>typeof</code> para primitivos, <code>in</code> para formas de objeto, igualdade para literais e
+<code>null</code>.</p>
+
+<div class="tryts" data-goal="rodou:total 16.50">
+  <p class="try-task">A lista mistura texto e número, e o laço soma tudo com <code>+=</code>: o painel
+  mostra <code>TS2365</code> e o console imprime <code>total 04.50102</code>. Use <code>typeof</code> para
+  somar o número direto e converter o texto com <code>Number</code>, até a caixa imprimir
+  <code>total 16.50</code>.</p>
+<pre class="ts">const valores: (string | number)[] = ['4.50', 10, '2'];
+
+let total = 0;
+for (const v of valores) {
+  total += v;
+}
+
+console.log('total', total);
+</pre>
+<pre class="out">
+diagnósticos
+  TS2365 · linha 5, coluna 3 · Operator '+=' cannot be applied to types 'number' and 'string | number'.
+js emitido
+  "use strict";
+  const valores = ['4.50', 10, '2'];
+  let total = 0;
+  for (const v of valores) {
+      total += v;
+  }
+  console.log('total', total);
+rodou
+  total 04.50102
+</pre>
+<pre class="solucao">const valores: (string | number)[] = ['4.50', 10, '2'];
+
+let total = 0;
+for (const v of valores) {
+  total += typeof v === 'number' ? v : Number(v);
+}
+
+console.log('total', total.toFixed(2));
+</pre>
+</div>
+
+<h2>7. O que <code>typeof</code> não estreita</h2>
+<p>Existem três situações em que o <code>typeof</code> está lá, parece certo, e não estreita nada. A
+primeira é guardar o resultado numa variável: <code>const tipo = typeof valor; if (tipo === 'number')</code>
+não estreita <code>valor</code>. O compilador só acompanha a comparação quando ela é feita diretamente
+sobre a variável. A mensagem que aparece é <code>TS2339</code>, a mesma de quando não havia teste
+nenhum — e é aí que a pessoa conclui, errado, que “typeof não funciona”.</p>
+<p>A segunda é usar o teste para calcular outra coisa. <code>const ehNumero = typeof valor === 'number'</code>
+guarda um <code>boolean</code>; dentro de um <code>if (ehNumero)</code> o compilador estreita pelo valor
+lógico, e isso <em>funciona</em> desde a versão 4.4 para algumas formas de condição — mas não conte com
+isso em código de time, porque a regra tem detalhes e muda conforme a forma da expressão. Escrever o
+<code>typeof</code> no próprio <code>if</code> é sempre mais seguro e mais legível.</p>
+<p>A terceira é o estreitamento dentro de callback. Se você faz o teste e depois passa um callback que usa
+a variável, o compilador não garante que o valor não mudou até o callback rodar: variáveis capturadas em
+closure perdem o estreitamento. Some a isso o fato de que o compilador não sabe quando o callback será
+chamado, e você tem a receita para o erro voltar no lugar mais inconveniente. Copiar o valor para uma
+<code>const</code> antes de criar o callback resolve, porque a cópia não pode ser reatribuída. O conserto é copiar para uma <code>const</code> antes do callback. São
+detalhes chatos, mas são exatamente o que separa “compila” de “compila e não quebra”.</p>
+
+<div class="cenario">
+<p class="cen-titulo">O teste que valia para outra variável</p>
+<p>No código da Ana havia <code>const tipo = typeof valor</code> e, dez linhas depois,
+<code>if (tipo === 'number')</code>. O <code>if</code> estreita a variável <code>tipo</code>, que já é
+sempre <code>string</code>; <code>valor</code> continua com a união inteira, e o acesso seguinte deu
+<code>TS2339</code>. O conserto foi apagar a variável auxiliar e escrever
+<code>typeof valor === 'number'</code> direto na condição — duas linhas a menos e o erro desapareceu.</p>
+</div>
+
+<h2>8. <code>unknown</code>: o <code>any</code> que não estraga tudo</h2>
+<p>Quando o dado vem de fora — <code>JSON.parse</code>, resposta de API, mensagem de outro sistema —, o
+tipo honesto é <code>unknown</code>. Ele significa “não sei o que é”, e a diferença em relação a
+<code>any</code> é que o compilador <em>obriga</em> você a descobrir antes de usar. Acessar qualquer
+propriedade de um <code>unknown</code> dá <code>TS18046</code>, “‘valor’ is of type 'unknown'”. Com
+<code>any</code>, a mesma linha compila e o erro só aparece em produção.</p>
+<p>O par natural de <code>unknown</code> é o <code>typeof</code>: é com ele que você descobre o tipo e
+libera o uso. O idioma é sempre o mesmo — testar, tratar o caso conhecido, e no fim recusar o resto. Em
+uma função que recebe <code>unknown</code>, isso costuma virar três ou quatro <code>if</code> com
+<code>return</code> cedo, um para cada formato aceito. É mais código do que <code>as Produto</code>, e é a
+única versão que não mente.</p>
+<p>Há uma pegadinha de sintaxe: <code>any</code> e <code>unknown</code> aceitam qualquer valor na
+atribuição, mas só o <code>any</code> deixa você <em>usar</em> o valor sem prova. É por isso que trocar
+<code>any</code> por <code>unknown</code> numa função que veio de uma biblioteca transforma um silêncio em
+uma lista de tarefas: cada acesso vira um <code>if</code> que você precisa escrever. Chato no começo,
+lucrativo depois.</p>
+<p>Vale juntar com o que você já sabe: <code>unknown</code> obriga a estreitar; <code>typeof</code>
+estreita primitivos; <code>in</code> e comparação de literais estreitam objetos; e um type guard junta
+tudo isso numa função com nome. A aula de type guards é a próxima e fecha esse ciclo.</p>
+
+<h2>9. Os erros desta aula</h2>
+<p>Três códigos dominam. <code>TS2339</code> é “essa propriedade não existe no tipo atual” — o que você vê
+quando esquece de estreitar ou quando o teste não funcionou. <code>TS18046</code> é “esse valor é
+<code>unknown</code>”, o aviso que protege o dado de fora. E <code>TS2367</code> é a comparação
+impossível, que aparece quando o texto do <code>typeof</code> está errado — com maiúscula, com typo ou com
+um valor que o operador nunca devolve.</p>
+<p>Ler a mensagem do <code>TS2339</code> com união é uma habilidade à parte: ela vem em duas frases, e a
+segunda diz em qual dos tipos a propriedade falta. Em “‘toFixed’ does not exist on type 'string | number'.
+Property 'toFixed' does not exist on type 'string'”, a segunda frase responde “é o texto que não tem
+<code>toFixed</code>”. Ali você já sabe que o estreitamento precisa separar número de texto.</p>
+<p>O <code>TS18046</code> é ainda mais direto e não tem segunda frase: o valor é <code>unknown</code> e
+nada pode ser feito antes de estreitar. Quando ele aparece numa linha que você jurava tipada, procure a
+origem do valor — quase sempre é um <code>JSON.parse</code>, um <code>fetch</code> ou uma função de
+terceiro que devolve <code>unknown</code> de propósito.</p>
+
+<pre class="term">$ npx tsc --noEmit
+
+main.ts:2:10 - error TS18046: 'valor' is of type 'unknown'.
+
+2   return valor.toFixed(2);
+           ~~~~~
+
+Found 1 error in the same file.
+</pre>
+<p>Note a coluna: o compilador aponta o começo do uso, não a declaração do parâmetro. Isso é útil porque
+diz onde a informação falta — é ali que você precisa provar o tipo, com um <code>if</code> antes. Em
+uniões, a mesma lógica vale: o erro mora no uso, e o conserto mora na condição que você ainda não
+escreveu.</p>
+
+<div class="table-wrap">
+<table class="ref">
+<thead><tr><th>Código</th><th>Mensagem em uma linha</th><th>Conserto</th></tr></thead>
+<tbody>
+<tr><td><code>TS2339</code></td><td>a propriedade não existe no tipo atual</td><td>estreitar antes de usar, com <code>typeof</code> e <code>return</code> cedo</td></tr>
+<tr><td><code>TS18046</code></td><td>o valor é <code>unknown</code></td><td>descobrir o tipo com <code>typeof</code>, <code>in</code> ou type guard</td></tr>
+<tr><td><code>TS18047</code></td><td>o valor pode ser <code>null</code></td><td>testar <code>!== null</code> antes do acesso</td></tr>
+<tr><td><code>TS18048</code></td><td>o valor pode ser <code>undefined</code></td><td>testar <code>!== undefined</code> ou usar <code>??</code></td></tr>
+<tr><td><code>TS2367</code></td><td>a comparação nunca é verdadeira</td><td>corrigir o texto do <code>typeof</code> ou o tipo da variável</td></tr>
+</tbody>
+</table>
+</div>
+
+<div class="cenario">
+<p class="cen-titulo">O <code>typeof</code> com maiúscula</p>
+<p>A Ana escreveu <code>if (typeof valor === 'Number')</code> e passou meia hora procurando o motivo de o
+bloco nunca rodar. O compilador tinha avisado com <code>TS2367</code> desde o começo: o operador devolve
+<code>"number"</code>, em minúscula, e a comparação com <code>"Number"</code> não tem interseção. Em
+JavaScript puro, esse erro passaria batido e o bloco simplesmente nunca executaria. É a diferença entre
+um bug de meia hora e um bug de seis meses.</p>
+</div>
+
+<h2>10. Regras práticas para estreitar bem</h2>
+<p>Primeiro: <strong>estreite o mais cedo possível</strong>. Se a função recebe uma união e o corpo só
+trabalha com um dos lados, trate o outro na primeira linha e siga com o tipo estreito. Segundo:
+<strong>prefira a comparação direta</strong>: <code>if (typeof valor === 'number')</code>, nunca
+<code>const t = typeof valor</code> seguido de teste. Terceiro: <strong>use a ferramenta certa</strong> —
+<code>typeof</code> para primitivos, <code>Array.isArray</code> para lista, <code>!== null</code> para
+nulidade, <code>in</code> para forma de objeto.</p>
+<p>Quarto: <strong>não estreite duas vezes a mesma coisa</strong>. Se depois do <code>if</code> você
+precisa testar de novo, é sinal de que o bloco ficou grande demais ou de que falta um type guard com nome.
+Quinto: <strong>deixe o <code>else</code> para o caso raro</strong> e prefira <code>return</code> cedo,
+porque o leitor entende a função de cima para baixo, sem precisar guardar o outro ramo na cabeça.</p>
+<p>Por último, uma regra de honestidade: se você precisa de <code>as</code> para usar um valor depois de
+estreitar, provavelmente o estreitamento está incompleto. <code>as</code> desliga a conferência
+exatamente onde ela estava te protegendo. O caminho longo — testar, tratar, recusar o resto — é o que faz
+o compilador trabalhar a seu favor em vez de virar enfeite.</p>
+
+<div class="exercise">
+<p class="ex-titulo">Complete o estreitamento</p>
+<div class="ex-code">function formatar(valor: string | number): string {
+  if (typeof valor === <input data-answer="&quot;number&quot;">) {
+    return "R$ " + valor.toFixed(2);
+  }
+  return valor.trim();
+}
+
+function cidade(e: { cidade: string } | null): string {
+  if (typeof e === "object" &amp;&amp; e !== <input data-answer="null">) {
+    return e.cidade;
+  }
+  return "sem endereço";
+}
+
+function total(v: (string | number)[]): number {
+  return v.map(<input data-answer="Number">).reduce((s, n) =&gt; s + n, 0);
+}</div>
+<p class="ex-dica">Dica: o texto do <code>typeof</code> vai entre aspas e em minúscula, e os dois lados da
+comparação têm de ser do mesmo tipo. A checagem que falta é a de <code>null</code>, que o
+<code>typeof</code> confunde com objeto. E a conversão de texto para número é feita por
+<code>Number</code>.</p>
+</div>
+
+<div class="mc" data-answer="3"><p class="mc-q">1. O que <code>typeof null</code> devolve?</p>
+<label><input type="radio" name="q1"> <code>"null"</code></label>
+<label><input type="radio" name="q1"> <code>"undefined"</code></label>
+<label><input type="radio" name="q1"> <code>"object"</code></label>
+</div>
+<div class="mc" data-answer="1"><p class="mc-q">2. Para que serve o narrowing?</p>
+<label><input type="radio" name="q2"> para provar qual tipo da união está em uso e liberar só o que ele tem</label>
+<label><input type="radio" name="q2"> para converter o valor de um tipo em outro automaticamente</label>
+<label><input type="radio" name="q2"> para remover a anotação de tipo do JavaScript emitido</label>
+</div>
+<div class="mc" data-answer="2"><p class="mc-q">3. Por que <code>const t = typeof valor; if (t ===
+'number')</code> não estreita <code>valor</code>?</p>
+<label><input type="radio" name="q3"> porque <code>typeof</code> só funciona dentro de <code>if</code></label>
+<label><input type="radio" name="q3"> porque o compilador só acompanha a comparação feita direto sobre a variável</label>
+<label><input type="radio" name="q3"> porque <code>const</code> impede o estreitamento</label>
+</div>
+
+<h2>Resumo</h2>
+<p>Narrowing é estreitar a união dentro de um trecho de código, provando qual dos tipos está em uso. O
+<code>typeof</code> é a ferramenta mais usada para primitivos: devolve um de oito textos
+(<code>"string"</code>, <code>"number"</code>, <code>"boolean"</code>, <code>"undefined"</code>,
+<code>"object"</code>, <code>"function"</code>, <code>"symbol"</code>, <code>"bigint"</code>) e o
+compilador estreita só quando a comparação é feita diretamente sobre a variável, dentro do
+<code>if</code> ou do ternário. Duas armadilhas: <code>typeof null</code> é <code>"object"</code>, então
+uniões com <code>null</code> precisam de <code>&amp;&amp; valor !== null</code> ou de uma comparação de
+igualdade; e array também é <code>"object"</code>, então para lista use <code>Array.isArray</code>. O
+<code>typeof</code> não estreita quando o resultado fica numa variável auxiliar nem quando a comparação
+está fora do fluxo do código. Para dado de fora, <code>unknown</code> mais <code>typeof</code> formam o
+par que substitui <code>any</code> sem abrir mão da segurança. Os erros que você vai ver são
+<code>TS2339</code> (acesso sem estreitar), <code>TS18046</code> (<code>unknown</code> usado direto),
+<code>TS18047</code>/<code>TS18048</code> (nulidade) e <code>TS2367</code> (comparação impossível).
+Quando o assunto deixar de ser primitivo e passar a ser objeto, a próxima ferramenta é o <code>in</code> —
+e antes dela, a igualdade, que resolve <code>null</code>, <code>undefined</code> e literais.</p>
+
+<div class="pager"></div>
+</div>
+</main>
+</div>
+
+<script src="assets/site.js"></script>
+</body>
+</html>

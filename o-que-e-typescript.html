@@ -1,0 +1,451 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>O que é o TypeScript | Guia TypeScript</title>
+<meta name="description" content="O que é o TypeScript: JavaScript com tipos conferidos antes de rodar, as três etapas do compilador, o que ele apaga do arquivo final e o que ele não protege.">
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="assets/style.css">
+<script>(function(){try{var t=localStorage.getItem("tema");if(t)document.documentElement.setAttribute("data-theme",t);}catch(e){}})();</script>
+</head>
+<body>
+<div class="layout">
+<nav class="sidebar" id="sidebar" aria-label="Tópicos"></nav>
+<main class="main">
+<div class="content">
+<div class="pager"></div>
+
+<h1>O que é o <span class="hl">TypeScript</span></h1>
+<p class="intro">A Ana toca uma loja de bairro que vende café, pão e bolo, e o controle de vendas dela é um
+arquivo JavaScript só. Ele funcionou por dois anos, até o dia em que um preço entrou na lista com aspas em
+volta e o fechamento do caixa saiu errado sem nenhum aviso na tela. O TypeScript nasceu exatamente desse
+tipo de acidente: é o mesmo JavaScript que a Ana já escreve, com uma camada de tipos que um programa
+confere <em>antes</em> de o código rodar. Nesta primeira aula você vai entender o que essa camada é, o que
+o compilador faz com ela e — igualmente importante — o que ela não resolve.</p>
+
+<div class="note">
+<strong>Você vai aprender</strong>
+<ul>
+  <li>O que é o TypeScript e que problema ele veio resolver.</li>
+  <li>O que significa dizer que ele é um <em>superset</em> do JavaScript.</li>
+  <li>As três etapas do compilador: ler, conferir e emitir.</li>
+  <li>O que acontece com os tipos depois da compilação — e por que eles somem.</li>
+  <li>A diferença entre erro de tipo e erro de execução, com o custo de cada um.</li>
+  <li>O que o TypeScript não faz, para você não se decepcionar na primeira semana.</li>
+</ul>
+</div>
+
+<h2>1. O total que saiu errado</h2>
+<p>A lista de preços da Ana é um array de números. Um dia ela colou um item vindo de uma planilha e o
+valor entrou como <code>'12'</code>, entre aspas, ou seja, texto. O JavaScript não reclamou: ele aceita
+qualquer valor em qualquer posição, e o array continuou sendo um array. A conta do total também não
+reclamou, porque o operador <code>+</code> faz duas coisas diferentes dependendo dos lados — soma números,
+mas cola textos. O resultado foi <code>11.512</code> em vez de <code>23.5</code>. O fechamento do dia saiu
+doze reais acima do caixa e ninguém viu nada de estranho na tela: apareceu um número, formatado, com cara
+de número.</p>
+<p>Esse é o ponto de partida de todo mundo que chega ao TypeScript. O JavaScript deixa o programa rodar e
+descobrir o problema no pior lugar possível: no caixa, no fim do expediente, com o cliente esperando. O
+TypeScript muda o lugar onde o problema aparece. Se o arquivo dissesse <code>const precos: number[]</code>
+— uma lista que só aceita números —, o compilador teria olhado o <code>'12'</code> e dito, na linha que a
+Ana acabou de escrever: <code>Type 'string' is not assignable to type 'number'</code>. A frase em inglês é
+chata, mas a tradução é simples: “aqui você prometeu um número e escreveu um texto”.</p>
+<p>Repare no que <em>não</em> aconteceu: o computador não ficou mais esperto, o JavaScript não mudou e nada
+foi corrigido automaticamente. O que mudou foi a hora da conferência. Em vez de o erro aparecer quando o
+programa roda, ele aparece quando o programa é escrito — e essa diferença de momento é o produto inteiro
+que o TypeScript vende. Todo o resto desta aula é consequência disso.</p>
+
+<h2>2. Um superset do JavaScript</h2>
+<p>A definição curta que você vai ler em todo lugar é esta: TypeScript é um <em>superset</em> do
+JavaScript. Superset quer dizer “superconjunto”: o conjunto dos arquivos TypeScript contém todos os
+arquivos JavaScript válidos, mais algumas coisas que o JavaScript não tem. Na prática, isso significa que
+você pode pegar o <code>loja.js</code> da Ana, renomear para <code>loja.ts</code> e o arquivo continua
+válido. Nada precisa ser reescrito para começar.</p>
+<p>O que o TypeScript acrescenta é, basicamente, sintaxe para descrever tipos: a anotação depois dos dois
+pontos, as <code>interface</code>, os <code>enum</code>, os genéricos entre sinais de menor e maior. É
+sintaxe nova, mas não é um motor novo. Não existe “motor do TypeScript” no navegador nem no Node: existe
+um compilador que transforma o seu <code>.ts</code> em <code>.js</code>, e esse <code>.js</code> roda em
+qualquer lugar onde JavaScript roda. Essa é a razão de o TypeScript ter pegado tão rápido — ele não pediu
+que ninguém trocasse de plataforma.</p>
+<p>Vale contrastar com linguagens que compilam para JavaScript, como Dart ou Kotlin: elas têm biblioteca
+padrão própria, modelo de objetos próprio e jeito próprio de fazer as coisas. O TypeScript não tem nada
+disso. Ele usa o mesmo <code>Array</code>, o mesmo <code>JSON</code>, o mesmo <code>Date</code>, o mesmo
+<code>console.log</code> do JavaScript. Aprender TypeScript é aprender a <em>descrever</em> o JavaScript
+que você já sabe, não uma linguagem nova com vocabulário paralelo. Isso encurta muito o caminho — e
+explica por que quem já programa em JavaScript aprende TypeScript em uma tarde.</p>
+
+<dl class="anatomy">
+<dt>loja.ts</dt>
+<dd>O arquivo que você escreve. A extensão <code>.ts</code> é a única coisa que o editor precisa para ligar
+a conferência de tipos; o conteúdo é JavaScript com anotações espalhadas.</dd>
+<dt>preco: number</dt>
+<dd>A parte que é só TypeScript: a anotação. Some no arquivo final e não existe em tempo de execução —
+serve para o compilador e para o editor.</dd>
+<dt>interface Produto</dt>
+<dd>Um nome para a forma de um objeto. Também some na emissão; ajuda a não repetir a mesma descrição em
+dez lugares.</dd>
+<dt>tsc</dt>
+<dd>O compilador. Lê o <code>.ts</code>, confere os tipos, reclama do que não fecha e grava o
+<code>.js</code> correspondente.</dd>
+<dt>loja.js</dt>
+<dd>O que sai do outro lado: JavaScript comum, sem tipos, pronto para o Node ou o navegador. É o arquivo
+que roda de verdade.</dd>
+<dt>d.ts</dt>
+<dd>Arquivo só de declarações, sem código executável. É assim que uma biblioteca JavaScript descreve os
+tipos dela para o seu projeto.</dd>
+</dl>
+
+<h2>3. As três etapas: ler, conferir, emitir</h2>
+<p>O programa que faz o trabalho chama-se <code>tsc</code>, abreviação de <em>TypeScript compiler</em>. Ele
+é escrito em TypeScript (o compilador compila a si mesmo, o que é uma boa propaganda) e roda em cima do
+Node, como qualquer ferramenta de linha de comando. Quando você chama o <code>tsc</code> num arquivo, ele
+faz três coisas em ordem, e entender essa ordem resolve metade das dúvidas de quem está começando.</p>
+<p>Primeiro ele <strong>lê</strong>: transforma o texto do arquivo numa árvore de elementos, do mesmo jeito
+que o navegador faz ao carregar um script. Se nesse ponto houver um erro de sintaxe — uma chave que não
+fecha, um parêntese a menos —, ele para e mostra o erro com a linha. Segundo ele <strong>confere</strong>:
+percorre a árvore comparando cada valor com o tipo declarado, cada argumento com o parâmetro
+correspondente, cada propriedade com a interface que a prometeu. É aqui que nascem os diagnósticos como
+<code>TS2322</code>. Terceiro ele <strong>emite</strong>: gera o arquivo <code>.js</code> correspondente,
+já sem os tipos.</p>
+<p>Detalhe que surpreende muita gente: por padrão, o <code>tsc</code> emite o JavaScript <em>mesmo quando
+há erros de tipo</em>. Ele avisa, mas não impede. Quem impede é você, com a opção
+<code>--noEmitOnError</code>, ou com um script de build que olha o código de saída do comando. Essa escolha
+é antiga e proposital: quem migra um projeto grande quer poder rodar o que já funciona enquanto conserta os
+erros aos poucos.</p>
+
+<div class="table-wrap">
+<table class="ref">
+<thead><tr><th>Etapa</th><th>O que o <code>tsc</code> faz</th><th>O que você vê quando algo dá errado</th></tr></thead>
+<tbody>
+<tr><td>ler</td><td>transforma o texto em árvore sintática</td><td><code>TS1005</code>: “';' expected” — chave ou parêntese fora do lugar</td></tr>
+<tr><td>conferir</td><td>compara valores com os tipos declarados</td><td><code>TS2322</code>, <code>TS2345</code>, <code>TS7006</code> — erros de tipo</td></tr>
+<tr><td>emitir</td><td>grava o <code>.js</code> sem as anotações</td><td>nada: a emissão não reclama, só gera</td></tr>
+<tr><td>rodar</td><td>o Node ou o navegador executa o <code>.js</code></td><td>o erro do mundo real: <code>NaN</code>, <code>undefined</code>, exceção</td></tr>
+</tbody>
+</table>
+</div>
+
+<h2>4. O que o compilador apaga</h2>
+<p>Depois da conferência, o <code>tsc</code> joga fora tudo o que era tipo. A linha
+<code>const precos: number[] = [4.5, 7, 12]</code> vira <code>const precos = [4.5, 7, 12]</code>. A função
+<code>function dobro(n: number): number</code> vira <code>function dobro(n)</code>. A interface inteira
+desaparece, sem deixar rastro, como se nunca tivesse existido. Esse fenômeno tem nome — <em>type
+erasure</em>, apagamento de tipos — e é a razão de o TypeScript não custar nada em desempenho: o programa
+que roda é exatamente o JavaScript que você teria escrito à mão.</p>
+<p>É por isso também que as bibliotecas antigas continuam funcionando. O TypeScript não pede que o
+<code>express</code> ou o <code>lodash</code> sejam reescritos: ele só precisa de uma descrição dos tipos
+dessas bibliotecas, guardada em arquivos <code>.d.ts</code>. Esses arquivos contêm apenas declarações —
+“esta função recebe dois números e devolve um texto” — e nenhum código executável. O compilador lê as
+descrições para conferir o seu código e depois esquece todas elas.</p>
+<p>O efeito colateral que mais confunde no começo: como os tipos não existem em tempo de execução, não dá
+para perguntar a um valor “qual é o seu tipo TypeScript?”. Em tempo de execução só existe
+<code>typeof</code>, que responde <code>'string'</code>, <code>'number'</code>, <code>'object'</code> e
+pouco mais. Uma <code>interface Produto</code> não tem representação viva; ela é uma anotação no papel, não
+uma classe. Guarde isso desde já, porque é a origem de metade dos mal-entendidos da seção 6.</p>
+
+<h2>5. Erro de tipo acontece antes; erro de execução acontece na loja</h2>
+<p>Vale separar com cuidado os dois momentos, porque a diferença de custo é enorme. Um <strong>erro de
+tipo</strong> é uma contradição interna do programa: você prometeu um número e entregou um texto, chamou
+uma função com dois argumentos quando ela pede três, acessou uma propriedade que a interface não tem. Nada
+disso depende do cliente, da rede ou do horário: é só o texto do programa contra si mesmo, e o compilador
+consegue apontar em milissegundos.</p>
+<p>Um <strong>erro de execução</strong> é outra categoria: a divisão por zero, o campo que veio vazio do
+formulário, a resposta da API que mudou de formato, a conexão que caiu. O TypeScript não tem como prever
+esses casos, porque eles dependem de dados que só existem quando o programa roda. O que ele faz é obrigar
+você a escrever o tratamento: se a função pode devolver <code>null</code>, o tipo diz isso, e o compilador
+recusa o trecho que usa o valor sem conferir antes.</p>
+<p>O jeito mais honesto de resumir: o TypeScript é excelente para a categoria de erro que é culpa do
+programa e inútil para a que é culpa do mundo. Isso não é pouco. Na prática de uma loja, a maior parte dos
+incidentes chatos é do primeiro tipo — nome de propriedade digitado errado, argumento na ordem trocada,
+campo opcional usado como obrigatório —, e é exatamente aí que o compilador ganha o salário.</p>
+
+<h2>6. Onde o TypeScript não chega</h2>
+<p>A frase anterior tem uma consequência grande: o TypeScript não valida dado que vem de fora. Se você
+escreve <code>const resposta = await fetch('https://loja.test/produtos')</code> e depois
+<code>await resposta.json()</code>, o valor que sai é <code>any</code> — o compilador não abre a internet,
+não conhece o servidor e não faz ideia do formato. Se você diz
+<code>const produtos = await resposta.json() as Produto[]</code>, isso é uma promessa sua, não uma
+verificação: se a API mudar, o erro aparece em produção, igualzinho ao JavaScript puro.</p>
+<p>O mesmo vale para <code>localStorage</code>, para <code>JSON.parse</code>, para o valor de um
+<code>&lt;input&gt;</code> (que é sempre texto, mesmo num campo numérico) e para qualquer biblioteca sem
+tipos, onde entra um <code>any</code> e a conferência morre naquele ponto. <code>any</code> é o buraco por
+onde tudo passa: ele desliga o compilador naquele valor e em tudo o que depender dele. Quem está começando
+costuma usar <code>any</code> para calar o erro; é a pior troca possível, porque você paga o custo de
+aprender TypeScript e não recebe a proteção.</p>
+<p>A defesa para dado de fora é validação em tempo de execução — conferir campo por campo, ou usar uma
+biblioteca feita para isso, como Zod, que o guia mostra no nível 3. O tipo do TypeScript entra depois:
+primeiro você garante que o objeto tem a forma certa, depois declara que ele é um <code>Produto</code>. Na
+ordem contrária, o tipo vira decoração.</p>
+
+<h2>7. O vocabulário que você vai ver em toda parte</h2>
+<p>Antes de seguir, vale mapear as seis palavras que aparecem em toda documentação. <strong>Tipo</strong> é
+a descrição de um conjunto de valores aceitáveis: <code>number</code> é “qualquer número”. <strong>Anotação
+de tipo</strong> é a marca que você escreve no código, na forma <code>nome: Tipo</code>. <strong>Inferência
+de tipo</strong> é o compilador descobrindo o tipo sozinho, olhando o valor: em <code>const total = 0</code>
+ele já sabe que é <code>number</code> sem você escrever nada.</p>
+<p><strong>Diagnóstico</strong> é a mensagem que o compilador devolve, sempre com um código
+<code>TS</code> e quatro dígitos. <strong>Emitir</strong> é gerar o arquivo <code>.js</code>. E
+<strong>strict</strong> é o conjunto de conferências extras que o projeto da Ana liga desde o primeiro dia:
+sem ele, o TypeScript aceita <code>null</code> onde você prometeu texto e não reclama de parâmetro sem
+tipo. Este guia usa <code>strict</code> em todas as caixas, porque é assim que se aprende de verdade.</p>
+
+<div class="table-wrap">
+<table class="ref">
+<thead><tr><th>Termo</th><th>O que significa</th><th>Onde você vê</th></tr></thead>
+<tbody>
+<tr><td><code>tipo</code></td><td>conjunto de valores aceitáveis</td><td><code>string</code>, <code>number</code>, <code>Produto</code></td></tr>
+<tr><td><code>anotação</code></td><td>tipo escrito por você</td><td><code>const preco: number</code></td></tr>
+<tr><td><code>inferência</code></td><td>tipo deduzido do valor</td><td><code>const preco = 4.5</code> já é <code>number</code></td></tr>
+<tr><td><code>diagnóstico</code></td><td>mensagem do compilador</td><td><code>TS2322</code>, <code>TS7006</code></td></tr>
+<tr><td><code>emitir</code></td><td>gerar o JavaScript</td><td>o <code>.js</code> ao lado do <code>.ts</code></td></tr>
+<tr><td><code>strict</code></td><td>conferências extras ligadas</td><td><code>"strict": true</code> no tsconfig</td></tr>
+</tbody>
+</table>
+</div>
+
+<h2>8. O ganho invisível: o editor que sabe o que você escreveu</h2>
+<p>Quem só olha o terminal acha que TypeScript é um conferidor de erros. O ganho maior está no editor. Com
+os tipos, o VS Code sabe que <code>produto</code> é um <code>Produto</code>, então ao digitar
+<code>produto.</code> ele lista <code>nome</code>, <code>preco</code> e <code>estoque</code> — e não lista
+<code>precoo</code>, porque essa propriedade não existe. Ao passar o mouse, mostra o tipo calculado. Ao
+renomear uma propriedade, o editor encontra todos os usos. Ao chamar a função da Ana, ele mostra na hora o
+que ela espera receber.</p>
+<p>Esse conjunto de recursos vem do servidor de linguagem do TypeScript, um processo que conversa com o
+editor e reanalisa o arquivo enquanto você digita. É o mesmo motor do <code>tsc</code>, só que em modo
+contínuo. A consequência prática é que você aprende os tipos do seu próprio projeto sem abrir a
+documentação: o editor responde “isto é um <code>string</code>”, “isto pode ser <code>null</code>”, “isto
+espera dois argumentos”. Em uns três dias de uso, esse diálogo vale mais do que qualquer apostila.</p>
+<p>Vale saber que o editor e o terminal podem discordar. O VS Code pode estar usando a versão de TypeScript
+que vem embutida nele, enquanto o projeto da Ana usa a versão instalada na pasta <code>node_modules</code>.
+Se um erro aparecer no terminal e não no editor (ou o contrário), quase sempre é isso: duas versões
+diferentes do mesmo compilador. A aula de instalação mostra como apontar o editor para a versão do
+projeto.</p>
+
+<h2>9. O que você precisa saber antes de começar</h2>
+<p>O TypeScript supõe que você já sabe JavaScript. Não é preciso saber tudo: variáveis, funções, arrays,
+objetos, condicionais e um pouco de <code>console.log</code> bastam para esta primeira parte. Se
+<code>reduce</code> ainda assusta, tudo bem — a Ana também não gostava, e o guia explica quando aparece. O
+que não dá para pular é a leitura de código: se você olha para <code>const precos = [4.5, 7]</code> e não
+sabe dizer o que é, vale passar antes por uma introdução a JavaScript.</p>
+<p>Também ajuda um pouco de terminal. Você vai rodar <code>cd</code>, <code>ls</code>, <code>npm
+install</code> e <code>npx tsc</code>. Não precisa ser especialista: quem já abriu um terminal e navegou
+entre pastas está pronto. As duas próximas aulas são exatamente sobre isso — instalar o Node, que é o
+programa que roda o <code>tsc</code>, e instalar o TypeScript dentro do projeto da loja.</p>
+<p>Por fim, paciência com as mensagens em inglês. O compilador fala inglês, e as mensagens são razoáveis,
+mas no começo parecem ruído. O guia traduz as principais uma por uma, sempre no mesmo formato: o código
+<code>TS</code>, o que ele quer dizer na prática e o que fazer. Depois de ver a mesma mensagem três vezes,
+ela deixa de assustar.</p>
+
+<h2>10. Cinco mitos sobre o TypeScript</h2>
+<p><strong>“TypeScript é uma linguagem diferente.”</strong> Não é: é JavaScript com anotações que o
+compilador confere e apaga. Tudo o que você sabe de JS continua valendo, inclusive os defeitos.
+<strong>“Preciso anotar o tipo de tudo.”</strong> Também não: o compilador infere a maior parte, e anotar o
+óbvio só polui. <strong>“TypeScript deixa o programa mais lento.”</strong> Não deixa — os tipos não existem
+no arquivo final. O que existe é o tempo de compilação, que em projeto pequeno é de segundos.</p>
+<p><strong>“TypeScript elimina os bugs.”</strong> Elimina uma classe de bugs: os de tipo, que são os que
+dependem só do código. Os de lógica continuam lá, e os de dado externo também. <strong>“Só vale a pena em
+projeto grande.”</strong> Vale a pena a partir do momento em que você volta num arquivo escrito há três
+semanas e não lembra o que cada campo significa — o que, numa loja de bairro, acontece na segunda
+semana.</p>
+<p>Fica um último mito, o mais comum entre quem já tentou e desistiu: <strong>“é só barulho, eu sei o que
+estou fazendo”</strong>. Você sabe hoje. O TypeScript não foi feito para você hoje; foi feito para você
+daqui a seis meses, para a pessoa que vai mexer no seu código e para o dia em que a biblioteca mudar de
+versão. É um seguro, e seguro só parece caro enquanto nada acontece.</p>
+
+<div class="tryts" data-goal="ok:;;rodou:Total: 23.5">
+  <p class="try-task">O terceiro preço entrou como texto e o total virou <code>11.512</code>. Escreva o
+  valor como número, do jeito que o compilador exige, e confira no painel que o total passa a ser
+  <code>23.5</code>.</p>
+<pre class="ts">const precos: number[] = [4.5, 7, '12'];
+const total = precos.reduce((soma, preco) =&gt; soma + preco, 0);
+
+console.log('Total: ' + total);
+</pre>
+<pre class="out">
+diagnósticos
+  TS2322 · linha 1, coluna 35 · Type 'string' is not assignable to type 'number'.
+js emitido
+  "use strict";
+  const precos = [4.5, 7, '12'];
+  const total = precos.reduce((soma, preco) =&gt; soma + preco, 0);
+  console.log('Total: ' + total);
+rodou
+  Total: 11.512
+</pre>
+<pre class="solucao">const precos: number[] = [4.5, 7, 12];
+const total = precos.reduce((soma, preco) =&gt; soma + preco, 0);
+
+console.log('Total: ' + total);
+</pre>
+</div>
+
+<div class="tryts" data-goal="ok:;;js:function dobro(n)">
+  <p class="try-task">A função está certa; quem está errada é a chamada, que passa texto onde a função
+  pede número. Corrija a chamada e repare no painel: o JavaScript emitido é o mesmo, só sem as
+  anotações.</p>
+<pre class="ts">function dobro(n: number): number {
+  return n * 2;
+}
+
+console.log(dobro('21'));
+</pre>
+<pre class="out">
+diagnósticos
+  TS2345 · linha 5, coluna 19 · Argument of type 'string' is not assignable to parameter of type 'number'.
+js emitido
+  "use strict";
+  function dobro(n) {
+      return n * 2;
+  }
+  console.log(dobro('21'));
+rodou
+  42
+</pre>
+<pre class="solucao">function dobro(n: number): number {
+  return n * 2;
+}
+
+console.log(dobro(21));
+</pre>
+</div>
+
+<div class="tryts" data-goal="erro:TS2322;;texto:not assignable to type 'number'">
+  <p class="try-task">Agora faça o contrário: acrescente à lista um preço escrito entre aspas, deixe o
+  compilador recusar e leia no painel o código do diagnóstico e a frase que ele usa.</p>
+<pre class="ts">const precos: number[] = [4.5, 7, 12];
+
+console.log(precos.length);
+</pre>
+<pre class="out">
+diagnósticos
+  nenhum — compila sem erro
+js emitido
+  "use strict";
+  const precos = [4.5, 7, 12];
+  console.log(precos.length);
+rodou
+  3
+</pre>
+<pre class="solucao">const precos: number[] = [4.5, 7, '12'];
+
+console.log(precos.length);
+</pre>
+</div>
+
+<h2>11. Como ler o painel das caixas</h2>
+<p>As caixas deste guia não simulam nada: elas carregam o compilador do TypeScript de verdade, na mesma
+versão do terminal, e mostram três blocos. O primeiro é <strong>diagnósticos</strong> — o que o
+<code>tsc</code> respondeu, com código, linha, coluna e mensagem; quando não há nada, ele diz “compila sem
+erro”. O segundo é <strong>js emitido</strong>, o arquivo que o Node receberia, com as anotações já
+apagadas. O terceiro é <strong>rodou</strong>: o que o <code>console.log</code> imprimiu de fato.</p>
+<p>Ler os três juntos é o hábito mais útil que você pode criar nesta fase. O diagnóstico pode acusar um
+erro e o código ainda assim rodar — é o que acontece na maioria dos casos, porque o <code>tsc</code> emite
+mesmo com erro. Ver isso na tela, com o <code>11.512</code> aparecendo em “rodou” enquanto o diagnóstico
+aponta a linha, explica de uma vez por todas o que o TypeScript faz e o que ele não faz.</p>
+<p>Cada caixa tem uma missão escrita em cima e um botão de solução. Tente antes de olhar: mesmo errando, o
+painel mostra o diagnóstico real, que é a informação que você levaria quinze minutos para achar na internet.
+Errar aqui é barato: o painel mostra o diagnóstico real, na sua frente, e a mensagem é a mesma do terminal.</p>
+
+<div class="cenario">
+<p class="cen-titulo">O código funcionava e o compilador reclamou</p>
+<p>A Ana tinha um array com <code>[4.5, 7, '12']</code> e ele “funcionava”: rodava sem exceção, mostrava um
+total. O TypeScript recusou porque a promessa era <code>number[]</code>. Isso não é o compilador sendo
+chato: é ele mostrando que o programa e a descrição do programa discordavam, e que a discordância ia custar
+doze reais no fim do dia. Quando um erro de tipo aparece num código que roda, o mais provável é que o
+código esteja errado, não o tipo.</p>
+</div>
+
+<div class="cenario">
+<p class="cen-titulo">O campo veio do formulário e o tipo era só uma promessa</p>
+<p>No cadastro de produtos, a Ana anotou <code>preco: number</code> e recebeu o valor de um
+<code>&lt;input&gt;</code>. O campo entrega texto sempre — inclusive <code>"4,50"</code>, com vírgula, ou
+vazio. O TypeScript não tem como saber disso e não reclamou; a conta virou <code>NaN</code>. A lição é a da
+seção 6: a anotação descreve, não valida. Quem valida é o código da fronteira, convertendo
+<code>Number(campo.value)</code> e tratando o caso do <code>NaN</code>.</p>
+</div>
+
+<div class="cenario">
+<p class="cen-titulo">O colega mandou o arquivo e o editor ficou vermelho</p>
+<p>A Ana recebeu um <code>carrinho.ts</code> de um freela e abriu no editor: dezenas de linhas vermelhas.
+Não era código quebrado — era código sem <code>strict</code>, escrito ao deus-dará, e o projeto dela liga
+todas as conferências. A saída não é desligar o <code>strict</code> para o vermelho sumir: é anotar os
+parâmetros e os retornos que faltam, um por um. Cada linha vermelha é uma informação que faltava, e o
+conserto melhora o arquivo de verdade.</p>
+</div>
+
+<pre class="term">$ cd /home/ana/loja
+$ npx tsc --noEmit
+
+src/loja.ts:2:33 - error TS2322: Type 'string' is not assignable to type 'number'.
+
+2 const precos: number[] = [4.5, 7, '12'];
+                                  ~~~~
+
+Found 1 error in src/loja.ts:2
+</pre>
+<p>O <code>--noEmit</code> é a opção “só confira, não grave nada”: você usa quando quer ver os erros sem
+sujar a pasta com <code>.js</code>. Repare que o compilador aponta a linha 2, coluna 33 — a posição exata
+do <code>'12'</code> — e repete o trecho com um sublinhado embaixo. É essa precisão que faz o erro de tipo
+ser barato: você não precisa procurar, ele já aponta.</p>
+
+<pre class="term">$ npx tsc
+$ node src/loja.js
+Total: 11.512
+</pre>
+<p>Sem o <code>--noEmit</code>, o <code>tsc</code> gravou o <code>loja.js</code> assim mesmo, apesar do
+erro. E aí o Node rodou o arquivo e imprimiu <code>11.512</code> — o bug de verdade, com o compilador
+tendo avisado meia hora antes. Essa é a imagem que vale guardar desta aula: o TypeScript avisa, ele não
+impede. Quem impede é o processo de trabalho.</p>
+
+<div class="exercise">
+<p class="ex-titulo">Complete as anotações do primeiro arquivo</p>
+<div class="ex-code">const loja: <input data-answer="string"> = "Loja da Ana";
+const precos: <input data-answer="number[]|Array&lt;number&gt;"> = [4.5, 7, 12];
+const aberta: <input data-answer="boolean"> = true;
+
+function total(itens: <input data-answer="number[]|Array&lt;number&gt;">): <input data-answer="number"> {
+  return itens.length;
+}</div>
+<p class="ex-dica">Dica: texto vira <code>string</code>, lista de números vira <code>number[]</code> (ou
+<code>Array&lt;number&gt;</code>, que é a mesma coisa), verdadeiro/falso vira <code>boolean</code>. Na
+função, o parâmetro é a lista e o retorno é o que sai da conta: <code>itens.length</code> é um número.</p>
+</div>
+
+<div class="mc" data-answer="2"><p class="mc-q">1. O que o compilador do TypeScript faz com as anotações de
+tipo?</p>
+<label><input type="radio" name="q1"> converte todas elas em comentários no arquivo final</label>
+<label><input type="radio" name="q1"> apaga: o JavaScript emitido sai sem os tipos</label>
+<label><input type="radio" name="q1"> transforma cada uma numa verificação em tempo de execução</label>
+</div>
+<div class="mc" data-answer="3"><p class="mc-q">2. Qual destas frases descreve o TypeScript?</p>
+<label><input type="radio" name="q2"> uma linguagem nova, com biblioteca padrão própria</label>
+<label><input type="radio" name="q2"> um interpretador que roda <code>.ts</code> no navegador</label>
+<label><input type="radio" name="q2"> um superset do JavaScript que compila para JavaScript</label>
+</div>
+<div class="mc" data-answer="1"><p class="mc-q">3. A API da loja mudou o nome de um campo e nada reclamou.
+Por quê?</p>
+<label><input type="radio" name="q3"> porque o tipo era uma promessa sobre um dado que o compilador nunca viu</label>
+<label><input type="radio" name="q3"> porque o <code>strict</code> estava desligado</label>
+<label><input type="radio" name="q3"> porque o <code>tsc</code> não estava instalado</label>
+</div>
+
+<h2>Resumo</h2>
+<p>TypeScript é JavaScript com uma camada de tipos que o compilador confere antes de o programa rodar. Ele
+é um superset: todo arquivo <code>.js</code> válido é um <code>.ts</code> válido, e o que se acrescenta é
+sintaxe para descrever valores. O <code>tsc</code> trabalha em três etapas — lê, confere e emite — e o
+resultado é um <code>.js</code> sem nenhuma anotação, porque os tipos são apagados e não existem em tempo
+de execução; por isso não há custo de desempenho e por isso as bibliotecas antigas continuam funcionando. O
+ganho é a hora do erro: um erro de tipo aparece na linha que você acabou de escrever, não no caixa da loja.
+O limite é igualmente importante: o TypeScript não valida dado que vem do formulário, da API ou do
+<code>localStorage</code>, e <code>any</code> desliga a conferência. Na próxima aula você vê a comparação
+lado a lado com o JavaScript — o mesmo programa nos dois mundos, para sentir na prática o que muda e o que
+não muda.</p>
+
+<div class="pager"></div>
+</div>
+</main>
+</div>
+
+<script src="assets/site.js"></script>
+</body>
+</html>

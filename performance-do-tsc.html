@@ -1,0 +1,462 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Performance do tsc | Guia TypeScript</title>
+<meta name="description" content="Performance do tsc: medir com extendedDiagnostics, cortar include e skipLibCheck, reconhecer tipos caros, ajustar moduleResolution e separar checagem de emissão.">
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="assets/style.css">
+<script>(function(){try{var t=localStorage.getItem("tema");if(t)document.documentElement.setAttribute("data-theme",t);}catch(e){}})();</script>
+</head>
+<body>
+<div class="layout">
+<nav class="sidebar" id="sidebar" aria-label="Tópicos"></nav>
+<main class="main">
+<div class="content">
+<div class="pager"></div>
+
+<h1>Performance do <span class="hl">tsc</span></h1>
+<p class="intro">A loja da Ana chegou a seiscentos arquivos, e o comando de conferência passou de um segundo
+para quinze. O primeiro sintoma foi no editor: cada tecla demorava para colorir. O segundo foi no CI: cada
+pull request esperava um minuto a mais. O terceiro foi humano — alguém sugeriu “vamos desligar a checagem no
+CI”, e a Ana percebeu que o problema tinha virado uma decisão de arquitetura. Nesta aula ela aprende a medir o
+tempo do <code>tsc</code> com números em vez de impressão, a cortar o que não devia ser compilado, a reconhecer
+os tipos que custam caro e a separar a checagem de tipos da geração de JavaScript.</p>
+
+<div class="note">
+<strong>Você vai aprender</strong>
+<ul>
+  <li>Onde o tempo do <code>tsc</code> vai: leitura, parse, <em>check</em> e emissão.</li>
+  <li>Como medir com <code>--extendedDiagnostics</code> e o que cada número significa.</li>
+  <li>Como cortar arquivos com <code>include</code> e <code>exclude</code> sem perder código de verdade.</li>
+  <li>O ganho de <code>skipLibCheck</code> e o que ele custa em troca.</li>
+  <li>Os padrões de tipo que deixam o <em>checker</em> lento — e como simplificá-los.</li>
+  <li>O efeito de <code>moduleResolution</code> e <code>paths</code> no tempo de resolução.</li>
+  <li>Como o editor usa o <code>tsserver</code> e por que ele fica lento por motivos diferentes.</li>
+  <li>Por que trocar o <code>tsc</code> por esbuild resolve o build e não resolve os tipos.</li>
+</ul>
+</div>
+
+<h2>1. Onde o tempo do tsc vai</h2>
+<p>O <code>tsc</code> faz quatro trabalhos em sequência. Primeiro <strong>lê</strong> os arquivos do disco e
+resolve os módulos, procurando cada <code>import</code> nas pastas certas. Depois <strong>analisa</strong> o
+texto, transformando cada arquivo numa árvore de nós. Em seguida vem o trabalho pesado:
+<strong>conferir</strong> os tipos, que é o único passo que cresce mais que linearmente com o tamanho do
+projeto. Por fim <strong>emite</strong> o JavaScript e, se você pediu, as declarações.</p>
+<p>Saber disso muda o diagnóstico. Se o tempo está em “read” e “resolveModule”, o problema é de disco e de
+configuração de caminho. Se está em “check”, o problema é de tipos — muitos arquivos, tipos gigantes ou
+padrões que fazem o compilador recalcular tudo. Se está em “emit”, o problema é de saída. Cada número aponta
+para uma solução diferente, e por isso a primeira regra é não otimizar antes de medir.</p>
+<p>Uma referência de ordem de grandeza ajuda: um projeto de mil arquivos costuma conferir em menos de dez
+segundos numa máquina comum, e projetos de dez mil arquivos passam de um minuto. Se o seu projeto tem
+seiscentos arquivos e leva quinze segundos, alguma coisa está entrando na conta que não devia — quase sempre
+arquivos gerados, testes ou uma pasta de build.</p>
+
+<h2>2. Medir antes de mexer</h2>
+<p>O comando é <code>npx tsc --noEmit --extendedDiagnostics</code>. Ele compila normalmente e, no fim, imprime
+um relatório com dezenas de números. Não é preciso entender todos: quatro contam a história. <em>Files</em>
+mostra quantos arquivos entraram no programa; se o número for muito maior que o seu código-fonte, tem pasta
+extra na conta. <em>Check time</em> é o trabalho de tipos. <em>Total time</em> é o que o usuário sente. E
+<em>Instantiations</em> é o indicador de tipos genéricos sendo recriados — quando ele passa dos milhões com um
+projeto pequeno, há um tipo caro escondido.</p>
+<p>Quando os números não bastam, existe o <code>--generateTrace</code>. Ele escreve um <code>trace.json</code>
+e um <code>types.json</code> que podem ser abertos nas ferramentas de tracing do Chromium ou no Perfetto. É o
+único jeito honesto de descobrir qual arquivo ou qual tipo específico está consumindo o tempo; o relatório
+geral diz “check levou oito segundos”, o trace diz “destes oito, três foram em <code>tipos-do-banco.ts</code>”.</p>
+<p>Meça sempre duas vezes: antes e depois de cada mudança. Uma otimização que ninguém mediu costuma ser
+placebo — e a pior variação é a que muda duas coisas ao mesmo tempo, porque você nunca sabe qual funcionou.</p>
+
+<pre class="term">$ npx tsc --noEmit --extendedDiagnostics
+
+Files:                         612
+Lines of TypeScript:       148,203
+Nodes:                     402,118
+Symbols:                   812,344
+Types:                   1,204,553
+Instantiations:          2,881,940
+Memory used:               214,318K
+I/O Read time:               0.41s
+Parse time:                  0.94s
+ResolveModule time:          0.22s
+Program time:                1.31s
+Bind time:                   0.38s
+Check time:                  6.71s
+Total time:                  9.45s
+</pre>
+<p>Leitura da Ana: seiscentos arquivos é mais do que ela tem em <code>src</code> (são 380), o que indica
+duzentos arquivos extras — provavelmente a pasta <code>dist</code> do build antigo. O <em>check</em> de 6,7
+segundos é o alvo principal, e as 2,8 milhões de instanciações pedem uma olhada nos tipos genéricos.</p>
+
+<div class="table-wrap">
+<table class="ref">
+<thead><tr><th>Métrica</th><th>O que indica</th><th>Quando preocupar</th></tr></thead>
+<tbody>
+<tr><td><code>Files</code></td><td>arquivos que entraram no programa</td><td>muito acima do código-fonte</td></tr>
+<tr><td><code>Check time</code></td><td>tempo conferindo tipos</td><td>acima de 60% do total</td></tr>
+<tr><td><code>Instantiations</code></td><td>tipos genéricos recriados</td><td>milhões em projeto pequeno</td></tr>
+<tr><td><code>Memory used</code></td><td>memória do processo</td><td>perto de 2 GB</td></tr>
+<tr><td><code>I/O Read time</code></td><td>leitura do disco</td><td>acima de 1s (disco ou rede)</td></tr>
+<tr><td><code>Emit time</code></td><td>escrita de JavaScript e declarações</td><td>acima do check</td></tr>
+</tbody>
+</table>
+</div>
+
+<h2>3. Cortar o que não é código seu</h2>
+<p>O primeiro ganho quase sempre vem de <code>include</code> e <code>exclude</code>. O TypeScript, sem
+configuração, varre a pasta do <code>tsconfig.json</code> inteira, menos <code>node_modules</code> e a pasta
+de saída. Se o seu build antigo escreve em <code>build/</code> e o atual em <code>dist/</code>, a pasta velha
+entra na conta; se os testes de integração baixam <code>fixtures/*.ts</code> de exemplo, eles entram também.
+Cada arquivo extra é lido, analisado e conferido.</p>
+<p>A configuração saudável tem uma lista branca de código: <code>"include": ["src"]</code> e, se houver
+testes em TypeScript, <code>["src", "test"]</code>. Isso é melhor que lista negra porque pasta nova de
+geração de relatório não entra por acidente. Para os casos em que um arquivo específico precisa ficar fora,
+<code>exclude</code> resolve — mas lembre que <code>exclude</code> só filtra o que <code>include</code>
+trouxe, e não remove arquivos que são importados por outro arquivo do programa.</p>
+<p>Há ainda uma armadilha silenciosa: um <code>.d.ts</code> gigante gerado por alguma ferramenta, com
+milhares de tipos de um cliente de API, e que ninguém usa. Ele entra porque está em <code>src</code>. Mover
+esses arquivos para fora do <code>include</code> ou trocar por tipos escritos à mão costuma valer mais que
+qualquer micro-otimização.</p>
+
+<div class="cenario">
+<p class="cen-titulo">O dist que entrava na conta</p>
+<p>O <code>tsc</code> levava 22 segundos e o projeto tinha 400 arquivos. O <code>--extendedDiagnostics</code>
+mostrou 1.180 arquivos. A causa: os testes de ponta a ponta compilavam para <code>dist-test/</code>, e esse
+diretório não estava nem no <code>exclude</code> nem no <code>include</code> — caía na varredura padrão.
+Depois de <code>"include": ["src", "test"]</code>, o tempo caiu para 7 segundos.</p>
+</div>
+
+<h2>4. skipLibCheck: o ganho mais barato</h2>
+<p><code>skipLibCheck: true</code> manda o compilador não conferir o conteúdo dos arquivos
+<code>.d.ts</code>. Ele continua lendo esses arquivos para conhecer os tipos — não é que eles sejam ignorados
+—, mas deixa de verificar se as declarações deles são consistentes entre si. Em projetos com
+<code>@types</code> grandes, isso costuma cortar de 30% a 50% do tempo de checagem.</p>
+<p>O motivo é que os arquivos de declaração de bibliotecas populares somam dezenas de milhares de linhas, e
+conferir coerência entre eles é trabalho que não melhora o seu código. O risco é que ela também pula os
+<code>.d.ts</code> escritos por você, como a aula de <a href="tipos-de-terceiros.html">tipos de terceiros</a>
+explicou. Se você tem declarações à mão, rode uma vez com
+<code>--skipLibCheck false</code> antes de confiar nelas.</p>
+<p>Na prática, todo projeto grande liga essa opção, e ela é o primeiro conselho quando alguém reclama de
+tempo. Só não vale esperar milagre: ela não reduz o número de arquivos do seu código nem conserta tipos caros.
+É desconto, não cura.</p>
+
+<h2>5. incremental: reaproveitar o que não mudou</h2>
+<p>A flag <code>incremental: true</code> faz o <code>tsc</code> guardar, num arquivo
+<code>.tsbuildinfo</code>, o resultado da última checagem. Na execução seguinte, ele compara as datas e os
+hashes e só reconfere o que mudou e o que depende do que mudou. Em projetos médios, a diferença é entre um
+build de dez segundos e um de dois.</p>
+<p>O arquivo <code>.tsbuildinfo</code> não deve ir para o git — é saída de build, como o
+<code>dist</code>. Deve ir para o cache do CI, com uma chave que inclua o conteúdo do <code>tsconfig</code> e
+o lockfile, senão o cache vira fonte de erro estranho. E deve ser descartável: apagar e rodar de novo precisa
+dar exatamente o mesmo resultado. A aula de <a href="build-incremental.html">build incremental</a> entra nos
+detalhes e no modo <code>tsc -b</code>.</p>
+<p>O limite dessa otimização é o grafo de dependências. Mudar um tipo exportado no arquivo central faz o
+<code>tsc</code> reconferir tudo o que o importa, e isso pode ser o projeto inteiro. É por isso que arquivos
+de tipos gigantes, importados por todo mundo, são caros de duas formas: no check completo e em cada rebuild
+incremental.</p>
+
+<h2>6. Os tipos que custam caro</h2>
+<p>Alguns padrões de tipo fazem o <em>checker</em> trabalhar muito. O primeiro é a união enorme: um tipo com
+quinhentos literais, comparado contra cada valor, gera muitas verificações de compatibilidade. O segundo é a
+interseção profunda (<code>A &amp; B &amp; C</code> encadeados), que obriga o compilador a combinar
+propriedades em cada uso. O terceiro são os tipos condicionais e mapeados recursivos, que se desdobram em
+cada tipo concreto que os usa.</p>
+<p>Há um sintoma clássico de exagero: <code>TS2589</code>, “Type instantiation is excessively deep and
+possibly infinite”. Ele aparece quando um tipo genérico se expande até o limite. A solução não é aumentar o
+limite: é quebrar o tipo em pedaços menores, ou trocar a magia por uma interface explícita. Na maioria dos
+casos, a versão legível é mais rápida e mais fácil de manter.</p>
+<p>E existe o custo escondido do <code>any</code> como atalho de performance. Ele é rápido porque não confere
+nada — e é justamente aí que o custo aparece em outro lugar: bugs que só o compilador pegaria. Se o objetivo é
+velocidade, cortar arquivos e tipos caros rende mais que desligar a conferência de um trecho.</p>
+
+<div class="cenario">
+<p class="cen-titulo">O tipo que derrubou o editor</p>
+<p>Um tipo <code>ChavesValidas&lt;T&gt;</code> com tipos condicionais encadeados era usado em 40 assinaturas.
+O build levava 18 segundos e o autocompletar demorava dois. Trocado por uma interface com as oito chaves
+realmente possíveis, o check caiu para 4 segundos e o editor voltou ao normal. O tipo “esperto” não valia o
+preço.</p>
+</div>
+
+<h2>7. moduleResolution e paths</h2>
+<p>A resolução de módulos é a parte que procura o arquivo de cada <code>import</code>. Com
+<code>moduleResolution: "bundler"</code> ou <code>"node16"</code>, o compilador tenta extensões e caminhos em
+ordem, e cada tentativa é uma consulta ao disco. Em projeto com muitos imports e disco lento — ou uma pasta em
+rede — isso aparece no relatório como <code>ResolveModule time</code> alto.</p>
+<p>Os aliases de <code>paths</code> entram na mesma conta. Eles são cómodos (<code>@/util/preco</code> em vez
+de <code>../../util/preco</code>), mas cada alias é mais uma regra para o resolvedor testar. Com muitos
+aliases e muitos imports, o tempo cresce. Se o relatório mostrar resolução acima de um segundo, vale reduzir
+a quantidade de aliases e conferir se algum deles aponta para uma pasta gigante.</p>
+<p>O <code>--traceResolution</code> mostra cada tentativa, arquivo por arquivo. É verboso — redirecione para um
+arquivo e procure o import problemático —, mas é o único jeito de ver por que aquele módulo demora a ser
+achado, ou por que ele resolve para um arquivo diferente do esperado.</p>
+
+<pre class="term">$ npx tsc --noEmit --traceResolution | grep -A 4 "@loja/"
+======== Resolving module '@loja/preco' from '/home/ana/loja/src/caixa.ts'. ========
+'baseUrl' option is set to '/home/ana/loja/src'.
+'paths' option is specified, looking for a pattern to match module name '@loja/preco'.
+Module name '@loja/preco', matched pattern '@loja/*'.
+Trying other entries in 'paths'...
+Candidate module location: '/home/ana/loja/src/preco/index.ts'.
+======== Module name '@loja/preco' was successfully resolved. ========
+</pre>
+<p>Quatro linhas por import, vezes milhares de imports: é por isso que a saída é enorme. O trecho acima mostra
+o caso saudável — um alias, um candidato, resolvido. Quando aparecem vinte linhas de “File does not exist”
+antes do acerto, o alias está mal apontado e cada import paga esse preço.</p>
+
+<h2>8. O editor não é o build</h2>
+<p>Quando o editor fica lento, o culpado é o <code>tsserver</code>, um processo separado que responde às
+perguntas do editor: qual o tipo desta variável, quem importa este arquivo, o que aparece ao digitar um ponto.
+Ele usa o mesmo compilador, mas com um perfil diferente: muita consulta pequena em vez de uma passada
+grande.</p>
+<p>Duas configurações ajudam. A primeira é <code>"types": []</code> ou uma lista curta, para o servidor não
+carregar todos os <code>@types</code> do <code>node_modules</code> em cada projeto aberto. A segunda é evitar
+projetos enormes no editor: em monorepo, abrir a pasta do pacote em vez da raiz faz o servidor carregar um
+programa menor. Em último caso, existe a opção de memória do processo
+(<code>--max-old-space-size</code> no Node que roda o servidor), mas isso é paliativo.</p>
+<p>Vale conferir também se o editor está usando o <code>typescript</code> do projeto, e não a versão que vem
+embutida no VS Code. Versões diferentes explicam sintomas que ninguém reproduz: tipos que aparecem no terminal
+e não no editor, ou o contrário.</p>
+
+<h2>9. Medir de novo e colocar um orçamento</h2>
+<p>Depois de cortar o <code>include</code>, ligar <code>skipLibCheck</code> e simplificar o tipo caro, a Ana
+mediu outra vez. O total caiu de 9,45s para 3,2s, e o número de arquivos de 612 para 388. O check continuou
+sendo a maior fatia, e está certo: é o trabalho que importa. O que sumiu foi o desperdício.</p>
+<p>O passo seguinte foi transformar o número em contrato. O time definiu um orçamento: o
+<code>tsc --noEmit</code> não pode passar de 6 segundos no CI, e o pull request que fizer o tempo subir 20%
+recebe um comentário automático. Orçamento de tempo tem o mesmo efeito de orçamento de dinheiro: força a
+conversa certa no momento certo, em vez de virar reclamação difusa seis meses depois.</p>
+<p>Vale medir com a mesma máquina e o mesmo cache. Comparar o notebook da Ana com o runner do CI é comparar
+coisas diferentes. E vale guardar os números num arquivo do repositório, com data — a memória do time sobre
+“quanto demorava antes” é sempre generosa.</p>
+
+<pre class="term">$ npx tsc --noEmit --extendedDiagnostics
+
+Files:                         388
+Lines of TypeScript:       112,540
+Instantiations:            640,122
+Memory used:               168,904K
+Parse time:                  0.61s
+ResolveModule time:          0.09s
+Check time:                  1.98s
+Total time:                  3.17s
+
+$ echo $?
+0
+</pre>
+
+<div class="table-wrap">
+<table class="ref">
+<thead><tr><th>Mudança</th><th>Antes</th><th>Depois</th></tr></thead>
+<tbody>
+<tr><td>arquivos no programa</td><td>612</td><td>388</td></tr>
+<tr><td>instanciações</td><td>2.881.940</td><td>640.122</td></tr>
+<tr><td>tempo de check</td><td>6,71s</td><td>1,98s</td></tr>
+<tr><td>tempo total</td><td>9,45s</td><td>3,17s</td></tr>
+<tr><td>build incremental</td><td>9,45s</td><td>0,9s</td></tr>
+</tbody>
+</table>
+</div>
+
+<h2>10. O que não resolve: transpileOnly</h2>
+<p>Existe uma tentação grande de trocar o <code>tsc</code> por esbuild ou SWC no build, porque os dois são
+centenas de vezes mais rápidos. E eles são mesmo — mas fazem outra coisa. Empacotadores transpilam arquivo por
+arquivo, sem ver o projeto inteiro, e por isso não conseguem conferir tipos. O build fica rápido e a verificação
+simplesmente deixa de existir.</p>
+<p>A configuração honesta é separar as duas responsabilidades: o empacotador gera o JavaScript no
+desenvolvimento e no build, e um comando <code>tsc --noEmit</code> confere os tipos — no CI, no pre-commit ou
+nos dois. Assim você tem o melhor dos dois mundos, e o tempo da checagem é o único custo. Um projeto que usa
+esbuild no build precisa de <code>isolatedModules: true</code>, porque construções como <code>const enum</code>
+e reexportação de tipo sem <code>export type</code> não podem ser transpiladas arquivo por arquivo.</p>
+<dl class="anatomy">
+<dt>const enum Moeda { … }</dt>
+<dd>O valor é embutido na linha que usa o enum. Funciona porque o compilador vê o projeto inteiro; um
+transpilador que trabalha arquivo por arquivo não tem como fazer isso, e a construção é proibida com
+<code>isolatedModules</code>.</dd>
+<dt>export { Pedido }</dt>
+<dd>Se <code>Pedido</code> for só um tipo, o JavaScript emitido não deve exportar nada. Saber disso exige
+informação de tipo; a forma segura é <code>export type { Pedido }</code>.</dd>
+<dt>import { Pedido } from './tipos'</dt>
+<dd>Mesmo problema na entrada: sem saber que é tipo, o transpilador mantém o import e o arquivo quebra em
+runtime. <code>import type</code> resolve e é o que o <code>verbatimModuleSyntax</code> exige.</dd>
+<dt>declare module 'x' { … }</dt>
+<dd>Declaração ambiental não gera código. Num arquivo com <code>isolatedModules</code>, esse conteúdo precisa
+estar num <code>.d.ts</code> próprio, não misturado ao código executável.</dd>
+<dt>emitDecoratorMetadata</dt>
+<dd>Emite os tipos dos parâmetros como metadados em runtime. É impossível sem o compilador completo: os tipos
+não estão no JavaScript.</dd>
+<dt>--noEmit</dt>
+<dd>A opção que separa a conferência da emissão. Com ela, o <code>tsc</code> faz o trabalho caro e não escreve
+arquivo nenhum — é a peça que permite usar um transpilador rápido no build.</dd>
+</dl>
+
+<p>O erro de estratégia é usar transpile rápido e depois reclamar que “o TypeScript não pega nada”. Ele pega —
+quando roda. A conferência é a parte lenta e é exatamente a parte que vale.</p>
+
+<div class="cenario">
+<p class="cen-titulo">O build de 300 ms que não checava nada</p>
+<p>A loja trocou o build para esbuild e comemorou: 300 ms no lugar de 12 segundos. Três semanas depois, um
+<code>preco</code> que virou <code>string</code> no banco chegou até o total do pedido e ninguém viu, porque
+nenhum passo conferia tipos. O conserto foi um job separado de <code>tsc --noEmit</code>, obrigatório no
+pull request, com cache do <code>.tsbuildinfo</code>.</p>
+</div>
+
+<div class="tryts" data-goal="ok:;;js:var Moeda;" data-target="ES5">
+  <p class="try-task">Meça o custo de um enum: troque a união de literais por um <code>enum</code> e veja, na
+  seção “js emitido”, o objeto que ele cria em tempo de execução. A união não gerava nada.</p>
+<pre class="ts">type Moeda = 'BRL' | 'USD';
+
+const moeda: Moeda = 'BRL';
+
+console.log(moeda);
+</pre>
+<pre class="out">
+diagnósticos
+  nenhum — compila sem erro
+js emitido
+  "use strict";
+  var moeda = 'BRL';
+  console.log(moeda);
+rodou
+  BRL
+</pre>
+<pre class="solucao">enum Moeda {
+  BRL = 'BRL',
+  USD = 'USD',
+}
+
+const moeda: Moeda = Moeda.BRL;
+
+console.log(moeda);
+</pre>
+</div>
+
+<div class="tryts" data-goal="nao:var Moeda;;rodou:BRL" data-target="ES5">
+  <p class="try-task">Agora o contrário: troque o <code>enum</code> por <code>const enum</code> e confira que
+  o objeto some do JavaScript emitido — o valor é embutido direto na linha que o usa.</p>
+<pre class="ts">enum Moeda {
+  BRL = 'BRL',
+  USD = 'USD',
+}
+
+const moeda: Moeda = Moeda.BRL;
+
+console.log(moeda);
+</pre>
+<pre class="out">
+diagnósticos
+  nenhum — compila sem erro
+js emitido
+  "use strict";
+  var Moeda;
+  (function (Moeda) {
+      Moeda["BRL"] = "BRL";
+      Moeda["USD"] = "USD";
+  })(Moeda || (Moeda = {}));
+  var moeda = Moeda.BRL;
+  console.log(moeda);
+rodou
+  BRL
+</pre>
+<pre class="solucao">const enum Moeda {
+  BRL = 'BRL',
+  USD = 'USD',
+}
+
+const moeda: Moeda = Moeda.BRL;
+
+console.log(moeda);
+</pre>
+</div>
+
+<div class="tryts" data-goal="nao:__assign;;rodou:BRL 2" data-target="ES5">
+  <p class="try-task">Com alvo ES5, o espalhamento de objeto faz o compilador injetar o auxiliar
+  <code>__assign</code> no arquivo. Escreva o mesmo objeto campo por campo e confira que o auxiliar
+  desaparece.</p>
+<pre class="ts">const padrao = { moeda: 'BRL' };
+const opcoes = { ...padrao, casas: 2 };
+
+console.log(opcoes.moeda, opcoes.casas);
+</pre>
+<pre class="out">
+diagnósticos
+  nenhum — compila sem erro
+js emitido
+  "use strict";
+  var __assign = (this &amp;&amp; this.__assign) || function () {
+      __assign = Object.assign || function(t) {
+          for (var s, i = 1, n = arguments.length; i &lt; n; i++) {
+              s = arguments[i];
+              for (var p in s) if (Object.prototype.hasOwnProperty.call(s, p))
+                  t[p] = s[p];
+          }
+          return t;
+      };
+      return __assign.apply(this, arguments);
+  };
+  var padrao = { moeda: 'BRL' };
+  var opcoes = __assign(__assign({}, padrao), { casas: 2 });
+  console.log(opcoes.moeda, opcoes.casas);
+rodou
+  BRL 2
+</pre>
+<pre class="solucao">const padrao = { moeda: 'BRL' };
+const opcoes = { moeda: padrao.moeda, casas: 2 };
+
+console.log(opcoes.moeda, opcoes.casas);
+</pre>
+</div>
+
+<div class="exercise">
+<p class="ex-titulo">Ajustando o tsconfig para tempo</p>
+<div class="ex-code">// 1. só o código que é seu entra no programa
+"include": ["<input data-answer="src">"]
+
+// 2. não conferir o conteúdo dos .d.ts das bibliotecas
+"skipLibCheck": <input data-answer="true">
+
+// 3. reaproveitar a checagem anterior
+"incremental": <input data-answer="true">
+
+// 4. o comando que imprime o relatório de tempo
+npx tsc --noEmit --<input data-answer="extendedDiagnostics"></div>
+<p class="ex-dica">Dica: a pasta do código-fonte é <code>src</code>; as duas flags são booleanas; e o relatório
+detalhado vem da opção que o próprio <code>tsc</code> documenta para isso.</p>
+</div>
+
+<div class="mc" data-answer="2"><p class="mc-q">1. O relatório mostra <code>Files: 612</code> para um projeto com
+380 arquivos em <code>src</code>. O que isso indica?</p>
+<label><input type="radio" name="q1"> que o compilador conta cada arquivo duas vezes</label>
+<label><input type="radio" name="q1"> que pastas de build ou testes entraram no programa</label>
+<label><input type="radio" name="q1"> que o cache incremental está corrompido</label>
+</div>
+<div class="mc" data-answer="3"><p class="mc-q">2. O que <code>skipLibCheck: true</code> faz com o tempo?</p>
+<label><input type="radio" name="q2"> reduz o número de arquivos do seu código</label>
+<label><input type="radio" name="q2"> troca a conferência de tipos por transpilação rápida</label>
+<label><input type="radio" name="q2"> pula a conferência do conteúdo dos <code>.d.ts</code></label>
+</div>
+<div class="mc" data-answer="1"><p class="mc-q">3. Trocar o <code>tsc</code> por esbuild no build resolve o quê?</p>
+<label><input type="radio" name="q3"> a velocidade da emissão, mas não a conferência de tipos</label>
+<label><input type="radio" name="q3"> a velocidade da emissão e a conferência de tipos</label>
+<label><input type="radio" name="q3"> nada: esbuild não entende TypeScript</label>
+</div>
+
+<h2>Resumo</h2>
+<p>Performance do <code>tsc</code> se resolve com medida, não com opinião:
+<code>--extendedDiagnostics</code> mostra quantos arquivos entraram, quanto tempo o <em>check</em> levou e
+quantas instanciações de tipo aconteceram. Corte arquivos com <code>include</code> e
+<code>exclude</code> (pasta de build, testes de terceiros, <code>.d.ts</code> gerado), ligue
+<code>skipLibCheck</code> e <code>incremental</code>, e simplifique tipos caros — uniões enormes, interseções
+profundas e condicionais recursivos que disparam <code>TS2589</code>. Confira
+<code>moduleResolution</code> e <code>paths</code> quando o tempo estiver em resolução. No editor, o
+<code>tsserver</code> sofre por motivos parecidos; <code>types</code> curto e projetos menores ajudam. E, no
+fim, separe o build rápido do empacotador da conferência do <code>tsc --noEmit</code>: velocidade de emissão
+não substitui verificação de tipos.</p>
+
+<div class="pager"></div>
+</div>
+</main>
+</div>
+
+<script src="assets/site.js"></script>
+</body>
+</html>

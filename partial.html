@@ -1,0 +1,507 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Partial | Guia TypeScript</title>
+<meta name="description" content="Partial no TypeScript: como transformar todas as propriedades de um tipo em opcionais, usar em formulários de edição, lidar com undefined e evitar os erros TS2345 e TS18048.">
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="assets/style.css">
+<script>(function(){try{var t=localStorage.getItem("tema");if(t)document.documentElement.setAttribute("data-theme",t);}catch(e){}})();</script>
+</head>
+<body>
+<div class="layout">
+<nav class="sidebar" id="sidebar" aria-label="Tópicos"></nav>
+<main class="main">
+<div class="content">
+<div class="pager"></div>
+
+<h1><span class="hl">Partial</span>: os campos que podem faltar</h1>
+<p class="intro">A Ana abriu uma tela de edição na loja: a pessoa clica no café, muda só o preço e salva. A
+requisição que sai dali carrega um campo só. O problema é que a função <code>atualizar</code> dela pede um
+<code>Produto</code> inteiro, com nome, preço e estoque — e a tela não tem o estoque atualizado para mandar.
+Nesta aula ela conhece o <code>Partial</code>, o tipo que responde “pode vir só parte disto”, e aprende as
+duas consequências que vêm junto: toda propriedade passa a poder ser <code>undefined</code>, e o código que
+lê esse valor precisa tratar. As caixas compilam com o compilador de verdade, então cada erro que aparece no
+painel é o mesmo que o <code>tsc</code> imprimiria no notebook dela.</p>
+
+<div class="note">
+<strong>Você vai aprender</strong>
+<ul>
+  <li>O que o <code>Partial&lt;T&gt;</code> faz com um tipo e o que ele <em>não</em> faz.</li>
+  <li>Como usar <code>Partial</code> numa função de atualização parcial, sem repetir a interface.</li>
+  <li>Por que ler <code>campos.preco</code> de um <code>Partial</code> pode dar <code>TS18048</code>.</li>
+  <li>O que é “raso” no Partial e por que objeto dentro de objeto continua exigido.</li>
+  <li>A diferença entre <code>Partial</code>, <code>Required</code> e <code>Pick</code>.</li>
+  <li>Como ler <code>TS2345</code> e <code>TS2353</code> quando o Partial entra na conversa.</li>
+</ul>
+</div>
+
+<h2>1. O formulário que manda um campo só</h2>
+<p>A tela de edição da Ana tem três campos: nome, preço e estoque. Quando alguém abre o café para corrigir o
+preço, o navegador preenche os três com o que estava na listagem. Só que essa listagem foi carregada de manhã.
+Se a tela envia o produto inteiro à tarde, o estoque que estava em 8 (depois de três vendas) volta a 10 —
+porque era esse o número que a tela tinha na memória. O dado velho viaja junto com o dado novo e sobrescreve o
+que estava certo. Esse é o clássico “lost update” das lojas pequenas, e a causa não é o banco: é a função
+receber mais do que precisa.</p>
+<p>A correção certa é a tela enviar só o que a pessoa mexeu. O preço muda, então manda preço; o estoque é
+controlado pela venda, então não vai no pacote. Só que aí a chamada <code>atualizar(cafe, { preco: 34.9 })</code>
+não compila mais: o parâmetro <code>campos</code> está anotado como <code>Produto</code>, e <code>Produto</code>
+exige os três campos. O compilador está fazendo o trabalho dele — ele só está pedindo a informação errada,
+porque ninguém disse a ele que, nesta função, os campos podem faltar.</p>
+<p>Existe a saída ruim, que é anotar <code>campos: any</code> e seguir a vida. Ela compila hoje e cobra a conta
+depois: nada mais impede a tela de mandar <code>preco: 'caro'</code>, nada avisa quando alguém escreve
+<code>precos</code> com “s”, e o erro só aparece no caixa. Existe também a saída trabalhosa, que é criar uma
+segunda interface chamada <code>ProdutoParcial</code> com os três campos e um ponto de interrogação em cada um —
+aí você tem duas cópias da mesma forma para manter em sincronia pelo resto do projeto. O <code>Partial</code>
+existe exatamente para não precisar escolher entre essas duas.</p>
+
+<h2>2. O que o Partial faz</h2>
+<p><code>Partial&lt;T&gt;</code> recebe um tipo e devolve outro tipo, com as mesmas propriedades, todas
+opcionais. É um tipo que o próprio TypeScript define na biblioteca padrão, e a definição é surpreendentemente
+curta: <code>type Partial&lt;T&gt; = { [P in keyof T]?: T[P] }</code>. Lê-se “para cada propriedade P de T,
+coloque P como opcional, com o mesmo tipo que ela tinha”. Nada é executado quando o programa roda; o
+<code>Partial</code> é uma conta feita no papel, em tempo de compilação, para chegar a um tipo novo.</p>
+<p>Com <code>Produto</code> tendo nome, preço e estoque, <code>Partial&lt;Produto&gt;</code> é
+<code>{ nome?: string; preco?: number; estoque?: number }</code>. Repare em duas coisas. Primeiro, o nome da
+propriedade e o tipo do valor continuam iguais: se <code>preco</code> era <code>number</code>, continua
+<code>number</code>. O Partial mexe só na obrigatoriedade. Segundo, o tipo original não é alterado —
+<code>Produto</code> continua exigindo os três campos para quem foi anotado com ele. O Partial produz uma
+cópia, não uma mutação.</p>
+<p>Como toda propriedade opcional também aceita <code>undefined</code>, o tipo que sai é mais largo: cabe
+<code>{}</code> vazio, cabe <code>{ preco: 34.9 }</code> e cabe <code>{ preco: undefined }</code>. Essa
+amplidão é o preço do recurso, e o assunto de metade desta aula.</p>
+
+<dl class="anatomy">
+<dt>Partial&lt;Produto&gt;</dt>
+<dd>O tipo com todas as propriedades opcionais. Escreve-se com o nome do tipo dentro dos sinais de menor e
+maior, como qualquer genérico.</dd>
+<dt>nome?: string</dt>
+<dd>O ponto de interrogação é o que muda. Significa “esta propriedade pode não existir”, e por baixo vira
+<code>string | undefined</code> para quem lê.</dd>
+<dt>keyof T</dt>
+<dd>A lista de nomes de propriedades do tipo. O Partial percorre essa lista para montar a cópia com os mesmos
+nomes.</dd>
+<dt>[P in keyof T]?: T[P]</dt>
+<dd>A definição real do Partial, escrita como mapped type: para cada P, um campo opcional do tipo que ele tinha.
+Você vai escrever tipos assim na aula de mapped types.</dd>
+<dt>Partial&lt;Partial&lt;T&gt;&gt;</dt>
+<dd>Igual a <code>Partial&lt;T&gt;</code>: aplicar duas vezes não deixa mais opcional. O Partial não desce para
+dentro de objetos aninhados.</dd>
+<dt>{ ...atual, ...campos }</dt>
+<dd>O jeito comum de aplicar a atualização: o objeto completo primeiro, os campos parciais depois. O que veio
+sobrescreve; o que faltou continua lá.</dd>
+</dl>
+
+<h2>3. Partial na função de atualização</h2>
+<p>A caixa abaixo é o código da Ana antes e depois do Partial, com o erro do compilador no lugar em que ele
+acontece. Rode como está: o diagnóstico <code>TS2345</code> aparece na chamada, na coluna do argumento. A
+mensagem em inglês, traduzida, diz “argumento do tipo <code>{ preco: number }</code> não é atribuível ao
+parâmetro do tipo <code>Produto</code>: faltam as propriedades nome e estoque”. Note que o compilador não está
+reclamando do preço — ele está reclamando da <em>falta</em>. É a mesma família de erro de quando você esquece
+um campo obrigatório em qualquer lugar.</p>
+
+<div class="tryts" data-goal="ok:;;rodou:Café 34.9">
+  <p class="try-task">A função <code>atualizar</code> recebe o produto inteiro e a tela manda só o preço.
+  Troque o tipo do parâmetro <code>campos</code> por <code>Partial&lt;Produto&gt;</code> e confira que a caixa
+  compila e imprime o nome com o preço novo.</p>
+<pre class="ts">interface Produto {
+  nome: string;
+  preco: number;
+  estoque: number;
+}
+
+const cafe: Produto = { nome: 'Café', preco: 32.9, estoque: 10 };
+
+function atualizar(atual: Produto, campos: Produto): Produto {
+  return { ...atual, ...campos };
+}
+
+const novo = atualizar(cafe, { preco: 34.9 });
+
+console.log(novo.nome, novo.preco);
+</pre>
+<pre class="out">
+diagnósticos
+  TS2345 · linha 13, coluna 30 · Argument of type '{ preco: number; }' is not assignable to parameter of type 'Produto'. Type '{ preco: number; }' is missing the following properties from type 'Produto': nome, estoque
+js emitido
+  "use strict";
+  const cafe = { nome: 'Café', preco: 32.9, estoque: 10 };
+  function atualizar(atual, campos) {
+      return { ...atual, ...campos };
+  }
+  const novo = atualizar(cafe, { preco: 34.9 });
+  console.log(novo.nome, novo.preco);
+rodou
+  Café 34.9
+</pre>
+<pre class="solucao">interface Produto {
+  nome: string;
+  preco: number;
+  estoque: number;
+}
+
+const cafe: Produto = { nome: 'Café', preco: 32.9, estoque: 10 };
+
+function atualizar(atual: Produto, campos: Partial&lt;Produto&gt;): Produto {
+  return { ...atual, ...campos };
+}
+
+const novo = atualizar(cafe, { preco: 34.9 });
+
+console.log(novo.nome, novo.preco);
+</pre>
+</div>
+
+<pre class="term">$ npx tsc --noEmit
+
+main.ts:13:30 - error TS2345: Argument of type '{ preco: number; }' is not assignable to parameter of type 'Produto'.
+  Type '{ preco: number; }' is missing the following properties from type 'Produto': nome, estoque
+
+13 const novo = atualizar(cafe, { preco: 34.9 });
+                                ~~~~~~~~~~~~~~~~
+
+Found 1 error in the same file.
+</pre>
+<p>O mesmo erro do painel, agora no terminal do notebook dela, com a linha e o pedaço sublinhado. Repare que o
+compilador aponta o <em>argumento</em>, não o parâmetro: ele sabe onde o valor entrou e compara com o que a
+função declarou. É esse apontamento que fica na história do arquivo quando alguém abre o projeto seis meses
+depois.</p>
+
+<p>Três detalhes fazem essa versão funcionar. O primeiro é o spread: <code>{ ...atual, ...campos }</code> começa
+com o produto completo e aplica por cima só o que veio no parcial. O compilador entende esse padrão e aceita
+devolver um <code>Produto</code>, porque as propriedades obrigatórias continuam garantidas pela primeira parte.
+O segundo é que o retorno segue <code>Produto</code>: quem chama recebe o objeto inteiro e não precisa tratar
+<code>undefined</code>. O terceiro é que a interface foi escrita uma vez só — não há tipo paralelo para
+manter.</p>
+<p>Vale reparar no JavaScript emitido: as duas versões geram exatamente as mesmas linhas. O
+<code>Partial</code> não vira código, não vira checagem em tempo de execução e não protege a função de um
+objeto vindo da rede. Ele só dá ao compilador a informação que faltava, e essa informação muda o que ele aceita
+e o que ele recusa na hora de escrever.</p>
+
+<h2>4. Ler um campo de um Partial</h2>
+<p>O lado incômodo aparece quando a função precisa <em>usar</em> o valor, e não só repassar. Em
+<code>Partial&lt;Produto&gt;</code>, <code>campos.preco</code> é <code>number | undefined</code>. Se você
+escreve <code>campos.preco * 0.9</code>, o compilador responde <code>TS18048</code>: “'campos.preco' is
+possibly 'undefined'”. Traduzindo: “esse valor pode não existir, e eu não vou deixar você multiplicar
+<code>undefined</code> por 0.9 e descobrir no caixa”.</p>
+<p>O conserto não é anotar <code>as number</code>, nem <code>campos.preco!</code>, nem colocar
+<code>Partial</code> de volta no lugar de onde ele veio. O conserto é decidir o que fazer quando o campo não
+veio. Três decisões possíveis, todas honestas: usar um valor padrão com <code>??</code> (o operador que devolve
+o lado direito quando o esquerdo é <code>null</code> ou <code>undefined</code>); sair cedo com
+<code>if (campos.preco === undefined) return;</code>; ou exigir de quem chama que o campo venha, mudando a
+assinatura para <code>Partial&lt;Produto&gt; &amp; { preco: number }</code>.</p>
+<p>Na loja da Ana a regra é: desconto sem preço informado não é desconto, é erro de tela. Ela resolveu com
+<code>?? 0</code> no exemplo didático, mas no código de produção devolveu uma mensagem de erro para o
+formulário. O importante é que a decisão está escrita e é visível para quem ler o arquivo depois — não escondida
+atrás de uma exclamação.</p>
+
+<div class="tryts" data-goal="texto:nenhum;;rodou:29.61">
+  <p class="try-task">A função aplica 10% de desconto no preço que vem no parcial, mas o preço pode não vir.
+  Trate a ausência com <code>??</code> para a caixa compilar e imprimir <code>29.61</code>.</p>
+<pre class="ts">interface Produto {
+  nome: string;
+  preco: number;
+}
+
+const cafe: Produto = { nome: 'Café', preco: 32.9 };
+
+function comDesconto(campos: Partial&lt;Produto&gt;): string {
+  return (campos.preco * 0.9).toFixed(2);
+}
+
+console.log(comDesconto({ preco: 32.9 }));
+</pre>
+<pre class="out">
+diagnósticos
+  TS18048 · linha 9, coluna 11 · 'campos.preco' is possibly 'undefined'.
+js emitido
+  "use strict";
+  const cafe = { nome: 'Café', preco: 32.9 };
+  function comDesconto(campos) {
+      return (campos.preco * 0.9).toFixed(2);
+  }
+  console.log(comDesconto({ preco: 32.9 }));
+rodou
+  29.61
+</pre>
+<pre class="solucao">interface Produto {
+  nome: string;
+  preco: number;
+}
+
+const cafe: Produto = { nome: 'Café', preco: 32.9 };
+
+function comDesconto(campos: Partial&lt;Produto&gt;): string {
+  const preco = campos.preco ?? 0;
+  return (preco * 0.9).toFixed(2);
+}
+
+console.log(comDesconto({ preco: 32.9 }));
+</pre>
+</div>
+
+<p>Repare que o painel mostra <code>29.61</code> nas duas versões: o código com erro ainda gera JavaScript e
+ainda roda. Isso confunde muita gente — “mas funcionou!”. Funcionou porque, nesta chamada, o preço veio. O
+diagnóstico está avisando sobre o caso em que ele não vem, e é justamente o caso que ninguém testa à mão. O
+TypeScript não muda o comportamento do programa; ele muda o que você é obrigado a pensar antes de rodar.</p>
+
+<h2>5. Partial é raso</h2>
+<p>O <code>Partial</code> mexe nas propriedades de primeiro nível e para por aí. Se o tipo tem um objeto dentro,
+como <code>Pedido</code> com <code>cliente: { nome: string; telefone: string }</code>, então
+<code>Partial&lt;Pedido&gt;</code> deixa <code>cliente</code> opcional, mas o valor de <code>cliente</code>,
+quando vier, continua precisando dos dois campos. Não existe “parcial de dentro” automático. Esse é o
+comportamento correto: o TypeScript não sabe se você quer que o objeto aninhado inteiro seja substituído ou
+mesclado, e as duas coisas são válidas em contextos diferentes.</p>
+<p>Para descer um nível, a comunidade usa um tipo próprio, geralmente chamado <code>DeepPartial</code>, escrito
+com mapped types e recursão. Nesta altura do guia o que importa é reconhecer a limitação: quando o campo
+aninhado pode vir pela metade, você declara isso explicitamente, por exemplo
+<code>cliente?: Partial&lt;Cliente&gt;</code> na sua própria interface de atualização. O ganho é o de sempre —
+o tipo descreve exatamente o que a tela manda, nem mais nem menos.</p>
+<p>A mesma lógica vale para arrays. <code>Partial&lt;Produto&gt;</code> com uma propriedade
+<code>tags: string[]</code> deixa <code>tags</code> opcional, mas se ela vier, tem de vir como array completo de
+textos. E cuidado com um detalhe que engana: <code>Partial&lt;string[]&gt;</code> não deixa os itens opcionais;
+ele marca os métodos e o índice do array como opcionais, o que produz um tipo praticamente inútil. Para “lista
+que pode estar vazia”, o tipo é o próprio <code>string[]</code>; para “lista que pode não existir”,
+<code>string[] | undefined</code>. O Partial não é a ferramenta para nenhum dos dois.</p>
+
+<h2>6. Partial, Required e Pick: quem faz o quê</h2>
+<p>Os três nomes aparecem juntos nas buscas e é fácil misturar. <code>Partial&lt;T&gt;</code> deixa tudo
+opcional; <code>Required&lt;T&gt;</code> faz o contrário e deixa tudo obrigatório; <code>Pick&lt;T, K&gt;</code>
+escolhe um subconjunto de propriedades, mantendo cada uma como era. São operações diferentes: uma mexe na
+obrigatoriedade, a outra no conjunto de campos. Saber qual usar depende de você responder o que a função
+realmente aceita.</p>
+<p>No caso da Ana, <code>Partial&lt;Produto&gt;</code> é certo quando qualquer campo pode vir. Se a regra for
+“só o preço e o estoque podem ser alterados pela tela”, o tipo certo é
+<code>Pick&lt;Produto, 'preco' | 'estoque'&gt;</code> — e aí o campo <code>nome</code> não passa nem por
+engano. E se a tela exigir os dois, o tipo é esse mesmo, sem <code>Partial</code> nenhum. A escolha do tipo é a
+escolha da regra, escrita em uma linha.</p>
+
+<div class="table-wrap">
+<table class="ref">
+<thead><tr><th>Tipo</th><th>Efeito sobre Produto</th><th>Use quando</th></tr></thead>
+<tbody>
+<tr><td><code>Produto</code></td><td>exige nome, preco e estoque</td><td>o dado está completo: leitura do banco, cadastro novo</td></tr>
+<tr><td><code>Partial&lt;Produto&gt;</code></td><td>os três opcionais, tipos iguais</td><td>atualização de campo solto, formulário de edição</td></tr>
+<tr><td><code>Required&lt;Produto&gt;</code></td><td>os três obrigatórios, sem <code>?</code></td><td>quando o tipo de origem tinha opcionais e aqui não pode faltar</td></tr>
+<tr><td><code>Pick&lt;Produto, 'preco'&gt;</code></td><td>só preco, ainda obrigatório</td><td>quando só alguns campos podem ser alterados</td></tr>
+<tr><td><code>Omit&lt;Produto, 'estoque'&gt;</code></td><td>nome e preco, sem estoque</td><td>quando um campo é proibido naquela tela</td></tr>
+<tr><td><code>Partial&lt;Pick&lt;Produto, 'preco'&gt;&gt;</code></td><td>só preco, e opcional</td><td>quando o subconjunto também pode faltar</td></tr>
+</tbody>
+</table>
+</div>
+<p>Compor os tipos é normal e não é sinal de complicação: <code>Partial&lt;Pick&lt;...&gt;&gt;</code> se lê de
+dentro para fora, “os campos escolhidos, todos opcionais”. O que você deve evitar é a composição que ninguém
+consegue ler depois — se a linha passar de dois níveis, dê um nome a ela com <code>type</code> e explique em uma
+frase o que ela representa. Tipo também é documentação.</p>
+
+<h2>7. Partial em função genérica</h2>
+<p>Quando você escreve a mesma função de atualização para produto, cliente e pedido, o <code>Partial</code>
+entra como parâmetro de tipo: <code>function patch&lt;T extends object&gt;(base: T, campos: Partial&lt;T&gt;): T</code>.
+A chamada <code>patch(cafe, { preco: 34.9 })</code> faz o compilador descobrir <code>T</code> como
+<code>Produto</code> e conferir o parcial contra ele. O <code>extends object</code> existe porque o Partial só
+faz sentido para objeto — sem essa restrição, alguém poderia chamar <code>patch</code> com um número e o
+resultado seria um tipo estranho.</p>
+<p>O retorno <code>T</code> é o que torna a função útil: ela devolve o mesmo tipo que recebeu, com os campos
+mesclados. O compilador aceita <code>{ ...base, ...campos }</code> como <code>T</code> porque as propriedades
+obrigatórias de <code>T</code> continuam presentes na primeira parte do spread. Esse é um dos poucos lugares em
+que o spread de um Partial sobre um objeto completo é aceito sem ressalva — e vale saber que ele é aceito, para
+não escrever <code>as T</code> sem necessidade.</p>
+<p>Se alguém chamar <code>patch(42, {})</code>, o compilador recusa antes de entrar na função: o número não
+estende <code>object</code>, e o <code>TS2345</code> aponta a chamada. A restrição não é enfeite — ela é o que
+autoriza o Partial a percorrer uma lista de propriedades. Sem ela, o tipo não saberia o que copiar.</p>
+<p>Duas armadilhas dessa função. A primeira é que ela é rasa, então um objeto aninhado que vem no parcial
+substitui o inteiro: se você manda <code>{ cliente: { nome: 'Bia' } }</code>, o telefone antigo desaparece. A
+segunda é que ela não valida nada — qualquer campo desconhecido passaria se o tipo de entrada fosse
+<code>any</code>. Genérico dá flexibilidade, não esperteza: a conferência continua sendo do tipo que você
+passou.</p>
+
+<h2>8. O campo que o tipo não conhece</h2>
+<p>Tem uma expectativa errada que aparece sempre: achar que, com <code>Partial</code>, qualquer objeto serve.
+Não serve. O <code>Partial</code> mantém a lista de propriedades e os tipos de cada uma; ele só relaxa a
+obrigatoriedade. Um objeto literal com uma chave que não existe no tipo continua sendo recusado, com
+<code>TS2353</code>: “object literal may only specify known properties”, ou seja, “esse campo não existe no tipo
+que você indicou”.</p>
+<p>É um erro bom, porque pega o deslize mais comum de formulário: o campo foi renomeado na tela e ninguém
+renomeou no tipo. Se a loja passou a chamar de <code>cor</code> a etiqueta do café, primeiro o campo entra na
+interface <code>Produto</code>; só depois ele pode ser enviado. A outra saída é corrigir a chamada e deixar de
+mandar um campo que o sistema não conhece.</p>
+
+<div class="tryts" data-goal="js:const campos = { preco: 34.9 };;texto:nenhum">
+  <p class="try-task">A tela manda um campo <code>cor</code> que não existe em <code>Produto</code>, e o
+  compilador recusa o objeto literal. Tire o campo desconhecido da chamada para a caixa compilar com a meta
+  cumprida.</p>
+<pre class="ts">interface Produto {
+  nome: string;
+  preco: number;
+}
+
+const campos: Partial&lt;Produto&gt; = { preco: 34.9, cor: 'verde' };
+
+console.log(campos.preco);
+</pre>
+<pre class="out">
+diagnósticos
+  TS2353 · linha 6, coluna 49 · Object literal may only specify known properties, and 'cor' does not exist in type 'Partial&lt;Produto&gt;'.
+js emitido
+  "use strict";
+  const campos = { preco: 34.9, cor: 'verde' };
+  console.log(campos.preco);
+rodou
+  34.9
+</pre>
+<pre class="solucao">interface Produto {
+  nome: string;
+  preco: number;
+}
+
+const campos: Partial&lt;Produto&gt; = { preco: 34.9 };
+
+console.log(campos.preco);
+</pre>
+</div>
+
+<p>Note que o campo extra não quebra a execução: o JavaScript emitido mantém <code>cor: 'verde'</code> e o
+console imprime <code>34.9</code>. De novo o mesmo padrão — o diagnóstico aponta um problema que o teste manual
+não mostraria. O objeto com <code>cor</code> iria para o servidor, seria gravado ou descartado em silêncio, e
+alguém descobriria meses depois que a etiqueta nunca foi salva.</p>
+
+<pre class="term">$ npx tsc --noEmit &amp;&amp; node dist/main.js
+
+34.9
+</pre>
+<p>Sem diagnóstico e com o valor na tela. Quando o <code>tsc</code> não tem nada a dizer, o terminal fica só
+com a saída do programa — e essa é a meta do dia: o compilador calado porque o tipo está certo, não porque
+alguém desligou a conferência.</p>
+
+<h2>9. Quando o Partial atrapalha</h2>
+<p>Como toda ferramenta, ele tem hora errada. O primeiro caso é espalhar <code>Partial</code> por todo lado:
+se toda função recebe <code>Partial&lt;T&gt;</code>, ninguém mais sabe o que é obrigatório, e o código vira uma
+sequência de <code>??</code> e <code>if</code> para adivinhar o que veio. O Partial deve morar na fronteira —
+na assinatura da função que recebe o dado incompleto — e o interior do programa deve trabalhar com o tipo
+completo.</p>
+<p>O segundo caso é o dado que vem de fora. <code>Partial</code> é uma promessa de tipo, não uma validação: se o
+servidor mandar <code>{ preco: "34.90" }</code> (texto, porque o JSON veio de um formulário mal convertido), o
+compilador não tem como saber. Ele confia no <code>as</code> ou na anotação que você escreveu. Validar é outro
+trabalho, feito com código que confere campo por campo.</p>
+<p>O terceiro é a opção <code>exactOptionalPropertyTypes</code> do <code>tsconfig</code>. Com ela ligada, “a
+propriedade pode faltar” e “a propriedade pode valer <code>undefined</code>” passam a ser coisas diferentes, e
+alguns objetos que antes compilavam — os que trazem a chave com valor <code>undefined</code> explícito — param
+de compilar. A solução é escolher o tipo que descreve o seu caso, e não desligar a
+opção.</p>
+
+<div class="table-wrap">
+<table class="ref">
+<thead><tr><th>O que aparece</th><th>Lê-se</th><th>Conserto</th></tr></thead>
+<tbody>
+<tr><td><code>TS2345</code></td><td>o argumento não serve ao parâmetro: faltam campos</td><td>anote o parâmetro com <code>Partial&lt;T&gt;</code> ou mande o objeto completo</td></tr>
+<tr><td><code>TS18048</code></td><td>o campo pode ser <code>undefined</code></td><td><code>?? padrão</code>, <code>if</code> de saída ou exigir o campo na assinatura</td></tr>
+<tr><td><code>TS2353</code></td><td>o campo não existe no tipo</td><td>declare o campo na interface ou tire-o da chamada</td></tr>
+<tr><td><code>TS2322</code></td><td>o valor é de outro tipo</td><td>Partial não muda tipo de valor: converta ou corrija o dado</td></tr>
+<tr><td><code>TS2741</code></td><td>falta propriedade obrigatória</td><td>o tipo não é Partial, é o completo: preencha</td></tr>
+<tr><td><code>TS2551</code></td><td>a propriedade não existe — talvez seja um erro de digitação</td><td>confira o nome; o compilador sugere o certo</td></tr>
+</tbody>
+</table>
+</div>
+<p>A tabela vale como mapa de leitura, não como lista para decorar. Quando o erro chegar, procure na mensagem
+qual é o tipo esperado e qual é o tipo que chegou; a diferença entre os dois é a resposta. Se o esperado é
+<code>Partial&lt;Produto&gt;</code> e o que chegou tem um campo a mais, o problema é o campo a mais. Se o
+esperado é <code>Produto</code> e o que chegou tem dois campos, o problema é o tipo do parâmetro.</p>
+
+<h2>10. O padrão que a Ana adotou</h2>
+<p>Depois de duas semanas de tentativa, a loja ficou com três camadas bem separadas. A primeira é o tipo do
+dado: <code>Produto</code>, sempre completo. A segunda é o tipo da entrada de cada operação: a função de
+atualização recebe <code>Partial&lt;Produto&gt;</code>, porque a tela manda o que mudou; a de cadastro recebe
+<code>Produto</code>, porque cadastro sem preço é erro de negócio. A terceira é o retorno: sempre o tipo
+completo, para quem chama não precisar tratar ausência.</p>
+<p>Com essa divisão, o teste ficou fácil de escrever e o erro fácil de localizar. Toda vez que um
+<code>TS18048</code> aparece, a pergunta é “o que fazer quando este campo não vier?” — e a resposta está numa
+regra de negócio, não num <code>as number</code>. Toda vez que um <code>TS2345</code> aparece, a pergunta é “a
+tela está mandando dados demais ou o parâmetro está pedindo demais?”. As duas perguntas são curtas, e é isso
+que se ganha ao usar o tipo certo: a discussão deixa de ser sobre o erro e passa a ser sobre a regra.</p>
+
+<div class="cenario">
+<p class="cen-titulo">O estoque voltou ao número de ontem</p>
+<p>A tela de edição enviava o produto inteiro, com o estoque que estava na listagem carregada de manhã. Três
+vendas depois, salvar o preço zerava a contagem. O conserto foi a tela mandar só o que mudou e a função receber
+<code>Partial&lt;Produto&gt;</code>. O tipo não evitou o bug sozinho: ele tornou a chamada errada impossível de
+escrever sem pensar.</p>
+</div>
+
+<div class="cenario">
+<p class="cen-titulo">“Mas funcionou no meu teste”</p>
+<p>O desconto com <code>campos.preco * 0.9</code> compilava com aviso e imprimia o valor certo, porque o teste
+mandava o preço sempre. Em produção, a tela de edição enviava só o nome, o preço não vinha e a conta virava
+<code>NaN</code> na nota. O <code>TS18048</code> estava apontando exatamente esse caminho, e o teste não cobria
+o caso.</p>
+</div>
+
+<div class="cenario">
+<p class="cen-titulo">O campo novo que nunca foi salvo</p>
+<p>A tela ganhou um seletor de cor para o café. O objeto ia com <code>cor: 'verde'</code>, o servidor ignorava
+porque o campo não existia no contrato, e ninguém percebeu por dois meses. O <code>TS2353</code> no ambiente de
+desenvolvimento dizia isso na primeira linha. Quando o campo passa a existir de verdade, ele entra na interface
+primeiro, e o tipo passa a cobrar o preenchimento em todo lugar.</p>
+</div>
+
+<div class="exercise">
+<p class="ex-titulo">Complete os tipos</p>
+<div class="ex-code">interface Produto {
+  nome: string;
+  preco: number;
+}
+
+// a tela manda só o que mudou
+function atualizar(campos: <input data-answer="Partial&lt;Produto&gt;">): Produto {
+  // ...
+}
+
+const campos: Partial&lt;Produto&gt; = {};
+const preco: number | <input data-answer="undefined"> = campos.preco;
+
+// só dois campos podem ser alterados
+type Edicao = <input data-answer="Pick&lt;Produto, 'preco'&gt;|Pick&lt;Produto,'preco'&gt;">;</div>
+<p class="ex-dica">Dica: para “todos os campos, opcionais” o nome é <code>Partial</code>; o tipo de um campo que
+pode faltar inclui <code>undefined</code>; para escolher campos, <code>Pick</code> com a união de nomes entre
+aspas.</p>
+</div>
+
+<div class="mc" data-answer="2"><p class="mc-q">1. O que <code>Partial&lt;Produto&gt;</code> faz com a
+propriedade <code>preco: number</code>?</p>
+<label><input type="radio" name="q1"> transforma em <code>preco?: string</code></label>
+<label><input type="radio" name="q1"> transforma em <code>preco?: number</code></label>
+<label><input type="radio" name="q1"> apaga a propriedade do tipo</label>
+</div>
+<div class="mc" data-answer="3"><p class="mc-q">2. Por que <code>campos.preco * 0.9</code> dá
+<code>TS18048</code> quando <code>campos</code> é <code>Partial&lt;Produto&gt;</code>?</p>
+<label><input type="radio" name="q2"> porque <code>Partial</code> apaga o tipo do valor</label>
+<label><input type="radio" name="q2"> porque <code>number</code> não aceita multiplicação com opcional</label>
+<label><input type="radio" name="q2"> porque o campo pode faltar e o valor pode ser <code>undefined</code></label>
+</div>
+<div class="mc" data-answer="1"><p class="mc-q">3. Um objeto literal com um campo que não existe em
+<code>Produto</code>, passado onde se espera <code>Partial&lt;Produto&gt;</code>, é…</p>
+<label><input type="radio" name="q3"> recusado: o Partial mantém a lista de campos</label>
+<label><input type="radio" name="q3"> aceito: o Partial libera qualquer campo</label>
+<label><input type="radio" name="q3"> aceito, mas o campo é apagado na emissão</label>
+</div>
+
+<h2>Resumo</h2>
+<p><code>Partial&lt;T&gt;</code> devolve um tipo com as mesmas propriedades de <code>T</code>, todas opcionais e
+com os mesmos tipos de valor. Ele resolve o caso da atualização parcial — a tela que manda um campo só — sem
+criar uma segunda interface para manter. O custo é que todo campo passa a poder ser <code>undefined</code>, e
+ler esse valor exige uma decisão explícita: valor padrão com <code>??</code>, saída antecipada ou exigência na
+assinatura. O Partial é raso: objeto aninhado continua completo, e array não ganha itens opcionais. Ele também
+não abre o tipo para campos desconhecidos, o que rende um <code>TS2353</code> útil quando o formulário e a
+interface saem de sincronia. Use o Partial na fronteira e trabalhe com o tipo completo no miolo do programa; e
+lembre que ele desaparece no JavaScript emitido, então nada do que ele promete é conferido em tempo de execução.
+Na próxima aula o caminho é o inverso: transformar opcional em obrigatório com <code>Required</code> e congelar
+com <code>Readonly</code>.</p>
+
+<div class="pager"></div>
+</div>
+</main>
+</div>
+
+<script src="assets/site.js"></script>
+</body>
+</html>

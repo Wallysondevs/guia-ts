@@ -1,0 +1,472 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>null, undefined e strictNullChecks | Guia TypeScript</title>
+<meta name="description" content="null, undefined e strictNullChecks: a diferença entre os dois nadas, o que muda com o modo estrito, como estreitar com if, optional chaining, ?? e por que o ! é perigoso.">
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="assets/style.css">
+<script>(function(){try{var t=localStorage.getItem("tema");if(t)document.documentElement.setAttribute("data-theme",t);}catch(e){}})();</script>
+</head>
+<body>
+<div class="layout">
+<nav class="sidebar" id="sidebar" aria-label="Tópicos"></nav>
+<main class="main">
+<div class="content">
+<div class="pager"></div>
+
+<h1>null, undefined e <span class="hl">strictNullChecks</span></h1>
+<p class="intro">Toda loja tem um caso que ninguém previu: o cliente sem telefone, o produto que a busca não
+achou, o desconto que não foi aplicado. A Ana já perdeu uma tarde por causa dos três. Em JavaScript eles
+viram <code>undefined</code> ou <code>null</code>, e o programa segue até explodir com “Cannot read
+properties of undefined”. O TypeScript
+tem um interruptor que muda isso — o <code>strictNullChecks</code>, ligado por padrão no modo estrito — e,
+com ele, o compilador passa a exigir que você trate o nada antes de usar o valor. Esta aula é sobre esses
+dois nadas, sobre o que o interruptor liga e desliga, e sobre as quatro ferramentas que resolvem quase todo
+caso: o <code>if</code>, o <code>?.</code>, o <code>??</code> e o perigoso <code>!</code>.</p>
+
+<div class="note">
+<strong>Você vai aprender</strong>
+<ul>
+  <li>Por que <code>null</code> e <code>undefined</code> existem e o que cada um costuma significar.</li>
+  <li>O que o <code>strictNullChecks</code> faz com um arquivo que antes compilava.</li>
+  <li>Como escrever união com nulo: <code>string | null</code>.</li>
+  <li>Estreitar com <code>if</code> — e por que <code>if (x)</code> nem sempre é o que você quer.</li>
+  <li>Optional chaining (<code>?.</code>) e <code>??</code>, os dois operadores que economizam parágrafos.</li>
+  <li>Por que <code>!</code> é uma promessa, e o que acontece quando ela é falsa.</li>
+  <li>Ler <code>TS18047</code>, <code>TS18048</code> e <code>TS2531</code> sem susto.</li>
+</ul>
+</div>
+
+<h2>1. Dois nadas, duas histórias</h2>
+<p>Em JavaScript existem dois valores que representam ausência, e eles não são a mesma coisa.
+<code>undefined</code> é a ausência que a linguagem produz sozinha: variável declarada e não preenchida,
+propriedade que não existe, função sem <code>return</code>, parâmetro que ninguém passou. <code>null</code> é
+a ausência que alguém escolheu: o programador ou a API decidiram dizer “consultei e não há”.</p>
+<p>Na loja da Ana, a distinção tem uso prático. O desconto do pedido é <code>null</code> quando não houve
+cupom — é uma resposta, não um esquecimento. Já o telefone do cliente é <code>undefined</code> quando ele
+nunca preencheu o campo; e <code>obj.campoQueNaoExiste</code> também é <code>undefined</code>, porque a
+propriedade não está lá. Um é decisão, o outro é falta.</p>
+<p>Essa diferença parece filosofia até o dia em que você precisa decidir o que mostrar na tela. “Sem
+desconto” e “desconto ainda não calculado” são mensagens diferentes para o cliente, e para o código também:
+uma significa “siga”, a outra significa “espere”. Quando o tipo carrega os dois — <code>number | null |
+undefined</code> — você é obrigado a tratar cada caso, e é aí que o modelo de dados fica honesto.</p>
+<p>Existe ainda uma terceira fonte de confusão: o texto <code>"null"</code> e o texto
+<code>"undefined"</code>. Uma planilha exportada com campo vazio pode chegar como a palavra
+<code>null</code>, e aí não é nulo nenhum — é string de seis letras, verdadeira em qualquer <code>if</code>.
+Converter na fronteira, como sempre, é o que separa os dois.</p>
+
+<h2>2. undefined: o que o JavaScript põe sozinho</h2>
+<p><code>undefined</code> é o valor padrão de tudo o que não foi inicializado. <code>let nome;</code> vale
+<code>undefined</code>. Uma função sem <code>return</code> devolve <code>undefined</code>. Acessar índice
+fora do array devolve <code>undefined</code>. E a propriedade que não existe no objeto também: em
+JavaScript, ler campo inexistente não é erro, é <code>undefined</code> — e é exatamente por isso que
+<code>dados.preco.total</code> quebra em tempo de execução quando <code>preco</code> não veio.</p>
+<p>No sistema de tipos, <code>undefined</code> aparece com mais frequência nas bordas. Propriedade opcional
+<code>telefone?: string</code> tem tipo <code>string | undefined</code>. Parâmetro opcional
+<code>function falar(nome?: string)</code> idem. O retorno de <code>array.find()</code> é
+<code>T | undefined</code>, porque a busca pode não achar nada — e essa é uma das informações mais úteis que
+o TypeScript dá de graça, porque obriga o tratamento antes do acesso.</p>
+<p>Uma pegadinha de nomenclatura: o tipo <code>void</code>, que aparece no retorno de funções que não
+devolvem nada, não é <code>undefined</code>. <code>void</code> é “não use o retorno”; <code>undefined</code>
+é o valor que existe e vale nada. Você pode passar <code>undefined</code> onde se espera <code>void</code>,
+mas não o contrário — e, na prática, anotar <code>void</code> é para função com efeito colateral
+(gravar log, salvar pedido), enquanto <code>undefined</code> aparece em dado que pode faltar.</p>
+<p>Vale distinguir duas situações que o <code>undefined</code> mistura: a propriedade não existe
+(<code>"telefone" in cliente</code> é falso) e a propriedade existe valendo <code>undefined</code>. Para o
+acesso, dá no mesmo; para gravar, não: <code>{ telefone: undefined }</code> desaparece quando o objeto vira
+JSON, e a coluna fica nula sem ninguém ter pedido. Quando a diferença importa, confira com <code>in</code>
+ou <code>Object.hasOwn</code> antes de decidir o que enviar.</p>
+
+<h2>3. null: o que você põe de propósito</h2>
+<p><code>null</code> só aparece quando alguém escreve <code>null</code>. Não há operação da linguagem que o
+produza sozinha, e é isso que o torna um marcador confiável de “decidi que não há valor”. Em APIs, é comum o
+servidor devolver <code>null</code> para campo que existe na estrutura mas não tem conteúdo; em banco de
+dados, coluna anulável vem <code>null</code>; no <code>localStorage</code>, chave inexistente devolve
+<code>null</code>.</p>
+<p>Anotar <code>null</code> de propósito é o que separa o código da Ana do código que ela herdou. Guardar
+<code>null</code> em variável anotada <code>string</code> é o caminho para o
+<code>TypeError</code>. Anotar <code>string | null</code> é dizer em voz alta: “esta variável pode estar
+vazia, e quem usar precisa tratar”. O compilador então cobra o tratamento em cada ponto de uso, e a conversa
+sobre o que fazer com o vazio acontece na escrita, não no plantão.</p>
+<p>Vale saber que <code>null</code> tem duas peculiaridades no JavaScript. A primeira: <code>typeof
+null</code> é <code>"object"</code>, então <code>typeof</code> não serve para detectá-lo — use
+<code>valor === null</code>. A segunda: <code>null == undefined</code> é verdadeiro com dois iguais e falso
+com três, e <code>null &gt;= 0</code> também é verdadeiro, porque a comparação relacional converte
+<code>null</code> para zero. São duas armadilhas antigas que explicam por que o guia insiste em
+<code>===</code> e em comparação explícita com <code>null</code>.</p>
+<p>Há um caso em que o <code>null</code> atrapalha: quando o campo é opcional e ninguém preenche. Aí a
+propriedade simplesmente não existe, e o valor é <code>undefined</code>. Os dois podem conviver no mesmo
+objeto — <code>{ desconto: null, telefone: undefined }</code> — e a diferença entre eles é a mensagem que
+você quer passar para quem lê o código.</p>
+
+<h2>4. strictNullChecks: o interruptor</h2>
+<p>Antes do TypeScript 2.0, <code>null</code> e <code>undefined</code> eram atribuíveis a qualquer tipo. O
+resultado era o que todo mundo conhece: o compilador aprovava e o navegador estourava. A opção
+<code>strictNullChecks</code> mudou isso. Com ela ligada, <code>null</code> e <code>undefined</code> saem do
+conjunto de valores de <code>string</code>, <code>number</code> e companhia: cada tipo passa a aceitar
+apenas os próprios valores, e nulo só entra se estiver escrito no tipo.</p>
+<p>Ela é uma das opções que o <code>"strict": true</code> liga de uma vez, junto com
+<code>noImplicitAny</code> e mais uns seis ajustes. O guia usa <code>strict</code> do começo ao fim, e é por
+isso que as caixas recusam <code>null</code> em variável de número. Se você pegar um projeto antigo com
+<code>strict: false</code>, vai ver o oposto: tudo compila, e a proteção simplesmente não existe.</p>
+
+<pre class="term">$ cat tsconfig.json
+{ "compilerOptions": { "strict": true } }
+
+$ npx tsc --noEmit
+main.ts:1:7 - error TS2322: Type 'null' is not assignable to type 'string'.
+
+1 const nome: string = null;
+        ~~~~~
+
+Found 1 error in main.ts.
+
+$ cat tsconfig.json
+{ "compilerOptions": { "strict": true, "strictNullChecks": false } }
+
+$ npx tsc --noEmit
+(sem saída)
+</pre>
+<p>O mesmo arquivo, dois resultados. Sem o <code>strictNullChecks</code>, o <code>null</code> entra em
+<code>string</code> e o compilador fica quieto — mas o valor continua sendo <code>null</code> em execução, e
+<code>nome.toUpperCase()</code> estoura. Desligar a opção não remove o nulo do programa; remove só o aviso.
+É a diferença entre “não tem erro” e “ninguém está olhando”, que já apareceu na aula de inferência e volta
+aqui no seu formato mais perigoso.</p>
+
+<h2>5. União com nulo: string | null</h2>
+<p>Com o modo estrito, a forma de dizer “pode não ter valor” é incluir o nada no tipo. <code>string |
+null</code> significa texto ou nulo; <code>number | undefined</code>, número ou ausente; <code>Produto |
+undefined</code>, o produto ou nada. A barra vertical é a união, o mesmo operador que junta
+<code>string | number</code>, e o efeito é que o compilador passa a exigir estreitamento antes de usar
+métodos do tipo real.</p>
+<p>O ganho aparece na assinatura da função: <code>function buscarProduto(id: string): Produto |
+undefined</code> conta toda a história para quem chama. Quem chama sabe que precisa conferir, e o compilador
+cobra. Sem a união, o retorno seria <code>Produto</code> e a função estaria mentindo — o tipo não é uma
+formalidade, é a documentação que o compilador verifica.</p>
+<p>Um detalhe de estilo que o guia adota: prefira <code>undefined</code> para “não achei” e <code>null</code>
+para “existe, mas está vazio”. <code>find</code> já devolve <code>undefined</code>, e alinhar o seu código
+com o da biblioteca evita conversão desnecessária. Já campo anulável vindo de banco vem <code>null</code>, e
+converter para <code>undefined</code> logo na entrada é uma decisão consciente — escolha uma das duas
+convenções e mantenha-a.</p>
+<p>Há uma decisão de projeto embutida na união: devolver <code>T | null</code> quando não achar, ou lançar
+erro? Devolver o nulo é melhor quando “não achei” é resposta normal — busca por nome, cupom inválido, filtro
+sem resultado. Lançar é melhor quando a ausência é falha de programação, como um id que deveria existir no
+banco. O tipo conta essa decisão para quem chama, e é por isso que ele vale mais do que a anotação em si: a
+assinatura vira a conversa que ninguém precisa ter de novo.</p>
+
+<h2>6. Estreitar: o if que remove o nada</h2>
+<p>Estreitar é convencer o compilador de que, dentro de um bloco, o valor não é nulo. O jeito mais claro é a
+comparação explícita: <code>if (desconto !== null)</code> deixa <code>desconto</code> como
+<code>number</code> ali dentro. Para <code>undefined</code>, <code>if (telefone !== undefined)</code> — ou
+<code>if (telefone != null)</code>, que com dois iguais cobre os dois nadas de uma vez e é um dos poucos usos
+legítimos do <code>==</code>.</p>
+<p>O atalho <code>if (valor)</code> também estreita, mas remove mais do que nulo: <code>""</code>,
+<code>0</code>, <code>NaN</code> e <code>false</code> caem no ramo falso. Para texto de formulário isso é
+inofensivo — campo vazio não serve mesmo —, mas para número é armadilha: um desconto de <code>0</code> é um
+valor válido e sumiria do relatório. Use <code>if (valor)</code> quando vazio e nulo significam a mesma
+coisa, e comparação explícita quando não significam.</p>
+<p>Outra forma é o retorno cedo. Em vez de aninhar <code>if</code> dentro de <code>if</code>, você trata o
+nulo no começo da função e devolve. O compilador entende que, dali para baixo, o valor não é mais nulo, e o
+leitor acompanha a regra sem carregar contexto na cabeça. É o padrão que o guia usa em toda função que
+recebe dado de fora.</p>
+<p>Com arrays de objetos opcionais, o cuidado é maior: <code>itens.find(…)</code> devolve
+<code>Item | undefined</code>, e o acesso <code>item.preco</code> só é liberado depois do
+<code>if (item)</code>. O erro que aparece sem isso chama-se <code>TS18048</code>, “'item' is possibly
+'undefined'”, e é o compilador dizendo com todas as letras o que o navegador diria depois com um
+<code>TypeError</code>.</p>
+
+<h2>7. Optional chaining: o ponto de interrogação antes do ponto</h2>
+<p><code>cliente?.telefone</code> devolve <code>undefined</code> se <code>cliente</code> for
+<code>null</code> ou <code>undefined</code>, em vez de estourar. É a forma mais curta de atravessar caminho
+que pode se romper no meio: <code>pedido?.cliente?.endereco?.cidade</code> só acessa <code>cidade</code> se
+todos os elos anteriores existirem. Antes disso, o código era uma escada de <code>&amp;&amp;</code>, e um
+esquecimento virava erro em produção.</p>
+<p>O tipo do resultado carrega a possibilidade de ausência: <code>pedido?.cliente?.nome</code> é
+<code>string | undefined</code>, e o compilador exige tratamento na sequência. Ele também não deixa você
+usar <code>?.</code> onde não há risco: se o tipo é <code>Cliente</code> e não <code>Cliente | null</code>,
+o <code>?.</code> é redundante e o editor sugere remover.</p>
+<p>Existe a variante para chamada de método e para índice: <code>cliente?.falar()</code> e
+<code>itens?.[0]</code>. E existe a combinação com o operador de chamada opcional em callback:
+<code>aoSalvar?.(pedido)</code>, útil quando a função pode não ter sido passada. São formas curtas da mesma
+ideia — “se não houver, não faça nada”.</p>
+<p>O que o <code>?.</code> não faz é dar valor padrão. Se o resultado for <code>undefined</code>, ele continua
+<code>undefined</code>, e é por isso que ele anda junto com o <code>??</code> da próxima seção. Usar
+<code>?.</code> e depois somar o resultado é o mesmo bug de antes, só que mais difícil de enxergar.</p>
+<p>Uma observação de manutenção: se a cadeia de <code>?.</code> tem quatro elos, provavelmente falta um tipo
+que garanta a existência de parte do caminho. Cada interrogação diz “isto pode faltar”, e quando tudo pode
+faltar o modelo não está dizendo nada de útil. Use nos pontos de fronteira — dado de API, elemento de tela,
+retorno de busca — e deixe o resto do código trabalhar com tipo garantido, que é onde a conferência rende
+mais.</p>
+
+<h2>8. ?? e o padrão que só vale para nulo</h2>
+<p><code>valor ?? padrao</code> devolve <code>valor</code>, a menos que ele seja <code>null</code> ou
+<code>undefined</code>; nesse caso devolve <code>padrao</code>. A diferença em relação ao
+<code>||</code> é o que faz esse operador existir: <code>||</code> troca também <code>0</code>,
+<code>""</code>, <code>NaN</code> e <code>false</code>, que muitas vezes são valores legítimos. Um desconto
+de <code>0</code> com <code>|| 10</code> vira <code>10</code>, e a loja dá dez por cento sem querer.</p>
+<p>O tipo do resultado é a união dos dois lados menos o nada, e o compilador calcula isso: se
+<code>desconto</code> é <code>number | null</code> e o padrão é <code>0</code>, o resultado é
+<code>number</code>. Isso significa que <code>??</code> não é só conveniência de escrita — ele é uma forma de
+estreitamento, e às vezes resolve o <code>TS18048</code> sem nenhum <code>if</code>.</p>
+<p>A leitura da linha fica natural em português: “use o telefone; se não houver, escreva ‘sem telefone’”.
+Prefira <code>??</code> a <code>||</code> em qualquer valor numérico, em texto que pode ser vazio de propósito
+e em boolean. Guarde <code>||</code> para quando a intenção for realmente “qualquer coisa falsa vira
+padrão”, como configurar limite de itens em que zero não faz sentido.</p>
+<p>Existe ainda a forma de atribuição, <code>x ??= padrao</code>, que só grava quando o valor atual é
+<code>null</code> ou <code>undefined</code>. É o jeito curto de preencher padrão em campo que já existe:
+<code>cliente.telefone ??= "não informado"</code> deixa o telefone antigo em paz e só age quando não há nada.
+A regra de falsy continua valendo — <code>0</code> e <code>""</code> não são substituídos —, e é por isso que
+ela é mais segura que <code>x = x || padrao</code> em código de dinheiro.</p>
+
+<h2>9. O ! e outros atalhos perigosos</h2>
+<p>O operador <code>!</code> depois do nome — <code>cliente!.nome</code> — é a asserção de não nulo: você
+promete ao compilador que ali não é nulo nem indefinido, e ele aceita. Não há verificação em execução; o
+JavaScript emitido é <code>cliente.nome</code>. Se o valor for nulo, o programa estoura exatamente como
+estouraria sem TypeScript, só que agora você foi avisado e escolheu ignorar.</p>
+<p>Existem três situações em que o <code>!</code> se justifica: quando você acabou de testar o valor por um
+caminho que o compilador não consegue seguir; quando uma biblioteca externa garante o valor e não declara
+isso nos tipos; e quando a alternativa é reescrever uma função inteira por causa de um canto conhecido. Nas
+três, um comentário de uma linha dizendo por que é seguro ajuda quem vem depois.</p>
+<p>O caso mais comum de uso indevido é o elemento do DOM: <code>document.querySelector("#total")!</code>
+compila, e quebra se o script rodar antes de o HTML existir. O mesmo vale para
+<code>array.find(...)!</code> e para <code>JSON.parse(...)!</code>. Em todos, o caminho honesto é tratar o
+nulo, porque ele acontece de verdade em produção — e o custo de tratar é um <code>if</code>.</p>
+<p>Outro atalho tentador é anotar a variável sem o nulo e inicializá-la com <code>null as any</code>. Isso
+não resolve nada e ainda apaga a informação do tipo. Se o valor pode faltar, escreva o tipo com
+<code>| null</code> e trate; o compilador está do seu lado nessa conversa, e não contra.</p>
+
+<h2>10. Os erros do nulo</h2>
+<p>Três códigos cobrem esta aula. <code>TS18047</code>, “'x' is possibly 'null'”, aparece quando o tipo
+inclui <code>null</code> e você usa o valor direto. <code>TS18048</code> é o irmão para
+<code>undefined</code>. <code>TS2531</code>, “Object is possibly 'null'”, aparece em expressões com DOM e
+com objetos que podem ser nulos. E <code>TS2322</code> fecha o conjunto: você tentou guardar
+<code>null</code> numa variável que não o aceita.</p>
+<p>A leitura é sempre a mesma: o tipo diz que pode faltar, o código usou como se não faltasse. O conserto
+nunca é desligar a opção; é escolher entre tratar o nulo, dar um padrão com <code>??</code> ou mudar o tipo
+para não permitir o nulo — o que só é honesto se a fonte realmente nunca devolve nulo.</p>
+
+<pre class="term">$ npx tsc --noEmit
+main.ts:4:15 - error TS18048: 'cliente.telefone' is possibly 'undefined'.
+
+4   return cliente.telefone.length;
+                      ~~~~~~~~~~~~~~
+
+main.ts:9:3 - error TS2531: Object is possibly 'null'.
+
+9   campo.value = "24.90";
+    ~~~~~
+
+Found 2 errors in main.ts.
+</pre>
+<p>Repare que o sublinhado cobre a expressão inteira, não o nome: o compilador está apontando o uso do valor
+que pode faltar. Nos dois casos, o conserto tem a mesma forma — <code>?.</code> mais <code>??</code> quando
+basta um padrão, ou <code>if</code> explícito quando a ausência muda o fluxo. E os dois desaparecem se você
+desligar o <code>strictNullChecks</code>, com o custo de voltar a ter <code>TypeError</code> em produção.</p>
+
+<div class="tryts" data-goal="ok:;;rodou:0">
+  <p class="try-task">A variável promete número e recebe <code>null</code>. Inclua o nulo no tipo — o
+  <code>??</code> da última linha já sabe o que fazer — para a caixa compilar e imprimir <code>0</code>.</p>
+<pre class="ts">let desconto: number = null;
+
+console.log(desconto ?? 0);
+</pre>
+<pre class="out">
+diagnósticos
+  TS2322 · linha 1, coluna 5 · Type 'null' is not assignable to type 'number'.
+js emitido
+  "use strict";
+  let desconto = null;
+  console.log(desconto ?? 0);
+rodou
+  0
+</pre>
+<pre class="solucao">let desconto: number | null = null;
+
+console.log(desconto ?? 0);
+</pre>
+</div>
+
+<div class="tryts" data-goal="nao:TS18048;;rodou:sem nome">
+  <p class="try-task">O cliente não tem telefone e o código lê <code>.length</code> direto: o compilador
+  responde <code>TS18048</code>. Use <code>?.</code> com <code>??</code> para o erro sumir e o console
+  imprimir <code>sem nome</code>.</p>
+<pre class="ts">const cliente: { nome?: string } = {};
+
+console.log(cliente.nome.length);
+</pre>
+<pre class="out">
+diagnósticos
+  TS18048 · linha 3, coluna 13 · 'cliente.nome' is possibly 'undefined'.
+js emitido
+  "use strict";
+  const cliente = {};
+  console.log(cliente.nome.length);
+rodou
+  ⨯ Cannot read properties of undefined (reading 'length')
+</pre>
+<pre class="solucao">const cliente: { nome?: string } = {};
+
+console.log(cliente.nome?.length ?? 'sem nome');
+</pre>
+</div>
+
+<div class="tryts" data-strict="false" data-goal="ok:;;js:const preco = 4.5">
+  <p class="try-task">Esta caixa roda com <code>strict</code> desligado de propósito: veja que
+  <code>null</code> entra em <code>string</code> sem reclamação, mas o número em <code>preco</code> continua
+  sendo erro. Conserte só o preço e confira as anotações sumindo no JavaScript emitido.</p>
+<pre class="ts">const nome: string = null;
+const preco: string = 4.5;
+
+console.log(nome, preco);
+</pre>
+<pre class="out">
+diagnósticos
+  TS2322 · linha 2, coluna 7 · Type 'number' is not assignable to type 'string'.
+js emitido
+  const nome = null;
+  const preco = 4.5;
+  console.log(nome, preco);
+rodou
+  null 4.5
+</pre>
+<pre class="solucao">const nome: string = null;
+const preco: number = 4.5;
+
+console.log(nome, preco);
+</pre>
+</div>
+
+<div class="table-wrap">
+<table class="ref">
+<thead><tr><th>Valor</th><th>Quem produz</th><th>Como testar</th><th>No tipo</th></tr></thead>
+<tbody>
+<tr><td><code>undefined</code></td><td>a linguagem: falta de valor</td><td><code>x === undefined</code></td><td><code>x?: T</code> ou <code>T | undefined</code></td></tr>
+<tr><td><code>null</code></td><td>você ou a API: ausência decidida</td><td><code>x === null</code></td><td><code>T | null</code></td></tr>
+<tr><td>os dois</td><td>dado que pode faltar de todo jeito</td><td><code>x == null</code></td><td><code>T | null | undefined</code></td></tr>
+<tr><td>texto <code>"null"</code></td><td>planilha ou JSON mal convertido</td><td><code>x === "null"</code></td><td><code>string</code>, e é verdadeiro</td></tr>
+</tbody>
+</table>
+</div>
+
+<div class="cenario">
+<p class="cen-titulo">O desconto que chegou como texto “null”</p>
+<p>A planilha do contador exportou campo vazio como a palavra <code>null</code>, e o sistema aplicou desconto
+de 100% em três pedidos. Não era <code>null</code>: era string de quatro letras, verdadeira em qualquer
+<code>if</code>. A conversão na fronteira — tratar os textos <code>""</code>, <code>"null"</code> e
+<code>"undefined"</code> como ausência — teria evitado o prejuízo.</p>
+</div>
+
+<div class="cenario">
+<p class="cen-titulo">A busca que não achou o produto</p>
+<p><code>itens.find(i =&gt; i.id === id)</code> devolveu <code>undefined</code> e a linha seguinte leu
+<code>.preco</code>. Com <code>strictNullChecks</code>, o compilador teria exigido o <code>if</code> antes do
+acesso, e o caso “produto não encontrado” teria virado uma mensagem para o cliente em vez de uma tela
+branca. É o tipo fazendo o trabalho de revisão de código.</p>
+</div>
+
+<div class="cenario">
+<p class="cen-titulo">O ! que calou o compilador e apagou a tela</p>
+<p>O script usava <code>document.querySelector("#total")!</code>. Funcionava no navegador da Ana e falhava
+em qualquer página que não tivesse o elemento — o <code>!</code> só silenciou o aviso. O conserto foi
+verificar o nulo e não montar o total quando o elemento não existia. Uma linha trocada por um
+<code>TypeError</code> que ninguém consegue rastrear.</p>
+</div>
+
+<dl class="anatomy">
+<dt>T | null</dt>
+<dd>O tipo que diz “pode não ter valor”. Usar métodos de <code>T</code> exige estreitar antes.</dd>
+<dt>campo?: T</dt>
+<dd>Propriedade ou parâmetro opcional: equivale a <code>T | undefined</code>. A chave pode nem existir no
+objeto.</dd>
+<dt>a?.b</dt>
+<dd>Optional chaining: devolve <code>undefined</code> se <code>a</code> for nulo ou indefinido, em vez de
+estourar.</dd>
+<dt>a ?? b</dt>
+<dd>Usa <code>b</code> só quando <code>a</code> é <code>null</code> ou <code>undefined</code>. Diferente de
+<code>||</code>, preserva <code>0</code>, <code>""</code> e <code>false</code>.</dd>
+<dt>a!</dt>
+<dd>Asserção de não nulo: promessa sua, sem verificação em execução. O mesmo risco do <code>as</code>.</dd>
+<dt>if (a !== null)</dt>
+<dd>Estreitamento explícito. Dentro do bloco, <code>a</code> deixa de incluir <code>null</code> no tipo.</dd>
+<dt>if (a == null)</dt>
+<dd>Forma curta que cobre <code>null</code> e <code>undefined</code> ao mesmo tempo. Um dos poucos usos
+recomendados do <code>==</code>.</dd>
+</dl>
+
+<div class="table-wrap">
+<table class="ref">
+<thead><tr><th>Você escreveu</th><th>Resultado</th><th>Quando usar</th></tr></thead>
+<tbody>
+<tr><td><code>valor?.preco</code></td><td><code>number | undefined</code></td><td>caminho que pode se romper no meio</td></tr>
+<tr><td><code>valor ?? 0</code></td><td><code>number</code></td><td>padrão só para nulo</td></tr>
+<tr><td><code>valor || 0</code></td><td><code>number</code></td><td>padrão para qualquer falsy (cuidado com 0)</td></tr>
+<tr><td><code>valor!</code></td><td><code>number</code></td><td>só com garantia externa documentada</td></tr>
+<tr><td><code>if (valor)</code></td><td>estreita</td><td>quando vazio e nulo significam o mesmo</td></tr>
+<tr><td><code>if (valor !== null)</code></td><td>estreita só o nulo</td><td>quando <code>0</code> e <code>""</code> são válidos</td></tr>
+</tbody>
+</table>
+</div>
+
+<div class="exercise">
+<p class="ex-titulo">Complete o tipo e o tratamento do cliente sem telefone</p>
+<div class="ex-code">type Cliente = {
+  nome: string;
+  telefone?: string;   // equivale a string | <input data-answer="undefined">
+};
+
+const desconto: number | <input data-answer="null"> = null;
+
+function formatar(telefone?: string): string {
+  return telefone <input data-answer="??"> 'sem telefone';
+}
+
+const tamanho = cliente.telefone?.length <input data-answer="??"> 0;
+const nome = cliente.nome<input data-answer="!">;</div>
+<p class="ex-dica">Dica: propriedade opcional inclui <code>undefined</code>; a união com o outro nada é
+<code>null</code>; o operador que dá padrão só para nulo é <code>??</code> — e não <code>||</code>, que
+engoliria o <code>0</code>; e o <code>!</code> é a asserção de que ali não há nulo.</p>
+</div>
+
+<div class="mc" data-answer="2"><p class="mc-q">1. O que o <code>strictNullChecks</code> muda?</p>
+<label><input type="radio" name="q1"> remove os valores nulos do JavaScript emitido</label>
+<label><input type="radio" name="q1"> passa a exigir que nulo esteja escrito no tipo da variável</label>
+<label><input type="radio" name="q1"> converte <code>undefined</code> em <code>null</code></label>
+</div>
+<div class="mc" data-answer="3"><p class="mc-q">2. Por que <code>desconto || 0</code> é arriscado quando
+<code>desconto</code> pode ser <code>0</code>?</p>
+<label><input type="radio" name="q2"> porque <code>||</code> não compila com número</label>
+<label><input type="radio" name="q2"> porque <code>0</code> não é um valor de <code>number</code></label>
+<label><input type="radio" name="q2"> porque <code>0</code> é falsy e vira o padrão, perdendo o valor real</label>
+</div>
+<div class="mc" data-answer="1"><p class="mc-q">3. O que <code>cliente.nome!</code> faz se
+<code>nome</code> for <code>null</code> em execução?</p>
+<label><input type="radio" name="q1b"> nada: a asserção não existe em execução, então dá erro ao usar</label>
+<label><input type="radio" name="q1b"> devolve <code>undefined</code> silenciosamente</label>
+<label><input type="radio" name="q1b"> lança um erro tratado pelo TypeScript</label>
+</div>
+
+<h2>Resumo</h2>
+<p><code>undefined</code> é a ausência que a linguagem produz — variável sem valor, propriedade inexistente,
+retorno vazio — e <code>null</code> é a ausência que alguém escolheu. Com o <code>strictNullChecks</code>,
+que o <code>"strict": true</code> liga, nenhum dos dois entra em variável que não os liste no tipo; desligar
+a opção não remove o nulo do programa, só remove o aviso. A forma de permitir ausência é a união:
+<code>string | null</code>, <code>Produto | undefined</code>. Para usar o valor, estreite com
+<code>if (x !== null)</code> — e evite <code>if (x)</code> quando <code>0</code> ou <code>""</code> forem
+válidos. <code>?.</code> atravessa caminho que pode se romper, <code>??</code> dá padrão apenas para nulo, e
+os dois juntos resolvem a maioria dos casos sem parágrafo de código. O <code>!</code> é promessa, não
+verificação: quando a promessa falha, o erro é em execução. Os códigos que acompanham a aula são
+<code>TS18047</code>, <code>TS18048</code>, <code>TS2531</code> e <code>TS2322</code>, todos dizendo a mesma
+coisa: o tipo avisou que podia faltar e o código usou como se não faltasse. Na próxima aula você volta para
+listas com <a href="arrays.html">arrays</a>, onde o <code>undefined</code> reaparece no <code>find</code> e o
+tipo do item precisa ser dito em voz alta.</p>
+
+<div class="pager"></div>
+</div>
+</main>
+</div>
+
+<script src="assets/site.js"></script>
+</body>
+</html>

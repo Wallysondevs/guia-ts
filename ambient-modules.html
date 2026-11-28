@@ -1,0 +1,467 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Módulos ambientais | Guia TypeScript</title>
+<meta name="description" content="Módulos ambientais no TypeScript: declare module com corpo e na forma curta, declare global, declare const, namespace, typeRoots e os erros TS2669, TS2664 e TS7016.">
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="assets/style.css">
+<script>(function(){try{var t=localStorage.getItem("tema");if(t)document.documentElement.setAttribute("data-theme",t);}catch(e){}})();</script>
+</head>
+<body>
+<div class="layout">
+<nav class="sidebar" id="sidebar" aria-label="Tópicos"></nav>
+<main class="main">
+<div class="content">
+<div class="pager"></div>
+
+<h1>Módulos <span class="hl">ambientais</span></h1>
+<p class="intro">A loja da Ana carrega três coisas que não são arquivos TypeScript: a etiqueta da balança,
+que chega por uma <code>&lt;script&gt;</code> do fornecedor; as imagens do cardápio, importadas direto no
+código; e a biblioteca de PDF, que ela baixou e nunca teve tipos. Para o compilador, nada disso existe — e
+todo import dessas coisas vira erro ou vira <code>any</code>. A solução tem nome comprido e ideia simples:
+uma declaração ambiental é um arquivo onde você conta ao compilador o que existe fora do TypeScript. Nesta
+aula a Ana escreve essas declarações, descobre por que algumas são ignoradas em silêncio e aprende a
+diferença entre declarar um módulo e aumentar um que já existe.</p>
+
+<div class="note">
+<strong>Você vai aprender</strong>
+<ul>
+  <li>O que é uma declaração ambiental e por que ela não gera JavaScript.</li>
+  <li><code>declare module</code> com corpo e na forma curta, com <code>export default</code>.</li>
+  <li>Como declarar CSS, SVG e JSON para o empacotador parar de reclamar.</li>
+  <li>Onde o <code>.d.ts</code> precisa estar para ser carregado: <code>include</code>, <code>typeRoots</code> e <code>types</code>.</li>
+  <li>Por que um <code>import</code> no topo muda o significado do arquivo inteiro.</li>
+  <li><code>declare const</code>, <code>declare function</code> e <code>typeof</code> para derivar tipos.</li>
+  <li><code>declare namespace</code> e o <code>export as namespace</code> das bibliotecas UMD.</li>
+  <li>Como ler <code>TS2669</code>, <code>TS2664</code> e <code>TS7016</code>.</li>
+</ul>
+</div>
+
+<h2>1. O que é uma declaração ambiental</h2>
+<p>Uma declaração ambiental é uma promessa escrita para o compilador: “existe uma coisa com este nome e esta
+forma, mas ela não mora neste arquivo”. O TypeScript acredita e passa a conferir o seu código contra ela. A
+palavra-chave é <code>declare</code>, e o que vem depois dela nunca é executado nem compilado — é só
+descrição. Um arquivo cheio de <code>declare</code> compila para nada; o <code>tsc</code> não escreve
+JavaScript para ele.</p>
+<p>Isso explica por que os arquivos de declaração terminam em <code>.d.ts</code>: eles são a versão “só
+contrato” do TypeScript. É o mesmo formato que o compilador gera quando você publica uma lib, e o mesmo que
+os pacotes <code>@types</code> distribuem. A diferença é quem escreve. Quando é você, o objetivo costuma ser
+cobrir uma lacuna: uma biblioteca sem tipos, um global que a página define, um arquivo que o empacotador
+transforma em URL.</p>
+<p>O termo “ambiental” vem de <em>ambient</em>, no sentido de “ambiente onde o código roda”. A declaração
+descreve o ambiente, não o programa. E é por isso que ela nunca contém lógica: se você precisa de um
+<code>if</code>, de uma conta ou de um <code>try</code>, aquilo não é declaração — é código, e código vai
+para um <code>.ts</code> normal.</p>
+
+<h2>2. declare module com corpo</h2>
+<p>A forma mais comum é declarar um módulo inteiro. Você escreve <code>declare module 'etiqueta'</code> e,
+entre chaves, a lista do que aquele módulo exporta: interfaces, funções, constantes. O nome entre aspas é o
+mesmo texto que você usa no <code>import</code>, e a partir daí o compilador sabe o que o import traz.</p>
+<p>Na loja da Ana, a etiqueta da balança tem três funções úteis. Ela escreveu
+<code>types/etiqueta.d.ts</code> com as três e as formas que usam. O arquivo tem umas quinze linhas, e o
+ganho é imediato: o editor passa a autocompletar os nomes, o parâmetro errado vira erro no lugar da chamada e
+o retorno tem tipo. Uma biblioteca de dez anos ganhou tipos em uma tarde, sem alterar uma linha do pacote
+original.</p>
+<p>O detalhe que faz a declaração funcionar é o <code>export</code> dentro dela. Sem
+<code>export</code>, o módulo declarado não tem nada para importar e o <code>import</code> continua vazio. Com
+<code>export default</code>, você descreve o caso em que o pacote exporta uma única coisa. Com
+<code>export function</code> e <code>export interface</code>, o caso das várias exportações nomeadas. E se o
+pacote é CommonJS puro, <code>export =</code> descreve o <code>module.exports</code> — forma antiga, ainda
+necessária para bibliotecas antigas.</p>
+
+<pre class="term">// types/etiqueta.d.ts
+declare module 'etiqueta' {
+  export interface OpcoesDeImpressao {
+    largura: number;
+    cortar?: boolean;
+  }
+
+  export function imprimir(texto: string, opcoes?: OpcoesDeImpressao): number;
+  export function status(): 'pronta' | 'sem-papel' | 'offline';
+  export default imprimir;
+}
+</pre>
+<p>Nada nesse arquivo roda. Ele existe para o compilador e para o editor — e é o mesmo tipo de arquivo que a
+aula de <a href="tipos-de-terceiros.html">tipos de terceiros</a> recomendou quando o <code>@types</code> não
+existe.</p>
+
+<dl class="anatomy">
+<dt>declare module 'etiqueta' {</dt>
+<dd>O nome do módulo como ele aparece no <code>import</code>. Se você escrever um caminho diferente do usado
+no código, a declaração simplesmente não vale, e o erro continua.</dd>
+<dt>export interface OpcoesDeImpressao {</dt>
+<dd>As formas que o módulo publica. Precisam de <code>export</code> para o consumidor importar o nome; sem
+ele, são internas ao módulo declarado.</dd>
+<dt>export function imprimir(texto: string, opcoes?: OpcoesDeImpressao): number;</dt>
+<dd>Assinatura sem corpo, terminada em ponto e vírgula. O <code>?</code> marca o parâmetro opcional, igual
+ao TypeScript comum.</dd>
+<dt>export default imprimir;</dt>
+<dd>Descreve o <code>export default</code> do pacote, para quem importa sem chaves. Note que não há tipo aqui:
+é o nome de uma declaração anterior.</dd>
+<dt>export = algo</dt>
+<dd>A forma para módulos CommonJS que exportam um valor só. Não se mistura com <code>export default</code> no
+mesmo módulo, e é o que bibliotecas antigas precisam.</dd>
+</dl>
+
+<h2>3. A forma curta e os arquivos de asset</h2>
+<p>Para arquivos que não têm API — uma imagem, uma folha de estilo, um texto — existe a forma curta:
+<code>declare module '*.css';</code>, com ponto e vírgula e sem chaves. O curinga cobre todos os arquivos com
+aquela extensão, e o import resultante tem tipo <code>any</code>. Serve para destravar o build, mas não dá
+nenhuma segurança; o nome do arquivo pode estar errado e o compilador não vai saber.</p>
+<p>A forma com corpo é melhor quando o empacotador faz algo previsível. No Vite, importar um SVG devolve a URL
+do arquivo; com a declaração certa, o import tem tipo <code>string</code> e passar essa string para uma
+função que espera número vira erro. No caso de CSS Modules, o import devolve um objeto com os nomes das
+classes, e a declaração descreve isso com uma assinatura de índice.</p>
+<p>É importante entender o limite: essas declarações não ensinam o TypeScript a ler o arquivo. Quem resolve
+<code>import './estilo.css'</code> é o empacotador, em tempo de build. A declaração só diz “este import
+existe e devolve este tipo”. Se você rodar o código direto no Node, sem empacotador, o import vai falhar na
+hora de carregar, e nenhum <code>.d.ts</code> muda isso.</p>
+
+<div class="table-wrap">
+<table class="ref">
+<thead><tr><th>Declaração</th><th>Cobre</th><th>Devolve</th></tr></thead>
+<tbody>
+<tr><td><code>declare module '*.css';</code></td><td>qualquer CSS importado</td><td><code>any</code></td></tr>
+<tr><td><code>declare module '*.svg'</code> com <code>export default</code></td><td>imagem importada no bundler</td><td><code>string</code> (a URL)</td></tr>
+<tr><td><code>declare module '*.module.css'</code></td><td>CSS Modules</td><td>objeto de classes</td></tr>
+<tr><td><code>declare const VERSION: string;</code></td><td>global que a página define</td><td>o valor declarado</td></tr>
+<tr><td><code>declare function boot(): void;</code></td><td>função global do script externo</td><td>o retorno declarado</td></tr>
+<tr><td><code>declare namespace Loja { … }</code></td><td>agrupamento de tipos de uma lib</td><td>nada em runtime</td></tr>
+</tbody>
+</table>
+</div>
+
+<h2>4. Onde o arquivo precisa morar</h2>
+<p>Declaração que o compilador não lê não serve para nada, e esse é o problema mais comum com
+<code>.d.ts</code> escrito à mão. O primeiro caminho é o mais simples: qualquer <code>.d.ts</code> dentro da
+pasta do projeto entra no programa, porque o <code>include</code> padrão varre o diretório do
+<code>tsconfig.json</code>. Basta o arquivo estar em <code>src/types/</code> ou <code>types/</code> e ele é
+carregado — sem <code>import</code>, sem configuração.</p>
+<p>O segundo caminho é o das pastas de tipos, usado quando você quer que a declaração se comporte como um
+pacote instalado. Para isso existem duas opções que trabalham juntas: <code>typeRoots</code> diz onde estão
+as pastas, e <code>types</code> diz quais delas carregar. Com
+<code>"typeRoots": ["./node_modules/@types", "./types"]</code> e <code>"types": ["node", "etiqueta"]</code>, o
+compilador carrega <code>types/etiqueta/index.d.ts</code> como se fosse um pacote — e para de carregar
+automaticamente todos os outros <code>@types</code>, o que é bom para o tempo de build e ruim se você
+esquecer um.</p>
+<p>Há ainda o caminho antigo, que ainda aparece em projetos grandes: a referência no topo do arquivo,
+<code>/// &lt;reference types="etiqueta" /&gt;</code>. Funciona, mas é invisível para quem lê o
+<code>tsconfig</code> e por isso é fácil de esquecer. Prefira <code>include</code> ou <code>types</code>, que
+ficam todos no mesmo lugar.</p>
+
+<div class="table-wrap">
+<table class="ref">
+<thead><tr><th>Onde o arquivo está</th><th>Quem carrega</th><th>Quando usar</th></tr></thead>
+<tbody>
+<tr><td><code>src/types/*.d.ts</code></td><td>o <code>include</code> do projeto</td><td>caso comum, sem configuração</td></tr>
+<tr><td><code>types/etiqueta/index.d.ts</code></td><td>via <code>typeRoots</code> + <code>types</code></td><td>parecer um pacote instalado</td></tr>
+<tr><td><code>node_modules/@types/x</code></td><td>automático, salvo lista em <code>types</code></td><td>tipos vindos do npm</td></tr>
+<tr><td>qualquer pasta, com <code>/// &lt;reference types&gt;</code></td><td>o próprio arquivo que referencia</td><td>legado; evite em projeto novo</td></tr>
+<tr><td><code>src/global.d.ts</code> com <code>export {}</code></td><td><code>include</code>, como módulo</td><td>aumentar <code>Window</code> com <code>declare global</code></td></tr>
+</tbody>
+</table>
+</div>
+
+<h2>5. Global ou módulo: o import muda tudo</h2>
+<p>Aqui está a regra que resolve a maior parte dos “minha declaração não funciona”. Se um arquivo
+<code>.d.ts</code> não tem nenhum <code>import</code> ou <code>export</code> no topo, ele é um
+<em>script</em>: tudo o que ele declara é global. Se tem, ele é um <em>módulo</em>: nada dele é global, e
+<code>declare module 'x'</code> dentro dele passa a significar “estou aumentando o módulo x”, não “estou
+criando o módulo x”.</p>
+<p>É por isso que a sua declaração de <code>'*.css'</code> funciona num arquivo e falha no outro. Num arquivo
+sem imports, ela cria o módulo curinga. Num arquivo que importa alguma coisa, ela vira uma tentativa de
+aumentar um módulo chamado <code>*.css</code>, que não existe, e o compilador responde
+<code>TS2664</code>, “Invalid module name in augmentation”. A mensagem é feia, mas a causa é essa: o arquivo
+mudou de categoria sem você perceber.</p>
+<p>Para declarar globais de dentro de um módulo, existe o bloco <code>declare global { … }</code>. Ele só é
+permitido em arquivo que seja módulo — se você usar num script, o erro é <code>TS2669</code>, “Augmentations
+for the global scope can only be directly nested in external modules”. E, como todo arquivo que usa
+<code>declare global</code> precisa ser módulo, ele costuma terminar com um <code>export {}</code> sozinho,
+que não exporta nada e serve só para marcar a categoria.</p>
+
+<pre class="term">// src/global.d.ts — arquivo é MÓDULO (tem export no fim)
+export {};
+
+declare global {
+  interface Window {
+    LOJA_VERSAO: string;
+    abrirCupom(pedidoId: number): void;
+  }
+}
+
+// agora window.LOJA_VERSAO tem tipo no projeto inteiro
+</pre>
+<p>Repare na ordem: o <code>export {}</code> no fim, o <code>declare global</code> no meio e, dentro dele, a
+interface <code>Window</code> sendo aumentada. Isso vale para todo o projeto, porque a interface
+<code>Window</code> do <code>lib.dom</code> é mesclada com a sua.</p>
+
+<h2>6. declare const e declare function</h2>
+<p>Quando o que existe no ambiente é um valor, e não um módulo, a declaração é direta: <code>declare const
+CONFIG_LOJA: { moeda: string; imposto: number };</code> diz ao compilador que há uma constante com essa forma.
+Ele não gera nada, não procura nada em runtime e não verifica se a constante realmente existe. Se a página não
+definir, o erro aparece só quando o programa roda.</p>
+<p>Esse é o ponto que mais confunde: a declaração é uma afirmação sua, não uma garantia do compilador. Ele não
+pode conferir o que existe fora do TypeScript. O valor de escrever a declaração é conferir o <em>uso</em> —
+que o seu código não leia <code>CONFIG_LOJA.moeda</code> esperando número, que não chame uma função que não
+existe na versão instalada.</p>
+<p>Há um truque muito útil com <code>declare const</code>: derivar o tipo do valor com
+<code>typeof</code>. <code>type ConfigDaLoja = typeof CONFIG_LOJA</code> copia a forma declarada para um nome
+reutilizável, e aí você pode tipar objetos de teste, parâmetros e retornos com a mesma forma do global, sem
+repetir a estrutura. Se a declaração do global mudar, tudo o que deriva dela muda junto.</p>
+
+<div class="tryts" data-goal="ok:;;rodou:BRL">
+  <p class="try-task">O global <code>CONFIG_LOJA</code> é declarado aqui só no papel (a página real o define
+  fora do TypeScript). Derive o tipo com <code>typeof</code> e complete o objeto padrão, que hoje esquece o
+  imposto.</p>
+<pre class="ts">declare const CONFIG_LOJA: {
+  moeda: string;
+  imposto: number;
+};
+
+type ConfigDaLoja = typeof CONFIG_LOJA;
+
+const padrao: ConfigDaLoja = { moeda: 'BRL' };
+
+console.log(padrao.moeda);
+</pre>
+<pre class="out">
+diagnósticos
+  TS2741 · linha 8, coluna 7 · Property 'imposto' is missing in type '{ moeda: string; }' but required in type '{ moeda: string; imposto: number; }'.
+js emitido
+  "use strict";
+  const padrao = { moeda: 'BRL' };
+  console.log(padrao.moeda);
+rodou
+  BRL
+</pre>
+<pre class="solucao">declare const CONFIG_LOJA: {
+  moeda: string;
+  imposto: number;
+};
+
+type ConfigDaLoja = typeof CONFIG_LOJA;
+
+const padrao: ConfigDaLoja = { moeda: 'BRL', imposto: 0.12 };
+
+console.log(padrao.moeda);
+</pre>
+</div>
+
+<h2>7. declare namespace e as bibliotecas UMD</h2>
+<p><code>declare namespace</code> existe para agrupar tipos e valores sob um nome, sem gerar código. Em
+arquivos de declaração ele aparece muito: é a forma de descrever uma biblioteca que se instalou como um objeto
+global, tipo <code>Loja.Produto</code>, <code>Loja.calcularFrete</code>. Dentro do <code>namespace</code> você
+escreve interfaces e assinaturas como escreveria num módulo.</p>
+<p>A variante UMD merece um parágrafo. Bibliotecas antigas funcionam de dois jeitos: com <code>require</code>
+no Node ou com uma tag <code>&lt;script&gt;</code> no navegador, que define um global. Para descrever os dois,
+o <code>.d.ts</code> usa <code>export as namespace Loja;</code> além dos <code>export</code> normais. O efeito
+é que o mesmo tipo serve para quem importa e para quem usa o global. Você raramente escreve isso à mão — está
+nos <code>@types</code> — mas reconhecer a linha evita meia hora de confusão quando o editor diz que
+<code>Loja</code> não existe.</p>
+<p>Uma biblioteca UMD carregada por <code>&lt;script&gt;</code> só tem o global se o script estiver carregado
+antes do seu código. A declaração não muda a ordem de carregamento; ela só permite que o código compile. É
+por isso que esses globais costumam vir com um <code>typeof Loja !== 'undefined'</code> no código de
+inicialização.</p>
+
+<div class="cenario">
+<p class="cen-titulo">A lib de PDF que sumia do editor</p>
+<p>A Ana declarou <code>declare module 'pdf-lib'</code> num arquivo que também importava
+<code>OpcoesDeFormato</code> de outro lugar. O arquivo virou módulo e a declaração virou aumento inválido:
+<code>TS2664</code> na linha do <code>declare module</code>. O conserto foi mover as declarações para
+<code>types/pdf-lib.d.ts</code>, sem nenhum import no topo.</p>
+</div>
+
+<h2>8. Tipando os assets do empacotador</h2>
+<p>Um projeto Vite ou webpack importa arquivos que não são JavaScript o tempo todo, e o TypeScript só sabe
+disso se alguém contar. A praxe é um arquivo <code>src/vite-env.d.ts</code> (o Vite cria um para você) ou
+<code>types/assets.d.ts</code> com uma coleção de <code>declare module</code> curtas. Sem ele, o primeiro
+import de CSS vira <code>TS2307</code>: “Cannot find module './estilo.css'”.</p>
+<p>O conteúdo depende do que o empacotador faz com cada tipo de arquivo. SVG como URL: uma declaração que
+exporta <code>string</code> como padrão. CSS normal: uma declaração que não exporta nada, porque o import
+serve só para o efeito colateral de injetar o estilo. CSS Modules: uma declaração com
+<code>Record&lt;string, string&gt;</code> para as classes. JSON: depende — alguns empacotadores transformam em
+objeto, outros em URL.</p>
+<p>O erro típico nessa etapa é copiar um bloco de declarações de outro projeto e ficar com tipos que não
+correspondem ao seu empacotador. Aí o código compila e quebra em runtime, porque o import de SVG devolveu um
+objeto em vez de uma string. Confira o resultado no console antes de confiar na declaração.</p>
+
+<div class="cenario">
+<p class="cen-titulo">O import de CSS que funcionava no build e falhava no editor</p>
+<p>O build da loja sempre passou, porque o Vite resolve CSS sozinho. O editor, porém, sublinhava cada
+<code>import './estilo.css'</code> com <code>TS2307</code>. Faltava a declaração
+<code>declare module '*.css';</code> — uma linha, num arquivo <code>.d.ts</code> sem imports, e o projeto
+inteiro parou de reclamar.</p>
+</div>
+
+<h2>9. Os erros das declarações ambientais</h2>
+<p>Quatro códigos cobrem quase tudo. <code>TS2669</code> aparece quando você usa <code>declare global</code>
+num arquivo que não é módulo: acrescente um <code>export {}</code> e o erro some.
+<code>TS2664</code> aparece quando um <code>declare module 'x'</code> dentro de um módulo não corresponde a
+nenhum módulo existente: mova a declaração para um arquivo global. <code>TS7016</code> aparece quando o
+módulo não tem declaração nenhuma: escreva uma. E <code>TS2307</code> aparece quando o caminho do import não
+resolve: confira o nome do arquivo e a extensão.</p>
+<p>Há ainda o erro de duplicidade, <code>TS2300</code> ou “Duplicate identifier”, que costuma vir de uma
+declaração escrita à mão competindo com um <code>@types</code> instalado. Os dois declaram a mesma coisa e o
+compilador não sabe qual usar. A saída é escolher um dos dois: se o <code>@types</code> existe, apague o seu
+arquivo; se o seu arquivo é melhor, desinstale o <code>@types</code>.</p>
+<p>Uma dica de leitura: quando o erro fala de “augmentation”, o problema é de categoria (módulo ou script);
+quando fala de “cannot find module”, o problema é de texto (nome ou caminho). São duas buscas diferentes, e
+saber qual das duas fazer economiza tempo.</p>
+
+<div class="cenario">
+<p class="cen-titulo">A declaração que existia duas vezes</p>
+<p>A Ana escreveu <code>types/etiqueta.d.ts</code> e, meses depois, alguém instalou um
+<code>@types/etiqueta</code> que tinha aparecido na comunidade. O build passou a acusar
+<code>TS2300</code> em cada função. A solução foi apagar o arquivo caseiro e adotar o do pacote — com um
+commit explicando a troca, para ninguém reescrever a declaração antiga.</p>
+</div>
+
+<h2>10. Como testar a declaração</h2>
+<p>Declaração sem teste é declaração que pode estar errada para sempre, porque nada a exercita. O teste mínimo
+é um arquivo <code>.ts</code> que importa o módulo, chama as funções com os tipos certos e chama uma vez com
+o tipo errado, esperando o erro. Rode <code>npx tsc --noEmit</code> e confira: os usos certos passam, o uso
+errado falha. Se os usos certos falharem, a declaração está errada; se o uso errado passar, ela está frouxa
+demais.</p>
+<p>Para o uso errado, marque com <code>// @ts-expect-error</code> e um motivo: assim o teste passa quando o
+erro acontece e falha quando deixa de acontecer — a diretiva vira um teste de verdade. É a mesma ideia da
+aula de <a href="ts-expect-error.html"><code>@ts-expect-error</code></a>, aplicada a declarações.</p>
+<p>Em projeto com várias declarações, vale ter um arquivo <code>tipos-de-teste.ts</code> que nunca é
+importado por ninguém, só compilado. Ele não gera código útil; existe para o compilador conferir o contrato.
+É barato e pega o tipo de erro que ninguém percebe: a declaração que envelheceu enquanto a biblioteca
+mudou.</p>
+
+<pre class="term">$ npx tsc --noEmit
+src/cupom.ts:2:32 - error TS2307: Cannot find module './estilo.css' or its corresponding type declarations.
+
+$ echo "declare module '*.css';" &gt; src/assets.d.ts
+$ npx tsc --noEmit
+$ echo "sem erros"
+sem erros
+</pre>
+
+<div class="tryts" data-goal="ok:;;rodou:Café">
+  <p class="try-task">O namespace ambient descreve o produto com preço numérico, mas o objeto foi escrito com
+  o preço em texto. Corrija o valor para a caixa compilar e imprimir o nome.</p>
+<pre class="ts">declare namespace Loja {
+  interface Produto {
+    nome: string;
+    preco: number;
+  }
+}
+
+const produto: Loja.Produto = { nome: 'Café', preco: '32,90' };
+
+console.log(produto.nome);
+</pre>
+<pre class="out">
+diagnósticos
+  TS2322 · linha 8, coluna 47 · Type 'string' is not assignable to type 'number'.
+js emitido
+  "use strict";
+  const produto = { nome: 'Café', preco: '32,90' };
+  console.log(produto.nome);
+rodou
+  Café
+</pre>
+<pre class="solucao">declare namespace Loja {
+  interface Produto {
+    nome: string;
+    preco: number;
+  }
+}
+
+const produto: Loja.Produto = { nome: 'Café', preco: 32.9 };
+
+console.log(produto.nome);
+</pre>
+</div>
+
+<div class="tryts" data-goal="ok:;;js:const meuFormatador = (iso);;rodou:2024-02-10">
+  <p class="try-task">O tipo da função declarada serve também para quem a implementa. Ajuste o parâmetro do
+  formatador caseiro para bater com a declaração ambiental e devolver só a data.</p>
+<pre class="ts">declare function formatarData(iso: string): string;
+
+type Formatar = typeof formatarData;
+
+const meuFormatador: Formatar = (iso: number): string =&gt; String(iso);
+
+console.log(meuFormatador('2024-02-10T10:00:00Z'));
+</pre>
+<pre class="out">
+diagnósticos
+  TS2322 · linha 5, coluna 7 · Type '(iso: number) =&gt; string' is not assignable to type '(iso: string) =&gt; string'. Types of parameters 'iso' and 'iso' are incompatible. Type 'string' is not assignable to type 'number'.
+js emitido
+  "use strict";
+  const meuFormatador = (iso) =&gt; String(iso);
+  console.log(meuFormatador('2024-02-10T10:00:00Z'));
+rodou
+  2024-02-10T10:00:00Z
+</pre>
+<pre class="solucao">declare function formatarData(iso: string): string;
+
+type Formatar = typeof formatarData;
+
+const meuFormatador: Formatar = (iso: string): string =&gt; iso.slice(0, 10);
+
+console.log(meuFormatador('2024-02-10T10:00:00Z'));
+</pre>
+</div>
+
+<div class="exercise">
+<p class="ex-titulo">A declaração da etiqueta</p>
+<div class="ex-code">// types/etiqueta.d.ts — sem nenhum import no topo
+<input data-answer="declare module"> 'etiqueta' {
+  export interface Opcoes { largura: number }
+
+  export function imprimir(texto: <input data-answer="string">, opcoes?: Opcoes): number;
+  export <input data-answer="default"> imprimir;
+}
+
+// e para os assets do empacotador:
+declare module <input data-answer="'*.css'">;</div>
+<p class="ex-dica">Dica: a palavra que abre uma declaração ambiental é <code>declare</code>; o parâmetro de
+texto é <code>string</code>; o export único do pacote é <code>default</code>; e o curinga vai entre aspas,
+com a extensão do arquivo.</p>
+</div>
+
+<div class="mc" data-answer="2"><p class="mc-q">1. O que um arquivo <code>.d.ts</code> cheio de
+<code>declare</code> gera em JavaScript?</p>
+<label><input type="radio" name="q1"> um arquivo .js com as funções vazias</label>
+<label><input type="radio" name="q1"> nada: declaração ambiental não vira código</label>
+<label><input type="radio" name="q1"> um arquivo .js só com os comentários</label>
+</div>
+<div class="mc" data-answer="1"><p class="mc-q">2. Por que um <code>declare module '*.css'</code> deixou de
+funcionar quando o arquivo ganhou um <code>import</code> no topo?</p>
+<label><input type="radio" name="q2"> porque o arquivo virou módulo e a declaração passou a ser um aumento</label>
+<label><input type="radio" name="q2"> porque o TypeScript proíbe curinga em arquivos com import</label>
+<label><input type="radio" name="q2"> porque o import apaga as declarações do arquivo</label>
+</div>
+<div class="mc" data-answer="3"><p class="mc-q">3. Onde colocar um <code>.d.ts</code> escrito à mão para que
+o compilador o carregue?</p>
+<label><input type="radio" name="q3"> em <code>node_modules/@types</code>, criando a pasta à mão</label>
+<label><input type="radio" name="q3"> em qualquer lugar: o tsc varre o disco inteiro</label>
+<label><input type="radio" name="q3"> dentro do projeto, coberto pelo <code>include</code> ou por <code>types</code></label>
+</div>
+
+<h2>Resumo</h2>
+<p>Uma declaração ambiental é um arquivo <code>.d.ts</code> que descreve o que existe fora do TypeScript —
+uma biblioteca sem tipos, um global da página, um asset do empacotador — e não gera JavaScript nenhum. Use
+<code>declare module 'nome'</code> com corpo quando você conhece a API, e a forma curta
+<code>declare module '*.css';</code> quando só quer destravar o import. O arquivo precisa estar onde o
+compilador olha: dentro do <code>include</code> do projeto ou numa pasta listada em <code>typeRoots</code> e
+<code>types</code>. A regra que decide tudo é a categoria do arquivo: sem <code>import</code>/<code>export</code>
+ele é script e declara globais; com um deles, é módulo e precisa de <code>declare global</code> para falar do
+escopo global. <code>declare const</code> e <code>declare function</code> descrevem valores, e
+<code>typeof</code> transforma a declaração em tipo reutilizável. Por fim, teste a declaração com um arquivo
+que a usa do jeito certo e uma vez do jeito errado, marcada com <code>@ts-expect-error</code>.</p>
+
+<div class="pager"></div>
+</div>
+</main>
+</div>
+
+<script src="assets/site.js"></script>
+</body>
+</html>

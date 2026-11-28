@@ -1,0 +1,406 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>tsconfig comentado | Guia TypeScript</title>
+<meta name="description" content="O tsconfig.json comentado opção por opção: target, lib, module, strict e família, outDir, include, receitas prontas e as flags de rigor extra que valem a pena ligar.">
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="assets/style.css">
+<script>(function(){try{var t=localStorage.getItem("tema");if(t)document.documentElement.setAttribute("data-theme",t);}catch(e){}})();</script>
+</head>
+<body>
+<div class="layout">
+<nav class="sidebar" id="sidebar" aria-label="Tópicos"></nav>
+<main class="main">
+<div class="content">
+<div class="pager"></div>
+
+<h1>tsconfig <span class="hl">comentado</span></h1>
+<p class="intro">A loja da Ana começou com um <code>main.ts</code> e um <code>npx tsc main.ts</code>. No mês
+seguinte eram dezenove arquivos, uma pasta <code>dist</code> que ninguém sabia como apareceu e um colega perguntando
+por que o editor dele reclamava de coisas que o dela não reclamava. A resposta para as três perguntas estava no
+mesmo arquivo de trinta linhas: o <code>tsconfig.json</code>. Esta página é aquele arquivo aberto e comentado,
+opção por opção, com o que cada chave muda no JavaScript gerado, no editor e nos erros que você vê — e com duas
+caixas que mostram a diferença acontecendo.</p>
+
+<h2>1. Como o tsc encontra o tsconfig</h2>
+<p>O <code>tsconfig.json</code> é um JSON com comentários e vírgula sobrando — o TypeScript aceita as duas coisas,
+diferente de um JSON puro — que guarda duas listas: <code>compilerOptions</code>, com as decisões de compilação, e
+os campos de entrada, que dizem <em>quais</em> arquivos compilar. Quando você roda <code>tsc</code> sem argumento,
+ele procura esse arquivo na pasta atual; se não achar, sobe para a pasta acima, e assim por diante, até achar um ou
+chegar à raiz. É por isso que rodar o comando de dentro de <code>src</code> funciona: ele encontra o arquivo da
+raiz e usa os caminhos relativos a ela, não à pasta de onde você chamou.</p>
+<p>O comando <code>npx tsc --init</code> cria um arquivo comentado com a maior parte das opções desligadas, o que é
+útil como catálogo e péssimo como configuração inicial: quase tudo ali está comentado justamente porque o padrão
+já é razoável. Na prática, o arquivo de um projeto pequeno tem cinco ou seis chaves de verdade. As demais existem
+para o dia em que o projeto cresce e você precisa de uma delas.</p>
+<p>Para saber o que o compilador <em>realmente</em> entendeu — depois de resolver os padrões, os <code>extends</code>
+e os valores herdados —, rode <code>npx tsc --showConfig</code>. Ele imprime a configuração final em JSON,
+incluindo a lista de arquivos que entraram no programa. É o primeiro comando de qualquer investigação de “por que
+o meu <code>tsc</code> não reclama disso?”, porque elimina a diferença entre o que você acha que escreveu e o que
+ele leu.</p>
+
+<pre class="term">ana@notebook:~/loja$ npx tsc --showConfig
+{
+    "compilerOptions": {
+        "target": "es2022",
+        "module": "commonjs",
+        "strict": true,
+        "outDir": "./dist",
+        "esModuleInterop": true
+    },
+    "include": [
+        "./src/**/*"
+    ],
+    "exclude": [
+        "./node_modules",
+        "./dist"
+    ],
+    "files": [
+        "./src/main.ts",
+        "./src/produto.ts"
+    ]
+}
+</pre>
+<p>Duas leituras úteis dessa saída. A primeira: <code>files</code> mostra os arquivos que entraram de fato, não os
+que você imaginava. A segunda: os padrões aparecem resolvidos — o <code>target</code> que o gerador escreveu como
+<code>es2022</code> é o que o compilador usa, e não o <code>es5</code> que alguém lembrou de outra conversa. Quando
+a configuração é herdada por <code>extends</code>, essa é a única forma honesta de conferir o resultado.</p>
+
+<h2>2. target e lib: o que existe e como é escrito</h2>
+<p>Duas opções parecem a mesma coisa e não são. <code>target</code> responde “para qual versão de JavaScript eu
+estou compilando” e decide <em>como</em> o código é escrito no arquivo final: com <code>target: "ES5"</code>,
+<code>const</code> vira <code>var</code>, arrow function vira <code>function</code>, template literal vira
+concatenação com <code>+</code> e <code>??</code> vira a checagem <code>!== null &amp;&amp; !== void 0</code>.
+<code>lib</code> responde “o que existe no ambiente onde esse código vai rodar” e decide <em>quais tipos</em> o
+compilador conhece: <code>lib: ["ES2022", "DOM"]</code> é o que faz <code>document</code>,
+<code>Promise</code> e <code>Array.prototype.flat</code> existirem para o conferente.</p>
+<p>Quando as duas se desencontram, vem erro. Um <code>target: "ES5"</code> com um literal
+<code>10n</code> no código dá <code>TS2737</code>, “BigInt literals are not available when targeting lower than
+ES2020” — o alvo não sabe escrever esse valor. Um <code>lib: ["ES2022"]</code> sem <code>"DOM"</code> dá
+<code>TS2584</code>, “Cannot find name ‘document’”, com a dica de acrescentar <code>dom</code> à lista. E um
+<code>lib: ["ES5"]</code> com <code>new Map()</code> dá <code>TS2583</code>, “Cannot find name ‘Map’”. Nos três
+casos a mensagem diz qual opção mudar, e o conserto é sempre uma linha de configuração.</p>
+<p>Vale fixar uma coisa que quase todo mundo confunde: <code>lib</code> não muda nada do que é gravado no
+arquivo final. O JavaScript que sai é sempre o mesmo, e o que muda é só o catálogo de tipos que o
+compilador consulta para conferir. É por isso que um projeto pode compilar com <code>lib</code> errado e quebrar em
+execução: o tipo de <code>Map</code> existia na lista, mas o navegador antigo não tinha <code>Map</code> de verdade.
+Tipo descreve; ambiente entrega.</p>
+<p>A regra prática do time da Ana: <code>target</code> igual ao que o ambiente suporta — <code>ES2022</code> para
+Node 18 em diante e para navegador moderno — e <code>lib</code> igual ao alvo mais <code>"DOM"</code> quando o
+código roda no navegador. Não mexa em <code>lib</code> para “resolver” um erro de tipo que você não entendeu: se
+<code>Map</code> não existe no seu alvo, o problema é o alvo, não a lista de tipos.</p>
+
+<h2>3. module, moduleResolution e esModuleInterop</h2>
+<p><code>module</code> decide o formato do arquivo gerado: <code>CommonJS</code> produz
+<code>require</code> e <code>exports</code>, <code>ESNext</code> mantém <code>import</code> e
+<code>export</code>. <code>moduleResolution</code> decide como o compilador procura o arquivo quando lê um
+<code>import</code>: <code>node</code> para Node antigo, <code>node16</code> e <code>nodenext</code> para seguir a
+regra do Node atual, <code>bundler</code> para quem empacota com Vite ou webpack. Os dois campos andam juntos e,
+na configuração moderna, o mais seguro é <code>module: "nodenext"</code> e
+<code>moduleResolution: "nodenext"</code> em projeto de servidor, ou <code>module: "ESNext"</code> com
+<code>moduleResolution: "bundler"</code> em projeto de front-end.</p>
+<p><code>esModuleInterop</code> existe por causa da mistura histórica entre CommonJS e ESM. Com ela ligada — e o
+padrão recomendado é ligada —, <code>import cafe from "pacote-comum"</code> funciona mesmo quando o pacote exporta
+com <code>module.exports</code>. Desligada, você leva <code>TS1259</code> e precisa escrever
+<code>import * as cafe from</code>. Já <code>verbatimModuleSyntax</code> é a opção mais nova e mais exigente: ela
+impede que o compilador adivinhe se um import é de tipo ou de valor, e por isso exige
+<code>import type { Produto }</code> quando o que você importa só existe em tempo de compilação. O erro é
+<code>TS1484</code>, e o conserto é literalmente escrever <code>type</code> na linha do import.</p>
+<p>Um alerta de ordem prática: mudar <code>module</code> em projeto que já roda é uma decisão de arquitetura, não
+um ajuste de configuração. Ela muda os arquivos gerados, o jeito de o Node carregar e a forma de os testes
+importarem. Se o projeto funciona com <code>commonjs</code> e o pacote é antigo, deixe assim e mexa nisso numa
+tarefa própria, com o build inteiro conferido depois.</p>
+
+<p>Uma opção vizinha que gera erro de import é <code>resolveJsonModule</code>: sem ela,
+<code>import produtos from "./produtos.json"</code> é <code>TS2732</code>, “Cannot find module ‘./produtos.json’.
+Consider using ‘--resolveJsonModule’ to import modules with ‘.json’ extension”. Com ela, o arquivo vira um módulo
+tipado e cada chave conhecida ganha o tipo do valor — o que é ótimo para a tabela de preços que a Ana mantém em
+JSON —, mas cuidado com o <code>as const</code>: sem ele, os textos viram <code>string</code> em vez de
+literais.</p>
+
+<h2>4. strict e a família de flags</h2>
+<p><code>strict: true</code> não é uma regra: é um guarda-chuva que liga sete ou oito verificações de uma vez. A
+mais importante é <code>strictNullChecks</code>, que faz <code>null</code> e <code>undefined</code> deixarem de ser
+aceitos em qualquer lugar — sem ela, <code>const nome: string = null</code> compila e o programa quebra na
+primeira leitura. Vem depois <code>noImplicitAny</code>, o <code>TS7006</code> que a Ana viu no primeiro dia;
+<code>strictFunctionTypes</code>, que confere a direção dos parâmetros de callback;
+<code>strictPropertyInitialization</code>, que exige inicializar toda propriedade de classe;
+<code>noImplicitThis</code>, <code>alwaysStrict</code> e <code>useUnknownInCatchVariables</code>, que trata o
+<code>catch</code> como <code>unknown</code> em vez de <code>any</code>.</p>
+<p>Projeto novo nasce com <code>strict: true</code> e não se discute. Projeto antigo migra assim: liga
+<code>strict: true</code> uma vez, vê quantos erros aparecem, e se for demais liga as flags uma por uma, começando
+por <code>noImplicitAny</code> e <code>strictNullChecks</code>, que são as que pegam bug de verdade. O que não vale
+é a meia-medida eterna de deixar desligado porque “o código não foi escrito assim” — o código vai ser escrito
+assim a partir de amanhã, e cada arquivo novo sem <code>strict</code> é dívida acumulando.</p>
+<p>Há uma sutileza de leitura que confunde: com <code>strict: false</code>, um parâmetro sem tipo não é erro, mas
+continua sendo <code>any</code> — e a conta com texto continua acontecendo em execução. Desligar a flag não
+conserta o código, só para de avisar. É exatamente o que a primeira caixa mostra.</p>
+
+<div class="tryts" data-strict="false" data-goal="rodou:9">
+  <p class="try-task">Aqui o projeto está com <code>strict: false</code>, então o parâmetro sem tipo passa e a
+  concatenação de texto com número compila sem aviso. Faça a conta dar certo: anote os parâmetros e converta o
+  <code>'4'</code> com <code>Number</code> para o painel imprimir <code>9</code>.</p>
+<pre class="ts">function somar(a, b) {
+  return a + b;
+}
+
+console.log(somar('4', 5));
+</pre>
+<pre class="out">
+diagnósticos
+  nenhum — compila sem erro
+js emitido
+  function somar(a, b) {
+      return a + b;
+  }
+  console.log(somar('4', 5));
+rodou
+  45
+</pre>
+<pre class="solucao">function somar(a: number, b: number): number {
+  return a + b;
+}
+
+console.log(somar(Number('4'), 5));
+</pre>
+</div>
+
+<h2>5. noEmit, outDir, rootDir e o que vai para o disco</h2>
+<p>Sem configuração, o <code>tsc</code> escreve o <code>.js</code> ao lado do <code>.ts</code> — e é assim que
+nasce a pasta cheia de arquivos gerados que ninguém sabe explicar. <code>outDir</code> resolve isso apontando uma
+pasta de saída, e <code>rootDir</code> diz ao compilador qual é a raiz da árvore de código-fonte, para que os
+caminhos em <code>dist</code> saiam na estrutura certa. Os dois juntos são a diferença entre
+<code>dist/main.js</code> e <code>dist/src/main.js</code> quando o seu código mora em <code>src</code>.</p>
+<p><code>noEmit: true</code> desliga a escrita: o compilador confere e não gera nada. É a configuração certa para
+quem usa <code>vite</code>, <code>esbuild</code> ou <code>ts-node</code>, que já transpilam por conta própria, e
+para a etapa de conferência do CI. Sem <code>noEmit</code>, você paga duas vezes: um build gera o JavaScript e o
+<code>tsc</code> gera de novo, em pastas diferentes, e no dia em que alguém edita o arquivo errado o bug fica
+impossível de achar.</p>
+<p>Duas opções de saída merecem menção. <code>sourceMap: true</code> cria o mapa que faz o depurador mostrar a
+linha do <code>.ts</code> em vez da linha do JavaScript gerado — sem ele, o stack trace aponta para um arquivo que
+ninguém escreveu. E <code>declaration: true</code> gera os arquivos <code>.d.ts</code> que descrevem a biblioteca
+para quem for consumi-la; é a opção que transforma o projeto em pacote, e não faz sentido em aplicação que só
+roda, porque só adiciona arquivos. Por último, <code>incremental: true</code> guarda o estado da última compilação
+em um <code>.tsbuildinfo</code> e compila só o que mudou — em projeto grande, a diferença é de segundos para
+milissegundos.</p>
+
+<h2>6. include, exclude, files e o TS18003</h2>
+<p>Os três campos de entrada dizem quem entra na compilação. <code>include</code> aceita padrões glob e é o mais
+usado: <code>["src/**/*"]</code> pega tudo de <code>src</code> para baixo. <code>exclude</code> remove o que o
+<code>include</code> pegou, e por padrão já exclui <code>node_modules</code>,
+<code>bower_components</code>, <code>jspm_packages</code> e a pasta do <code>outDir</code> — você raramente precisa
+escrever essas três. <code>files</code> é a lista explícita, sem glob: serve para projeto minúsculo ou para forçar
+a entrada de um arquivo que nenhum import alcança, como um <code>.d.ts</code> de tipos globais.</p>
+<p>Quando o filtro não deixa nenhum arquivo, o compilador responde <code>TS18003</code>, “No inputs were found in
+config file”. As causas em ordem de frequência: o projeto está usando <code>.tsx</code> e o
+<code>include</code> só fala <code>.ts</code>; o <code>tsconfig</code> está na pasta errada e o
+<code>../src</code> aponta para o vazio; o <code>exclude</code> ficou grande demais; ou o
+<code>rootDir</code> está fora da árvore. A investigação é sempre a mesma: <code>npx tsc --showConfig</code> e
+conferir a lista de <code>files</code>.</p>
+<p>Quando o projeto tem mais de um ambiente — código de servidor e código de navegador no mesmo
+repositório —, o caminho é <code>extends</code>, não <code>exclude</code> criativo. Você escreve um
+<code>tsconfig.base.json</code> com as opções comuns e dois arquivos que herdam dele, um com
+<code>lib: ["ES2022"]</code> para o servidor e outro com <code>lib: ["ES2022", "DOM"]</code> para o cliente. Cada
+um roda o <code>tsc</code> na sua pasta, e ninguém precisa lembrar de qual opção vale onde. Escrever um único
+arquivo que tenta agradar os dois é a origem de metade dos <code>TS2584</code> que aparecem em projeto grande.</p>
+<p>Um erro de vizinhança que vale reconhecer: <code>TS5083</code>, “Cannot read file ‘tsconfig.json’”, quer dizer
+que o comando rodou de uma pasta onde não existe configuração e a busca subiu até a raiz sem achar nada. Não é
+problema no arquivo — é problema em onde você está. E <code>TS6053</code>, “File not found”, aparece quando um
+caminho no <code>include</code> aponta para algo que não existe, com erro de digitação no nome da pasta, que é o
+caso mais comum de todos.</p>
+
+<h2>7. As flags de rigor extra</h2>
+<p>Além da família <code>strict</code>, existe um conjunto de opções que não são padrão e que o time da Ana liga
+assim que o projeto passa a ter mais de uma pessoa. <code>noUnusedLocals</code> e <code>noUnusedParameters</code>
+reclamam de variável e parâmetro que ninguém usa: parecem chatos até o dia em que encontram um cálculo que você
+esqueceu de chamar. <code>noImplicitReturns</code> exige que toda saída da função devolva valor — o clássico
+<code>if</code> sem <code>else</code> que devolve <code>undefined</code> em um dos caminhos.</p>
+<p><code>noUncheckedIndexedAccess</code> é a mais transformadora e a mais barulhenta. Com ela,
+<code>precos[0]</code> passa a ser <code>number | undefined</code>, porque o compilador não tem como saber se o
+índice existe; você é obrigado a tratar a ausência. Em código que lê array o tempo todo, ligar isso de uma vez
+produz centenas de erros — e é a única forma de descobrir que a lista pode vir vazia. Ligue em projeto novo, ou
+aos poucos, arquivo por arquivo, com uma tarefa dedicada.</p>
+<p><code>noPropertyAccessFromIndexSignature</code> é a flag que separa dois jeitos de ler o mesmo
+dicionário: com ela ligada, <code>catalogo.codigo</code> deixa de ser aceito quando <code>codigo</code> vem de
+assinatura de índice, e você é obrigado a escrever <code>catalogo["codigo"]</code>. Parece capricho, mas o ganho é
+real: o colchete deixa claro, para quem lê, que aquela chave pode não existir — enquanto o ponto sugere um campo
+declarado, que o compilador garante.</p>
+<p>Fecham a lista: <code>exactOptionalPropertyTypes</code>, que distingue “propriedade ausente” de “propriedade
+com <code>undefined</code>”, e <code>noFallthroughCasesInSwitch</code>, que impede o <code>case</code> de cair no
+seguinte por esquecimento de <code>break</code>. E há <code>skipLibCheck</code>, que não é rigor e sim velocidade:
+ela pula a conferência dos arquivos <code>.d.ts</code> de biblioteca e costuma ser ligada em todo projeto real,
+porque uma divergência de tipos entre dois pacotes de terceiros não é problema seu — nem seu conserto.</p>
+
+<h2>8. O arquivo comentado, linha por linha</h2>
+<p>Juntando tudo, o <code>tsconfig.json</code> da loja ficou assim: um alvo moderno, módulo de Node, estrito de
+verdade, saída separada e entrada limitada a <code>src</code>. Repare que não há vinte opções: são as que mudam
+algo no dia a dia dela. Cada comentário responde “por que esta linha existe”, que é a pergunta que o próximo
+leitor vai fazer — inclusive você, seis meses depois.</p>
+
+<pre class="term">ana@notebook:~/loja$ cat tsconfig.json
+{
+  "compilerOptions": {
+    "target": "ES2022",            // navegador moderno e Node 18+
+    "lib": ["ES2022", "DOM"],      // tipos do JS novo e do navegador
+    "module": "nodenext",          // formato de módulo do Node atual
+    "moduleResolution": "nodenext",
+    "strict": true,                // o guarda-chuva das checagens
+    "noUncheckedIndexedAccess": true,
+    "outDir": "dist",              // nada de .js ao lado do .ts
+    "rootDir": "src",
+    "sourceMap": true,             // stack trace na linha certa
+    "skipLibCheck": true           // não confiro biblioteca de terceiro
+  },
+  "include": ["src/**/*"],
+  "exclude": ["node_modules", "dist"]
+}
+</pre>
+<p>Se o mesmo código rodasse em outro ambiente, mudariam três ou quatro linhas, não o arquivo inteiro. Um projeto
+de Node puro troca <code>lib</code> por <code>["ES2022"]</code> e acrescenta <code>"types": ["node"]</code>. Um
+projeto de front-end com Vite usa <code>module: "ESNext"</code> e <code>moduleResolution: "bundler"</code>, e
+quase sempre <code>noEmit: true</code>, porque quem gera o pacote é o empacotador. Uma biblioteca publicada liga
+<code>declaration: true</code> e mantém <code>outDir</code>. O resto do arquivo é igual, e é isso que faz o
+<code>tsconfig</code> ser aprendido uma vez.</p>
+<p>Uma última recomendação de manutenção: comente o porquê, não o óbvio. <code>"strict": true</code> não precisa de
+comentário dizendo “modo estrito”; precisa de comentário quando você desliga algo, explicando o motivo e o prazo —
+“desligado até a migração do módulo de pedidos, tarefa 412”. Configuração sem justificativa é a primeira coisa que
+alguém mexe às pressas numa sexta-feira.</p>
+
+<div class="tryts" data-target="ES5" data-goal="js:void 0;;rodou:100">
+  <p class="try-task">Este projeto compila para <code>ES5</code>, então o <code>??</code> é reescrito como uma
+  checagem de nulo. Troque o <code>||</code> por <code>??</code> e confira no JavaScript emitido que apareceu
+  <code>void 0</code> — e que o total continua <code>100</code>.</p>
+<pre class="ts">interface Pedido {
+  desconto: number | null;
+}
+
+const pedido: Pedido = { desconto: null };
+
+const desconto = pedido.desconto || 0;
+
+console.log(100 - 100 * desconto);
+</pre>
+<pre class="out">
+diagnósticos
+  nenhum — compila sem erro
+js emitido
+  "use strict";
+  var pedido = { desconto: null };
+  var desconto = pedido.desconto || 0;
+  console.log(100 - 100 * desconto);
+rodou
+  100
+</pre>
+<pre class="solucao">interface Pedido {
+  desconto: number | null;
+}
+
+const pedido: Pedido = { desconto: null };
+
+const desconto = pedido.desconto ?? 0;
+
+console.log(100 - 100 * desconto);
+</pre>
+</div>
+
+<div class="table-wrap">
+<table class="ref">
+<thead><tr><th>Opção</th><th>Valores comuns</th><th>Padrão</th><th>O que muda</th></tr></thead>
+<tbody>
+<tr><td><code>target</code></td><td><code>ES5</code> a <code>ES2022</code></td><td><code>ES5</code></td><td>a forma do JavaScript gerado</td></tr>
+<tr><td><code>lib</code></td><td><code>["ES2022", "DOM"]</code></td><td>derivado do alvo</td><td>os tipos que existem no ambiente</td></tr>
+<tr><td><code>module</code></td><td><code>nodenext</code>, <code>ESNext</code>, <code>commonjs</code></td><td><code>commonjs</code></td><td>o formato do módulo emitido</td></tr>
+<tr><td><code>strict</code></td><td><code>true</code></td><td><code>false</code></td><td>liga a família de checagens</td></tr>
+<tr><td><code>outDir</code></td><td><code>dist</code></td><td>ao lado do <code>.ts</code></td><td>onde o <code>.js</code> é escrito</td></tr>
+<tr><td><code>noEmit</code></td><td><code>true</code> em CI</td><td><code>false</code></td><td>só confere, não escreve</td></tr>
+<tr><td><code>include</code></td><td><code>["src/**/*"]</code></td><td>todo <code>.ts</code></td><td>quais arquivos compilam</td></tr>
+<tr><td><code>skipLibCheck</code></td><td><code>true</code></td><td><code>false</code></td><td>pula a conferência de <code>.d.ts</code></td></tr>
+</tbody>
+</table>
+</div>
+
+<div class="table-wrap">
+<table class="ref">
+<thead><tr><th>Flag do guarda-chuva</th><th>O que ela exige</th><th>Erro quando desligada</th><th>Prioridade</th></tr></thead>
+<tbody>
+<tr><td><code>strictNullChecks</code></td><td>tratar <code>null</code> e <code>undefined</code></td><td><code>TS18048</code></td><td>ligar primeiro</td></tr>
+<tr><td><code>noImplicitAny</code></td><td>anotar todo parâmetro</td><td><code>TS7006</code></td><td>ligar primeiro</td></tr>
+<tr><td><code>strictPropertyInitialization</code></td><td>inicializar campo de classe</td><td><code>TS2564</code></td><td>classe nova</td></tr>
+<tr><td><code>strictFunctionTypes</code></td><td>callback com tipo compatível</td><td><code>TS2345</code></td><td>ao usar eventos</td></tr>
+<tr><td><code>noImplicitThis</code></td><td>anotar o <code>this</code> quando ele é solto</td><td><code>TS2683</code></td><td>ao usar métodos</td></tr>
+<tr><td><code>useUnknownInCatchVariables</code></td><td><code>catch</code> como <code>unknown</code></td><td><code>TS18046</code></td><td>ao tratar erro</td></tr>
+</tbody>
+</table>
+</div>
+
+<div class="table-wrap">
+<table class="ref">
+<thead><tr><th>Alvo</th><th>Como sai o <code>const</code></th><th>Como sai o arrow</th><th>Como sai o <code>??</code></th></tr></thead>
+<tbody>
+<tr><td><code>ES5</code></td><td><code>var</code></td><td><code>function () {}</code></td><td><code>!== void 0</code></td></tr>
+<tr><td><code>ES2015</code></td><td><code>const</code></td><td><code>=&gt;</code></td><td><code>!== void 0</code></td></tr>
+<tr><td><code>ES2017</code></td><td><code>const</code></td><td><code>=&gt;</code></td><td><code>!== void 0</code></td></tr>
+<tr><td><code>ES2020</code></td><td><code>const</code></td><td><code>=&gt;</code></td><td><code>??</code></td></tr>
+<tr><td><code>ES2022</code></td><td><code>const</code></td><td><code>=&gt;</code></td><td><code>??</code></td></tr>
+</tbody>
+</table>
+</div>
+
+<div class="table-wrap">
+<table class="ref">
+<thead><tr><th>Receita</th><th><code>module</code></th><th><code>lib</code></th><th>Extra que não pode faltar</th></tr></thead>
+<tbody>
+<tr><td>Node com <code>tsc</code></td><td><code>nodenext</code></td><td><code>["ES2022"]</code></td><td><code>"types": ["node"]</code></td></tr>
+<tr><td>Front com Vite</td><td><code>ESNext</code></td><td><code>["ES2022", "DOM"]</code></td><td><code>noEmit: true</code></td></tr>
+<tr><td>Biblioteca publicada</td><td><code>ESNext</code></td><td><code>["ES2022"]</code></td><td><code>declaration: true</code></td></tr>
+<tr><td>Script avulso</td><td><code>commonjs</code></td><td><code>["ES2022", "DOM"]</code></td><td><code>skipLibCheck: true</code></td></tr>
+</tbody>
+</table>
+</div>
+
+<dl class="anatomy">
+<dt>compilerOptions</dt>
+<dd>O objeto com as decisões de compilação. É onde ficam 90% das chaves que você vai escrever, agrupadas por
+assunto: alvo, módulo, rigor e saída.</dd>
+<dt>"target": "ES2022"</dt>
+<dd>Chave e valor entre aspas, separados por dois pontos — é JSON. O nome da opção é sempre em
+<code>camelCase</code>, e o valor aceita texto, número, booleano ou lista.</dd>
+<dt>// comentário</dt>
+<dd>O TypeScript aceita comentário de linha e de bloco no <code>tsconfig</code>, apesar de ser JSON. Use para
+explicar o porquê de cada escolha, não o óbvio.</dd>
+<dt>"include": ["src/**/*"]</dt>
+<dd>A lista de padrões que entram na compilação. O <code>**</code> vale por qualquer quantidade de pastas e o
+<code>*</code> por qualquer nome de arquivo.</dd>
+<dt>"exclude": ["node_modules"]</dt>
+<dd>O que sai da lista anterior. Já exclui <code>node_modules</code> por padrão; escrever de novo é documentação,
+não necessidade.</dd>
+<dt>"extends": "./base.json"</dt>
+<dd>Herda outro arquivo, com os campos deste sobrescrevendo os herdados. É como se mantém uma base comum entre
+projetos. Confira sempre com <code>--showConfig</code>.</dd>
+</dl>
+
+<h2>Resumo</h2>
+<p>O <code>tsconfig.json</code> é encontrado subindo as pastas, aceita comentário e vírgula sobrando, e o
+<code>tsc</code> só lê o que está lá — quando a dúvida é “por que ele não reclama disso”, a resposta sai de
+<code>npx tsc --showConfig</code>. <code>target</code> decide como o JavaScript é escrito e <code>lib</code>
+decide quais tipos existem; desencontrar os dois produz <code>TS2737</code>, <code>TS2583</code> e
+<code>TS2584</code>. <code>module</code> e <code>moduleResolution</code> andam juntos, e
+<code>esModuleInterop</code> resolve a mistura com pacote CommonJS. <code>strict</code> é um guarda-chuva de sete
+flags, com <code>strictNullChecks</code> e <code>noImplicitAny</code> no topo da fila de migração. Saída se
+controla com <code>outDir</code>, <code>rootDir</code>, <code>sourceMap</code> e <code>declaration</code>, e
+<code>noEmit</code> é o que se usa quando quem transpila é outra ferramenta. <code>include</code> e
+<code>exclude</code> dizem quem entra, e <code>TS18003</code> é o aviso de que ninguém entrou. Por fim, as flags de
+rigor extra — <code>noUnusedLocals</code>, <code>noImplicitReturns</code>,
+<code>noUncheckedIndexedAccess</code> — valem a pena, e <code>skipLibCheck</code> é velocidade, não rigor. Com
+essas chaves e um comentário em cada uma, o arquivo para de ser mágica e passa a ser documentação do projeto.</p>
+
+<div class="pager"></div>
+</div>
+</main>
+</div>
+
+<script src="assets/site.js"></script>
+</body>
+</html>

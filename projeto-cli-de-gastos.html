@@ -1,0 +1,536 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Projeto: CLI de gastos | Guia TypeScript</title>
+<meta name="description" content="Projeto guiado de uma CLI de gastos em TypeScript: comando como união discriminada, argumento de texto, centavos, agrupamento por mês e erro sem exceção.">
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="assets/style.css">
+<script>(function(){try{var t=localStorage.getItem("tema");if(t)document.documentElement.setAttribute("data-theme",t);}catch(e){}})();</script>
+</head>
+<body>
+<div class="layout">
+<nav class="sidebar" id="sidebar" aria-label="Tópicos"></nav>
+<main class="main">
+<div class="content">
+<div class="pager"></div>
+
+<h1>Projeto: CLI de <span class="hl">gastos</span></h1>
+<p class="intro">Toda loja pequena tem um caderno de gastos: gás, luz, farinha, o conserto da geladeira. A Ana
+quer parar de somar à mão e anotar tudo pelo terminal, com três comandos — <code>add</code>, <code>lista</code>
+e <code>total</code> — e uma resposta curta em português. Uma CLI é o projeto ideal para aprender tipo em
+fronteira: tudo o que entra é texto, tudo o que sai é texto, e o trabalho do TypeScript é justamente o meio
+do caminho, onde o texto vira dado confiável. Aqui você vai modelar o comando como uma união discriminada,
+converter reais em centavos sem perder décimo, agrupar gasto por mês com <code>reduce</code>, representar
+erro de entrada sem <code>throw</code> e formatar o relatório que a Ana lê na tela preta. As caixas rodam o
+compilador e o código de verdade; o que depende de <code>process</code> e de arquivo aparece no terminal.</p>
+
+<div class="note">
+<strong>Você vai aprender</strong>
+<ul>
+  <li>Modelar subcomandos com união discriminada e o campo <code>tipo</code>.</li>
+  <li>Tratar <code>argv</code> como o que ele é: uma lista de <code>string</code>.</li>
+  <li>Converter reais em centavos sem <code>parseFloat</code> comer a parte decimal.</li>
+  <li>Executar comando em <code>switch</code> exaustivo, provado com <code>never</code>.</li>
+  <li>Agrupar gasto por mês com <code>reduce</code> e <code>Record&lt;string, number&gt;</code>.</li>
+  <li>Devolver erro como valor, em vez de lançar exceção para toda entrada torta.</li>
+  <li>Formatar número, moeda e coluna alinhada no terminal.</li>
+</ul>
+</div>
+
+<h2>1. A planilha que virou comando</h2>
+<p>O caderno da Ana virou uma planilha, e a planilha virou um script que ela digita assim:
+<code>gastos add 32,90 mercado</code>. A ideia é boa porque cada linha do caderno cabe em uma linha do
+terminal, e o histórico do shell passa a ser o histórico dos gastos. O script que existe hoje tem trinta
+linhas e três defeitos clássicos de linha de comando: ele lê os argumentos por posição, sem conferir se
+vieram; converte o valor com <code>parseFloat</code>, que para na vírgula e transforma <code>32,90</code> em
+<code>32</code>; e, quando o comando não é nenhum dos conhecidos, não faz nada — sai com sucesso e a Ana
+pensa que anotou.</p>
+<p>O terceiro defeito é o mais caro, porque é silencioso. Um comando com erro de digitação,
+<code>gastos adicionar 32,90 mercado</code>, não entra em nenhum <code>if</code>, não imprime nada e termina
+com código zero. Uma semana depois, o total do mês está errado e não há como saber quantos lançamentos foram
+descartados. O terminal tem um canal próprio para isso, o código de saída, e a CLI que você vai escrever usa
+esse canal: zero quando deu certo, diferente de zero quando não deu.</p>
+
+<pre class="term">$ node gastos.js add 32,90 mercado
+anotado: mercado
+$ node gastos.js lista
+mercado - R$ 32.00
+$ node gastos.js adicionar 8,50 pão
+$ echo $?
+0
+</pre>
+
+<p>Repare nas duas linhas de resposta: o valor anotado perdeu os noventa centavos e o comando inválido passou
+em silêncio. São exatamente os dois problemas que o tipo pega antes de o programa rodar — desde que o dado
+que vem de fora seja convertido na fronteira, com uma função que sabe recusar o que não entende. O projeto
+tem, por isso, uma ordem: primeiro o tipo do comando, depois a leitura do texto, depois a execução e a
+formatação.</p>
+
+<h2>2. Cada comando é um tipo</h2>
+<p>A primeira decisão é como representar o comando. A tentação é usar um objeto frouxo, com todos os campos
+opcionais: <code>{ comando?: string; valor?: string; descricao?: string }</code>. Esse objeto aceita tudo e
+não garante nada; dentro da função, cada acesso precisa de uma checagem, e nada impede o estado impossível
+“comando <code>lista</code> com valor”. A alternativa é uma união discriminada: um tipo por comando, com um
+campo comum — <code>tipo</code> — que diz qual é qual.</p>
+<p>Com a união, o compilador sabe que <code>{ tipo: "adicionar" }</code> sempre traz
+<code>descricao</code> e <code>centavos</code>, e que <code>{ tipo: "listar" }</code> não traz nada além do
+próprio tipo. Isso muda o corpo da função: depois de testar <code>comando.tipo === "adicionar"</code>, você
+acessa <code>comando.centavos</code> sem checagem nenhuma, porque naquele ramo o tipo só pode ser aquele.
+Esse estreitamento automático é o motivo de a união discriminada ser o padrão para qualquer coisa com
+alternativas — comando, evento, resultado, mensagem.</p>
+<p>O campo discriminante não precisa se chamar <code>tipo</code>; pode ser <code>kind</code>,
+<code>status</code>, <code>evento</code>. O que ele precisa é ser um literal — <code>"adicionar"</code>, e não
+<code>string</code> — e estar presente em todos os membros da união, com valor diferente em cada um. É o
+equivalente tipado do <code>switch</code> que você já escreve em JavaScript.</p>
+
+<dl class="anatomy">
+<dt>type Comando =</dt>
+<dd>Um apelido de tipo que reúne as alternativas. Poderia ser <code>interface</code> com união de nomes, mas
+a forma inline é mais legível para poucos membros.</dd>
+<dt>| { tipo: 'adicionar'; descricao: string; centavos: number }</dt>
+<dd>O primeiro membro: um objeto com o discriminante e os campos próprios. O valor de <code>centavos</code>
+já é inteiro — a conversão acontece antes, na leitura do texto.</dd>
+<dt>| { tipo: 'listar' }</dt>
+<dd>Um membro sem campo nenhum além do discriminante. É válido: existe comando que não precisa de
+argumento, e o tipo diz isso com precisão.</dd>
+<dt>| { tipo: 'total'; mes: string };</dt>
+<dd>O terceiro membro, com um campo que só ele tem. Acessar <code>comando.mes</code> fora do ramo
+<code>total</code> é erro de compilação, e é bom que seja.</dd>
+<dt>comando.tipo === 'total'</dt>
+<dd>O teste que estreita. Depois dele, dentro do <code>if</code>, o compilador trata a variável como o
+membro <code>total</code> e libera <code>comando.mes</code>.</dd>
+</dl>
+
+<h2>3. O texto da linha de comando não tem tipo</h2>
+<p>O terminal não manda número, não manda data e não manda booleano: manda <code>string</code>. O
+<code>process.argv</code> é um array de textos, e <code>slice(2)</code> corta o caminho do Node e o do
+script. A partir dali, cada pedaço precisa ser interpretado, e interpretar é uma operação que pode falhar.
+A função de leitura recebe <code>readonly string[]</code> e devolve o comando já tipado ou uma mensagem de
+erro — nunca um comando meio pronto.</p>
+<p>A conversão de dinheiro é o ponto mais delicado. <code>Number("32,90")</code> devolve
+<code>NaN</code>, porque a vírgula não é separador decimal em JavaScript; <code>parseFloat("32,90")</code>
+devolve <code>32</code>, porque a função lê até o primeiro caractere inválido e considera o serviço
+encerrado. Nenhum dos dois é o que a Ana quer. O caminho que funciona é trocar a vírgula por ponto, converter
+e multiplicar por 100 com arredondamento: <code>Math.round(Number("32.90") * 100)</code>. O <code>Math.round</code> existe porque <code>19.90 * 100</code> dá <code>1989.9999999999998</code> em
+ponto flutuante, e o arredondamento devolve o inteiro que se espera.</p>
+<p>Depois da conversão vem a validação, e ela é parte da leitura, não da execução. Valor que não é número,
+valor negativo, descrição vazia, mês fora do formato <code>AAAA-MM</code>, quantidade de argumentos a menos:
+cada caso tem uma mensagem própria em português, e a função de leitura é o único lugar que conhece todos. Se
+essa checagem vaza para dentro da execução, o programa fica cheio de <code>if</code> defensivo no lugar
+errado.</p>
+
+<div class="table-wrap">
+<table class="ref">
+<thead><tr><th>A Ana digita</th><th>Chega como</th><th>Vira</th><th>Erro possível</th></tr></thead>
+<tbody>
+<tr><td><code>32,90</code></td><td><code>string</code></td><td><code>3290</code> centavos</td><td><code>NaN</code> se a vírgula for esquecida</td></tr>
+<tr><td><code>mercado</code></td><td><code>string</code></td><td><code>"mercado"</code></td><td>descrição vazia</td></tr>
+<tr><td><code>2024-03</code></td><td><code>string</code></td><td><code>"2024-03"</code> validado</td><td>mês escrito como <code>03/2024</code></td></tr>
+<tr><td><code>3</code> (quantidade)</td><td><code>string</code></td><td><code>3</code></td><td><code>Number("três")</code> é <code>NaN</code></td></tr>
+<tr><td><code>total</code></td><td><code>string</code></td><td>discriminante do comando</td><td>comando desconhecido ignorado</td></tr>
+</tbody>
+</table>
+</div>
+
+<h2>4. Executar sem pilha de <code>if</code></h2>
+<p>Com o comando já tipado, a execução é um <code>switch</code> sobre o discriminante. Cada
+<code>case</code> recebe o membro certo, com os campos certos, sem conversão e sem checagem. E o
+<code>default</code> fica com o tipo <code>never</code>, que é o tipo de “nenhum caso sobrou”. Escrever
+<code>const nunca: never = comando</code> ali não é enfeite: se alguém acrescentar um subcomando novo ao tipo
+e esquecer de tratar, essa linha deixa de compilar e o erro aponta exatamente a função que precisa de um
+<code>case</code> a mais.</p>
+<p>O contraste com o JavaScript puro é grande. Sem tipo, um subcomando novo entra em produção e cai no
+<code>default</code>, que imprime “comando desconhecido” ou, pior, não imprime nada. Com a união e o
+<code>never</code>, o compilador transforma esse esquecimento em erro de build — e build quebrado é melhor que
+relatório errado.</p>
+<p>Repare também no que não aparece: nenhum <code>any</code>, nenhuma asserção, nenhum
+<code>as Comando</code> depois da leitura. A única fronteira de conversão é a função da seção 3, e ela
+devolve união de verdade. O resto do programa trabalha com dado que já foi conferido uma vez.</p>
+
+<div class="tryts" data-goal="ok:;;rodou:gasto: mercado R$ 32,40">
+  <p class="try-task">O <code>switch</code> já cobre os três comandos, mas o parâmetro
+  <code>comando</code> não tem tipo e o modo estrito recusa. Anote-o com <code>Comando</code> e o retorno
+  com <code>string</code>; o painel tem de continuar imprimindo <code>gasto: mercado R$ 32,40</code>.</p>
+<pre class="ts">type Comando =
+  | { tipo: 'adicionar'; descricao: string; centavos: number }
+  | { tipo: 'listar' }
+  | { tipo: 'total'; mes: string };
+
+function executar(comando) {
+  switch (comando.tipo) {
+    case 'adicionar':
+      return 'gasto: ' + comando.descricao + ' R$ ' + (comando.centavos / 100).toFixed(2).replace('.', ',');
+    case 'total':
+      return 'total de ' + comando.mes;
+    case 'listar':
+      return 'listando os gastos';
+  }
+}
+
+console.log(executar({ tipo: 'adicionar', descricao: 'mercado', centavos: 3240 }));
+console.log(executar({ tipo: 'listar' }));
+</pre>
+<pre class="out">
+diagnósticos
+  TS7006 · linha 6, coluna 19 · Parameter 'comando' implicitly has an 'any' type.
+js emitido
+  "use strict";
+  function executar(comando) {
+      switch (comando.tipo) {
+          case 'adicionar':
+              return 'gasto: ' + comando.descricao + ' R$ ' + (comando.centavos / 100).toFixed(2).replace('.', ',');
+          case 'total':
+              return 'total de ' + comando.mes;
+          case 'listar':
+              return 'listando os gastos';
+      }
+  }
+  console.log(executar({ tipo: 'adicionar', descricao: 'mercado', centavos: 3240 }));
+  console.log(executar({ tipo: 'listar' }));
+rodou
+  gasto: mercado R$ 32,40
+  listando os gastos
+</pre>
+<pre class="solucao">type Comando =
+  | { tipo: 'adicionar'; descricao: string; centavos: number }
+  | { tipo: 'listar' }
+  | { tipo: 'total'; mes: string };
+
+function executar(comando: Comando): string {
+  switch (comando.tipo) {
+    case 'adicionar':
+      return 'gasto: ' + comando.descricao + ' R$ ' + (comando.centavos / 100).toFixed(2).replace('.', ',');
+    case 'total':
+      return 'total de ' + comando.mes;
+    case 'listar':
+      return 'listando os gastos';
+  }
+}
+
+console.log(executar({ tipo: 'adicionar', descricao: 'mercado', centavos: 3240 }));
+console.log(executar({ tipo: 'listar' }));
+</pre>
+</div>
+
+<h2>5. De reais para centavos</h2>
+<p>A conta que a CLI faz o dia inteiro é multiplicar centavos por quantidade. É uma função de duas linhas e
+o lugar onde a anotação de parâmetro mais aparece em projeto de terminal, porque o valor chega de
+<code>argv</code> como texto. Anotar <code>centavos: number</code> e <code>quantidade: number</code> tem um
+efeito imediato: a chamada que passa <code>"3290"</code> deixa de compilar, com <code>TS2345</code>. Note
+que o programa continua rodando se você ignorar o erro — o JavaScript emitido é o mesmo e a multiplicação
+funciona por coerção. É justamente por isso que o erro de tipo vale: ele é o único aviso antes de o
+<code>"3290"</code> virar <code>6580</code> por acidente e ninguém notar.</p>
+<p>A leitura útil do <code>TS2345</code> é sempre a mesma: “argumento de um tipo onde o parâmetro pede outro”.
+A mensagem traz os dois tipos e o nome do parâmetro, e o conserto é no argumento — converter antes de passar,
+com a função de leitura. Escrever <code>as any</code> no argumento compila e mantém o bug.</p>
+<p>Vale lembrar do outro lado da conversão: o número que sai. Uma CLI imprime texto, e o texto do dinheiro
+brasileiro tem vírgula, duas casas e, às vezes, ponto de milhar. <code>toFixed(2)</code> resolve as casas e
+devolve ponto; <code>replace(".", ",")</code> devolve a vírgula. Para valores grandes, o
+<code>toLocaleString("pt-BR", { style: "currency", currency: "BRL" })</code> faz tudo de uma vez — vale
+saber que ele existe e que depende da implementação do ambiente, então em relatório que precisa ser idêntico
+em qualquer máquina a formatação manual costuma ser mais previsível.</p>
+
+<div class="tryts" data-goal="erro:TS2345">
+  <p class="try-task">Os parâmetros de <code>totalDoItem</code> estão sem tipo e a chamada passa o preço
+  como texto, sem ninguém reclamar. Anote os dois parâmetros como <code>number</code> e o retorno também: a
+  missão é ver a chamada com <code>'3290'</code> ser recusada com <code>TS2345</code>. Mantenha a chamada
+  como está — o erro é o troféu.</p>
+<pre class="ts">function totalDoItem(centavos, quantidade) {
+  return centavos * quantidade;
+}
+
+console.log(totalDoItem('3290', 2));
+</pre>
+<pre class="out">
+diagnósticos
+  TS7006 · linha 1, coluna 22 · Parameter 'centavos' implicitly has an 'any' type.
+  TS7006 · linha 1, coluna 32 · Parameter 'quantidade' implicitly has an 'any' type.
+js emitido
+  "use strict";
+  function totalDoItem(centavos, quantidade) {
+      return centavos * quantidade;
+  }
+  console.log(totalDoItem('3290', 2));
+rodou
+  6580
+</pre>
+<pre class="solucao">function totalDoItem(centavos: number, quantidade: number): number {
+  return centavos * quantidade;
+}
+
+console.log(totalDoItem('3290', 2));
+</pre>
+</div>
+
+<h2>6. Agrupar por mês</h2>
+<p>O comando <code>total</code> precisa de uma conta por mês, e a ferramenta é o <code>reduce</code>, que
+percorre a lista acumulando um valor. O acumulador aqui é um objeto com uma chave por mês:
+<code>Record&lt;string, number&gt;</code>, que é a forma tipada de dizer “objeto de chaves texto e valores
+número”. A cada gasto, a linha <code>acc[gasto.mes] = (acc[gasto.mes] ?? 0) + gasto.centavos</code> soma no
+mês certo, criando a chave na primeira vez. O <code>??</code> cobre o primeiro acesso, quando a chave ainda
+não existe.</p>
+<p>Há duas armadilhas conhecidas. A primeira é o acumulador sem tipo: <code>reduce((acc, g) =&gt; …, {})</code>
+infere <code>{}</code> e o compilador recusa a atribuição em <code>acc[gasto.mes]</code>. A solução é
+declarar o genérico do <code>reduce</code>, como na caixa desta seção, ou anotar o valor inicial. A segunda é a
+mutação do acumulador: ele muda a cada passo, e isso é normal em <code>reduce</code> — diferente das funções
+da página anterior, aqui o objeto é interno e não sai para ninguém.</p>
+<p>Depois de agrupar, a apresentação ordena as chaves. <code>Object.entries(porMes)</code> devolve pares
+<code>[mes, centavos]</code>, e <code>sort</code> sobre eles ordena por mês quando o formato é
+<code>AAAA-MM</code> — mais um motivo para guardar a data nesse formato, que ordena como texto. Formatar é a
+última etapa, e é só texto.</p>
+
+<dl class="anatomy">
+<dt>reduce(</dt>
+<dd>O método que percorre a lista reduzindo tudo a um valor só: soma, objeto, texto, o que você
+precisar.</dd>
+<dt>(soma, gasto) =&gt;</dt>
+<dd>O acumulador e o item atual. O primeiro tem o tipo declarado no genérico; o segundo vem do tipo do
+array.</dd>
+<dt>soma + gasto.centavos,</dt>
+<dd>O corpo, que devolve o acumulador do próximo passo. Devolver outra coisa — <code>undefined</code>, por
+exemplo — muda o tipo do resultado e quebra a conta.</dd>
+<dt>0</dt>
+<dd>O valor inicial. Sem ele, o <code>reduce</code> usa o primeiro item como acumulador e o tipo do retorno
+muda. Em lista possivelmente vazia, o inicial é obrigatório.</dd>
+<dt>)</dt>
+<dd>O resultado é um valor só, e não uma lista: <code>number</code> para soma,
+<code>Record&lt;string, number&gt;</code> para agrupamento.</dd>
+</dl>
+
+<div class="tryts" data-goal="rodou:março: R$ 142,40">
+  <p class="try-task">O código soma todos os gastos e imprime um total único. Filtre o mês
+  <code>'2024-03'</code> e imprima só ele, no formato <code>março: R$ 142,40</code> — com vírgula e duas
+  casas.</p>
+<pre class="ts">interface Gasto {
+  descricao: string;
+  centavos: number;
+  mes: string;
+}
+
+const gastos: Gasto[] = [
+  { descricao: 'mercado', centavos: 3240, mes: '2024-03' },
+  { descricao: 'gás', centavos: 11000, mes: '2024-03' },
+  { descricao: 'luz', centavos: 8750, mes: '2024-04' },
+];
+
+const total = gastos.reduce((soma, gasto) =&gt; soma + gasto.centavos, 0);
+
+console.log('total: R$ ' + (total / 100).toFixed(2).replace('.', ','));
+</pre>
+<pre class="out">
+diagnósticos
+  nenhum — compila sem erro
+js emitido
+  "use strict";
+  const gastos = [
+      { descricao: 'mercado', centavos: 3240, mes: '2024-03' },
+      { descricao: 'gás', centavos: 11000, mes: '2024-03' },
+      { descricao: 'luz', centavos: 8750, mes: '2024-04' },
+  ];
+  const total = gastos.reduce((soma, gasto) =&gt; soma + gasto.centavos, 0);
+  console.log('total: R$ ' + (total / 100).toFixed(2).replace('.', ','));
+rodou
+  total: R$ 229,90
+</pre>
+<pre class="solucao">interface Gasto {
+  descricao: string;
+  centavos: number;
+  mes: string;
+}
+
+const gastos: Gasto[] = [
+  { descricao: 'mercado', centavos: 3240, mes: '2024-03' },
+  { descricao: 'gás', centavos: 11000, mes: '2024-03' },
+  { descricao: 'luz', centavos: 8750, mes: '2024-04' },
+];
+
+const doMes = gastos.filter((gasto) =&gt; gasto.mes === '2024-03');
+const total = doMes.reduce((soma, gasto) =&gt; soma + gasto.centavos, 0);
+
+console.log('março: R$ ' + (total / 100).toFixed(2).replace('.', ','));
+</pre>
+</div>
+
+<h2>7. Erro de entrada não é exceção</h2>
+<p>Quem usa a CLI erra o comando o tempo todo, e isso não é excepcional — é o uso normal. Por isso a leitura
+devolve uma união de resultado, e não lança exceção: <code>{ ok: true; comando: Comando } | { ok: false;
+erro: string }</code>. Quem chama confere o campo <code>ok</code>, imprime a mensagem e ajusta o código de
+saída. Exceção fica reservada para o que realmente é inesperado — disco cheio, arquivo corrompido —, e mesmo
+assim vale capturar na borda do programa para imprimir uma mensagem legível em vez de uma pilha de chamadas.</p>
+<p>O código de saída é a parte que quase ninguém escreve e todo script de verdade usa. Zero significa “tudo
+certo”; qualquer outro número significa “falhou”, e o shell permite encadear comandos decidindo pelo código.
+Colocar <code>process.exitCode = 1</code> no ramo de erro faz a CLI conversar com o resto do sistema. Se o
+programa sempre termina com zero, nenhum script consegue detectar falha.</p>
+<p>Estado que volta nulo também tem seu lugar. “Não achei gasto nesta descrição” é um resultado
+<code>undefined</code> legítimo, e não erro: a busca é <code>find</code>, o retorno é
+<code>Gasto | undefined</code>, e quem chama decide o que mostrar. A diferença entre “não achei” e “não
+entendi” é a diferença entre um programa que ajuda e um programa que reclama.</p>
+
+<pre class="term">$ node dist/main.js add abc mercado
+erro: "abc" não é um valor em reais
+$ echo $?
+1
+$ node dist/main.js add 8,50 pão
+anotado: pão R$ 8,50
+$ echo $?
+0
+</pre>
+
+<div class="table-wrap">
+<table class="ref">
+<thead><tr><th>Forma de sinalizar</th><th>Quem chama faz o quê</th><th>Serve para</th></tr></thead>
+<tbody>
+<tr><td><code>throw</code></td><td><code>try/catch</code></td><td>falha inesperada, que não devia acontecer</td></tr>
+<tr><td><code>null</code> / <code>undefined</code></td><td>testa antes de usar</td><td>“não achei”, sem drama</td></tr>
+<tr><td>união <code>ok</code> / <code>erro</code></td><td>confere <code>ok</code> e trata cada ramo</td><td>entrada inválida do usuário</td></tr>
+<tr><td><code>process.exitCode</code></td><td>nada — o shell lê</td><td>programa de linha de comando</td></tr>
+</tbody>
+</table>
+</div>
+
+<div class="cenario">
+<p class="cen-titulo">O mês que virou 12.345</p>
+<p>A Ana digitou <code>gastos add 123.45 aluguel</code>, com ponto, e o total do mês ficou dez vezes menor.
+O código de leitura esperava vírgula e o <code>Number</code> com ponto devolveu o valor certo — mas a
+multiplicação por 100 aconteceu duas vezes, porque outra parte do código também “normalizava” o valor. Sem
+anotar a unidade no tipo, cada função tinha a sua ideia do que era <code>valor</code>. O conserto foi ter um
+único ponto de conversão e um tipo chamado <code>Gasto</code> com <code>centavos</code> no nome do campo.</p>
+</div>
+
+<h2>8. O texto que a Ana lê</h2>
+<p>A saída de uma CLI é uma tabela sem moldura, e alinhamento é o que faz a diferença entre ler e adivinhar.
+O <code>padEnd(18)</code> completa o texto com espaços até a largura pedida, o que alinha a coluna de
+descrição; o valor vai à direita, formatado com duas casas. Em terminal de largura fixa, medir o texto em
+caracteres — e não em bytes — é o que mantém a coluna reta; acento ocupa um caractere na tela do terminal
+moderno, então <code>length</code> serve.</p>
+<p>O relatório também precisa de cabeçalho e rodapé estáveis. O cabeçalho é texto fixo; o rodapé traz o total
+do período, calculado no último momento para não repetir soma. Nada de <code>console.log</code> espalhado
+dentro das funções de cálculo: a função devolve <code>string</code>, e o <code>main</code> imprime. Essa
+separação é o que permite testar o relatório comparando texto, sem capturar saída do terminal.</p>
+<p>Por fim, uma decisão de produto que também é de tipo: quantas casas mostrar. Centavos existem para não
+perder precisão na conta, e o relatório sempre mostra duas casas — mesmo quando o valor é redondo. Se o tipo
+carrega centavos e a formatação fixa duas casas, nenhum valor aparece truncado por acidente.</p>
+
+<div class="table-wrap">
+<table class="ref">
+<thead><tr><th>Chamada</th><th>Exemplo</th><th>Resultado</th></tr></thead>
+<tbody>
+<tr><td><code>toFixed(2)</code></td><td><code>(3240 / 100).toFixed(2)</code></td><td><code>"32.40"</code></td></tr>
+<tr><td><code>replace('.', ',')</code></td><td><code>"32.40".replace('.', ',')</code></td><td><code>"32,40"</code></td></tr>
+<tr><td><code>padEnd(18)</code></td><td><code>"mercado".padEnd(18)</code></td><td><code>"mercado           "</code></td></tr>
+<tr><td><code>toLocaleString</code></td><td><code>(32.4).toLocaleString('pt-BR')</code></td><td><code>"32,4"</code></td></tr>
+<tr><td><code>join('\n')</code></td><td><code>['a', 'b'].join('\n')</code></td><td>duas linhas de texto</td></tr>
+</tbody>
+</table>
+</div>
+
+<div class="cenario">
+<p class="cen-titulo">A coluna que saiu torta no terminal da Ana</p>
+<p>O relatório usava <code>padEnd(20)</code> na descrição e <code>console.log</code> com tabulação para
+separar as colunas. No terminal dela, que usa fonte com acento mais largo, as linhas com “pão” e “gás”
+desalinharam, enquanto as sem acento ficaram certas. Trocar tabulação por <code>padEnd</code> e imprimir o
+valor sempre com duas casas resolveu, e o teste do relatório passou a comparar o texto inteiro, linha por
+linha, em vez de olhar a tela.</p>
+</div>
+
+<h2>9. O projeto no disco</h2>
+<p>Quatro arquivos resolvem a CLI: <code>tipos.ts</code> com <code>Comando</code>, <code>Gasto</code> e
+<code>Resultado</code>; <code>leitura.ts</code> com a função que transforma <code>string[]</code> em comando
+ou erro; <code>relatorio.ts</code> com as contas e a formatação; e <code>main.ts</code>, que lê
+<code>process.argv</code>, chama as outras três e imprime. O <code>main</code> é o único arquivo que conhece
+<code>process</code>, e isso é uma vantagem prática: as outras três funções rodam em teste e até nesta caixa,
+porque não dependem do terminal.</p>
+<p>O <code>tsconfig.json</code> precisa de <code>strict</code> e de um alvo moderno; para a CLI, o
+<code>module</code> fica em <code>NodeNext</code> no projeto real, e o <code>tsc</code> reclama se você
+importar sem extensão. Nesta página, os exemplos de import ficam no terminal, porque a caixa compila um
+arquivo só. O hábito que vale levar: tipos em um arquivo que não importa nada, lógica em arquivos que só
+importam tipos, e a borda do sistema — terminal, arquivo, rede — isolada em um arquivo pequeno.</p>
+<p>O critério de pronto de uma CLI é diferente do de uma página: além de <code>npx tsc --noEmit</code> limpo,
+você confere o comportamento pelos códigos de saída. Comando certo sai com zero e altera o arquivo de gastos;
+comando torto sai com um e não altera nada. Essa segunda metade — “não altera nada” — é a que costuma
+escapar, e é a que garante que uma linha digitada errada não corrompa o histórico da loja.</p>
+
+<pre class="term">$ ls
+gastos.ts  leitura.ts  main.ts  relatorio.ts  tipos.ts  tsconfig.json
+$ head -2 main.ts
+const argumentos = process.argv.slice(2);
+const resultado = lerComando(argumentos);
+$ npx tsc --noEmit
+$ npx tsc
+$ node dist/main.js total 2024-03
+março
+  gás       R$ 110,00
+  mercado   R$  32,40
+  total     R$ 142,40
+</pre>
+
+<p>Compare o relatório acima com a planilha do começo do projeto: mesmas linhas, mesmos valores, mas agora
+com ordem garantida, coluna alinhada, duas casas em todo valor e um comando que falha alto quando não entende
+o que foi digitado. O tipo não deixou o programa mais bonito por fora; ele deixou o programa previsível por
+dentro, que é o que faz a Ana confiar no total do mês.</p>
+
+<div class="exercise">
+<p class="ex-titulo">Complete a união e a leitura</p>
+<div class="ex-code">type Comando =
+  | { tipo: 'adicionar'; descricao: string; centavos: <input data-answer="number"> }
+  | { tipo: 'listar' }
+  | { tipo: 'total'; mes: <input data-answer="string"> };
+
+type Resultado =
+  | { ok: <input data-answer="true">; comando: Comando }
+  | { ok: false; erro: string };
+
+function reaisParaCentavos(texto: string): number {
+  const valor = Number(texto.replace(',', '.'));
+  return Math.<input data-answer="round">(valor * 100);
+}</div>
+<p class="ex-dica">Dica: centavos são inteiros, então o campo é <code>number</code>; o mês é texto no formato
+<code>AAAA-MM</code>. Na união de resultado, o membro de sucesso tem <code>ok</code> igual ao literal
+<code>true</code> — é ele que o <code>if</code> estreita. E o arredondamento de ponto flutuante é
+<code>Math.round</code>.</p>
+</div>
+
+<div class="mc" data-answer="2"><p class="mc-q">1. Por que <code>parseFloat("32,90")</code> devolve
+<code>32</code> e não <code>32.9</code>?</p>
+<label><input type="radio" name="q1"> porque <code>parseFloat</code> arredonda para inteiro</label>
+<label><input type="radio" name="q1"> porque a vírgula é ignorada e só a parte inteira é lida</label>
+<label><input type="radio" name="q1"> porque <code>parseFloat</code> devolve sempre uma string</label>
+</div>
+<div class="mc" data-answer="3"><p class="mc-q">2. O que o campo <code>tipo</code> faz em uma união
+discriminada?</p>
+<label><input type="radio" name="q2"> transforma a união em <code>interface</code></label>
+<label><input type="radio" name="q2"> permite converter o objeto em texto</label>
+<label><input type="radio" name="q2"> identifica o membro e estreita o tipo dentro do <code>switch</code></label>
+</div>
+<div class="mc" data-answer="1"><p class="mc-q">3. Por que a leitura do comando devolve união com
+<code>ok</code> em vez de lançar exceção?</p>
+<label><input type="radio" name="q3"> porque erro de digitação é entrada normal e precisa de tratamento explícito</label>
+<label><input type="radio" name="q3"> porque exceção não funciona em TypeScript</label>
+<label><input type="radio" name="q3"> porque a união é menor que uma classe de erro</label>
+</div>
+
+<h2>Resumo</h2>
+<p>Uma CLI de gastos é um exercício de fronteira: o terminal entrega <code>string[]</code> e o programa
+precisa de dado tipado. O comando vira união discriminada — <code>{ tipo: "adicionar"; descricao: string;
+centavos: number } | { tipo: "listar" } | { tipo: "total"; mes: string }</code> —, e o campo
+<code>tipo</code> estreita o membro dentro do <code>switch</code>, com <code>never</code> no
+<code>default</code> provando que todos foram tratados. A leitura converte uma vez e valida ali mesmo:
+<code>Number</code> depois de trocar vírgula por ponto, <code>Math.round</code> antes de guardar centavos,
+mensagem em português para cada entrada torta. O erro de entrada volta como valor, em uma união
+<code>ok</code> / <code>erro</code>, e a CLI conversa com o shell pelo código de saída. As contas usam
+<code>filter</code> e <code>reduce</code>, com <code>Record&lt;string, number&gt;</code> para agrupar por
+mês, e a formatação é a última etapa: <code>toFixed</code>, vírgula, <code>padEnd</code> e coluna alinhada.
+Quatro arquivos, o <code>main</code> isolado como borda, <code>npx tsc --noEmit</code> limpo e códigos de
+saída conferidos. Na próxima página o mesmo dinheiro em centavos aparece dentro de um carrinho de compras,
+com quantidade, desconto e frete.</p>
+
+<div class="pager"></div>
+</div>
+</main>
+</div>
+
+<script src="assets/site.js"></script>
+</body>
+</html>

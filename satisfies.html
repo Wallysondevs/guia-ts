@@ -1,0 +1,436 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>O operador satisfies | Guia TypeScript</title>
+<meta name="description" content="O operador satisfies do TypeScript: conferir um valor sem alargar o tipo, a diferença para a anotação e para o as, com Record, tuplas e as const na prática.">
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="assets/style.css">
+<script>(function(){try{var t=localStorage.getItem("tema");if(t)document.documentElement.setAttribute("data-theme",t);}catch(e){}})();</script>
+</head>
+<body>
+<div class="layout">
+<nav class="sidebar" id="sidebar" aria-label="Tópicos"></nav>
+<main class="main">
+<div class="content">
+<div class="pager"></div>
+
+<h1>O operador <span class="hl">satisfies</span></h1>
+<p class="intro">A Ana tinha duas opções ruins para a configuração de pagamento da loja. Anotar o tipo —
+<code>const pagamento: Pagamento = { metodo: 'pix' }</code> — fazia o compilador esquecer que o método era
+exatamente <code>'pix'</code> e guardar a união inteira. Não anotar deixava o objeto passar com qualquer erro de
+digitação. O <code>satisfies</code> resolve o impasse: ele confere o valor contra um tipo e devolve o valor com
+o tipo estreito que ele já tinha. Nesta aula você vê onde o operador entra, por que ele não é um
+<code>as</code> e como usá-lo com dicionário, tupla e <code>as const</code>.</p>
+
+<div class="note">
+<strong>Você vai aprender</strong>
+<ul>
+  <li>A forma <code>const x = valor satisfies Tipo</code> e o que ela faz com o tipo final.</li>
+  <li>A diferença entre anotar, usar <code>as</code> e usar <code>satisfies</code>.</li>
+  <li>Como manter o literal <code>'pix'</code> sem perder a conferência do tipo.</li>
+  <li><code>satisfies</code> com <code>Record</code>, com tuplas e junto de <code>as const</code>.</li>
+  <li>Por que <code>satisfies</code> não valida nada em tempo de execução.</li>
+  <li>Como ler <code>TS1360</code>, <code>TS2353</code> e <code>TS2352</code>.</li>
+</ul>
+</div>
+
+<h2>1. Anotar demais ou não anotar nada</h2>
+<p>A configuração de pagamento da loja é um objeto com uma propriedade <code>metodo</code> que só aceita dois
+valores: <code>'pix'</code> e <code>'cartao'</code>. Se a Ana escreve <code>const pagamento: Pagamento = {
+metodo: 'pix' }</code>, o tipo de <code>pagamento.metodo</code> passa a ser a união inteira. Do ponto de vista
+do compilador, aquela variável pode ser trocada por <code>'cartao'</code> a qualquer momento — e ele está
+certo, porque a anotação declarou isso. O problema é que ela <em>sabe</em> que ali é pix, e perdeu a
+informação ao anotar.</p>
+<p>Sem anotação nenhuma, o tipo é estreito — <code>'pix'</code> — mas nada confere o objeto contra
+<code>Pagamento</code>. Se ela escrever <code>metodo: 'pixx'</code> ou esquecer uma propriedade obrigatória, o
+compilador só vai reclamar no dia em que alguém passar aquele objeto para uma função que pede
+<code>Pagamento</code>, e a linha do erro vai ser a da chamada, não a da definição. Em arquivo grande, esse
+desencontro de linha custa caro.</p>
+<p>Antes da versão 4.9 do TypeScript, o jeito de ter as duas coisas era uma função de identidade com
+parâmetro genérico, um truque feio que ninguém queria escrever. O <code>satisfies</code> é a resposta oficial:
+ele confere o valor <em>aqui</em>, contra o tipo que você indicar, e mantém o tipo que a expressão já tinha.
+Você ganha a checagem no ponto de definição e não perde o literal.</p>
+
+<h2>2. A forma: <code>valor satisfies Tipo</code></h2>
+<p>O operador entra depois da expressão, como o <code>as</code>. A escrita é <code>const pagamento = { metodo:
+'pix' } satisfies Pagamento</code>. Três coisas acontecem. Primeiro, o compilador verifica que o valor é
+atribuível a <code>Pagamento</code> e reclama se não for. Segundo, o tipo da variável passa a ser o tipo da
+expressão, e não o tipo do alvo — no exemplo, <code>{ metodo: 'pix' }</code>. Terceiro, o JavaScript emitido não
+muda: o operador é apagado como toda sintaxe de tipo.</p>
+<p>Como ele é um operador de tipo, funciona em qualquer expressão, não só em <code>const</code>. Dá para usá-lo
+dentro de uma chamada — <code>enviar({ metodo: 'pix' } satisfies Pagamento)</code> — e o efeito é o mesmo:
+confere o objeto e passa adiante o tipo literal. Também funciona em retorno de função e em propriedade de
+objeto. Onde ele <em>não</em> entra é em declaração de tipo: <code>satisfies</code> é coisa de valor, e
+<code>type X satisfies Y</code> não existe.</p>
+<p>A leitura em voz alta ajuda: “este valor satisfaz este tipo”. O nome foi escolhido com cuidado — não é
+“converte para”, nem “verifica em tempo de execução”. É uma checagem de atribuição, a mesma que uma anotação
+faria, só que sem trocar o tipo resultante. Se você já entendeu o teste do <code>extends</code> dos conditional
+types, é a mesma relação de atribuição, aplicada a um valor.</p>
+
+<dl class="anatomy">
+<dt>valor satisfies Tipo</dt>
+<dd>Confere o valor contra o tipo e mantém o tipo estreito da expressão. É apagado no JavaScript emitido.</dd>
+<dt>const x: Tipo = valor</dt>
+<dd>Anotação: também confere, mas troca o tipo de <code>x</code> por <code>Tipo</code> — e aí o literal se
+perde.</dd>
+<dt>valor as Tipo</dt>
+<dd>Asserção: o compilador confia na sua palavra e não confere. Diferente de <code>satisfies</code> em
+todos os sentidos.</dd>
+<dt>{ … } as const satisfies Tipo</dt>
+<dd>A dupla: congela os literais primeiro e confere depois. A ordem é obrigatória —
+<code>satisfies Tipo as const</code> dá <code>TS1355</code>.</dd>
+<dt>satisfies Record&lt;string, string&gt;</dt>
+<dd>Confere um mapa sem alargar os valores. Cada valor continua com o literal que você escreveu.</dd>
+<dt>TS1360</dt>
+<dd>“Type … does not satisfy the expected type …”: é a mensagem própria do operador, com o motivo logo em
+seguida.</dd>
+</dl>
+
+<h2>3. O tipo estreito que a anotação apagava</h2>
+<p>A diferença prática aparece no dia a dia de três formas. A primeira é o <code>switch</code> exaustivo: quando
+o tipo é o literal <code>'pix'</code>, um <code>if</code> que compara com <code>'pix'</code> sempre é
+verdadeiro, e o compilador consegue avisar sobre código morto. Com a união, o mesmo <code>if</code> é só uma
+possibilidade, e o <em>else</em> precisa existir.</p>
+<p>A segunda é o autocompletar. Com o tipo estreito, o editor oferece só os métodos e as propriedades daquele
+valor específico. Num dicionário grande de configuração, isso é a diferença entre escrever
+<code>config.frete.gratis</code> com sugestão e escrever de memória. A terceira é a legibilidade da assinatura:
+quem lê <code>const pagamento = { metodo: 'pix' } satisfies Pagamento</code> entende imediatamente que o valor é
+pix e que ele é compatível com o contrato.</p>
+<p>Vale dizer o que o operador <em>não</em> muda. Ele não transforma o objeto em imutável — para isso existe
+<code>as const</code> e a aula seguinte. Não impede que o valor seja trocado depois, se a variável for
+<code>let</code>: o tipo estreito vale para o que está guardado agora, e reatribuir <code>'cartao'</code> a uma
+variável <code>let</code> atualiza o tipo para a união. E não cria um novo tipo com nome; se você precisa
+reusar a forma, crie o tipo em separado e use nos dois lugares.</p>
+
+<div class="tryts" data-goal="ok:;;rodou:pix">
+  <p class="try-task">A anotação fez <code>pagamento.metodo</code> virar a união <code>'pix' | 'cartao'</code>,
+  e por isso a constante <code>soPix</code> não compila. Troque a anotação por <code>satisfies Pagamento</code>
+  para guardar o literal e faça o painel compilar sem diagnóstico.</p>
+<pre class="ts">type Pagamento = { metodo: 'pix' | 'cartao' };
+
+const pagamento: Pagamento = { metodo: 'pix' };
+const soPix: 'pix' = pagamento.metodo;
+
+console.log(soPix);
+</pre>
+<pre class="out">
+diagnósticos
+  TS2322 · linha 4, coluna 7 · Type '"pix" | "cartao"' is not assignable to type '"pix"'. Type '"cartao"' is not assignable to type '"pix"'.
+js emitido
+  "use strict";
+  const pagamento = { metodo: 'pix' };
+  const soPix = pagamento.metodo;
+  console.log(soPix);
+rodou
+  pix
+</pre>
+<pre class="solucao">type Pagamento = { metodo: 'pix' | 'cartao' };
+
+const pagamento = { metodo: 'pix' } satisfies Pagamento;
+const soPix: 'pix' = pagamento.metodo;
+
+console.log(soPix);
+</pre>
+</div>
+
+<h2>4. <code>satisfies</code> não é <code>as</code></h2>
+<p>Esta é a confusão mais comum e a mais perigosa. O <code>as</code> é uma asserção: você diz “trate isto como
+aquele tipo” e o compilador obedece, mesmo que os dois não tenham nada a ver. Quando a distância entre os tipos
+é grande demais, ele ainda reclama com <code>TS2352</code> — “conversion may be a mistake” —, mas basta passar
+por <code>unknown</code> para calar. O <code>satisfies</code> faz o contrário: confere e recusa, sem alternativa
+de silêncio.</p>
+<p>O efeito no código é diferente também. <code>as Produto</code> faz o valor <em>ser</em> tratado como
+<code>Produto</code>, com todas as propriedades que o tipo promete, mesmo que o objeto não as tenha. Aí o erro
+migra para a execução: você acessa <code>p.preco.toFixed(2)</code>, o campo não existe, e o programa quebra em
+produção. <code>satisfies Produto</code> acusa na linha da definição, que é onde o conserto é barato.</p>
+<p>A regra prática que a Ana adotou: <code>satisfies</code> quando você quer <em>provar</em> que algo segue um
+contrato; <code>as</code> só quando você sabe mais do que o compilador — dado de biblioteca mal tipada, por
+exemplo — e anota o motivo num comentário. Se você usa <code>as</code> muitas vezes por dia, o problema não é
+o TypeScript, é o tipo dos dados que estão chegando.</p>
+
+<div class="table-wrap">
+<table class="ref">
+<thead><tr><th>Forma</th><th>Confere o valor?</th><th>Tipo final</th><th>Quando usar</th></tr></thead>
+<tbody>
+<tr><td><code>const x: T = valor</code></td><td>sim</td><td><code>T</code></td><td>quando o tipo largo é o que você quer</td></tr>
+<tr><td><code>const x = valor satisfies T</code></td><td>sim</td><td>o estreito do valor</td><td>configuração, tabela, literal que importa</td></tr>
+<tr><td><code>const x = valor as T</code></td><td>não</td><td><code>T</code></td><td>só quando você sabe mais que o compilador</td></tr>
+<tr><td><code>type X = valor</code></td><td>não se aplica</td><td>erro de sintaxe</td><td>nunca: tipo e valor são mundos diferentes</td></tr>
+</tbody>
+</table>
+</div>
+
+<h2>5. Dicionário sem alargar os valores</h2>
+<p>O caso em que <code>satisfies</code> faz mais diferença é o dicionário de configuração. A Ana tem um mapa de
+rotas da loja e quer que todo valor seja um caminho começando com barra. Se ela anota
+<code>Record&lt;string, string&gt;</code>, cada valor vira <code>string</code> e o autocompletar de
+<code>rotas.loja</code> não sabe nada. Se ela usa <code>satisfies Record&lt;string, `/${string}`&gt;</code>,
+cada valor continua com o literal exato que ela escreveu e o compilador confere o formato.</p>
+<p>É a combinação de duas ideias desta parte do guia: template literal type para dizer o formato e
+<code>satisfies</code> para conferir sem alargar. O resultado é um objeto em que
+<code>rotas.loja</code> tem tipo <code>'/loja'</code> e não <code>string</code>, e em que uma rota sem barra
+inicial é recusada na definição. O mesmo vale para tabela de preços, mapa de páginas e dicionário de
+mensagens.</p>
+<p>Um detalhe importante: <code>satisfies</code> aplica a checagem de propriedade extra, aquela que a anotação
+também aplica em objeto literal. Se você passar um objeto com uma chave que o tipo não prevê, vem
+<code>TS2353</code>, “Object literal may only specify known properties”. Isso é bom — pega o erro de digitação
+na chave — e é diferente do que acontece com variável intermediária, em que a checagem de excesso não
+acontece.</p>
+
+<h2>6. Array, tupla e o tamanho explícito</h2>
+<p>Com array, o ganho é manter o literal dos itens. <code>const lados = ['top', 'bottom'] as const satisfies
+readonly string[]</code> confere que tudo é texto e mantém a tupla <code>readonly ['top', 'bottom']</code>.
+Sem o <code>as const</code>, o tipo seria <code>string[]</code> e você perderia a informação de que só existem
+dois lados — o que estraga o <code>switch</code> exaustivo que usa esses valores.</p>
+<p>Com tupla, o <code>satisfies</code> confere tamanho e posições, e o resultado continua sendo tupla.
+<code>const par = [1, 2] satisfies [number, number]</code> faz <code>par[2]</code> dar <code>TS2493</code>, “Tuple
+type '[number, number]' of length '2' has no element at index '2'”. Se você escrevesse
+<code>const par: [number, number] = [1, 2]</code>, teria a mesma proteção — mas aí os elementos ficariam
+tipados como <code>number</code> e não como os literais <code>1</code> e <code>2</code>, o que só importa quando
+você precisa do valor exato.</p>
+<p>Essa distinção — “preciso do valor exato?” — é o critério para escolher entre anotação e
+<code>satisfies</code>. Se o código só soma ou imprime, o tipo largo serve. Se o código compara com literais,
+monta união, alimenta um <code>switch</code> ou serve de chave de outro tipo, o literal importa e
+<code>satisfies</code> é a ferramenta.</p>
+
+<h2>7. A dupla com <code>as const</code></h2>
+<p>Quando o valor tem objeto ou array dentro, o <code>satisfies</code> sozinho não congela nada: as
+propriedades continuam mutáveis e os textos continuam literais só no nível de cima. Para ter tudo literal e
+ainda conferido, escreve-se <code>const config = { modo: 'producao', frete: 10 } as const satisfies Config</code>.
+O <code>as const</code> vem primeiro, transforma tudo em <code>readonly</code> e literal, e o
+<code>satisfies</code> confere o resultado contra o tipo.</p>
+<p>A ordem não é questão de estilo, é sintaxe: <code>satisfies Config as const</code> não compila, porque
+<code>as const</code> só se aplica a literal e, depois do <code>satisfies</code>, a expressão não é mais
+considerada literal para esse fim. O compilador responde <code>TS1355</code>: “A 'const' assertions can only be
+applied to references to enum members, or string, number, boolean, array, or object literals”. Se você já
+escreveu o par na ordem errada alguma vez, esse é o motivo.</p>
+<p>Com a dupla, o tipo final é <code>readonly</code> e literal, o que costuma ser exatamente o que uma tabela de
+configuração pede. O preço é que <code>as const</code> impede alteração — se a configuração precisa ser mutável
+em algum ponto, use <code>satisfies</code> sozinho e aceite o tipo largo nas propriedades.</p>
+
+<div class="tryts" data-goal="erro:TS1360;;texto:frete">
+  <p class="try-task">O objeto <code>config</code> compila porque não está sendo conferido por ninguém.
+  Acrescente <code>satisfies Config</code> e veja o compilador recusar com <code>TS1360</code>: falta a
+  propriedade <code>frete</code>, que o tipo exige.</p>
+<pre class="ts">type Config = { modo: 'teste' | 'producao'; frete: number };
+
+const config = { modo: 'teste' };
+
+console.log(config.modo);
+</pre>
+<pre class="out">
+diagnósticos
+  nenhum — compila sem erro
+js emitido
+  "use strict";
+  const config = { modo: 'teste' };
+  console.log(config.modo);
+rodou
+  teste
+</pre>
+<pre class="solucao">type Config = { modo: 'teste' | 'producao'; frete: number };
+
+const config = { modo: 'teste' } satisfies Config;
+
+console.log(config.modo);
+</pre>
+</div>
+
+<h2>8. Onde a Ana usa no código da loja</h2>
+<p>O primeiro lugar é a tabela de meios de pagamento. Cada meio tem um rótulo e uma taxa, e o objeto inteiro é
+conferido contra <code>Record&lt;Meio, { rotulo: string; taxa: number }&gt;</code>. Com
+<code>satisfies</code>, a Ana ganha dois benefícios ao mesmo tempo: o compilador exige todos os meios e recusa
+meio que não exista, e <code>MEIOS.pix</code> continua com o tipo exato, o que permite montar a união de rótulos
+sem escrever na mão.</p>
+<p>O segundo é o mapa de páginas do painel administrativo. Cada rota aponta para um componente, e a conferência
+garante que nenhuma rota ficou sem componente. O terceiro é a configuração de frete por região: o
+<code>satisfies</code> valida o formato e o tipo estreito alimenta a função que calcula o total sem precisar de
+conversão.</p>
+<p>O ganho não é só de tipo: é de processo. A tabela é a fonte única — quem adiciona um meio de pagamento
+edita o tipo e o objeto no mesmo lugar, e o compilador cobra os dois lados. Sem <code>satisfies</code>, o objeto
+fica solto e a tabela de tipos vira documentação que ninguém atualiza. Com ele, esquecer uma chave é erro de
+compilação, e não descoberta do cliente na hora de pagar.</p>
+<p>Há um uso menos óbvio e muito útil: derivar tipos a partir de valores.
+<code>type Meio = keyof typeof MEIOS</code> funciona bem melhor quando <code>MEIOS</code> mantém as chaves
+literais, e <code>satisfies</code> é o que permite isso sem abrir mão da conferência. Bibliotecas fazem isso o
+tempo todo para oferecer autocompletar de configuração sem escrever duas vezes a mesma lista.</p>
+
+<h2>9. Erros comuns</h2>
+<p>O primeiro é achar que <code>satisfies</code> valida dado em tempo de execução. Ele confere a <em>forma
+estática</em>: se o objeto vem de <code>JSON.parse</code> com tipo <code>any</code>, o operador não tem o que
+conferir e passa. Validar o que chega da rede continua sendo trabalho de código, como a aula de tipar JSON
+mostra em detalhe.</p>
+<p>O segundo é usar <code>satisfies</code> numa expressão que já é <code>any</code>: o resultado é
+<code>any</code>, e a conferência não protege nada. O terceiro é esperar que ele congele o valor; para isso é
+<code>as const</code> (ou <code>Object.freeze</code>, em execução). O quarto é usá-lo em
+<code>interface</code> ou em declaração de tipo, onde a sintaxe simplesmente não existe.</p>
+<p>O quinto é esquecer que a expressão é avaliada normalmente. <code>satisfies</code> não é comentário: se o
+valor é uma chamada de função, a função roda. O sexto é usar em projeto com TypeScript anterior ao 4.9, onde o
+operador não existe e o compilador devolve erro de sintaxe confuso. E o sétimo, mais sutil, é usar
+<code>satisfies</code> para calar uma incompatibilidade que deveria ser consertada: ele não cala, ele acusa — e
+a mensagem <code>TS1360</code> quase sempre aponta exatamente o campo errado.</p>
+
+<div class="cenario">
+<p class="cen-titulo">O typo passou porque era <code>as</code></p>
+<p>A configuração de frete estava escrita <code>{ regiao: 'sudeste', valor: 10 } as Frete</code>, e o tipo de
+<code>regiao</code> era <code>'sp' | 'rj'</code>. O <code>as</code> foi aceito porque os dois tipos se
+sobrepunham o suficiente, e o erro só apareceu quando o cálculo do frete não encontrou a região. Trocado por
+<code>satisfies Frete</code>, o compilador passou a acusar na linha da definição, com o campo nomeado na
+mensagem.</p>
+</div>
+
+<h2>10. Lendo a mensagem</h2>
+<p><code>satisfies</code> tem mensagem própria. Quando o valor não confere, o compilador responde com
+<code>TS1360</code>: “Type … does not satisfy the expected type …”, seguida do motivo detalhado — propriedade
+faltando, tipo incompatível, chave a mais. É uma das mensagens mais úteis do TypeScript, porque ela diz o que
+você pediu e o que faltou na mesma frase.</p>
+<p>Quando a chave é a mais, o código é <code>TS2353</code>, ligado à checagem de propriedade excessiva. Quando
+você usa <code>as</code> e os tipos não se sobrepõem, é <code>TS2352</code>. Juntando as três com o
+<code>TS2322</code> de sempre, dá para identificar o problema pelo número antes de ler a frase inteira. A tabela
+abaixo é para consulta rápida no meio do trabalho.</p>
+
+<div class="table-wrap">
+<table class="ref">
+<thead><tr><th>Código</th><th>Mensagem em resumo</th><th>O que fazer</th></tr></thead>
+<tbody>
+<tr><td><code>TS1360</code></td><td>o valor não satisfaz o tipo esperado</td><td>consertar o valor; a mensagem diz qual campo</td></tr>
+<tr><td><code>TS2353</code></td><td>propriedade desconhecida no objeto literal</td><td>remover a chave ou declará-la no tipo</td></tr>
+<tr><td><code>TS2352</code></td><td>conversão com <code>as</code> provavelmente errada</td><td>trocar por <code>satisfies</code> e olhar o motivo</td></tr>
+<tr><td><code>TS2322</code></td><td>tipo não atribuível</td><td>comparar os dois lados citados na mensagem</td></tr>
+</tbody>
+</table>
+</div>
+
+<pre class="term">$ npx tsc --noEmit
+
+main.ts:3:16 - error TS1360: Type '{ modo: "teste"; }' does not satisfy the
+expected type 'Config'. Property 'frete' is missing in type
+'{ modo: "teste"; }' but required in type 'Config'.
+
+3 const config = { modo: 'teste' } satisfies Config;
+                 ~~~~~~~~~~~~~~~
+
+Found 1 error in the same file.
+</pre>
+<p>O sublinhado cobre o objeto inteiro, e não a palavra <code>satisfies</code>. Isso é proposital: o compilador
+está dizendo que o problema é o valor, e a segunda frase diz qual propriedade falta. Você conserta o valor, não
+o operador. Repare também que o tipo aparece com aspas duplas na mensagem, mesmo você tendo escrito com simples
+— é só o formato de impressão.</p>
+
+<pre class="term">$ npx tsc --noEmit
+
+main.ts:3:11 - error TS2352: Conversion of type '{ nome: string; preco: string; }'
+to type 'Produto' may be a mistake because neither type sufficiently overlaps
+with the other. If this was intentional, convert the expression to 'unknown' first.
+
+3 const p = { nome: 'Café', preco: '4.50' } as Produto;
+            ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+Found 1 error in the same file.
+</pre>
+<p>Esta é a mensagem do <code>as</code> quando os tipos não se sobrepõem. A sugestão de passar por
+<code>unknown</code> é um atalho para calar o compilador — e é justamente o que você não deve fazer quando o
+valor é dado seu. Trocando por <code>satisfies Produto</code>, a mensagem vira <code>TS2322</code> e aponta o
+campo <code>preco</code>, que é texto onde o tipo pede número. É a diferença entre “pode ser que esteja errado”
+e “está errado aqui”.</p>
+
+<div class="cenario">
+<p class="cen-titulo">A tabela de meios parou de compilar depois do <code>satisfies</code></p>
+<p>Ao acrescentar mais um meio de pagamento, o <code>satisfies Record&lt;Meio, …&gt;</code> acusou que a tabela
+não tinha a chave nova. O erro parecia chato — o código funcionava —, mas era exatamente o que ela queria: a
+função que renderiza os botões percorria a tabela e nunca mostrava o meio novo. O compilador pegou o
+esquecimento na definição, e não o cliente pegou no caixa.</p>
+</div>
+
+<div class="cenario">
+<p class="cen-titulo">O <code>satisfies</code> não salvou o dado da API</p>
+<p>Ela recebeu a configuração de um endpoint e escreveu <code>const config = await resposta.json() satisfies
+Config</code>. O <code>json()</code> devolve <code>any</code>, então o operador não tinha o que conferir e
+passou. Na execução, o campo <code>modo</code> veio em maiúscula e o <code>switch</code> não casou. A lição:
+<code>satisfies</code> prova o que você escreveu no arquivo, não o que chegou pela rede.</p>
+</div>
+
+<div class="tryts" data-goal="erro:TS2322;;texto:is not assignable to type 'number'">
+  <p class="try-task">O objeto passa com <code>as Produto</code> porque o <code>as</code> é uma promessa sua.
+  Troque por <code>satisfies Produto</code> e veja o compilador apontar o campo <code>preco</code> com
+  <code>TS2322</code> — a missão só fecha quando a mensagem aparecer no painel.</p>
+<pre class="ts">type Produto = { nome: string; preco: number };
+
+const p = { nome: 'Café', preco: '4.50' } as Produto;
+
+console.log(p.preco);
+</pre>
+<pre class="out">
+diagnósticos
+  TS2352 · linha 3, coluna 11 · Conversion of type '{ nome: string; preco: string; }' to type 'Produto' may be a mistake because neither type sufficiently overlaps with the other. If this was intentional, convert the expression to 'unknown' first. Types of property 'preco' are incompatible. Type 'string' is not comparable to type 'number'.
+js emitido
+  "use strict";
+  const p = { nome: 'Café', preco: '4.50' };
+  console.log(p.preco);
+rodou
+  4.50
+</pre>
+<pre class="solucao">type Produto = { nome: string; preco: number };
+
+const p = { nome: 'Café', preco: '4.50' } satisfies Produto;
+
+console.log(p.preco);
+</pre>
+</div>
+
+<div class="exercise">
+<p class="ex-titulo">Complete as declarações</p>
+<div class="ex-code">type Pagamento = { metodo: 'pix' | 'cartao' };
+
+const pagamento = { metodo: 'pix' } <input data-answer="satisfies"> Pagamento;
+
+const soPix: 'pix' = pagamento.metodo;
+
+const config = { modo: 'producao', frete: 10 } as const <input data-answer="satisfies"> Config;
+
+const rotas = { inicio: '/' } satisfies Record&lt;string, `/${'<input data-answer="string">'}`&gt;;</div>
+<p class="ex-dica">Dica: nos dois primeiros buracos a palavra é a mesma — o operador que confere sem alargar. No
+último, o formato do valor é “barra seguida de texto”, e a palavra que representa texto num template literal
+type é <code>string</code>.</p>
+</div>
+
+<div class="mc" data-answer="3"><p class="mc-q">1. O que muda quando você troca a anotação por
+<code>satisfies</code>?</p>
+<label><input type="radio" name="q1"> o valor deixa de ser conferido contra o tipo</label>
+<label><input type="radio" name="q1"> o objeto passa a ser imutável em tempo de execução</label>
+<label><input type="radio" name="q1"> o tipo da variável fica estreito, e a conferência continua</label>
+</div>
+<div class="mc" data-answer="1"><p class="mc-q">2. Qual é a diferença central entre <code>as</code> e
+<code>satisfies</code>?</p>
+<label><input type="radio" name="q2"> o <code>as</code> afirma sem conferir; o <code>satisfies</code> confere e recusa</label>
+<label><input type="radio" name="q2"> o <code>as</code> só funciona com objeto e o <code>satisfies</code> com qualquer valor</label>
+<label><input type="radio" name="q2"> o <code>satisfies</code> gera validação em tempo de execução</label>
+</div>
+<div class="mc" data-answer="2"><p class="mc-q">3. Qual é a ordem correta para congelar e conferir?</p>
+<label><input type="radio" name="q3"> <code>valor satisfies T as const</code></label>
+<label><input type="radio" name="q3"> <code>valor as const satisfies T</code></label>
+<label><input type="radio" name="q3"> as duas ordens funcionam igual</label>
+</div>
+
+<h2>Resumo</h2>
+<p><code>satisfies</code> confere um valor contra um tipo e devolve o valor com o tipo que ele já tinha:
+<code>const pagamento = { metodo: 'pix' } satisfies Pagamento</code> mantém o literal <code>'pix'</code>, coisa
+que a anotação apagaria. Ele não é <code>as</code> — o <code>as</code> afirma sem conferir e empurra o erro para
+a execução, enquanto o <code>satisfies</code> acusa na definição. Funciona em qualquer expressão, é apagado no
+JavaScript emitido e não valida nada em tempo de execução, então dado de API continua precisando de validação
+própria. Os usos que mais rendem são dicionário de configuração (<code>satisfies Record&lt;string, T&gt;</code>,
+que preserva os literais), tupla com tamanho e formato conferidos, e a dupla com <code>as const</code> — sempre
+nessa ordem, <code>as const satisfies T</code>. As mensagens a reconhecer são <code>TS1360</code> (não
+satisfaz), <code>TS2353</code> (propriedade a mais) e <code>TS2352</code> (conversão suspeita do
+<code>as</code>).</p>
+
+<div class="pager"></div>
+</div>
+</main>
+</div>
+
+<script src="assets/site.js"></script>
+</body>
+</html>

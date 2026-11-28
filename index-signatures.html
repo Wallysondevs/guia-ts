@@ -1,0 +1,444 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Index signatures | Guia TypeScript</title>
+<meta name="description" content="Index signatures no TypeScript: a forma [chave: string]: T, o Record como atalho, chaves numéricas, o erro TS2411 e por que a chave acessada pode não existir.">
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="assets/style.css">
+<script>(function(){try{var t=localStorage.getItem("tema");if(t)document.documentElement.setAttribute("data-theme",t);}catch(e){}})();</script>
+</head>
+<body>
+<div class="layout">
+<nav class="sidebar" id="sidebar" aria-label="Tópicos"></nav>
+<main class="main">
+<div class="content">
+<div class="pager"></div>
+
+<h1>Index <span class="hl">signatures</span></h1>
+<p class="intro">O estoque da Ana não tem uma lista fixa de produtos: a cada semana entra um item novo, e o
+objeto que guarda as quantidades cresce sozinho. Escrever <code>{ cafe: number; pao: number; bolo: number }</code>
+resolve hoje e obriga a editar o tipo amanhã — e a próxima semana, e na outra. A index signature existe para
+esse caso: uma linha diz “este objeto aceita qualquer chave deste tipo, e o valor é daquele tipo”. Nesta aula
+você escreve assinaturas, entende o que o compilador passa a conferir e o que ele continua <em>não</em>
+garantindo, e aprende a ler os erros <code>TS7053</code> e <code>TS2411</code> que aparecem no caminho.</p>
+
+<div class="note">
+<strong>Você vai aprender</strong>
+<ul>
+  <li>A forma <code>{ [chave: string]: number }</code> e o que cada pedaço significa.</li>
+  <li>O que muda no acesso com ponto, no acesso com colchete e no <code>keyof</code>.</li>
+  <li><code>Record&lt;string, T&gt;</code> como atalho da mesma ideia.</li>
+  <li>Chaves numéricas, o caso dos arrays e o erro <code>TS7015</code>.</li>
+  <li>Por que uma propriedade fixa precisa caber na assinatura (<code>TS2411</code>).</li>
+  <li>Que a assinatura não promete que a chave existe — e como o modo estrito pode cobrar isso.</li>
+</ul>
+</div>
+
+<h2>1. O objeto cujas chaves você não conhece</h2>
+<p>Existem dois tipos de objeto no código da Ana. O primeiro tem campos conhecidos: um produto tem nome, preço
+e estoque, sempre os mesmos. O segundo é um dicionário: as chaves são dados, e não escolhas de quem programou.
+O estoque por código de barras, os preços por fornecedor, os textos por idioma, a contagem de acessos por
+página — todos são objetos em que a lista de chaves é o conteúdo, não o esquema.</p>
+<p>Para o primeiro tipo, a interface é a ferramenta certa: ela lista os campos e o compilador acusa erro de
+digitação em <code>produto.preco</code> se você escrever <code>proco</code>. Para o segundo, a interface não
+serve, porque você não sabe as chaves de antemão. Sem uma ferramenta específica, a saída seria
+<code>Record&lt;string, any&gt;</code> ou um objeto sem anotação, e aí qualquer valor passa — inclusive texto
+onde deveria haver número.</p>
+<p>A index signature é essa ferramenta. Ela descreve o <em>padrão</em> das chaves: “para qualquer chave deste
+tipo, o valor é daquele tipo”. Não é uma lista de campos, é uma regra que vale para todos. E, como toda regra
+de tipo, ela é conferida na hora de compilar: se a Ana tentar guardar <code>'dez'</code> onde a regra diz
+número, o compilador recusa antes de o objeto sair do arquivo.</p>
+
+<h2>2. A forma: <code>{ [chave: string]: number }</code></h2>
+<p>A anatomia tem três partes. O colchete abre a assinatura, <code>chave</code> é só um nome para o parâmetro
+(aparece na mensagem de erro e serve para você ler), <code>string</code> é o tipo que a chave pode ter e
+<code>number</code>, depois dos dois pontos, é o tipo do valor. O nome <code>chave</code> não vira propriedade
+nenhuma: é como o <code>item</code> de um <code>map</code>, que só existe dentro da função.</p>
+<p>O tipo da chave pode ser <code>string</code>, <code>number</code> ou <code>symbol</code>. Com
+<code>string</code>, o objeto aceita <code>estoque['cafe']</code>, <code>estoque['pao']</code>,
+<code>estoque['qualquer-coisa']</code> — todos válidos. Com <code>number</code>, só chaves numéricas. Não existe
+“só estas strings”: para isso você usa união de literais e mapped type, que é outro recurso. E não existe
+assinatura com valor opcional: se a chave pode não existir, quem expressa isso é o modo estrito do acesso, como
+a seção 8 mostra.</p>
+<p>Uma assinatura também pode conviver com propriedades declaradas. <code>interface Estoque { [produto:
+string]: number; total: number }</code> é legal, porque <code>total</code> é número e cabe na assinatura. Já
+<code>nome: string</code> na mesma interface não é: string não cabe em número, e o compilador reclama com
+<code>TS2411</code>. O motivo é simples — se qualquer chave pode existir, a propriedade fixa é só uma chave
+como outra qualquer, e ela precisa obedecer à regra.</p>
+
+<dl class="anatomy">
+<dt>{ [chave: string]: number }</dt>
+<dd>Assinatura de índice. “Qualquer chave de texto tem valor numérico”. O nome <code>chave</code> é livre e não
+vira propriedade.</dd>
+<dt>{ [i: number]: string }</dt>
+<dd>Assinatura numérica. Aceita <code>obj[0]</code>; acesso com texto dá <code>TS7015</code>, mesmo que o texto
+pareça número.</dd>
+<dt>Record&lt;string, number&gt;</dt>
+<dd>O mesmo que a assinatura, escrito como mapped type da biblioteca. Escolha um dos dois e mantenha o
+padrão.</dd>
+<dt>interface X { [k: string]: T; campo: T }</dt>
+<dd>Propriedade fixa junto da assinatura. Só compila se o tipo de <code>campo</code> couber em
+<code>T</code>.</dd>
+<dt>keyof { [k: string]: T }</dt>
+<dd>Vira <code>string | number</code>. Com assinatura aberta, não há lista de chaves para enumerar.</dd>
+<dt>obj[chave]</dt>
+<dd>Acesso com colchete. O tipo do resultado é o valor da assinatura — e continua sendo, mesmo quando a chave
+não existe no objeto.</dd>
+</dl>
+
+<h2>3. O que muda no acesso e no <code>keyof</code></h2>
+<p>Com a assinatura, o acesso com colchete passa a funcionar para qualquer texto. Sem ela, acessar
+<code>estoque[chave]</code> com uma variável <code>string</code> dá <code>TS7053</code>, porque o compilador só
+conhece as propriedades declaradas e não sabe qual delas a variável escolhe. Esse é o erro mais frequente de
+quem vem de JavaScript e o mais fácil de resolver: ou você restringe a variável a uma união de chaves
+válidas — com <code>keyof</code> —, ou abre a assinatura.</p>
+<p>O acesso com ponto continua valendo em cima de uma assinatura, mas perde a proteção contra erro de
+digitação. <code>estoque.cafe</code> compila mesmo que o objeto tenha só <code>pao</code>, porque a assinatura
+promete que qualquer chave existe. Já com a interface fechada, <code>estoque.cafe</code> só compila se
+<code>cafe</code> estiver declarado. Essa é a troca central: a assinatura ganha flexibilidade e perde a
+checagem de nomes.</p>
+<p>O <code>keyof</code> mostra a mesma coisa por outro ângulo. Em um objeto com chaves fixas,
+<code>keyof</code> é a união dos nomes: <code>'cafe' | 'pao'</code>. Em um objeto com assinatura de texto,
+<code>keyof</code> é <code>string | number</code> — o <code>number</code> aparece porque, em JavaScript, toda
+chave numérica é convertida em texto e o compilador aceita as duas formas. Isso significa que
+<code>Object.keys</code> devolve <code>string[]</code> e você não consegue usar o resultado para indexar um
+objeto fechado sem antes converter o texto para a união de chaves.</p>
+
+<h2>4. <code>Record&lt;string, T&gt;</code> é o atalho</h2>
+<p><code>Record</code> é um mapped type da biblioteca que produz exatamente uma assinatura.
+<code>Record&lt;string, number&gt;</code> é o mesmo tipo que <code>{ [chave: string]: number }</code>, e
+<code>Record&lt;'cafe' | 'pao', number&gt;</code> é o mesmo que <code>{ cafe: number; pao: number }</code> — sem
+assinatura, com chaves fechadas. O primeiro argumento é o conjunto de chaves, o segundo é o valor.</p>
+<p>Na prática, <code>Record</code> com união de chaves é a forma mais direta de exigir completude.
+<code>Record&lt;Meio, number&gt;</code> obriga a tabela a ter todos os meios; esquecer um vira
+<code>TS2741</code>, propriedade faltando. É a mesma exigência que a interface fecharia, com a vantagem de o
+nome do meio já existir como tipo para usar no resto do código.</p>
+<p>A escolha entre as duas formas é de estilo, mas tem consequência de leitura. A assinatura deixa claro que
+o objeto é um dicionário aberto; o <code>Record</code> com união deixa claro que são chaves conhecidas. Em
+revisão de código, <code>Record&lt;Produto, number&gt;</code> comunica muito melhor do que
+<code>{ [k: string]: number }</code>, e o compilador passa a recusar chave fora da união e a exigir todas as
+chaves. A tabela abaixo resume os quatro jeitos de descrever um objeto com valores numéricos.</p>
+
+<div class="table-wrap">
+<table class="ref">
+<thead><tr><th>Forma</th><th>Aceita chave nova</th><th>Acusa erro de digitação</th><th>Chaves obrigatórias</th></tr></thead>
+<tbody>
+<tr><td><code>{ cafe: number; pao: number }</code></td><td>não</td><td>sim</td><td>todas</td></tr>
+<tr><td><code>{ [k: string]: number }</code></td><td>sim</td><td>não</td><td>nenhuma</td></tr>
+<tr><td><code>Record&lt;'cafe' | 'pao', number&gt;</code></td><td>não</td><td>sim</td><td>todas</td></tr>
+<tr><td><code>Record&lt;string, number&gt;</code></td><td>sim</td><td>não</td><td>nenhuma</td></tr>
+<tr><td><code>Map&lt;string, number&gt;</code></td><td>sim</td><td>não</td><td>nenhuma, e aceita <code>undefined</code></td></tr>
+</tbody>
+</table>
+</div>
+
+<h2>5. Chaves numéricas, arrays e o <code>TS7015</code></h2>
+<p>O TypeScript aceita assinatura numérica: <code>{ [i: number]: string }</code>. Ela descreve um objeto em que
+as chaves são números, como um array esparso ou uma tabela indexada por código. O detalhe que confunde é que o
+acesso com texto não é aceito, mesmo quando o texto parece número: <code>tabela['0']</code> em um tipo com
+assinatura numérica dá <code>TS7015</code>, “index expression is not of type 'number'”. Escreva
+<code>tabela[0]</code> e passa.</p>
+<p>Arrays são o caso mais comum de assinatura numérica, só que embutida.
+<code>number[]</code> é, por baixo, um objeto com assinatura numérica de <code>number</code> mais as
+propriedades e métodos do array. É por isso que <code>lista[0]</code> tem tipo <code>number</code> e
+<code>lista['0']</code> também é aceito, e por isso que <code>lista[1000]</code> não dá erro de compilação
+mesmo quando a lista tem três itens: o tipo não conta elementos.</p>
+<p>Quando o objeto tem assinatura de texto e o acesso usa número, o compilador converte. Já quando a assinatura
+é numérica e o acesso usa símbolo, ele recusa. Essas regras parecem arbitrárias e seguem a semântica do
+JavaScript, em que <code>obj[1]</code> e <code>obj['1']</code> apontam para a mesma propriedade. Saber disso
+evita a caçada ao erro em código que mistura índice de array com chave de dicionário.</p>
+
+<h2>6. Propriedade fixa junto da assinatura</h2>
+<p>Misturar campo fixo e assinatura é tentador e quase sempre é uma armadilha de modelagem. Se a interface tem
+<code>[produto: string]: number</code> e também <code>nome: string</code>, o compilador recusa a segunda
+propriedade, porque ela quebra a regra “todo valor é número”. A mensagem é <code>TS2411</code>, e a explicação
+está na própria frase: a propriedade não é atribuível ao tipo do índice.</p>
+<p>As saídas são três. A primeira é colocar <code>nome</code> em outra interface e compor, o que é quase sempre
+a melhor: o dicionário é uma coisa, os dados da loja são outra. A segunda é alargar o valor da assinatura para
+<code>number | string</code>, e aí tudo passa — inclusive o que você não queria. A terceira é mudar a
+modelagem: se o objeto tem um campo fixo e um conjunto de chaves livres, talvez o campo fixo deva ser uma
+chave especial fora do dicionário, como um objeto <code>{ nome: string; itens: Record&lt;string, number&gt;
+}</code>.</p>
+<p>A mesma regra vale para tipo literal: <code>const estoque: Estoque = { cafe: 10, nome: 'Ana' }</code> erra
+duas vezes — na declaração da interface e na atribuição — e o compilador mostra os dois erros. Quando você vir
+<code>TS2411</code> acompanhado de <code>TS2322</code> no mesmo arquivo, é sinal de que a modelagem precisa de
+uma volta, não de um <code>any</code>.</p>
+
+<div class="cenario">
+<p class="cen-titulo"><code>Object.keys</code> devolveu texto e o acesso parou</p>
+<p>Ao percorrer os preços com <code>Object.keys(precos)</code>, a variável do laço ficou com tipo
+<code>string</code> e o acesso <code>precos[chave]</code> passou a dar <code>TS7053</code>. Faz sentido: as
+chaves do objeto são uma união fechada, e <code>string</code> é maior do que ela. As saídas são usar
+<code>Object.entries</code>, que já entrega par e valor, ou afirmar o tipo do array com
+<code>as (keyof typeof precos)[]</code> — a segunda é promessa, e só vale quando você sabe que as chaves do
+objeto não mudam em tempo de execução.</p>
+</div>
+
+<div class="tryts" data-goal="ok:;;rodou:14">
+  <p class="try-task">O estoque foi criado sem assinatura, e o acesso com uma variável <code>string</code>
+  provoca <code>TS7053</code>. Anote o objeto com <code>{ [produto: string]: number }</code> para liberar o
+  acesso e feche a conta: o console tem de imprimir a soma <code>14</code>.</p>
+<pre class="ts">const estoque = { cafe: 10, pao: 4 };
+let chave: string = 'cafe';
+
+console.log(estoque[chave] + estoque['pao']);
+</pre>
+<pre class="out">
+diagnósticos
+  TS7053 · linha 4, coluna 13 · Element implicitly has an 'any' type because expression of type 'string' can't be used to index type '{ cafe: number; pao: number; }'. No index signature with a parameter of type 'string' was found on type '{ cafe: number; pao: number; }'.
+js emitido
+  "use strict";
+  const estoque = { cafe: 10, pao: 4 };
+  let chave = 'cafe';
+  console.log(estoque[chave] + estoque['pao']);
+rodou
+  14
+</pre>
+<pre class="solucao">const estoque: { [produto: string]: number } = { cafe: 10, pao: 4 };
+let chave: string = 'cafe';
+
+console.log(estoque[chave] + estoque['pao']);
+</pre>
+</div>
+
+<h2>7. O <code>TS7053</code> e o acesso com variável</h2>
+<p><code>TS7053</code> tem a mensagem mais longa do guia: “Element implicitly has an 'any' type because expression
+of type 'string' can't be used to index type …”. Traduzindo: você usou uma variável de tipo <code>string</code>
+para indexar um objeto que não tem assinatura, então o compilador não consegue dizer o tipo do resultado. A
+alternativa que ele quer é ou uma assinatura, ou uma variável cujo tipo seja exatamente as chaves válidas.</p>
+<p>O caso com chaves fechadas é resolvido com <code>keyof</code>:
+<code>function preco(codigo: keyof typeof precos)</code>. Aí qualquer chamada com texto fora da união é recusada
+na chamada da função, com mensagem melhor. E o caso do dicionário é resolvido com a assinatura, como a caixa da
+seção anterior mostrou. Escolher errado entre os dois é a origem de muita incomodação: usar assinatura quando
+as chaves são conhecidas deixa passar erro de digitação.</p>
+<p>Há um terceiro caminho, que é declarar a variável com o tipo certo em vez de <code>string</code>. Se a
+chave veio de um <code>select</code> com valores fixos, o tipo é a união dos valores; se veio de
+<code>Object.keys</code>, é <code>string</code> e o compilador está certo em desconfiar. Nesse caso o
+<code>as keyof</code> é a asserção que resolve — e a honestidade obriga a dizer que ele é uma promessa, não
+uma verificação.</p>
+
+<div class="tryts" data-goal="erro:TS2411;;texto:index type">
+  <p class="try-task">A interface <code>Estoque</code> tem assinatura numérica para as quantidades. Acrescente a
+  propriedade <code>nome: string</code> e veja o compilador recusar com <code>TS2411</code>: texto não cabe numa
+  assinatura que promete número.</p>
+<pre class="ts">interface Estoque {
+  [produto: string]: number;
+}
+
+const estoque: Estoque = { cafe: 10 };
+
+console.log(estoque.cafe);
+</pre>
+<pre class="out">
+diagnósticos
+  nenhum — compila sem erro
+js emitido
+  "use strict";
+  const estoque = { cafe: 10 };
+  console.log(estoque.cafe);
+rodou
+  10
+</pre>
+<pre class="solucao">interface Estoque {
+  [produto: string]: number;
+  nome: string;
+}
+
+const estoque: Estoque = { cafe: 10 };
+
+console.log(estoque.cafe);
+</pre>
+</div>
+
+<h2>8. O que a assinatura não promete</h2>
+<p>A assinatura diz que o valor é <code>number</code> quando a chave existe. Só que ela também declara o tipo do
+acesso quando a chave <em>não</em> existe, e é aí que o TypeScript escolhe ser otimista: por padrão,
+<code>estoque['bolo']</code> tem tipo <code>number</code>, mesmo que o objeto não tenha essa chave. Em tempo de
+execução o valor é <code>undefined</code>, a conta vira <code>NaN</code> e o total do pedido aparece como
+<code>NaN</code> no caixa — sem uma única linha vermelha no editor.</p>
+<p>Quem corrige isso é a opção <code>noUncheckedIndexedAccess</code> do <code>tsconfig.json</code>. Com ela
+ligada, todo acesso por índice fica com <code>| undefined</code> e o compilador obriga a tratar o caso da chave
+ausente. Não faz parte do <code>strict</code>, precisa ser ligada na mão, e muda bastante o código — por isso
+muitos projetos evitam. O time da Ana ligou e aceitou o trabalho extra, porque o prejuízo de um
+<code>NaN</code> no total era maior que o incômodo de checar.</p>
+<p>Vale registrar a alternativa moderna: <code>Map</code>. Um <code>Map&lt;string, number&gt;</code> tem
+<code>get</code> que devolve <code>number | undefined</code> por definição, aceita chave de qualquer tipo e tem
+ordem de inserção garantida. Quando o dicionário é grande ou muda muito, o <code>Map</code> é melhor escolha que
+o objeto com assinatura — e o tipo já nasce honesto sobre a chave ausente.</p>
+
+<div class="table-wrap">
+<table class="ref">
+<thead><tr><th>Situação</th><th>Tipo que o compilador dá</th><th>O que acontece na execução</th></tr></thead>
+<tbody>
+<tr><td><code>estoque['cafe']</code> existe</td><td><code>number</code></td><td>o número guardado</td></tr>
+<tr><td><code>estoque['bolo']</code> não existe</td><td><code>number</code></td><td><code>undefined</code>; a conta vira <code>NaN</code></td></tr>
+<tr><td>idem, com <code>noUncheckedIndexedAccess</code></td><td><code>number | undefined</code></td><td>o compilador obriga a checar antes</td></tr>
+<tr><td><code>Object.keys(estoque)</code></td><td><code>string[]</code></td><td>as chaves que existem, sem promessa nenhuma</td></tr>
+<tr><td><code>map.get('bolo')</code></td><td><code>number | undefined</code></td><td>a mesma coisa, com tipo honesto desde o início</td></tr>
+</tbody>
+</table>
+</div>
+
+<div class="tryts" data-goal="ok:;;js:let total = estoque['cafe'] * 2">
+  <p class="try-task">A assinatura aceita qualquer chave, mas exige número no valor — e <code>'dez'</code> é
+  texto. Corrija o valor para que a caixa compile e confira na seção “js emitido” que a assinatura desapareceu e
+  sobrou a conta.</p>
+<pre class="ts">type Estoque = { [produto: string]: number };
+
+const estoque: Estoque = { cafe: 'dez', pao: 4 };
+let total = estoque['cafe'] * 2;
+
+console.log(total);
+</pre>
+<pre class="out">
+diagnósticos
+  TS2322 · linha 3, coluna 28 · Type 'string' is not assignable to type 'number'.
+js emitido
+  "use strict";
+  const estoque = { cafe: 'dez', pao: 4 };
+  let total = estoque['cafe'] * 2;
+  console.log(total);
+rodou
+  null
+</pre>
+<pre class="solucao">type Estoque = { [produto: string]: number };
+
+const estoque: Estoque = { cafe: 10, pao: 4 };
+let total = estoque['cafe'] * 2;
+
+console.log(total);
+</pre>
+</div>
+
+<h2>9. Erros comuns</h2>
+<p>O primeiro é abrir a assinatura para calar um erro de digitação. Você troca <code>{ cafe: number; pao: number
+}</code> por <code>Record&lt;string, number&gt;</code> porque o compilador reclamou de uma chave, e no processo
+perde a checagem de todas as outras. Antes de abrir, pergunte se as chaves são conhecidas: se são, união de
+literais; se não são, assinatura.</p>
+<p>O segundo é usar <code>any</code> como valor da assinatura. <code>{ [k: string]: any }</code> compila e
+aceita tudo, inclusive função e objeto, e o tipo deixa de proteger. O terceiro é esquecer que
+<code>keyof</code> com assinatura aberta é <code>string | number</code>, e depois estranhar que o editor oferece
+qualquer chave no autocompletar — não há lista fechada para oferecer.</p>
+<p>O quarto é misturar dado de tipos diferentes no mesmo dicionário, como nome da loja e quantidade, e resolver
+com <code>number | string</code>. O código que soma passa a exigir <code>typeof</code> em cada acesso, e a
+assinatura deixa de significar qualquer coisa. O quinto é achar que a assinatura valida o que vem da rede:
+ela descreve a forma que o seu código espera, e não confere o JSON recebido. Essa parte é da aula de tipar
+JSON.</p>
+
+<div class="cenario">
+<p class="cen-titulo">A chave que não existia e o total virou <code>NaN</code></p>
+<p>A operadora digitou o código <code>bolo</code> no estoque, mas o bolo só entrou no sistema no dia seguinte. O
+acesso <code>estoque['bolo']</code> devolveu <code>undefined</code>, a multiplicação virou <code>NaN</code> e o
+recibo saiu com <code>NaN</code> no total. O compilador não disse nada porque a assinatura prometia
+<code>number</code>. A correção foi ligar <code>noUncheckedIndexedAccess</code> e tratar o
+<code>undefined</code> com uma mensagem clara para a operadora.</p>
+</div>
+
+<div class="cenario">
+<p class="cen-titulo">A assinatura engoliu o erro de digitação</p>
+<p>Ela trocou a interface fechada por <code>Record&lt;string, number&gt;</code> para não ter que editar o tipo a
+cada produto novo, e aí <code>precos.café</code> com acento passou a compilar sem aviso. O código lia
+<code>precos.cafe</code> e recebia <code>undefined</code>. A modelagem certa era união de literais com
+<code>Record&lt;Produto, number&gt;</code>, que continua exigindo todos os produtos e recusa chave com
+acento.</p>
+</div>
+
+<h2>10. Lendo as mensagens</h2>
+<p>As duas mensagens desta aula têm formato bem diferente. <code>TS7053</code> é longa e aponta o dedo para o
+acesso com colchete; ela aparece quando falta assinatura ou quando a variável é <code>string</code> num objeto
+fechado. <code>TS2411</code> é curta e aparece na declaração da interface; ela diz que a propriedade fixa não
+cabe no tipo do índice. Saber qual das duas você recebeu já resolve metade do diagnóstico.</p>
+<p>Há ainda <code>TS7015</code>, que é o irmão numérico do <code>TS7053</code>: acesso com texto em objeto que
+só aceita número. E <code>TS2322</code> quando o valor está errado. Os quatro juntos cobrem quase tudo o que
+uma index signature produz. O terminal abaixo mostra os dois principais no formato do <code>tsc</code>.</p>
+
+<pre class="term">$ npx tsc --noEmit
+
+main.ts:3:13 - error TS7053: Element implicitly has an 'any' type because
+expression of type 'string' can't be used to index type
+'{ cafe: number; pao: number; }'.
+
+3 console.log(estoque[chave] + estoque['pao']);
+              ~~~~~~~~~~~~~~
+
+Found 1 error in the same file.
+</pre>
+<p>Repare que a mensagem mostra o tipo do objeto com as chaves inferidas, e não o nome de uma interface — isso
+acontece porque o objeto foi criado sem anotação. A leitura útil é: o tipo entre chaves é o que existe, e o
+texto fora dele é o que você tentou usar como índice. Se as chaves listadas são as que você quer, anote a
+variável com a união delas; se não são, abra a assinatura.</p>
+
+<pre class="term">$ npx tsc --noEmit
+
+main.ts:2:3 - error TS2411: Property 'nome' of type 'string' is not assignable
+to 'string' index type 'number'.
+
+2   nome: string;
+    ~~~~~~~~~~~~
+
+Found 1 error in the same file.
+</pre>
+<p>Aqui a mensagem é direta e não deixa dúvida: a assinatura promete número para toda chave de texto, e
+<code>nome</code> é texto. A solução não é alargar o valor da assinatura sem pensar; é separar o que é dicionário
+do que é dado fixo. Quando os dois convivem no mesmo objeto, o resultado é um tipo que aceita qualquer coisa e
+não protege nada.</p>
+
+<div class="exercise">
+<p class="ex-titulo">Complete as assinaturas</p>
+<div class="ex-code">interface Estoque {
+  [produto: <input data-answer="string">]: number;
+}
+
+type Precos = Record&lt;string, <input data-answer="number">&gt;;
+
+type Tabela = { [codigo: number]: <input data-answer="string"> };
+
+const config: { [chave: string]: number } = { frete: 10 };
+
+const frete: number = config[<input data-answer="'frete'">];</div>
+<p class="ex-dica">Dica: o tipo antes dos dois pontos é o da chave, e o depois é o do valor. No
+<code>Record</code> o primeiro argumento é a chave; no último buraco, use o literal da chave entre aspas
+simples, que é aceito em qualquer objeto.</p>
+</div>
+
+<div class="mc" data-answer="2"><p class="mc-q">1. O que <code>{ [chave: string]: number }</code> promete?</p>
+<label><input type="radio" name="q1"> que o objeto tem exatamente as chaves declaradas</label>
+<label><input type="radio" name="q1"> que toda chave de texto que existir tem valor numérico</label>
+<label><input type="radio" name="q1"> que toda chave de texto existe e não é <code>undefined</code></label>
+</div>
+<div class="mc" data-answer="3"><p class="mc-q">2. Por que <code>nome: string</code> não pode conviver com
+<code>[produto: string]: number</code>?</p>
+<label><input type="radio" name="q2"> porque interfaces não aceitam propriedade e assinatura juntas</label>
+<label><input type="radio" name="q2"> porque <code>nome</code> é palavra reservada em interface</label>
+<label><input type="radio" name="q2"> porque toda propriedade declarada precisa caber no tipo do índice</label>
+</div>
+<div class="mc" data-answer="1"><p class="mc-q">3. Qual opção faz o compilador considerar que o acesso por
+índice pode ser <code>undefined</code>?</p>
+<label><input type="radio" name="q3"> <code>noUncheckedIndexedAccess</code> ligada no <code>tsconfig.json</code></label>
+<label><input type="radio" name="q3"> <code>strict</code> ligada no <code>tsconfig.json</code></label>
+<label><input type="radio" name="q3"> usar <code>Record&lt;string, number&gt;</code> em vez de assinatura</label>
+</div>
+
+<h2>Resumo</h2>
+<p>Index signature é a forma de descrever dicionário: <code>{ [chave: string]: number }</code> diz que toda
+chave de texto tem valor numérico, e o nome entre colchetes é só um rótulo. Ela libera o acesso com colchete
+que o <code>TS7053</code> bloqueava e transforma <code>keyof</code> em <code>string | number</code>, perdendo a
+checagem de nomes. <code>Record&lt;string, T&gt;</code> é o mesmo tipo escrito como mapped type;
+<code>Record&lt;'cafe' | 'pao', T&gt;</code> já é o caso fechado, com todas as chaves obrigatórias e erro de
+digitação acusado. Chave numérica tem assinatura própria e recusa acesso com texto
+(<code>TS7015</code>); array é o exemplo embutido. Propriedade fixa só convive com assinatura se couber no tipo
+do índice, senão vem <code>TS2411</code> — e quase sempre a modelagem certa é separar o dicionário do dado fixo.
+Por fim, a assinatura não promete que a chave existe: o acesso a uma chave ausente continua tipado como o valor,
+e vira <code>undefined</code> na execução; <code>noUncheckedIndexedAccess</code> ou um <code>Map</code> são as
+formas honestas de lidar com isso.</p>
+
+<div class="pager"></div>
+</div>
+</main>
+</div>
+
+<script src="assets/site.js"></script>
+</body>
+</html>

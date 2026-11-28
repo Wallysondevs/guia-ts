@@ -1,0 +1,544 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Projeto: a loja tipada | Guia TypeScript</title>
+<meta name="description" content="Projeto guiado: dê tipos à loja da Ana, com interfaces para produto e pedido, dinheiro em centavos, categoria fechada e funções que o tsc confere inteiras.">
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="assets/style.css">
+<script>(function(){try{var t=localStorage.getItem("tema");if(t)document.documentElement.setAttribute("data-theme",t);}catch(e){}})();</script>
+</head>
+<body>
+<div class="layout">
+<nav class="sidebar" id="sidebar" aria-label="Tópicos"></nav>
+<main class="main">
+<div class="content">
+<div class="pager"></div>
+
+<h1>Projeto: a loja <span class="hl">tipada</span></h1>
+<p class="intro">A loja da Ana já funciona: um <code>main.js</code> com o catálogo, o cálculo do pedido e o
+cupom que ela imprime no balcão. O que não funciona é o que acontece quando alguém digita um preço com
+vírgula, quando o nome do campo sai com uma letra trocada ou quando o desconto é escrito ora em decimal,
+ora em porcentagem. Neste projeto você vai dar tipo a esse código sem reescrevê-lo, na ordem em que a
+gente faz na vida real: primeiro a forma do dado, depois o dinheiro, depois a lista de categorias, depois as
+funções e, por fim, o pedido que junta tudo. Cada caixa compila no navegador com o mesmo compilador do terminal da Ana.</p>
+
+<div class="note">
+<strong>Você vai aprender</strong>
+<ul>
+  <li>Modelar o catálogo da loja com uma interface <code>Produto</code> e entender o que o compilador faz
+  com ela.</li>
+  <li>Guardar dinheiro em centavos para não brigar com <code>98.69999999999999</code>.</li>
+  <li>Fechar a categoria em uma lista de textos permitidos, com <code>type Categoria</code>.</li>
+  <li>Anotar parâmetros e retorno da função que calcula o total do pedido.</li>
+  <li>Compor <code>Pedido</code> a partir de <code>ItemPedido</code> e <code>Produto</code>.</li>
+  <li>Ler <code>TS2339</code> e <code>TS7006</code> como recado útil, e não como castigo.</li>
+  <li>Separar os tipos em <code>tipos.ts</code> e rodar o <code>tsc</code> em um projeto de três
+  arquivos.</li>
+</ul>
+</div>
+
+<h2>1. O ponto de partida: a loja em JavaScript</h2>
+<p>O código da Ana já existe e já roda: um <code>main.js</code> de sessenta linhas com o catálogo em um
+array de objetos, o cálculo do total do pedido e um desconto para cliente do bairro. Ela não vai reescrever
+nada. O projeto desta aula é dar tipo ao que já funciona, na ordem em que isso dá certo: primeiro o dado,
+depois a conta, depois a função que outra pessoa chama. O TypeScript não exige reescrita: aceita o JavaScript que já existe e entra arquivo por arquivo.</p>
+<p>São três defeitos, e cada um tem um sabor diferente. O primeiro aparece na tela: o total do pedido sai
+como <code>R$ 032.904.5</code>. A causa foi uma célula de planilha que veio como texto,
+<code>'32.90'</code>, e a conta <code>total + item.preco</code> virou concatenação — o JavaScript
+transformou o número em texto, sem avisar ninguém. O segundo é silencioso: o cupom lê <code>item.nom</code>,
+sem o <code>e</code> final, e imprime <code>undefined</code> ao lado do pão, porque em JavaScript ler uma
+chave que não existe não é erro. O terceiro é de convenção: em um arquivo o desconto aparece como
+<code>0.1</code> e em outro como <code>10</code>, e o pedido de setenta reais termina em sessenta e três, em
+sessenta ou em sessenta e nove e noventa, dependendo de como a conta interpreta o número.</p>
+
+<pre class="term">$ node main.js
+pedido p1 · 2 itens
+  Café  R$ 32.9
+  Pão   R$ undefined
+total: R$ 032.904.5
+</pre>
+
+<p>Nenhum desses problemas é de sintaxe. O Node executa o arquivo inteiro, sem uma reclamação, e só o cupom
+impresso denuncia que algo saiu errado — o mesmo cupom que o cliente leva para casa. Essa é exatamente a
+faixa de erro que o TypeScript pega antes de o programa rodar: tipo trocado, chave que não existe, campo
+esquecido. O plano do projeto tem cinco etapas e cada uma cabe em uma seção desta página: a forma do
+produto, o dinheiro em centavos, a categoria como lista fechada, as funções com contrato e o pedido
+composto pelos itens. No fim, a Ana tem três arquivos e um <code>npx tsc --noEmit</code> que não reclama de
+nada.</p>
+
+<h2>2. A forma do produto: a primeira interface</h2>
+<p>Uma interface é um nome para a forma de um objeto. Nada mais que isso: você escreve os campos que o
+objeto tem, com o tipo de cada um, dá um nome ao conjunto e passa a usar esse nome em todo lugar. O ganho
+não é burocracia — é que o compilador passa a conferir todo objeto que disser “eu sou um
+<code>Produto</code>”, e o erro deixa de falar em “object literal with properties” para falar no nome que
+você escolheu. Em uma loja, esse nome vira vocabulário do time.</p>
+<p>Três decisões de escrita economizam discussão depois. O nome da interface vai em maiúscula
+(<code>Produto</code>), no singular, porque ela descreve um produto e não a lista. Os campos vão em
+minúscula, no mesmo estilo do JavaScript que já está lá (<code>precoCentavos</code>,
+<code>categoria</code>). E o <code>id</code> é <code>string</code>, não <code>number</code>: identificador
+não entra em conta, não se soma, e o texto aceita <code>"p1"</code> ou um UUID sem mudar de tipo.</p>
+<p>Detalhe que surpreende quem vem de classe: a interface desaparece do JavaScript. Se você compilar um
+arquivo que só tem <code>interface Produto { … }</code> e um <code>console.log</code>, o JavaScript gerado
+tem o <code>console.log</code> e mais nada. Interface não vira objeto, não vira função, não ocupa memória em
+tempo de execução. Ela existe só durante a conferência, e é por isso que tipar não deixa o programa mais
+lento — a única coisa que sobra no arquivo final é o código que você escreveu.</p>
+
+<dl class="anatomy">
+<dt>interface Produto {</dt>
+<dd>A declaração e o nome do tipo, em maiúscula. A chave abre a lista de campos; nada é executado nesta
+linha.</dd>
+<dt>id: string;</dt>
+<dd>Um campo obrigatório. Todo objeto anotado como <code>Produto</code> precisa trazer <code>id</code>, e o
+valor tem de ser texto. Faltando, o erro é <code>TS2741</code>; com número no lugar, <code>TS2322</code>.</dd>
+<dt>nome: string;</dt>
+<dd>O mesmo par nome-dois-pontos-tipo que você já viu em variável, agora descrevendo uma propriedade do
+objeto. O ponto e vírgula no fim é opcional, mas o guia usa para a lista ficar alinhada.</dd>
+<dt>precoCentavos: number;</dt>
+<dd>O preço já em centavos. O nome do campo carrega a unidade de propósito: quem lê a interface não precisa
+adivinhar se <code>3290</code> é reais ou centavos.</dd>
+<dt>categoria: Categoria;</dt>
+<dd>Um campo cujo tipo é outro tipo, declarado antes. É assim que a interface se apoia na lista fechada da
+seção 4, em vez de aceitar qualquer texto.</dd>
+<dt>estoque?: number;</dt>
+<dd>O ponto de interrogação marca o campo como opcional: o objeto pode trazer <code>estoque</code> ou não.
+Ler <code>produto.estoque</code> devolve <code>number | undefined</code>, e o compilador cobra o
+tratamento.</dd>
+<dt>readonly id: string;</dt>
+<dd>Campo que não muda depois de criado. Atribuir <code>produto.id = "p2"</code> vira <code>TS2540</code>.
+O <code>readonly</code> vale só na conferência: o JavaScript emitido é o mesmo objeto mutável de
+sempre.</dd>
+</dl>
+
+<h2>3. Dinheiro em centavos e o fim dos decimais esquisitos</h2>
+<p>Antes de escrever a segunda interface, a Ana precisa decidir uma coisa que muda o projeto inteiro: como
+guardar dinheiro. A resposta em qualquer linguagem é a mesma — inteiro na menor unidade, e no Brasil isso
+quer dizer centavos. O motivo é aritmético e não tem nada a ver com TypeScript: <code>0.1 + 0.2</code> dá
+<code>0.30000000000000004</code>, e <code>32.9 * 3</code> dá <code>98.69999999999999</code>, porque número
+com vírgula em JavaScript é ponto flutuante de precisão dupla e nem todo decimal cabe exato em binário. Em
+uma linha de cupom isso é feio; em um fechamento de caixa com desconto, é centavo perdido.</p>
+<p>Com inteiros, a conta fecha: <code>3290 * 3</code> é <code>9870</code>, exato, sempre. O que muda é que
+o valor guardado deixa de ser o valor mostrado, e é aí que entra uma função de formatação — uma função
+pequena, com parâmetro e retorno anotados, que recebe centavos e devolve o texto do cupom. A divisão por 100 acontece na hora de exibir, não na hora de somar: cálculo é número, apresentação é
+texto, e a fronteira entre os dois é uma função.</p>
+<p>A mesma lógica vale para porcentagem. Desconto de dez por cento é <code>10</code> ou <code>0.1</code>?
+Se o tipo é <code>number</code>, as duas coisas compilam e a diferença só aparece no cupom. A solução
+confiável é escolher uma unidade e escrevê-la no nome: <code>descontoPercentual: number</code> guarda
+<code>10</code>, e a conta divide por 100 em um lugar só. Nome de campo é documentação que sobrevive à compilação.</p>
+
+<div class="table-wrap">
+<table class="ref">
+<thead><tr><th>Campo</th><th>Tipo</th><th>Exemplo</th><th>Por quê</th></tr></thead>
+<tbody>
+<tr><td><code>id</code></td><td><code>string</code></td><td><code>"p1"</code></td><td>identificador não entra em conta</td></tr>
+<tr><td><code>nome</code></td><td><code>string</code></td><td><code>"Café coado"</code></td><td>texto de vitrine</td></tr>
+<tr><td><code>precoCentavos</code></td><td><code>number</code></td><td><code>3290</code></td><td>inteiro, sem erro de arredondamento</td></tr>
+<tr><td><code>categoria</code></td><td><code>Categoria</code></td><td><code>"cafe"</code></td><td>lista fechada de textos</td></tr>
+<tr><td><code>estoque</code></td><td><code>number</code> opcional</td><td><code>12</code> ou ausente</td><td>nem todo produto tem contagem</td></tr>
+<tr><td><code>ativo</code></td><td><code>boolean</code></td><td><code>true</code></td><td>some da vitrine sem apagar o dado</td></tr>
+</tbody>
+</table>
+</div>
+
+<h2>4. Categoria é uma lista fechada</h2>
+<p>A loja vende café, pão e bolo, e nada mais. Se a categoria for <code>string</code>, qualquer texto entra:
+<code>"café"</code> com acento, <code>"Cafe"</code> com maiúscula, <code>"cafee"</code> com uma letra a
+mais. O filtro da vitrine procura <code>"cafe"</code>, não acha nada e a tela fica vazia — um problema que
+ninguém reporta porque parece que a loja não tem produto. A lista fechada resolve na origem: em vez de
+aceitar qualquer texto, o tipo aceita três textos, e o compilador recusa o quarto. É a diferença entre “um
+texto” e “um destes textos”.</p>
+<p>A forma é <code>type Categoria = "cafe" | "pao" | "bolo"</code>: uma união de tipos literais, em que cada
+membro é o valor exato, não o tipo <code>string</code>. A barra vertical lê-se “ou”. A partir daí,
+<code>categoria: Categoria</code> só aceita essas três palavras, e o editor completa por você — o
+autocompletar deixa de ser adivinhação e passa a listar as opções válidas. O erro de digitação aparece na
+linha, com o valor recusado sublinhado, em vez de aparecer como tela vazia três dias depois. No terminal,
+a recusa tem esta cara:</p>
+
+<pre class="term">$ npx tsc --noEmit
+main.ts:7:3 - error TS2322: Type '"café"' is not assignable to type 'Categoria'.
+
+7   categoria: "café",
+    ~~~~~~~~~
+
+Found 1 error in the same file.
+</pre>
+
+<p>Há um segundo ganho, menos óbvio e mais bonito: o <code>switch</code> que monta o relatório por categoria
+passa a ser conferido. Quando você trata os três casos e cai no <code>default</code>, o compilador sabe que
+o valor que sobrou é <code>never</code> — o tipo de “não sobrou nada” —, e você pode escrever
+<code>const nunca: never = categoria</code> para provar que nenhum caso ficou de fora. No dia em que a Ana
+acrescentar <code>"salgado"</code> à lista, esse <code>switch</code> deixa de compilar e aponta exatamente o
+lugar que precisa de uma linha nova. É o compilador trabalhando como lembrete.</p>
+
+<div class="table-wrap">
+<table class="ref">
+<thead><tr><th>Diagnóstico</th><th>Quando aparece</th><th>Como ler</th></tr></thead>
+<tbody>
+<tr><td><code>TS2322</code></td><td>valor de um tipo onde o contrato pede outro</td><td>“Type 'string' is not assignable to type 'number'”: os dois lados estão na mensagem</td></tr>
+<tr><td><code>TS2741</code></td><td>objeto anotado sem um campo obrigatório</td><td>“Property 'estoque' is missing”: falta campo, não está errado o que está lá</td></tr>
+<tr><td><code>TS2339</code></td><td>acesso a campo que o tipo não tem</td><td>“does not exist on type 'Produto'”: quase sempre é nome de campo trocado</td></tr>
+<tr><td><code>TS7006</code></td><td>parâmetro sem anotação, no modo estrito</td><td>“implicitly has an 'any' type”: anote o parâmetro, não desligue o <code>strict</code></td></tr>
+<tr><td><code>TS2540</code></td><td>atribuição a campo <code>readonly</code></td><td>“Cannot assign to 'id' because it is a read-only property”</td></tr>
+</tbody>
+</table>
+</div>
+
+<h2>5. Funções com contrato: o total do pedido</h2>
+<p>A função que soma o pedido é o lugar onde a anotação mais paga. O compilador não tem como adivinhar o que
+chega em <code>itens</code>: quem chama está em outra linha, muitas vezes em outro arquivo. Sem anotação, o
+parâmetro vira <code>any</code> e o corpo inteiro perde a conferência — inclusive o <code>item.precoCentavos</code> lá dentro. No modo estrito o compilador
+nem deixa: ele devolve <code>TS7006</code> para cada parâmetro implícito, e a mensagem em inglês é literal:
+“Parameter 'itens' implicitly has an 'any' type”.</p>
+<p>Vale anotar as duas pontas. O parâmetro <code>itens: Produto[]</code> diz o que entra e protege o corpo.
+O retorno <code>: number</code> diz o que sai e protege quem chama: se alguém, um dia, mudar o
+<code>reduce</code> para devolver texto, o erro aparece na assinatura e não no cupom. Função de uma linha
+não precisa das duas; função que outra pessoa vai chamar, sim. O critério é simples: se a função atravessa a
+fronteira do módulo, o contrato precisa estar escrito.</p>
+
+<dl class="anatomy">
+<dt>function totalDoPedido(</dt>
+<dd>O nome e a abertura dos parâmetros. O nome importa menos que a assinatura para o compilador, mas é o que
+quem chama lê primeiro.</dd>
+<dt>itens: Produto[]</dt>
+<dd>O parâmetro anotado como lista de produtos. Os colchetes grudados no tipo dizem “array disto”; a forma
+<code>Array&lt;Produto&gt;</code> é equivalente.</dd>
+<dt>): number {</dt>
+<dd>O retorno, depois do fecha-parênteses. O compilador confere todo <code>return</code> do corpo contra
+este tipo.</dd>
+<dt>=&gt; number</dt>
+<dd>Na forma de seta, a mesma anotação de retorno aparece depois da flecha:
+<code>(centavos: number): string =&gt; …</code>. É um retorno, não um parâmetro.</dd>
+</dl>
+
+<div class="tryts" data-goal="ok:;;js:function totalDoPedido(itens)">
+  <p class="try-task">A função <code>totalDoPedido</code> recebe a lista sem tipo e o modo estrito recusa
+  três parâmetros implícitos. Anote <code>itens</code> com <code>Produto[]</code> e o retorno com
+  <code>number</code>; depois olhe o JavaScript emitido e confirme que a anotação sumiu — a função continua
+  <code>function totalDoPedido(itens)</code>.</p>
+<pre class="ts">interface Produto {
+  nome: string;
+  precoCentavos: number;
+}
+
+function totalDoPedido(itens) {
+  return itens.reduce((soma, item) =&gt; soma + item.precoCentavos, 0);
+}
+
+const itens: Produto[] = [
+  { nome: 'Café', precoCentavos: 3290 },
+  { nome: 'Pão', precoCentavos: 450 },
+];
+
+console.log(totalDoPedido(itens));
+</pre>
+<pre class="out">
+diagnósticos
+  TS7006 · linha 6, coluna 24 · Parameter 'itens' implicitly has an 'any' type.
+  TS7006 · linha 7, coluna 24 · Parameter 'soma' implicitly has an 'any' type.
+  TS7006 · linha 7, coluna 30 · Parameter 'item' implicitly has an 'any' type.
+js emitido
+  "use strict";
+  function totalDoPedido(itens) {
+      return itens.reduce((soma, item) =&gt; soma + item.precoCentavos, 0);
+  }
+  const itens = [
+      { nome: 'Café', precoCentavos: 3290 },
+      { nome: 'Pão', precoCentavos: 450 },
+  ];
+  console.log(totalDoPedido(itens));
+rodou
+  3740
+</pre>
+<pre class="solucao">interface Produto {
+  nome: string;
+  precoCentavos: number;
+}
+
+function totalDoPedido(itens: Produto[]): number {
+  return itens.reduce((soma, item) =&gt; soma + item.precoCentavos, 0);
+}
+
+const itens: Produto[] = [
+  { nome: 'Café', precoCentavos: 3290 },
+  { nome: 'Pão', precoCentavos: 450 },
+];
+
+console.log(totalDoPedido(itens));
+</pre>
+</div>
+
+<p>Repare no painel que a saída do programa é a mesma nos dois casos: <code>3740</code>. O TypeScript não
+muda o resultado; ele muda o que você sabe sobre o resultado. Quem vê o número <code>3740</code> e pensa em
+centavos não erra; quem escreve <code>totalDoPedido("p1")</code> agora recebe um erro no lugar da chamada,
+em vez de <code>NaN</code> no cupom. A anotação de parâmetro é o que transforma uma chamada errada em erro
+de compilação.</p>
+
+<h2>6. O pedido é composto de itens</h2>
+<p>Falta a peça que junta tudo: o pedido. Ele não guarda o preço do produto de novo — guarda uma referência
+ao produto e a quantidade, e o preço vem de lá. Essa é a decisão de modelagem mais importante da loja,
+porque ela determina o que acontece quando o café muda de preço: o pedido antigo passa a mostrar o preço
+novo, o que quase nunca é o que a Ana quer. Duas saídas honestas: copiar o preço no item (o pedido vira
+histórico e não muda) ou deixar a referência (o pedido vira uma visão do catálogo atual). A interface não
+decide por você — ela só obriga a decidir, porque um campo a mais ou a menos aparece na hora.</p>
+<p>Com <code>ItemPedido</code> e <code>Pedido</code> escritos, o objeto literal do pedido passa a ser
+conferido campo por campo. E aí acontece o que muita gente acha que é defeito do TypeScript: um campo que
+“sempre existiu” no código antigo, na verdade, nunca existiu no dado. O erro aparece justamente porque o
+tipo foi escrito com o que o pedido tem, e não com o que alguém lembrava que ele tinha. Vale encarar esse
+momento como auditoria, e não como obstáculo.</p>
+
+<div class="tryts" data-goal="erro:TS2339">
+  <p class="try-task">Hoje o pedido vem de um <code>JSON.parse</code>, que devolve <code>any</code>, e por
+  isso nada reclama do campo <code>desconto</code>. Troque pela interface <code>Pedido</code> e anote o
+  objeto com ela — e mantenha a linha do <code>desconto</code> de propósito: a missão é ver o compilador
+  apontar <code>TS2339</code> para um campo que o tipo não tem.</p>
+<pre class="ts">interface Produto {
+  nome: string;
+  precoCentavos: number;
+}
+
+interface ItemPedido {
+  produto: Produto;
+  quantidade: number;
+}
+
+const pedido = JSON.parse('{"id":"p1","itens":[]}');
+
+console.log(pedido.desconto);
+</pre>
+<pre class="out">
+diagnósticos
+  nenhum — compila sem erro
+js emitido
+  "use strict";
+  const pedido = JSON.parse('{"id":"p1","itens":[]}');
+  console.log(pedido.desconto);
+rodou
+  (sem saída no console)
+</pre>
+<pre class="solucao">interface Produto {
+  nome: string;
+  precoCentavos: number;
+}
+
+interface ItemPedido {
+  produto: Produto;
+  quantidade: number;
+}
+
+interface Pedido {
+  id: string;
+  itens: ItemPedido[];
+  pago: boolean;
+}
+
+const pedido: Pedido = { id: 'p1', itens: [], pago: false };
+
+console.log(pedido.desconto);
+</pre>
+</div>
+
+<div class="cenario">
+<p class="cen-titulo">O pedido que veio do banco com um campo a menos</p>
+<p>A Ana tipou <code>Pedido</code> com <code>id</code>, <code>itens</code> e <code>pago</code>, e a primeira
+consulta ao banco devolveu um objeto sem <code>pago</code>. O compilador não tinha como saber: o retorno da
+consulta era <code>any</code>, e o erro só apareceu quando ela escreveu <code>pedido.pago</code> dentro de um
+<code>if</code>. O conserto foi no banco, não no tipo: a coluna existia com valor nulo no banco antigo. Se o
+campo pode mesmo faltar, o tipo honesto é <code>pago?: boolean</code> e o código trata o
+<code>undefined</code>.</p>
+</div>
+
+<h2>7. O que vem de fora não tem tipo</h2>
+<p><code>JSON.parse</code> devolve <code>any</code>, e <code>fetch</code> também. Isso não é preguiça do
+TypeScript: o compilador não tem como abrir a internet nem ler o arquivo para conferir o formato. Tudo que
+atravessa a fronteira do programa — resposta de API, <code>localStorage</code>, arquivo lido do disco,
+formulário — chega sem tipo. Dizer <code>const pedido = dados as Pedido</code> é uma promessa sua, não uma
+verificação, e promessa errada vira <code>undefined</code> na conta.</p>
+<p>O caminho defensável tem três nomes. O primeiro é <code>unknown</code>: em vez de <code>any</code>, o
+valor entra como “não sei o que é”, e o compilador exige que você descubra antes de usar. O segundo é o
+narrowing com <code>typeof</code> e <code>in</code>, que estreita o tipo dentro de um <code>if</code>. O
+terceiro é o número: conversão com <code>Number</code> e a checagem de que o resultado não é
+<code>NaN</code>, porque <code>Number("abc")</code> não lança erro — devolve <code>NaN</code>, um
+<code>number</code> que não representa número nenhum e contamina toda conta em que encosta.</p>
+<p>A caixa abaixo é o retrato disso. O valor chega como <code>"32,90"</code>, com vírgula, e
+<code>Number</code> devolve <code>NaN</code>; a conta multiplica por dois e o cupom imprime
+<code>Total: NaN</code>. A missão é fazer a palavra <code>NaN</code> desaparecer do painel — trocando a
+vírgula por ponto antes de converter. Nenhum tipo conserta isso; só código.</p>
+
+<div class="tryts" data-goal="nao:NaN">
+  <p class="try-task">O valor do caixa chega como texto com vírgula decimal e a conversão direta devolve
+  <code>NaN</code>. Ajuste a conversão para que o total saia certo e a palavra <code>NaN</code> não apareça
+  em lugar nenhum do painel.</p>
+<pre class="ts">const entrada: string = '32,90';
+
+const preco = Number(entrada);
+const total = preco * 2;
+
+console.log('Total: ' + total.toFixed(2));
+</pre>
+<pre class="out">
+diagnósticos
+  nenhum — compila sem erro
+js emitido
+  "use strict";
+  const entrada = '32,90';
+  const preco = Number(entrada);
+  const total = preco * 2;
+  console.log('Total: ' + total.toFixed(2));
+rodou
+  Total: NaN
+</pre>
+<pre class="solucao">const entrada: string = '32,90';
+
+const preco = Number(entrada.replace(',', '.'));
+const total = preco * 2;
+
+console.log('Total: ' + total.toFixed(2));
+</pre>
+</div>
+
+<h2>8. <code>readonly</code>, opcional e o que o tipo impede</h2>
+<p>Dois modificadores resolvem a maior parte da conversa sobre mutação. <code>readonly</code> diz que o
+campo não muda depois de criado: o <code>id</code> do produto, a data do pedido, o código da nota. Não é
+imutabilidade de verdade — o JavaScript emitido continua mutável, e nada impede um <code>as any</code> de
+passar por cima —, mas é a diferença entre um acidente e uma decisão. Se o campo é <code>readonly</code> e
+alguém tenta escrever nele, o erro aparece na linha em que a pessoa estava pensando em fazer aquilo.</p>
+<p>O ponto de interrogação, por sua vez, é uma pergunta sobre o dado e não sobre o código:
+<code>estoque?: number</code> quer dizer “pode não vir”. Isso muda o tipo lido: <code>produto.estoque</code>
+é <code>number | undefined</code>, e o compilador passa a exigir tratamento antes de usar em conta —
+<code>produto.estoque ?? 0</code> resolve com um <code>??</code>, e uma checagem
+<code>if (produto.estoque !== undefined)</code> resolve deixando o leitor entender o caso. O que não resolve
+é anotar <code>number</code> e receber <code>undefined</code> em tempo de execução: aí o tipo mentiu.</p>
+<p>Em arrays, o equivalente é <code>readonly Produto[]</code>, que proíbe <code>push</code>,
+<code>pop</code> e ordenação no lugar. Parece incômodo até o dia em que uma função chamada
+<code>totalDoPedido</code> reorganiza a lista do carrinho sem ninguém pedir; a partir daí, você passa a
+receber <code>readonly Produto[]</code> como parâmetro em toda função que só lê. O tipo passa a documentar a intenção da função.</p>
+
+<div class="table-wrap">
+<table class="ref">
+<thead><tr><th>Modificador</th><th>Efeito no tipo</th><th>Exemplo</th></tr></thead>
+<tbody>
+<tr><td><code>readonly</code></td><td>proíbe atribuição depois de criado</td><td><code>readonly id: string</code></td></tr>
+<tr><td><code>?</code></td><td>campo pode faltar; leitura devolve <code>| undefined</code></td><td><code>estoque?: number</code></td></tr>
+<tr><td><code>readonly Tipo[]</code></td><td>proíbe <code>push</code>, <code>pop</code> e <code>sort</code> no lugar</td><td><code>readonly Produto[]</code></td></tr>
+<tr><td><code>| undefined</code></td><td>mesma coisa que <code>?</code>, escrito no tipo</td><td><code>pagoEm: string | undefined</code></td></tr>
+<tr><td><code>??</code></td><td>valor padrão quando o da esquerda é nulo ou ausente</td><td><code>estoque ?? 0</code></td></tr>
+</tbody>
+</table>
+</div>
+
+<div class="cenario">
+<p class="cen-titulo">A função que esvaziava o carrinho</p>
+<p>Um relatório chamava <code>ordenarPorPreco(itens)</code> e, sem avisar, o carrinho da tela aparecia
+embaralhado: o <code>sort</code> dentro da função ordenava o array original, não uma cópia. Ninguém tinha
+mentido — o parâmetro era <code>Produto[]</code>, que permite mutação. Depois de trocar a assinatura para
+<code>readonly Produto[]</code>, o compilador apontou o <code>sort</code> na hora, e o conserto foi
+<code>[...itens].sort(…)</code>. O tipo não impediu o bug; ele obrigou a conversa a acontecer no lugar
+certo.</p>
+</div>
+
+<h2>9. O projeto no disco: três arquivos e o <code>tsc</code></h2>
+<p>Com os tipos decididos, o passo final é arrumar as pastas. A Ana separa três arquivos:
+<code>tipos.ts</code>, que só declara interfaces e o <code>type Categoria</code>; <code>loja.ts</code>, com
+as funções que calculam e formatam; e <code>main.ts</code>, o ponto de entrada que lê os dados e imprime.
+Essa divisão tem uma consequência prática: <code>tipos.ts</code> compila para um arquivo vazio ou para nada,
+porque tipo não gera código. Se o seu <code>dist/tipos.js</code> estiver cheio, é sinal de que você pôs
+lógica onde só devia ter contrato.</p>
+<p>Os arquivos conversam por <code>import</code> e <code>export</code>; como a caixa não executa módulo, o
+<code>import</code> aparece no terminal, do jeito que você digita no editor. O <code>tsconfig.json</code>
+mínimo diz o alvo, o formato do módulo, o <code>strict</code> e a pasta de saída — sem ele, o compilador usa
+padrões antigos e deixa passar o que você queria conferir.</p>
+
+<pre class="term">$ ls
+main.ts  loja.ts  tipos.ts  tsconfig.json
+$ head -3 loja.ts
+import type { Produto } from './tipos';
+
+export function totalDoPedido(itens: Produto[]): number {
+$ cat tsconfig.json
+{
+  "compilerOptions": {
+    "target": "ES2022",
+    "module": "ESNext",
+    "strict": true,
+    "outDir": "dist"
+  },
+  "include": ["*.ts"]
+}
+$ npx tsc --noEmit
+$ npx tsc &amp;&amp; node dist/main.js
+pedido p1 · Café x2 · Pão x1
+total: R$ 70,30
+</pre>
+
+<p>O <code>--noEmit</code> é o comando do dia a dia: confere e não escreve nada no disco. Sem ele, o
+<code>tsc</code> gera o <code>dist</code> e você roda com <code>node</code>, como na última linha acima.</p>
+<p>O critério de pronto é curto: <code>npx tsc --noEmit</code> sem nenhuma linha de saída, o cupom formatado
+em reais, nenhum <code>any</code> nas assinaturas e os três arquivos com uma responsabilidade cada. Se o
+<code>--noEmit</code> está limpo e o cupom está errado, o problema é de lógica — nenhum tipo conserta. Se é o
+contrário, é de tipo, e é aí que esta aula trabalhou.</p>
+
+<div class="exercise">
+<p class="ex-titulo">Complete as interfaces da loja</p>
+<div class="ex-code">type Categoria = 'cafe' | 'pao' | <input data-answer="'bolo'">;
+
+interface Produto {
+  readonly id: <input data-answer="string">;
+  nome: string;
+  precoCentavos: <input data-answer="number">;
+  categoria: <input data-answer="Categoria">;
+  estoque?: <input data-answer="number">;
+}
+
+interface ItemPedido {
+  produto: Produto;
+  quantidade: <input data-answer="number">;
+}</div>
+<p class="ex-dica">Dica: identificador é texto (<code>string</code>), dinheiro em centavos é
+<code>number</code>, e a categoria usa o nome do <code>type</code> que você acabou de fechar — não
+<code>string</code>. Na união, o terceiro membro é um literal de texto entre aspas.</p>
+</div>
+
+<div class="mc" data-answer="2"><p class="mc-q">1. Por que a loja guarda o preço em centavos e não em
+reais com vírgula?</p>
+<label><input type="radio" name="q1"> porque o TypeScript não aceita número decimal</label>
+<label><input type="radio" name="q1"> porque inteiro soma exato e decimal acumula erro de ponto flutuante</label>
+<label><input type="radio" name="q1"> porque <code>number</code> só aceita valores positivos</label>
+</div>
+<div class="mc" data-answer="3"><p class="mc-q">2. Você anotou <code>const pedido: Pedido = { … }</code> e o
+compilador reclamou com <code>TS2741</code>. O que aconteceu?</p>
+<label><input type="radio" name="q2"> o objeto tem um campo a mais, que o tipo não conhece</label>
+<label><input type="radio" name="q2"> o tipo <code>Pedido</code> foi declarado depois do uso</label>
+<label><input type="radio" name="q2"> falta um campo obrigatório no objeto literal</label>
+</div>
+<div class="mc" data-answer="1"><p class="mc-q">3. Qual é o efeito de <code>readonly id: string</code> no
+JavaScript gerado?</p>
+<label><input type="radio" name="q3"> nenhum: a checagem acontece só na compilação</label>
+<label><input type="radio" name="q3"> o campo vira uma propriedade congelada em tempo de execução</label>
+<label><input type="radio" name="q3"> o campo some do objeto emitido</label>
+</div>
+
+<h2>Resumo</h2>
+<p>O projeto começa pelo dado e não pela função: uma interface <code>Produto</code> com <code>id</code>,
+<code>nome</code>, <code>precoCentavos</code>, <code>categoria</code> e <code>estoque</code> opcional
+transforma o array do catálogo em contrato conferido. Dinheiro fica em centavos, inteiro, porque
+<code>0.1 + 0.2</code> não dá <code>0.3</code> e o cupom não perdoa; a conversão para reais acontece na
+função que formata. A categoria é uma união de literais — <code>"cafe" | "pao" | "bolo"</code> — e não
+<code>string</code>, o que fecha a lista, melhora o autocompletar e faz o <code>switch</code> do relatório
+reclamar quando nasce uma categoria nova. As funções ganham parâmetro e retorno anotados: o parâmetro
+protege o corpo, o retorno protege quem chama, e o JavaScript emitido é o mesmo de antes, sem nenhum tipo.
+O pedido se compõe de <code>ItemPedido</code>, que aponta para o produto e guarda a quantidade — e é aí que
+a decisão de copiar ou referenciar o preço precisa ser tomada de propósito. <code>readonly</code> e
+<code>?</code> documentam o que não muda e o que pode faltar, e o <code>unknown</code> é o tipo honesto para
+o que chega de fora. No fim, três arquivos, um <code>tsconfig</code> com <code>strict</code> e
+<code>npx tsc --noEmit</code> limpo. Na próxima página do nível, o mesmo cuidado vira uma lista de tarefas
+com estado, filtro e persistência.</p>
+
+<div class="pager"></div>
+</div>
+</main>
+</div>
+
+<script src="assets/site.js"></script>
+</body>
+</html>

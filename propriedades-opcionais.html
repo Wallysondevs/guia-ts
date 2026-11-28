@@ -1,0 +1,465 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Propriedades opcionais | Guia TypeScript</title>
+<meta name="description" content="Propriedades opcionais no TypeScript: o que o ? faz no tipo, a diferença para string | undefined, como tratar a ausência sem NaN e como ler TS18048 e TS2741.">
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="assets/style.css">
+<script>(function(){try{var t=localStorage.getItem("tema");if(t)document.documentElement.setAttribute("data-theme",t);}catch(e){}})();</script>
+</head>
+<body>
+<div class="layout">
+<nav class="sidebar" id="sidebar" aria-label="Tópicos"></nav>
+<main class="main">
+<div class="content">
+<div class="pager"></div>
+
+<h1>Propriedades <span class="hl">opcionais</span></h1>
+<p class="intro">Nem todo cupom tem valor mínimo, nem todo cliente tem telefone, nem todo produto tem
+unidade. Na loja da Ana, essa é a regra e não a exceção — e o JavaScript paga a conta com
+<code>undefined</code> aparecendo no cupom, <code>NaN</code> na soma e <code>Cannot read properties</code> no
+console. O <code>?</code> depois do nome do campo existe para declarar essa ausência no tipo, em vez de
+deixá-la escondida. Nesta aula você aprende o que ele promete exatamente, a diferença entre
+<code>campo?: Tipo</code> e <code>campo: Tipo | undefined</code>, como o compilador obriga a tratar o que
+falta e o que fazer quando o opcional vira mais trabalho do que ajuda. As caixas compilam e rodam no
+navegador.</p>
+
+<div class="note">
+<strong>Você vai aprender</strong>
+<ul>
+  <li>O que <code>campo?: Tipo</code> significa no tipo e no valor.</li>
+  <li>A diferença entre o campo opcional e o campo que aceita <code>undefined</code> — não são iguais.</li>
+  <li>Como ler <code>TS18048</code> e <code>TS2741</code> quando um opcional está no caminho.</li>
+  <li>As quatro defesas para ler o que pode faltar, e quando cada uma serve.</li>
+  <li>Por que ausente, <code>null</code>, vazio e zero são quatro coisas diferentes.</li>
+  <li>O custo de marcar tudo como opcional e o efeito no valor padrão de parâmetro.</li>
+</ul>
+</div>
+
+<h2>1. O campo que pode não vir</h2>
+<p>O cadastro de produto da loja tem nome e preço sempre; unidade só para o que é vendido a granel. O cupom
+tem código sempre e valor mínimo só em campanha. O cliente tem nome sempre e telefone só se ele quis
+informar. Em cada um desses casos, o dado pode faltar de forma legítima — não é erro de digitação nem falha
+de rede, é o desenho do negócio. O tipo precisa dizer isso, ou o compilador vai tratar o campo como
+garantido.</p>
+<p>Quando o campo é declarado sem <code>?</code>, o compilador assume que ele existe e que o valor é do tipo
+declarado. Se o objeto real não tiver o campo, o programa lê <code>undefined</code> e a conta sai errada. O
+<code>?</code> muda as duas coisas de uma vez: permite que a chave não exista no objeto e obriga quem lê a
+tratar a ausência. É a forma mais barata de documentar uma decisão de negócio dentro do código.</p>
+<p>Existe uma tentação comum de marcar tudo como opcional, “para não dar erro”. Ela funciona — o erro some —
+mas o custo aparece depois: toda leitura precisa de tratamento, o objeto vazio passa a ser válido e o
+compilador deixa de ajudar. Opcional é informação, não válvula de escape. A decisão certa é sempre de
+negócio: este dado pode faltar legitimamente?</p>
+
+<h2>2. A sintaxe do <code>?</code></h2>
+<p>O ponto de interrogação vai depois do nome do campo, antes dos dois pontos:
+<code>minimo?: number</code>. Não vai depois do tipo, e não é o mesmo <code>?</code> do encadeamento
+opcional nem o do ternário. Em uma interface ou em um <code>type</code> de objeto, o efeito é preciso: a
+chave pode estar ausente do objeto, e o tipo lido é <code>number | undefined</code>.</p>
+<p>No objeto, o campo pode aparecer de três jeitos: com um número, ausente ou explicitamente
+<code>undefined</code>. Todos os três compilam, e os três significam “não tenho esse dado”. Na leitura, você
+recebe <code>undefined</code> nos três casos e não tem como distinguir — o que costuma ser bom, porque a
+pergunta útil é “tem valor?”, não “por que não tem?”.</p>
+<p>O <code>?</code> também aparece em parâmetro de função e em método, com o mesmo sentido: pode não ser
+passado. Em parâmetro, ele convive com valor padrão, e aí existe uma diferença grande — o parâmetro com
+padrão deixa de ser opcional no tipo, porque sempre haverá valor. A seção 8 mostra isso em código.</p>
+
+<dl class="anatomy">
+<dt>minimo?: number</dt>
+<dd>Campo opcional. A chave pode faltar, e o tipo lido é <code>number | undefined</code>. Toda leitura
+precisa de tratamento, e o compilador cobra com <code>TS18048</code>.</dd>
+<dt>minimo: number | undefined</dt>
+<dd>Campo obrigatório que aceita <code>undefined</code>. O objeto precisa ter a chave; o valor pode ser
+<code>undefined</code>. Sem a chave, o erro é <code>TS2741</code>.</dd>
+<dt>minimo?: number | null</dt>
+<dd>Opcional que também aceita <code>null</code>. Use quando o banco devolve <code>null</code> e você quer
+modelar isso sem conversão — mas prefira normalizar na fronteira e manter um só tipo de ausência.</dd>
+<dt>function frete(minimo?: number)</dt>
+<dd>Parâmetro opcional. Pode ser omitido na chamada. Dentro da função, o tipo é
+<code>number | undefined</code> — o mesmo trabalho de tratamento.</dd>
+<dt>function frete(minimo = 0)</dt>
+<dd>Parâmetro com valor padrão. Não leva <code>?</code>, e dentro da função o tipo é <code>number</code>,
+porque o padrão cobre a ausência. É a única forma que dispensa tratamento.</dd>
+<dt>desconto?(): number</dt>
+<dd>Método opcional. Quem chama precisa usar <code>?.</code>. Em código de loja, costuma indicar abstração
+confusa: ou todo objeto tem o método, ou ele não pertence ali.</dd>
+</dl>
+
+<h2>3. Opcional não é o mesmo que <code>| undefined</code></h2>
+<p>Esta distinção é pequena na aparência e grande na prática. <code>minimo?: number</code> diz: a chave pode
+não existir. <code>minimo: number | undefined</code> diz: a chave existe, e o valor pode ser
+<code>undefined</code>. Nos dois casos, a leitura é <code>number | undefined</code>. A diferença aparece na
+hora de montar o objeto: com o campo obrigatório, <code>{}</code> não passa.</p>
+<p>Por que isso importa? Porque existem situações em que a presença da chave carrega informação. Em uma
+atualização parcial, “não enviar o campo” significa “não mexer nele”, enquanto “enviar
+<code>undefined</code>” significa “apagar”. Um formulário com três campos, onde só um foi alterado, precisa
+dessa distinção — e é aí que o <code>| undefined</code> obrigatório ganha do <code>?</code>.</p>
+<p>No dia a dia, a maioria dos casos é de opcional de verdade: dados que o cliente pode não ter, campos que
+a campanha pode não definir. Comece com <code>?</code> e mude para <code>| undefined</code> obrigatório
+quando perceber que o código depende de saber se a chave veio. O contrário — começar com obrigatório para
+“ser rigoroso” — só enche o objeto de <code>undefined</code> explícito.</p>
+
+<div class="table-wrap">
+<table class="ref">
+<thead><tr><th>Declaração</th><th>Aceita <code>{}</code>?</th><th>Tipo na leitura</th><th>Quando usar</th></tr></thead>
+<tbody>
+<tr><td><code>minimo?: number</code></td><td>sim</td><td><code>number | undefined</code></td><td>o campo pode simplesmente não existir</td></tr>
+<tr><td><code>minimo: number | undefined</code></td><td>não, dá <code>TS2741</code></td><td><code>number | undefined</code></td><td>a chave é obrigatória, mas o valor pode ser vazio</td></tr>
+<tr><td><code>minimo: number</code></td><td>não</td><td><code>number</code></td><td>o dado é essencial para o objeto fazer sentido</td></tr>
+<tr><td><code>minimo?: number | null</code></td><td>sim</td><td><code>number | null | undefined</code></td><td>o banco devolve <code>null</code> e você optou por não normalizar</td></tr>
+<tr><td><code>minimo: number | null</code></td><td>não</td><td><code>number | null</code></td><td>o campo sempre existe, mas pode estar vazio no banco</td></tr>
+</tbody>
+</table>
+</div>
+<p>A tabela tem uma linha que quase ninguém escreve e que resolve muita dor: a última. Quando o dado vem de
+um banco que usa <code>null</code> para “vazio”, modelar <code>null</code> no tipo é mais honesto do que
+converter para <code>undefined</code> no meio do caminho. O importante é escolher um padrão e manter — misturar
+os dois na mesma interface obriga toda leitura a tratar duas ausências.</p>
+
+<h2>4. Lendo um campo opcional: o <code>TS18048</code></h2>
+<p>No modo estrito, ler um campo opcional e usá-lo direto dá erro. O caso clássico é a conta:
+<code>cupom.minimo.toFixed(2)</code> recebe <code>TS18048</code> — <code>'cupom.minimo' is possibly
+'undefined'</code>. A tradução é “esse valor pode não existir, e você está chamando um método nele”. O
+compilador aponta a expressão inteira, e a correção é sua: ele não escolhe o valor padrão por você.</p>
+<p>Há quatro defesas possíveis. A primeira é o valor padrão com <code>??</code>, que serve quando qualquer
+número razoável resolve: <code>(cupom.minimo ?? 0).toFixed(2)</code>. A segunda é o <code>if</code>, que serve
+quando o caminho muda de verdade: sem mínimo, o cupom não mostra a linha. A terceira é o encadeamento
+opcional, quando o resultado pode continuar ausente: <code>cupom.minimo?.toFixed(2) ?? 'sem mínimo'</code>. A
+quarta é o operador <code>!</code>, que diz ao compilador “confie em mim” — e é a única que não protege
+nada.</p>
+<p>Escolher entre elas é escolher o que o cupom mostra. Padrão silencioso é bom quando o valor não muda a
+decisão; caminho alternativo é bom quando muda; <code>!</code> é bom quando você provou antes, em outra linha,
+que o valor existe. O que não pode é o <code>!</code> virar hábito: ele desliga a checagem exatamente no ponto
+em que ela era necessária.</p>
+
+<div class="tryts" data-goal="ok:">
+  <p class="try-task">O cupom pode não ter valor mínimo, e a função chama <code>toFixed</code> direto no
+  campo opcional. Trate a ausência com um valor padrão zero, para a caixa compilar sem diagnóstico e o console
+  imprimir <code>a partir de 0.00</code>.</p>
+<pre class="ts">interface Cupom {
+  codigo: string;
+  minimo?: number;
+}
+
+function aplica(cupom: Cupom): string {
+  const minimo = cupom.minimo.toFixed(2);
+  return cupom.codigo + ' a partir de ' + minimo;
+}
+
+console.log(aplica({ codigo: 'CAFE10' }));
+</pre>
+<pre class="out">
+diagnósticos
+  TS18048 · linha 7, coluna 18 · 'cupom.minimo' is possibly 'undefined'.
+js emitido
+  "use strict";
+  function aplica(cupom) {
+      const minimo = cupom.minimo.toFixed(2);
+      return cupom.codigo + ' a partir de ' + minimo;
+  }
+  console.log(aplica({ codigo: 'CAFE10' }));
+rodou
+  ⨯ Cannot read properties of undefined (reading 'toFixed')
+</pre>
+<pre class="solucao">interface Cupom {
+  codigo: string;
+  minimo?: number;
+}
+
+function aplica(cupom: Cupom): string {
+  const minimo = (cupom.minimo ?? 0).toFixed(2);
+  return cupom.codigo + ' a partir de ' + minimo;
+}
+
+console.log(aplica({ codigo: 'CAFE10' }));
+</pre>
+</div>
+
+<h2>5. Ausente não é nulo, vazio nem zero</h2>
+<p>Quatro coisas diferentes costumam ser tratadas como uma só. <code>undefined</code> é ausência de valor;
+<code>null</code> é ausência declarada, muitas vezes vinda de banco; <code>''</code> é texto vazio, que existe
+e tem tipo <code>string</code>; <code>0</code> é um número perfeitamente válido. O tipo opcional trata a
+primeira e não diz nada sobre as outras três, e é aí que nasce o bug de cupom.</p>
+<p>Um exemplo concreto: o desconto do cupom é <code>0</code> quando a promoção não dá desconto. Se você
+escreve <code>cupom.desconto || 10</code>, o zero é trocado pelo padrão e a loja dá 10% de graça. Com
+<code>??</code>, o zero é respeitado e só a ausência cai no padrão. Parece detalhe de operador, mas é
+decisão de negócio escapando por uma linha de código.</p>
+<p>Outro exemplo, do lado do texto: telefone <code>''</code> vindo de formulário passa no tipo
+<code>string</code> e não é <code>undefined</code>. Se a regra é “sem telefone quando vazio”, a normalização
+precisa acontecer na fronteira: transformar <code>''</code> em <code>undefined</code>, aparar espaços, e só
+então guardar. O tipo opcional não faz isso por você — ele descreve o resultado, não o processo.</p>
+
+<pre class="term">$ npx tsc --noEmit
+
+main.ts:8:18 - error TS18048: 'cupom.minimo' is possibly 'undefined'.
+
+main.ts:3:7 - error TS2741: Property 'minimo' is missing in type '{}' but required in type 'Requisito'.
+
+Found 2 errors.
+</pre>
+<p>Os dois erros do terminal são a mesma ideia vista de dois ângulos. O primeiro é a leitura de um opcional
+sem tratamento; o segundo é a montagem de um objeto que deixou faltar um campo obrigatório. Quando você
+entender que a diferença está no <code>?</code> do tipo, os dois passam a ter conserto óbvio: no primeiro,
+tratar a ausência; no segundo, preencher o campo ou torná-lo opcional de verdade.</p>
+
+<h2>6. Tornar opcional é contrato de API</h2>
+<p>Mudar <code>minimo: number</code> para <code>minimo?: number</code> parece um detalhe interno, mas é
+contrato. Quem chama a função deixa de precisar do campo — e isso é retrocompatível. O caminho contrário,
+tirar o <code>?</code>, quebra todos os chamadores que não passavam o campo, e o compilador aponta cada um
+deles. Saber a direção segura da mudança evita surpresa em produção.</p>
+<p>Por isso a pergunta “posso marcar como opcional para resolver o erro?” tem duas respostas. Se o dado pode
+mesmo faltar, sim — e a mudança é honesta. Se o dado não pode faltar e o objeto está incompleto por bug, não
+— você acabou de esconder o bug no tipo, e o cupom vai sair com “sem mínimo” para sempre. A decisão é sobre o
+mundo, não sobre o compilador.</p>
+<p>Vale notar o efeito em dados vindos de fora. A API que hoje manda <code>minimo</code> pode parar de
+mandar; se o tipo diz opcional, a ausência é esperada e o código trata. Se o tipo diz obrigatório, a ausência
+vira erro em tempo de execução, porque o TypeScript não valida o JSON. Ou seja: opcional protege contra
+mudança externa, e obrigatório só protege se você validar. Escolher com essa consciência é metade do
+trabalho.</p>
+
+<div class="tryts" data-goal="erro:TS2741">
+  <p class="try-task">A meta desta caixa pede o erro de propósito: prove que o <code>?</code> era o que
+  permitia o objeto vazio. Tire o <code>?</code> de <code>minimo</code>, mantenha <code>const cupom:
+  Requisito = {}</code> e confira o <code>TS2741</code> no painel.</p>
+<pre class="ts">interface Requisito {
+  minimo?: number;
+}
+
+const cupom: Requisito = {};
+
+console.log(cupom);
+</pre>
+<pre class="out">
+diagnósticos
+  nenhum — compila sem erro
+js emitido
+  "use strict";
+  const cupom = {};
+  console.log(cupom);
+rodou
+  {}
+</pre>
+<pre class="solucao">interface Requisito {
+  minimo: number;
+}
+
+const cupom: Requisito = {};
+
+console.log(cupom);
+</pre>
+</div>
+
+<h2>7. O opcional dentro do objeto maior</h2>
+<p>Na maioria das vezes o opcional não está sozinho: ele está no meio de um objeto com dez campos, e o
+problema aparece na composição. Montar o cupom com <code>spread</code> é o caso mais comum — e o
+<code>spread</code> não valida nada. Você pode espalhar um objeto sem o campo obrigatório, e o compilador só
+reclama quando o resultado é atribuído a um tipo que exige o campo.</p>
+<p>Outro caso frequente é o relatório que soma todos os opcionais. Cada <code>cupom.minimo</code> precisa de
+tratamento, e é aí que a conta vira <code>NaN</code>. A regra prática: trate a ausência o mais cedo possível,
+no ponto em que o dado entra, e trabalhe com valores garantidos no resto do código. Um objeto normalizado —
+com todos os opcionais já resolvidos — simplifica tudo o que vem depois, e é o que a maior parte das funções
+deveria receber.</p>
+<p>Há um limite: normalizar cedo demais também esconde informação. Se o cupom precisa exibir “sem valor
+mínimo” em vez de “a partir de R$ 0,00”, a ausência é significativa e deve sobreviver até a tela. A pergunta
+é sempre a mesma: a ausência muda a mensagem? Se muda, mantenha; se não muda, resolva na entrada.</p>
+
+<div class="tryts" data-goal="js:minimo = 0;;rodou:frete: 4.00">
+  <p class="try-task">O parâmetro opcional não tem padrão, então a soma vira <code>NaN</code>. Troque por um
+  valor padrão de zero: a meta exige o padrão no JavaScript emitido e o console imprimindo
+  <code>frete: 4.00</code>.</p>
+<pre class="ts">function frete(peso: number, minimo?: number): string {
+  const base = peso * 2 + minimo;
+  return 'frete: ' + base.toFixed(2);
+}
+
+console.log(frete(2));
+</pre>
+<pre class="out">
+diagnósticos
+  TS18048 · linha 2, coluna 27 · 'minimo' is possibly 'undefined'.
+js emitido
+  "use strict";
+  function frete(peso, minimo) {
+      const base = peso * 2 + minimo;
+      return 'frete: ' + base.toFixed(2);
+  }
+  console.log(frete(2));
+rodou
+  frete: NaN
+</pre>
+<pre class="solucao">function frete(peso: number, minimo = 0): string {
+  const base = peso * 2 + minimo;
+  return 'frete: ' + base.toFixed(2);
+}
+
+console.log(frete(2));
+</pre>
+</div>
+
+<h2>8. Opcional em parâmetro e valor padrão</h2>
+<p>Parâmetro opcional e parâmetro com padrão parecem a mesma coisa, e não são. <code>function frete(peso:
+number, minimo?: number)</code> aceita a chamada com um argumento, mas dentro da função o tipo continua
+<code>number | undefined</code> — e você trata. <code>function frete(peso: number, minimo = 0)</code> também
+aceita a chamada com um argumento, e dentro da função o tipo é <code>number</code>, porque o padrão cobre a
+ausência.</p>
+<pre class="term">$ npx tsc main.ts
+$ cat main.js
+"use strict";
+function frete(peso, minimo = 0) {
+    const base = peso * 2 + minimo;
+    return 'frete: ' + base.toFixed(2);
+}
+console.log(frete(2));
+$ node main.js
+frete: 4.00
+</pre>
+<p>Repare que o padrão não é uma anotação de tipo: ele vai para o JavaScript como valor, e é o motor do
+JavaScript que preenche a ausência. O <code>?</code>, por outro lado, não deixa rastro nenhum — some na
+compilação, porque era só contrato. É por isso que o padrão resolve o problema na origem e o <code>?</code>
+só avisa que ele existe.</p>
+
+<p>Sempre que existe um valor razoável para a ausência, o padrão é melhor: uma linha a menos de tratamento,
+um tipo mais simples e nenhuma chance de esquecer o <code>??</code>. O <code>?</code> fica para quando não
+existe padrão honesto — o caso do telefone, em que “não informado” é diferente de qualquer texto que você
+inventasse.</p>
+<p>Há uma regra de ordem que o compilador cobra: parâmetro obrigatório não pode vir depois de opcional.
+Escrever <code>function f(a?: number, b: number)</code> dá <code>TS1016</code> — “A required parameter cannot
+follow an optional parameter”. Parâmetro com padrão é outra história: o compilador aceita
+<code>function f(a = 0, b: number)</code>, mas a chamada fica confusa, porque só dá para omitir
+<code>a</code> passando <code>undefined</code>. A convenção do time da Ana é obrigatórios primeiro, opcionais
+depois, e padrão sempre que houver valor sensato.</p>
+
+<h2>9. O custo de tudo opcional</h2>
+<p>Uma interface com dez campos e dez interrogações aceita <code>{}</code>. Isso parece flexível e é uma
+armadilha: o objeto vazio passa em todo lugar, as funções recebem objetos sem dado, e cada leitura precisa de
+tratamento. O tipo deixa de descrever o que o código precisa e passa a descrever “qualquer coisa”.</p>
+<p>O antídoto é separar os dois momentos. Na entrada, aceite o parcial — é o formato do formulário, que vem
+aos pedaços. Na saída, devolva o completo, com os opcionais resolvidos. O TypeScript tem um utilitário,
+<code>Partial&lt;T&gt;</code>, que transforma todos os campos de <code>T</code> em opcionais, e ele é o jeito
+certo de modelar a entrada sem poluir a saída. Você vai ver esse utilitário no nível seguinte; por ora, basta
+saber que marcar campo por campo não é a única opção.</p>
+<p>Em código de loja, a regra que funcionou foi: opcional só para o que o cliente pode legitimamente não
+informar ou o que a campanha pode não definir. Tudo o mais é obrigatório, e a ausência vira erro na
+fronteira, com mensagem para o operador do caixa. O compilador fica útil, o cupom fica previsível e o
+tratamento de <code>undefined</code> fica restrito a uma dúzia de pontos.</p>
+
+<h2>10. As defesas e os erros que mais aparecem</h2>
+<p>Quando o compilador aponta um opcional, você tem quatro caminhos. A tabela abaixo resume qual usar em cada
+situação e o que acontece se escolher errado. Ela vale para campo de objeto, parâmetro e retorno — a mecânica
+é a mesma.</p>
+
+<div class="table-wrap">
+<table class="ref">
+<thead><tr><th>Defesa</th><th>Código</th><th>Quando usar</th><th>Se errar</th></tr></thead>
+<tbody>
+<tr><td>valor padrão</td><td><code>cupom.minimo ?? 0</code></td><td>qualquer valor razoável resolve</td><td>com <code>||</code>, o zero é trocado pelo padrão</td></tr>
+<tr><td>caminho alternativo</td><td><code>if (cupom.minimo === undefined) { … }</code></td><td>a mensagem muda quando falta</td><td>cai no padrão e mente para o cliente</td></tr>
+<tr><td>encadeamento</td><td><code>cupom.minimo?.toFixed(2)</code></td><td>o resultado pode continuar ausente</td><td>o tipo final tem <code>| undefined</code> e volta a cobrar</td></tr>
+<tr><td>asserção</td><td><code>cupom.minimo!</code></td><td>só depois de provar que existe</td><td>erro em execução, sem aviso do compilador</td></tr>
+</tbody>
+</table>
+</div>
+<p>A última linha é a que dá mais prejuízo. O <code>!</code> não verifica nada: ele apenas remove o
+<code>undefined</code> do tipo. Se o valor não estiver lá, o erro acontece em execução, exatamente como em
+JavaScript puro — e agora com a agravante de que o compilador tinha avisado e você mandou calar. Use
+<code>!</code> quando a checagem já aconteceu em outra linha e o compilador não consegue enxergar; nunca como
+primeira reação ao erro.</p>
+
+<div class="cenario">
+<p class="cen-titulo">O cupom com total NaN</p>
+<p>O cupom sem valor mínimo somava <code>undefined + 1</code> e imprimia <code>total: NaN</code>. O
+compilador tinha avisado com <code>TS18048</code>, e a correção foi de uma linha: <code>?? 0</code>. O mesmo
+bug apareceu em três relatórios diferentes, todos com a mesma causa e a mesma correção.</p>
+</div>
+
+<div class="cenario">
+<p class="cen-titulo">O telefone que veio vazio do formulário</p>
+<p>O campo opcional estava certo, mas o formulário mandava <code>''</code> em vez de omitir. O tipo
+<code>string | undefined</code> aceitou o texto vazio sem reclamar, e a tela imprimiu “Telefone:”. A
+normalização passou a acontecer no envio: aparar espaços e converter vazio em <code>undefined</code> antes de
+guardar.</p>
+</div>
+
+<div class="cenario">
+<p class="cen-titulo">O opcional que virou obrigatório no banco</p>
+<p>Uma migração tornou <code>minimo</code> obrigatório na tabela, e o tipo do front continuou opcional. Os
+cupons novos vinham completos; os antigos, sem o campo. Como o front tratava a ausência, a tela mostrava “a
+partir de 0,00” em pedidos antigos, e ninguém percebeu por semanas. O conserto foi decidir o que fazer com o
+histórico e documentar isso no tipo.</p>
+</div>
+
+<p>A tabela cobre a mecânica; os erros de verdade aparecem na escolha. O primeiro é somar opcional sem tratar. <code>cupom.minimo + 1</code> compila em JavaScript e vira
+<code>NaN</code>; no TypeScript estrito, dá <code>TS18048</code> — e a mensagem está certa. Trate antes da
+conta, não depois de o número aparecer errado no relatório.</p>
+<p>O segundo é usar <code>||</code> onde o valor pode ser zero. Já vimos o estrago: desconto zero vira
+desconto padrão. O operador é <code>??</code> sempre que o tipo aceita <code>0</code>, <code>''</code> ou
+<code>false</code> como valores legítimos.</p>
+<p>O terceiro é confundir campo opcional com campo que aceita <code>undefined</code>. Se a chave precisa
+existir — em uma atualização parcial, por exemplo —, o tipo é <code>campo: Tipo | undefined</code>, e o
+objeto sem a chave dá <code>TS2741</code>.</p>
+<p>O quarto é marcar como opcional para calar o compilador, sem mudar o mundo. O erro some hoje e o objeto
+incompleto chega ao cupom amanhã. Antes de acrescentar o <code>?</code>, responda: esse dado pode faltar de
+verdade? Se a resposta for não, o problema está em quem monta o objeto, e é lá que o conserto precisa
+acontecer.</p>
+
+<div class="exercise">
+<p class="ex-titulo">Complete o tipo do cupom</p>
+<div class="ex-code">interface Cupom {
+  codigo: string;
+  <input data-answer="minimo?">: number;
+  desconto: number;
+}
+
+const c: Cupom = { codigo: 'CAFE10', desconto: 0 };
+
+const minimo = (c.minimo <input data-answer="??"> 0).toFixed(2);
+console.log(minimo);</div>
+<p class="ex-dica">Dica: para o objeto sem <code>minimo</code> compilar, o campo precisa da interrogação
+colada no nome. E o operador que respeita o zero é o de coalescência nula, com dois sinais de
+interrogação.</p>
+</div>
+
+<div class="mc" data-answer="2"><p class="mc-q">1. Qual é a diferença entre <code>minimo?: number</code> e
+<code>minimo: number | undefined</code>?</p>
+<label><input type="radio" name="q1"> nenhuma: os dois aceitam <code>undefined</code> na leitura</label>
+<label><input type="radio" name="q1"> no primeiro a chave pode faltar; no segundo ela precisa existir</label>
+<label><input type="radio" name="q1"> no primeiro o valor pode ser <code>null</code>; no segundo, não</label>
+</div>
+<div class="mc" data-answer="3"><p class="mc-q">2. Você leu <code>c.minimo</code>, que é opcional, e o
+compilador acusou <code>TS18048</code>. Qual é a causa?</p>
+<label><input type="radio" name="q2"> o campo foi declarado com <code>null</code> no tipo</label>
+<label><input type="radio" name="q2"> falta anotar o tipo da variável <code>c</code></label>
+<label><input type="radio" name="q2"> o campo pode faltar, e o código o usou sem tratar a ausência</label>
+</div>
+<div class="mc" data-answer="1"><p class="mc-q">3. Por que <code>function frete(minimo = 0)</code> dispensa
+tratamento dentro da função?</p>
+<label><input type="radio" name="q3"> porque o padrão cobre a ausência e o tipo vira <code>number</code></label>
+<label><input type="radio" name="q3"> porque o parâmetro passa a ser <code>any</code></label>
+<label><input type="radio" name="q3"> porque o TypeScript ignora parâmetros com padrão</label>
+</div>
+
+<h2>Resumo</h2>
+<p>O <code>?</code> depois do nome do campo declara que a chave pode não existir, e a leitura passa a ser
+<code>Tipo | undefined</code>. Isso é diferente de <code>campo: Tipo | undefined</code>, que exige a chave e
+aceita o valor vazio — e a diferença aparece na hora de montar o objeto, com <code>TS2741</code> no caso do
+campo obrigatório e nenhum erro no caso do opcional.</p>
+<p>Ler um opcional exige decisão: <code>??</code> com valor padrão quando qualquer número resolve,
+<code>if</code> quando o caminho muda, <code>?.</code> quando o resultado pode continuar ausente e
+<code>!</code> só depois de provar que o valor existe. Cuidado com <code>||</code>, que troca zero, texto
+vazio e <code>false</code> pelo padrão. E cuidado com a tentação de marcar tudo como opcional: isso aceita
+<code>{}</code>, esconde objeto incompleto e enche o código de tratamento.</p>
+<p>Em parâmetro, valor padrão é quase sempre melhor que <code>?</code>, porque resolve a ausência e deixa o
+tipo simples. Em contrato de API, marcar como opcional é a mudança segura; tirar o <code>?</code> quebra
+quem não passava o campo. Na próxima aula você conhece o outro modificador que muda a leitura de um campo: o
+<code>readonly</code>, que impede a escrita sem congelar o objeto.</p>
+
+<div class="pager"></div>
+</div>
+</main>
+</div>
+
+<script src="assets/site.js"></script>
+</body>
+</html>

@@ -1,0 +1,411 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Tipos embutidos | Guia TypeScript</title>
+<meta name="description" content="Os tipos embutidos do TypeScript: lib.d.ts, Date, Map, Set, Promise, JSON, Math e Intl, a diferença entre primitivo e objeto, e o que chega de fora sem tipo.">
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="assets/style.css">
+<script>(function(){try{var t=localStorage.getItem("tema");if(t)document.documentElement.setAttribute("data-theme",t);}catch(e){}})();</script>
+</head>
+<body>
+<div class="layout">
+<nav class="sidebar" id="sidebar" aria-label="Tópicos"></nav>
+<main class="main">
+<div class="content">
+<div class="pager"></div>
+
+<h1>Tipos <span class="hl">embutidos</span></h1>
+<p class="intro">A Ana nunca escreveu a interface de <code>Date</code>, de <code>Map</code> ou de
+<code>Promise</code> — e mesmo assim o editor sabe que <code>carrinho.get('Café')</code> devolve
+<code>number | undefined</code>. Esses tipos vêm de arquivos <code>.d.ts</code> que ninguém do projeto dela abriu:
+as declarações da biblioteca padrão do JavaScript, que o TypeScript instala junto com o compilador. Esta página é o
+mapa desses tipos: quem é quem entre os objetos globais, o que cada um devolve, como a opção
+<code>lib</code> decide o que existe, e por que <code>JSON.parse</code> entrega <code>any</code> enquanto
+<code>Map.get</code> entrega <code>V | undefined</code>.</p>
+
+<h2>1. De onde vêm os tipos embutidos</h2>
+<p>O compilador não tem conhecimento mágico do navegador nem do Node. Ele lê arquivos de declaração — os
+<code>.d.ts</code> — que descrevem o que existe no ambiente. Quem escreve <code>document.querySelector</code> não
+está usando algo que o TypeScript inventou: está usando o que o arquivo <code>lib.dom.d.ts</code>, dentro de
+<code>node_modules/typescript/lib/</code>, declara sobre o objeto <code>document</code>. Quem usa
+<code>Math.max</code> está usando o que <code>lib.es5.d.ts</code> declara. Se o arquivo não está na lista de
+bibliotecas carregadas, o nome simplesmente não existe — e o erro é <code>TS2584</code> ou
+<code>TS2304</code>.</p>
+<p>Dentro desses arquivos tudo é <code>declare</code>: a palavra avisa que a implementação existe em outro lugar,
+no motor do JavaScript, e que ali só está a descrição. É por isso que eles não geram código e não aparecem no
+seu <code>dist</code>. Também é por isso que os erros dentro deles não são problema seu: quando você vê
+<code>lib.dom.d.ts</code> numa mensagem, o compilador está mostrando onde o seu tipo encontrou o tipo do ambiente,
+e o conserto continua no seu arquivo. A opção <code>skipLibCheck</code> existe justamente para não gastar tempo
+conferindo esses arquivos de terceiros.</p>
+<p>Há uma segunda fonte de tipos embutidos: os pacotes <code>@types</code>. O TypeScript não sabe o que é
+<code>process</code> ou <code>Buffer</code>, porque isso é Node, não JavaScript. Quem descreve é o pacote
+<code>@types/node</code>, que se instala como dependência de desenvolvimento e entra pela opção
+<code>"types"</code> ou por ser encontrado em <code>node_modules/@types</code>. Confundir as duas fontes é a razão
+de metade dos “Cannot find name” em projeto novo: <code>document</code> vem da lib, <code>process</code> vem do
+pacote.</p>
+
+<p>Um detalhe que fecha o assunto das fontes: os tipos embutidos descrevem o <em>ambiente</em>, não o seu
+projeto. Quando a Ana escreve <code>Date</code> e o editor sugere <code>getUTCDay</code>, ele está lendo a
+declaração que veio no pacote — e essa declaração é atualizada quando o TypeScript é atualizado, não quando o
+código dela muda. É por isso que dois projetos com versões diferentes do compilador podem discordar sobre um método
+novo, e por isso que a primeira pergunta diante de um tipo “que não existe” é sempre qual versão está instalada.
+<code>npx tsc --version</code> responde em um segundo.</p>
+
+<h2>2. Os objetos globais e o que cada um devolve</h2>
+<p>O catálogo é grande, mas o dia a dia usa uns dez. <code>Date</code> é o tipo da data, e o valor numérico de uma
+data é <code>number</code> — <code>Date.now()</code> devolve <code>number</code>, e <code>new Date()</code>
+devolve <code>Date</code>. <code>Math</code> é um objeto de funções puras: <code>Math.max(4.5, 6)</code> devolve
+<code>number</code>, e passar texto ali é <code>TS2345</code>. <code>JSON</code> é o caso especial que a gente vê
+na seção 7: <code>parse</code> devolve <code>any</code>, porque o compilador não vai abrir a string para saber o
+que tem dentro.</p>
+<p>As coleções são tipos genéricos, e por isso você anota o que entra: <code>Map&lt;string, Produto&gt;</code> e
+<code>Set&lt;string&gt;</code>. O <code>Array</code> é a coleção que você já usa sem pensar, e ele é
+<code>Array&lt;T&gt;</code> ou <code>T[]</code>, a mesma coisa escrita de dois jeitos. Já
+<code>Promise&lt;T&gt;</code> é a coleção de um valor só, que ainda vai chegar. E <code>Error</code> é o tipo que
+o <code>catch</code> recebe — com o modo estrito, na verdade <code>unknown</code>, e a seção 8 mostra o que fazer
+com isso.</p>
+<p>Repare num padrão: quase todo objeto global é um tipo genérico que recebe o tipo do que guarda. Isso não é
+acaso didático — é a forma de a biblioteca padrão servir a qualquer projeto sem escrever
+<code>MapDeProduto</code>, <code>MapDePedido</code> e mais cinquenta variantes. Quando você entende
+<code>Map&lt;K, V&gt;</code>, entende <code>Set&lt;T&gt;</code>, <code>Promise&lt;T&gt;</code> e
+<code>Array&lt;T&gt;</code> de uma vez.</p>
+
+<div class="table-wrap">
+<table class="ref">
+<thead><tr><th>Global</th><th>Tipo</th><th>O que devolve</th><th>Pegadinha</th></tr></thead>
+<tbody>
+<tr><td><code>new Date()</code></td><td><code>Date</code></td><td>uma data</td><td><code>Date.now()</code> é <code>number</code></td></tr>
+<tr><td><code>Math</code></td><td>objeto de funções</td><td><code>number</code></td><td>não aceita texto</td></tr>
+<tr><td><code>JSON</code></td><td><code>JSON</code></td><td><code>any</code> no <code>parse</code></td><td>tipo não vem da string</td></tr>
+<tr><td><code>new Map()</code></td><td><code>Map&lt;K, V&gt;</code></td><td><code>V | undefined</code></td><td><code>has</code> não estreita o tipo</td></tr>
+<tr><td><code>new Set()</code></td><td><code>Set&lt;T&gt;</code></td><td><code>T | undefined</code> no <code>at</code></td><td><code>add</code> só aceita <code>T</code></td></tr>
+<tr><td><code>Intl.NumberFormat</code></td><td><code>Intl.NumberFormat</code></td><td><code>string</code></td><td>formatação depende do locale</td></tr>
+<tr><td><code>JSON.stringify</code></td><td><code>JSON</code></td><td><code>string</code></td><td>pode devolver <code>undefined</code> em tipo especial</td></tr>
+<tr><td><code>new Error()</code></td><td><code>Error</code></td><td>objeto com <code>message</code></td><td>no <code>catch</code> chega <code>unknown</code></td></tr>
+</tbody>
+</table>
+</div>
+
+<h2>3. lib: escolher o ambiente</h2>
+<p>A opção <code>lib</code> recebe a lista de arquivos de declaração que o compilador deve carregar. Os nomes
+seguem um padrão: <code>ES5</code>, <code>ES2015</code>, <code>ES2017</code>, <code>ES2022</code> para as versões
+de JavaScript, <code>DOM</code> para o navegador, <code>DOM.Iterable</code> para os iteradores do DOM,
+<code>WebWorker</code> para código que roda em worker, <code>ScriptHost</code> para Windows Script Host. Sem
+<code>DOM</code>, <code>document</code> não existe; sem <code>ES2015</code>, <code>Map</code> não existe; sem
+<code>ES2020</code>, <code>BigInt</code> não existe.</p>
+<p>Quando o nome falta, o compilador é específico sobre o remédio. <code>TS2584</code>, “Cannot find name
+‘document’. Do you need to change your library? Try changing the ‘lib’ compiler option to include ‘dom’” aponta a
+opção e o valor. <code>TS2583</code>, “Cannot find name ‘Map’”, sugere <code>es2015</code> ou posterior. Essas
+mensagens são as mais prestativas do compilador justamente porque o problema é de configuração, não de lógica:
+basta acrescentar o nome certo à lista, ou mudar o <code>target</code>, que por padrão define a lista inicial.</p>
+<p>Duas armadilhas valem a menção. A primeira: <code>DOM</code> e <code>WebWorker</code> se contradizem em alguns
+tipos — os dois declaram <code>self</code> com formas diferentes —, então projeto que precisa dos dois usa
+<code>/// &lt;reference lib="..." /&gt;</code> por arquivo em vez de <code>lib</code> global. A segunda:
+<code>lib</code> não substitui <code>@types/node</code>; <code>process</code>, <code>Buffer</code> e
+<code>require</code> nunca aparecem por lib, porque são específicos do Node. Se o projeto roda no servidor, você
+precisa dos dois: <code>lib</code> para a linguagem e <code>@types/node</code> para a plataforma.</p>
+
+<pre class="term">ana@notebook:~/loja$ npx tsc --noEmit
+main.ts:3:20 - error TS2584: Cannot find name 'document'. Do you need to change your
+library? Try changing the 'lib' compiler option to include 'dom'.
+
+3     document.querySelector('#total');
+      ~~~~~~~~
+
+Found 1 error in main.ts:3.
+</pre>
+<p>Repare que a mensagem ocupa duas linhas e cita a opção exata. O conserto é uma linha de
+<code>tsconfig</code> — <code>"lib": ["ES2022", "DOM"]</code> — e não uma mudança no código. Se o arquivo em
+questão roda no servidor e o <code>document</code> apareceu por engano, o conserto é o oposto: apagar o
+<code>document</code> e deixar a lib como está. A mensagem não decide isso por você; ela só explica o que está
+faltando.</p>
+
+<h2>4. Map e Set: as coleções tipadas</h2>
+<p><code>Map&lt;K, V&gt;</code> é o dicionário com chave de qualquer tipo, inclusive objeto — diferente do objeto
+literal, em que a chave é sempre texto. As duas assinaturas que você mais usa são
+<code>set(key: K, value: V)</code>, que devolve o próprio mapa para encadear, e
+<code>get(key: K): V | undefined</code>, que devolve o valor ou <code>undefined</code>. Esse
+<code>| undefined</code> não é pessimismo da biblioteca: é a verdade, porque consultar uma chave ausente devolve
+<code>undefined</code> em qualquer JavaScript do mundo.</p>
+<p>O ponto que confunde é o <code>has</code>. Muitos escrevem <code>if (carrinho.has('Café')) {
+carrinho.get('Café').toFixed(2) }</code> esperando que o compilador entenda a relação entre os dois — e ele não
+entende: <code>has</code> devolve <code>boolean</code> e nada mais. A forma que funciona é guardar o
+<code>get</code> numa variável e testar o valor: <code>const qtd = carrinho.get('Café'); if (qtd !== undefined) { …
+}</code>. O <code>Set&lt;T&gt;</code> tem o problema inverso e mais simples: ele só guarda <code>T</code>, então
+<code>add</code> com outro tipo é <code>TS2345</code> na hora — é o erro da caixa abaixo.</p>
+<p>As variantes <code>ReadonlyMap&lt;K, V&gt;</code> e <code>ReadonlySet&lt;T&gt;</code> existem para o parâmetro
+de função que só lê: elas tiram <code>set</code>, <code>add</code> e <code>delete</code> do tipo, e o compilador
+recusa a chamada antes de o objeto ser alterado. Já <code>WeakMap&lt;K, V&gt;</code> e
+<code>WeakSet&lt;T&gt;</code> guardam referência fraca — o objeto chave pode ser coletado pelo lixo — e por isso
+não têm tamanho nem iteração. São tipos de cache e de marcação interna, não de dado da loja.</p>
+
+<div class="tryts" data-goal="nao:TS2345;;rodou:9">
+  <p class="try-task">O carrinho é um <code>Map&lt;string, number&gt;</code>, mas a quantidade entrou como texto e
+  o compilador recusa com <code>TS2345</code>. Troque o valor por um número para a caixa passar sem
+  <code>TS2345</code> e continuar imprimindo <code>9</code>.</p>
+<pre class="ts">const carrinho = new Map&lt;string, number&gt;();
+
+carrinho.set('Café', '2');
+
+const qtd = carrinho.get('Café') ?? 0;
+
+console.log(qtd * 4.5);
+</pre>
+<pre class="out">
+diagnósticos
+  TS2345 · linha 3, coluna 22 · Argument of type 'string' is not assignable to parameter of type 'number'.
+js emitido
+  "use strict";
+  const carrinho = new Map();
+  carrinho.set('Café', '2');
+  const qtd = carrinho.get('Café') ?? 0;
+  console.log(qtd * 4.5);
+rodou
+  9
+</pre>
+<pre class="solucao">const carrinho = new Map&lt;string, number&gt;();
+
+carrinho.set('Café', 2);
+
+const qtd = carrinho.get('Café') ?? 0;
+
+console.log(qtd * 4.5);
+</pre>
+</div>
+
+<h2>5. Promise, async e o tipo que ainda vai chegar</h2>
+<p><code>Promise&lt;T&gt;</code> é o tipo do valor futuro. Uma função marcada <code>async</code> sempre devolve
+promessa, mesmo quando o corpo devolve número puro: <code>async function preco(): Promise&lt;number&gt; { return
+4.5 }</code> é correto, e o compilador embala o <code>4.5</code> na promessa por você. A anotação do retorno, nesse
+caso, é a promessa — não o número. Quem confunde e anota <code>: number</code> recebe <code>TS1064</code>, “The
+return type of an async function must be the global Promise type”.</p>
+<p>Do outro lado, <code>await</code> desembrulha: <code>const preco = await buscarPreco()</code> tem tipo
+<code>number</code>, e não <code>Promise&lt;number&gt;</code>. Se a função pode falhar, o tipo continua sendo o do
+sucesso; o erro vai para o <code>catch</code>, como sempre. Quando a função não devolve valor,
+<code>Promise&lt;void&gt;</code> é o tipo: operações de escrita, <code>console.log</code> assíncrono, evento de
+clique que só dispara efeito.</p>
+<p><code>Promise.all</code> é o que tem tipo mais interessante. Passando um array de promessas ele devolve
+<code>Promise&lt;T[]&gt;</code>; passando uma <em>tupla</em> de promessas, devolve uma tupla com os tipos na ordem
+— <code>Promise.all([buscarPreco(), buscarNome()])</code> tem tipo
+<code>Promise&lt;[number, string]&gt;</code>, e cada posição vem com o seu tipo. É a diferença entre receber uma
+lista heterogênea e receber duas coisas distintas, e vale escrever a desestruturação para aproveitar:
+<code>const [preco, nome] = await Promise.all([...])</code>. Já <code>Promise.allSettled</code> devolve sempre uma
+lista de resultados com <code>status</code>, porque ele não rejeita.</p>
+
+<p>Uma última assinatura que confunde: a de <code>then</code>. Ela recebe um callback cujo parâmetro tem o
+tipo <code>T</code> e cujo retorno pode ser <code>U</code> ou <code>PromiseLike&lt;U&gt;</code>, e devolve
+<code>Promise&lt;U&gt;</code>. Isso explica por que <code>.then(x =&gt; x * 2)</code> não muda o tipo da promessa
+de <code>Promise&lt;number&gt;</code> para <code>Promise&lt;number&gt;</code>, enquanto
+<code>.then(x =&gt; String(x))</code> muda para <code>Promise&lt;string&gt;</code>. Quando o tipo final de uma
+cadeia de promessas sai diferente do esperado, o culpado costuma ser o retorno de um dos callbacks, e não a
+biblioteca.</p>
+
+<h2>6. String, Number e Boolean: o primitivo e o objeto</h2>
+<p>Aqui está a confusão mais antiga do JavaScript, e ela aparece no TypeScript como dois tipos distintos para cada
+coisa. <code>string</code>, em minúscula, é o primitivo: o texto que sai de um <code>input</code>, que se compara
+com <code>===</code> e que a função devolve. <code>String</code>, em maiúscula, é o objeto
+<code>String</code> que embrulha o texto, criado com <code>new String("Café")</code>. O mesmo par existe para
+<code>number</code>/<code>Number</code> e <code>boolean</code>/<code>Boolean</code>. Anotar com o maiúsculo
+compila em muitos casos e é sempre um erro de intenção: o valor passa a ser um objeto, e comparação com
+<code>===</code> contra um primitivo dá <code>false</code>.</p>
+<p>O maiúsculo tem dois usos legítimos, e nenhum deles é anotação. O primeiro é a função de conversão:
+<code>String(4.5)</code> devolve <code>"4.5"</code> primitivo, <code>Number("4.5")</code> devolve
+<code>4.5</code>, <code>Boolean("0")</code> devolve <code>true</code> — cuidado, texto não vazio é verdadeiro. O
+segundo é o tipo do construtor, quando você escreve uma função que recebe a função construtora:
+<code>function criar(fabrica: StringConstructor)</code>. Fora disso, anote sempre em minúscula.</p>
+<p>As duas armadilhas seguintes vêm de brinde. A primeira: <code>new String("Café")</code> tem tipo
+<code>String</code> e não é atribuível a <code>string</code>, então <code>const nome: string = new
+String("Café")</code> é <code>TS2322</code>. A segunda: <code>Number("4,50")</code> devolve <code>NaN</code>,
+porque a vírgula não é separador decimal para a função — e <code>NaN</code> é do tipo <code>number</code>, então
+o compilador não vai reclamar. Conversão de texto com vírgula é código seu, com <code>replace(",", ".")</code>
+antes.</p>
+
+<div class="table-wrap">
+<table class="ref">
+<thead><tr><th>Primitivo</th><th>Objeto</th><th>O que o objeto é</th><th>Onde o maiúsculo serve</th></tr></thead>
+<tbody>
+<tr><td><code>string</code></td><td><code>String</code></td><td>embrulho de texto</td><td><code>String(valor)</code>, conversão</td></tr>
+<tr><td><code>number</code></td><td><code>Number</code></td><td>embrulho de número</td><td><code>Number(valor)</code>, conversão</td></tr>
+<tr><td><code>boolean</code></td><td><code>Boolean</code></td><td>embrulho de verdadeiro/falso</td><td><code>Boolean(valor)</code>, conversão</td></tr>
+<tr><td><code>bigint</code></td><td><code>BigInt</code></td><td>embrulho de inteiro grande</td><td><code>BigInt(valor)</code></td></tr>
+<tr><td><code>symbol</code></td><td><code>Symbol</code></td><td>embrulho de símbolo</td><td><code>Symbol("chave")</code></td></tr>
+</tbody>
+</table>
+</div>
+
+<h2>7. Math, JSON, Date e Intl</h2>
+<p><code>Math</code> tem o tipo mais simples do catálogo: toda função recebe <code>number</code> e devolve
+<code>number</code>. <code>Math.max(4.5, 6)</code> é <code>6</code>;
+<code>Math.round(4.5)</code> é <code>5</code>; <code>Math.max()</code> sem argumento devolve
+<code>-Infinity</code>, e o tipo não reclama porque zero argumentos é permitido. É por isso que uma soma errada
+com <code>Math.max</code> costuma virar bug silencioso: o tipo está certo, o valor é que não.</p>
+<p><code>JSON.parse</code> devolve <code>any</code> e <code>JSON.stringify</code> devolve <code>string</code>.
+A assimetria tem motivo: ao converter objeto em texto, o compilador sabe o que sai; ao ler texto, ele não tem como
+saber o que está lá dentro, porque a string pode vir de qualquer lugar. O <code>any</code> é uma porta aberta, e a
+forma de fechar é validar o resultado — checar os campos que você vai usar e só então confiar. Anotar
+<code>const dados: Produto = JSON.parse(texto)</code> é uma promessa sua, não uma conferência: o
+<code>any</code> aceita a anotação sem olhar.</p>
+<p><code>Date</code> tem um detalhe de tipo que vira bug de fuso: o tipo não distingue data local de UTC, e
+<code>getDate()</code> lê no fuso do ambiente enquanto <code>getUTCDate()</code> lê em UTC. Para a loja da Ana, que
+fecha pedido às 23h de Brasília, isso é a diferença entre o pedido cair no dia certo ou no seguinte. A convenção do
+time é clara: guarde <code>number</code> (timestamp) no banco e formate com
+<code>Intl.DateTimeFormat('pt-BR', { timeZone: 'America/Sao_Paulo' })</code>, que também é tipado e aceita a opção
+de fuso. Já <code>Intl.NumberFormat</code> resolve o preço com <code>style: 'currency'</code> e
+<code>currency: 'BRL'</code>, e devolve <code>string</code> — formatação é saída, não dado.</p>
+
+<h2>8. Object, Array e o que chega de fora</h2>
+<p><code>Object.keys</code> devolve <code>string[]</code>, e não <code>(keyof T)[]</code> — esse é o desapontamento
+clássico de quem espera um tipo mais preciso. O motivo é que o objeto pode ter mais chaves em execução do que o
+tipo declara. <code>Object.entries</code> devolve <code>[string, T][]</code>, e <code>Object.fromEntries</code> faz
+o caminho de volta. Já <code>Object.freeze</code> devolve <code>Readonly&lt;T&gt;</code>, o que é a única forma de
+o compilador saber que um objeto foi congelado de verdade em execução.</p>
+<p>Em arrays, o tipo embutido que mais ajuda é <code>Array.isArray</code>: ele estreita
+<code>unknown</code> para <code>any[]</code> e <code>T | T[]</code> para <code>T[]</code>, e é a forma padrão de
+aceitar “um item ou uma lista” sem asserção. Os métodos também carregam tipo:
+<code>map</code> devolve <code>U[]</code> a partir do retorno do callback, <code>filter</code> mantém
+<code>T[]</code>, <code>reduce</code> devolve o tipo do acumulador que você passar. Quando o resultado de um
+<code>map</code> sai estranho, quase sempre é porque o callback tem dois caminhos de retorno com tipos
+diferentes.</p>
+<p>E fechamos com o <code>catch</code>, que é o tipo embutido que mais aparece sem ser convidado. Com o modo
+estrito, o valor do <code>catch</code> é <code>unknown</code>, porque qualquer coisa pode ser lançada — inclusive
+texto, inclusive número. Ler <code>e.message</code> direto dá <code>TS18046</code>, “‘e’ is of type ‘unknown’”, e
+a caixa abaixo é exatamente isso. O único jeito honesto de acessar os campos é estreitar com
+<code>e instanceof Error</code>, que é o que a biblioteca padrão garante para o erro de verdade.</p>
+
+<div class="tryts" data-goal="ok:;;texto:SyntaxError">
+  <p class="try-task">O <code>JSON.parse</code> do pedido quebrado lança erro, e o <code>catch</code> recebe
+  <code>unknown</code>: o compilador recusa <code>e.name</code> com <code>TS18046</code>. Estreite com
+  <code>e instanceof Error</code> para a caixa compilar e continuar imprimindo <code>erro: SyntaxError</code>.</p>
+<pre class="ts">function lerPedido(texto: string): number {
+  try {
+    const dados = JSON.parse(texto);
+    return dados.itens * 4.5;
+  } catch (e) {
+    console.log('erro:', e.name);
+    return 0;
+  }
+}
+
+console.log(lerPedido('{itens: 2}'));
+</pre>
+<pre class="out">
+diagnósticos
+  TS18046 · linha 6, coluna 26 · 'e' is of type 'unknown'.
+js emitido
+  "use strict";
+  function lerPedido(texto) {
+      try {
+          const dados = JSON.parse(texto);
+          return dados.itens * 4.5;
+      }
+      catch (e) {
+          console.log('erro:', e.name);
+          return 0;
+      }
+  }
+  console.log(lerPedido('{itens: 2}'));
+rodou
+  erro: SyntaxError
+  0
+</pre>
+<pre class="solucao">function lerPedido(texto: string): number {
+  try {
+    const dados = JSON.parse(texto);
+    return dados.itens * 4.5;
+  } catch (e) {
+    const nome = e instanceof Error ? e.name : 'desconhecido';
+    console.log('erro:', nome);
+    return 0;
+  }
+}
+
+console.log(lerPedido('{itens: 2}'));
+</pre>
+</div>
+
+<pre class="term">ana@notebook:~/loja$ cat tsconfig.json
+{ "compilerOptions": { "target": "ES5" }, "include": ["src/**/*"] }
+
+ana@notebook:~/loja$ npx tsc --noEmit
+src/main.ts:4:15 - error TS2583: Cannot find name 'Map'. Do you need to change your
+target library? Try changing the 'lib' compiler option to 'es2015' or later.
+
+4 const cache = new Map&lt;string, number&gt;();
+                  ~~~
+</pre>
+<p>Este é o irmão do erro anterior, com uma diferença importante: aqui o <code>target</code> é <code>ES5</code> e o
+compilador derivou a lista de bibliotecas dele, então <code>Map</code> — que chegou no ES2015 — não está
+disponível. Mudar <code>target</code> para <code>ES2015</code> ou acrescentar <code>"lib": ["ES2015",
+"DOM"]</code> resolve. Só não faça isso sem pensar no ambiente: se o código realmente roda em navegador antigo, o
+erro está certo e o problema é a escolha de usar <code>Map</code>.</p>
+
+<div class="table-wrap">
+<table class="ref">
+<thead><tr><th>Arquivo de lib</th><th>O que traz</th><th>Quando incluir</th></tr></thead>
+<tbody>
+<tr><td><code>ES5</code></td><td>base da linguagem</td><td>vem em toda configuração</td></tr>
+<tr><td><code>ES2015</code></td><td><code>Map</code>, <code>Set</code>, <code>Promise</code>, <code>Symbol</code></td><td>alvo moderno</td></tr>
+<tr><td><code>ES2020</code></td><td><code>BigInt</code>, <code>??</code>, <code>globalThis</code></td><td>alvo moderno</td></tr>
+<tr><td><code>ES2022</code></td><td>campos de classe, <code>at()</code></td><td>recomendado hoje</td></tr>
+<tr><td><code>DOM</code></td><td><code>document</code>, <code>fetch</code>, eventos</td><td>código de navegador</td></tr>
+<tr><td><code>DOM.Iterable</code></td><td>iteração de <code>NodeList</code></td><td>quando usar <code>for...of</code> no DOM</td></tr>
+<tr><td><code>WebWorker</code></td><td><code>self</code> de worker</td><td>script que roda em worker</td></tr>
+</tbody>
+</table>
+</div>
+
+<div class="table-wrap">
+<table class="ref">
+<thead><tr><th>Chamada</th><th>Tipo do retorno</th><th>Por que</th><th>Como apertar</th></tr></thead>
+<tbody>
+<tr><td><code>JSON.parse(texto)</code></td><td><code>any</code></td><td>o compilador não lê a string</td><td>validar e anotar o resultado</td></tr>
+<tr><td><code>localStorage.getItem</code></td><td><code>string | null</code></td><td>a chave pode não existir</td><td><code>??</code> e conversão</td></tr>
+<tr><td><code>carrinho.get(chave)</code></td><td><code>V | undefined</code></td><td>a chave pode não existir</td><td>testar o valor, não o <code>has</code></td></tr>
+<tr><td><code>document.querySelector</code></td><td><code>Element | null</code></td><td>o seletor pode não casar</td><td>checar nulo ou usar genérico</td></tr>
+<tr><td><code>Object.keys(obj)</code></td><td><code>string[]</code></td><td>pode haver chave em execução</td><td>converter com <code>as (keyof T)[]</code> e cuidado</td></tr>
+<tr><td><code>await fetch(url)</code></td><td><code>Response</code></td><td>a resposta é um objeto</td><td><code>await resposta.json()</code> dá <code>any</code></td></tr>
+</tbody>
+</table>
+</div>
+
+<dl class="anatomy">
+<dt>declare function fetch</dt>
+<dd>A palavra <code>declare</code> avisa que a implementação está no motor, não ali. É assim que toda a biblioteca
+padrão é escrita: descrição sem corpo de função.</dd>
+<dt>input: RequestInfo | URL</dt>
+<dd>Parâmetro obrigatório que aceita duas formas: a união diz “texto ou objeto de requisição”. Unions aparecem na
+assinatura antes de você escrever qualquer uma.</dd>
+<dt>init?: RequestInit</dt>
+<dd>A interrogação marca o parâmetro opcional. O tipo <code>RequestInit</code> é uma interface embutida com
+<code>method</code>, <code>headers</code>, <code>body</code> — cada um opcional também.</dd>
+<dt>: Promise&lt;Response&gt;</dt>
+<dd>O retorno é uma promessa, e não a resposta. Você precisa de <code>await</code> para chegar ao
+<code>Response</code>, e de outro método para chegar ao corpo.</dd>
+<dt>Response.json()</dt>
+<dd>O segundo passo devolve <code>Promise&lt;any&gt;</code>: o corpo é texto que o compilador não conhece. Tipar
+esse <code>any</code> é trabalho de validação, não de anotação.</dd>
+</dl>
+
+<h2>Resumo</h2>
+<p>Os tipos embutidos não são mágica: são arquivos <code>.d.ts</code> que vêm dentro do pacote do TypeScript —
+<code>lib.es2022.d.ts</code>, <code>lib.dom.d.ts</code> — e que a opção <code>lib</code> escolhe carregar.
+<code>Map&lt;K, V&gt;</code>, <code>Set&lt;T&gt;</code>, <code>Promise&lt;T&gt;</code> e <code>Array&lt;T&gt;</code>
+são genéricos, e cada um devolve um tipo previsível: <code>V | undefined</code> no <code>get</code>,
+<code>T[]</code> no <code>map</code>, <code>Promise&lt;T&gt;</code> em toda função <code>async</code>. Anote
+primitivo em minúscula — <code>string</code>, <code>number</code>, <code>boolean</code> — e deixe o maiúsculo para
+as funções de conversão. <code>JSON.parse</code> entrega <code>any</code> porque não há como saber o que vem no
+texto; <code>Object.keys</code> entrega <code>string[]</code> porque o objeto real pode ter mais chaves; e o
+<code>catch</code> entrega <code>unknown</code> porque qualquer coisa pode ser lançada. O padrão é sempre o mesmo:
+o tipo descreve o que é garantido, e o que não é garantido vem com <code>| undefined</code>, <code>any</code> ou
+<code>unknown</code> para você resolver com código — nunca com asserção.</p>
+
+<div class="pager"></div>
+</div>
+</main>
+</div>
+
+<script src="assets/site.js"></script>
+</body>
+</html>

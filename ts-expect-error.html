@@ -1,0 +1,461 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>@ts-expect-error | Guia TypeScript</title>
+<meta name="description" content="@ts-expect-error no TypeScript: escopo de uma linha, diferença para @ts-ignore, motivo obrigatório, TS2578 quando a diretiva fica sem uso e política de time no CI.">
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="assets/style.css">
+<script>(function(){try{var t=localStorage.getItem("tema");if(t)document.documentElement.setAttribute("data-theme",t);}catch(e){}})();</script>
+</head>
+<body>
+<div class="layout">
+<nav class="sidebar" id="sidebar" aria-label="Tópicos"></nav>
+<main class="main">
+<div class="content">
+<div class="pager"></div>
+
+<h1><span class="hl">@ts-expect-error</span></h1>
+<p class="intro">A loja da Ana recebe o preço de dois lugares: do cadastro novo, que manda número, e da
+planilha antiga do fornecedor, que manda texto. O compilador reclama da planilha, e a vontade é calar o erro
+com um <code>any</code>. Existe uma ferramenta melhor para esse caso, e ela é um comentário:
+<code>// @ts-expect-error</code>. Ele diz ao compilador “eu sei que esta linha está errada, e é de propósito”,
+com uma vantagem enorme sobre calar o erro em silêncio — no dia em que o erro deixar de existir, ele avisa.
+Nesta aula a Ana aprende a usar a diretiva nos lugares certos, a escrever o motivo junto, e a manter o
+número delas sob controle no CI.</p>
+
+<div class="note">
+<strong>Você vai aprender</strong>
+<ul>
+  <li>O que <code>@ts-expect-error</code> faz e por que ele é diferente de <code>as any</code>.</li>
+  <li>O alcance de uma linha só e o cuidado com objetos escritos em várias linhas.</li>
+  <li>A diferença para <code>@ts-ignore</code>, <code>@ts-nocheck</code> e <code>@ts-check</code>.</li>
+  <li>Os usos legítimos: teste de tipos, biblioteca sem tipos, código gerado, migração.</li>
+  <li>Os usos ilegítimos, que na prática são “escondi um bug de verdade”.</li>
+  <li>Como exigir um motivo junto da diretiva, com ESLint.</li>
+  <li>Como o <code>TS2578</code> transforma a diretiva em teste automático.</li>
+  <li>Uma política de time simples para manter a conta sob controle.</li>
+</ul>
+</div>
+
+<h2>1. Para que serve a diretiva</h2>
+<p>O TypeScript tem comentários especiais que mudam o comportamento do compilador. O
+<code>@ts-expect-error</code> é um deles: colocado na linha imediatamente acima de um trecho que daria erro, ele
+manda o compilador ignorar aquele erro. Não é uma anotação de tipo, não altera o JavaScript emitido e não
+existe em tempo de execução. É uma instrução de conferência, com prazo de validade embutido.</p>
+<p>A diferença para simplesmente escrever <code>any</code> é que a diretiva é <strong>específica</strong>. O
+<code>any</code> desliga a conferência de um valor e de tudo o que ele toca; a diretiva desliga a conferência
+de uma linha. E a diferença para o silêncio é que a diretiva é <strong>verificada</strong>: se a linha seguinte
+não tiver erro nenhum, o compilador reclama com <code>TS2578</code>, “Unused '@ts-expect-error' directive”.
+Isso é o que a torna útil a longo prazo — ela apodrece na frente de todo mundo.</p>
+<p>O modelo mental que mais ajuda: a diretiva é uma dívida com data de vencimento que o próprio compilador
+cobra. Você diz “hoje eu sei que isto está errado”; no dia em que deixar de estar, o <code>tsc</code> lembra
+você de apagar o comentário. Nenhuma outra forma de calar o compilador tem essa propriedade.</p>
+
+<h2>2. A sintaxe e o alcance de uma linha</h2>
+<p>A forma é um comentário de linha com a diretiva dentro, na linha de cima:
+<code>// @ts-expect-error</code>. Existe também a forma de bloco, <code>/* @ts-expect-error */</code>, aceita
+no mesmo lugar. O texto depois da diretiva é livre, e é onde o motivo deve morar. Não há dois-pontos, não há
+parênteses, não há fechamento: é um comentário, e o compilador o lê pelo texto.</p>
+<p>O alcance é <strong>uma linha</strong>: a próxima. Isso é simples de entender e fácil de errar na prática,
+porque em JavaScript é comum uma “linha” de erro estar espalhada por cinco. Um objeto literal escrito em
+várias linhas, por exemplo, tem o erro apontado na propriedade errada, não no <code>const</code>. Se você põe
+a diretiva em cima do <code>const</code>, ela fica sem uso (<code>TS2578</code>) e o erro continua. A regra é
+colocar a diretiva imediatamente acima da linha que o painel aponta — e, nas mensagens de erro, a linha aparece
+sempre junto do código.</p>
+<p>Cada diretiva cobre uma linha; para duas linhas erradas, duas diretivas. Não existe “região” nem “bloco”,
+e é por isso que a ferramenta é ruim para arquivos inteiros: se você precisa desligar tudo, existe
+<code>@ts-nocheck</code>, que é outra coisa e tem outra conversa.</p>
+
+<dl class="anatomy">
+<dt>// @ts-expect-error</dt>
+<dd>A forma básica. Comentário de linha, na linha imediatamente anterior ao erro. O compilador ignora o erro
+seguinte e reclama se não houver erro.</dd>
+<dt>// @ts-expect-error — a planilha manda texto</dt>
+<dd>Com motivo, que é como o time da Ana usa sempre. O texto depois da diretiva é livre e serve para quem lê o
+código em 2027 entender por que aquele erro era esperado.</dd>
+<dt>/* @ts-expect-error */</dt>
+<dd>A forma de bloco. Útil quando a linha anterior já tem outro comentário ou quando o código está comprimido
+numa linha só.</dd>
+<dt>// @ts-ignore</dt>
+<dd>Parente antigo: ignora o erro da linha seguinte e não reclama se ele não existir. Aparência de
+<code>@ts-expect-error</code>, comportamento de silêncio.</dd>
+<dt>// @ts-nocheck</dt>
+<dd>No topo do arquivo, desliga a conferência inteira. Não é a mesma coisa e não deve ser usado por linha,
+porque o comentário não tem efeito fora da primeira linha.</dd>
+<dt>// @ts-check</dt>
+<dd>O contrário: liga a conferência num arquivo <code>.js</code>, mesmo com <code>checkJs: false</code> no
+<code>tsconfig</code>.</dd>
+</dl>
+
+<h2>3. A diferença que importa: @ts-ignore</h2>
+<p><code>@ts-ignore</code> existe desde o TypeScript 2.6 e faz quase a mesma coisa: ignora o erro da linha
+seguinte. A diferença é o que acontece quando o erro desaparece. O <code>@ts-ignore</code> simplesmente
+continua lá, calado, escondendo nada. O <code>@ts-expect-error</code> reclama, porque a diretiva virou
+mentira: você disse que esperava um erro e não há erro nenhum.</p>
+<p>Por isso a regra do time da Ana é simples: <code>@ts-ignore</code> é proibido, sem exceção. Não porque seja
+mais perigoso no dia em que é escrito, mas porque envelhece mal. Um arquivo com dez
+<code>@ts-ignore</code> não diz para ninguém quais dos dez ainda são necessários; um arquivo com dez
+<code>@ts-expect-error</code> se autolimpa — quando o erro some, o build acusa.</p>
+<p>Um detalhe histórico: nos primeiros meses do <code>@ts-expect-error</code> (3.9), muita gente fez a troca
+mecânica de ignore para expect-error e levou uma chuva de <code>TS2578</code>. Isso não é efeito colateral
+indesejado — é a lista de dívidas que estavam invisíveis. Cada <code>TS2578</code> é uma linha que estava
+silenciada sem motivo.</p>
+
+<div class="table-wrap">
+<table class="ref">
+<thead><tr><th>Diretiva</th><th>Alcance</th><th>Avisa quando sobra?</th></tr></thead>
+<tbody>
+<tr><td><code>@ts-expect-error</code></td><td>a linha seguinte</td><td>sim, com <code>TS2578</code></td></tr>
+<tr><td><code>@ts-ignore</code></td><td>a linha seguinte</td><td>não</td></tr>
+<tr><td><code>@ts-nocheck</code></td><td>o arquivo inteiro</td><td>não</td></tr>
+<tr><td><code>@ts-check</code></td><td>o arquivo <code>.js</code> inteiro</td><td>não se aplica</td></tr>
+<tr><td><code>as any</code></td><td>a expressão</td><td>não (e contamina o valor)</td></tr>
+<tr><td><code>declare module</code></td><td>o módulo</td><td>não</td></tr>
+</tbody>
+</table>
+</div>
+
+<pre class="term">$ npx tsc --noEmit
+src/planilha.ts:9:1 - error TS2578: Unused '@ts-expect-error' directive.
+
+9 // @ts-expect-error — a planilha manda texto
+  ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+Found 1 error in the same file.
+</pre>
+
+<div class="tryts" data-goal="erro:TS2578">
+  <p class="try-task">Aqui a diretiva está sendo usada de propósito: o erro existe e ela o cobre. Converta o
+  preço para número e mantenha a diretiva onde está, para ver o compilador avisar com <code>TS2578</code> que
+  ela ficou sem uso.</p>
+<pre class="ts">interface Produto {
+  nome: string;
+  preco: number;
+}
+
+// @ts-expect-error — o preço vem como texto da planilha antiga
+const cafe: Produto = { nome: 'Café', preco: '32,90' };
+
+console.log(cafe.nome);
+</pre>
+<pre class="out">
+diagnósticos
+  nenhum — compila sem erro
+js emitido
+  "use strict";
+  // @ts-expect-error — o preço vem como texto da planilha antiga
+  const cafe = { nome: 'Café', preco: '32,90' };
+  console.log(cafe.nome);
+rodou
+  Café
+</pre>
+<pre class="solucao">interface Produto {
+  nome: string;
+  preco: number;
+}
+
+// @ts-expect-error — o preço vem como texto da planilha antiga
+const cafe: Produto = { nome: 'Café', preco: 32.9 };
+
+console.log(cafe.nome);
+</pre>
+</div>
+
+<h2>4. Onde a diretiva é legítima</h2>
+<p>Existem quatro situações em que ela é a ferramenta certa. A primeira é teste de tipos: você quer provar
+que a função recusa um argumento inválido, e o jeito de escrever esse teste em TypeScript é justamente marcar
+o uso errado com <code>@ts-expect-error</code>. Se a função passar a aceitar o argumento, o teste falha com
+<code>TS2578</code> — um teste de regressão de graça.</p>
+<p>A segunda é biblioteca sem tipos ou com tipos errados, que você não pode corrigir hoje. É aí que a
+diretiva brilha: uma linha, com o número da issue do outro projeto no comentário. A terceira é código gerado
+— arquivos de cliente de API, por exemplo, em que consertar o tipo significaria editar o gerador. A quarta é
+migração: um trecho que ainda não dá para consertar nesta sprint, com um prazo escrito ao lado.</p>
+<p>Repare no que essas quatro têm em comum: em todas, o erro é conhecido, a correção é externa ao trecho e
+existe alguém que vai voltar ali. Se faltar qualquer uma das três, a diretiva provavelmente está sendo usada
+para esconder.</p>
+
+<pre class="term">// test/precos.test.ts — o teste de tipos
+import { precoDe } from '../src/precos';
+
+// @ts-expect-error — precoDe não aceita número solto, só o código do produto
+precoDe(42);
+
+// ok: aceita o código
+precoDe('cafe');
+</pre>
+<p>Esse é o padrão que bibliotecas como <code>tsd</code> e <code>expect-type</code> usam por dentro. Você não
+precisa de nenhuma ferramenta extra: o próprio <code>tsc --noEmit</code> no CI já verifica que a linha errada
+continua errada.</p>
+
+<h2>5. Onde ela é ilegítima</h2>
+<p>A diretiva vira problema quando cobre um erro que você não entendeu. “Não sei por que o compilador
+reclama, então vou colocar <code>@ts-expect-error</code>” é o mesmo que comentar o código de uma função até
+ela parar de falhar. O erro some da tela e continua no programa, esperando o pior momento para aparecer.</p>
+<p>Um caso especialmente ruim é usá-la para calar erro de nulidade. O compilador diz que o valor pode ser
+<code>undefined</code> e a diretiva diz “tudo bem”. Em produção, a tela fica em branco na primeira vez que o
+produto não está no catálogo. Como a diretiva não muda nada em runtime, o programa vai quebrar exatamente
+como quebraria sem ela — só que agora ninguém sabe que aquela linha é suspeita, porque o compilador foi
+calado.</p>
+<p>A alternativa quase sempre existe: converter o valor na fronteira, tratar o caso ausente com um
+<code>if</code>, corrigir o tipo do parâmetro, ou declarar o módulo. A diretiva deve ser a última opção, não a
+primeira — e, quando for usada, o motivo escrito ao lado deve deixar claro por que as alternativas não
+serviam.</p>
+
+<div class="cenario">
+<p class="cen-titulo">O erro que a diretiva escondeu por oito meses</p>
+<p>Uma chamada de <code>calcularFrete</code> estava marcada com <code>@ts-expect-error</code> porque “o tipo
+do CEP estava estranho”. O frete funcionava para CEP com máscara e dava <code>NaN</code> para CEP sem
+máscara. A diretiva nunca avisou, porque o erro nunca sumiu. O conserto foi remover a diretiva, ler o
+diagnóstico e converter o CEP na entrada do formulário.</p>
+</div>
+
+<h2>6. Sempre com motivo</h2>
+<p>Uma diretiva sem motivo é indistinguível de um erro escondido na pressa. A Ana adotou a regra de que todo
+<code>@ts-expect-error</code> tem texto depois, e que o texto responde a duas perguntas: por que o erro era
+esperado e quando ele deve sair. Uma data, um número de issue, o nome da pessoa responsável — qualquer coisa
+que permita a alguém decidir se ainda vale.</p>
+<p>O jeito de não depender de disciplina é automatizar. O pacote <code>@typescript-eslint/eslint-plugin</code>
+tem a regra <code>ban-ts-comment</code>, que permite proibir a diretiva ou exigir uma descrição mínima. Com
+<code>allow-with-description</code> e <code>minimumDescriptionLength: 10</code>, uma diretiva sozinha vira erro
+no lint, e o build nem chega a compilar.</p>
+<p>Se o projeto não usa ESLint, dá para fazer parecido com um <code>grep</code> no CI: procure as linhas com
+<code>@ts-expect-error</code> e verifique se têm mais de dez caracteres depois. É tosco e funciona — a
+diferença entre uma diretiva justificada e uma escondida é justamente a explicação ao lado.</p>
+
+<pre class="term">$ npx eslint src/planilha.ts
+/home/ana/loja/src/planilha.ts
+  9:1  error  Include a description after "ts-expect-error" to explain why you're
+               ignoring this error  @typescript-eslint/ban-ts-comment
+
+1 problem (1 error, 0 warnings)
+</pre>
+
+<h2>7. Os irmãos: @ts-check e @ts-nocheck</h2>
+<p><code>@ts-nocheck</code> desliga a conferência do arquivo inteiro. É a diretiva mais poderosa da família e
+por isso a mais perigosa: num arquivo com duzentas linhas, ela apaga todas as conferências de uma vez, e o
+único registro de que aquilo existe é um comentário no topo que quase ninguém lê. O time da Ana permite
+<code>@ts-nocheck</code> só em duas situações: arquivo gerado e arquivo de teste de migração com data para
+sumir.</p>
+<p><code>@ts-check</code> é o oposto e é bastante útil: liga a verificação num arquivo <code>.js</code> sem
+mexer na configuração do projeto. Serve para conferir um arquivo de cada vez enquanto a migração ainda não
+chegou nele — exatamente o que a aula de
+<a href="migracao-js-para-ts.html">migração de JS para TS</a> mostrou.</p>
+<p>As duas convivem com o <code>@ts-expect-error</code> sem conflito, mas é bom saber a precedência: um
+<code>@ts-nocheck</code> no topo torna inútil qualquer <code>@ts-expect-error</code> do arquivo, porque não há
+erro nenhum para esperar. Se você trocar um arquivo para <code>@ts-nocheck</code> e esquecer das diretivas de
+linha, o build vai encher de <code>TS2578</code> — o que, de novo, é o comportamento desejado.</p>
+
+<div class="cenario">
+<p class="cen-titulo">O @ts-nocheck que ficou três anos no topo</p>
+<p>Um arquivo grande de emissão de cupom ganhou <code>// @ts-nocheck</code> durante uma correria. Passou por
+três anos de commits, três pessoas e duas reescritas parciais. Quando finalmente removeram, apareceram 27
+erros, e dois deles eram bugs reais na conta do desconto. O aprendizado do time: <code>@ts-nocheck</code>
+precisa de data no comentário, igual ao <code>@ts-expect-error</code>.</p>
+</div>
+
+<h2>8. A diretiva não desliga o strict</h2>
+<p>Vale deixar explícito o que a diretiva não faz. Ela não muda o <code>strict</code>, não muda o
+<code>target</code>, não muda o tipo de nada e não afeta o JavaScript emitido. Ela só suprime um diagnóstico
+naquela linha. Se o valor for nulo em runtime, o programa quebra igual; se o argumento estiver errado, a
+função recebe o valor errado igual.</p>
+<p>Por isso ela nunca deve ser usada como estratégia de configuração. Quem quer relaxar a conferência de um
+projeto inteiro mexe no <code>tsconfig</code>, e a aula de
+<a href="strict-na-pratica.html">strict na prática</a> mostra como fazer isso em passos, com o contador de
+erros visível. A diretiva é cirúrgica: uma linha, um erro, um motivo.</p>
+<p>Outro efeito colateral útil de saber: como a diretiva suprime só a linha seguinte, ela funciona também
+antes de um <code>import</code> que não resolve. Colocar <code>@ts-expect-error</code> acima de
+<code>import x from 'lib-sem-tipos'</code> silencia o <code>TS7016</code> — mas o valor continua
+<code>any</code>. Silenciar o aviso não tipa o módulo; quem faz isso é a declaração ambiental.</p>
+
+<div class="table-wrap">
+<table class="ref">
+<thead><tr><th>Situação</th><th>Diretiva resolve?</th><th>Caminho melhor</th></tr></thead>
+<tbody>
+<tr><td>teste que prova recusa de tipo</td><td>sim, é o uso ideal</td><td>manter com motivo</td></tr>
+<tr><td>biblioteca sem tipos, correção externa</td><td>sim, temporariamente</td><td><code>.d.ts</code> próprio</td></tr>
+<tr><td>valor possivelmente <code>undefined</code></td><td>não: esconde bug</td><td>tratar com <code>if</code></td></tr>
+<tr><td>parâmetro com tipo errado</td><td>não: esconde bug</td><td>corrigir a assinatura ou converter</td></tr>
+<tr><td>arquivo gerado com tipos ruins</td><td>sim, com data</td><td>ajustar o gerador</td></tr>
+<tr><td>arquivo inteiro problemático</td><td>não é o alvo</td><td><code>@ts-nocheck</code> com prazo</td></tr>
+</tbody>
+</table>
+</div>
+
+<h2>9. Uma política de time</h2>
+<p>Diretivas demais indicam que alguma coisa não vai bem; diretivas de menos, que alguém está sofrendo calado.
+O time da Ana adotou três regras curtas. Primeira: <code>@ts-expect-error</code> só com motivo, verificado
+pelo lint. Segunda: toda diretiva aponta para uma issue ou tem data, e o time revisa a lista uma vez por
+trimestre. Terceira: o número total de diretivas aparece no painel do CI, e a meta é cair, não subir.</p>
+<p>A contagem é boba e funciona: <code>grep -rn "@ts-expect-error" src | wc -l</code>. Na primeira medição,
+a loja tinha 43. Em três meses, 19. A maioria não foi consertada por heroísmo: foram os
+<code>TS2578</code> aparecendo à medida que as correções de tipo chegavam, e cada um pedindo a remoção do
+comentário que sobrava.</p>
+<p>Falta uma regra sobre revisão de código. Quando alguém adiciona uma diretiva num pull request, o revisor
+pergunta a mesma coisa: “o que a gente não consegue consertar hoje?”. Se a resposta for boa, a diretiva entra
+com a explicação no comentário. Se for “falta tempo”, o certo é abrir a issue antes de escrever o
+<code>@ts-expect-error</code> — assim a dívida nasce com endereço.</p>
+
+<div class="cenario">
+<p class="cen-titulo">A diretiva que sumiu sozinha</p>
+<p>Depois de corrigir o tipo de <code>opcoes</code> em <code>criarCupom</code>, o CI passou a acusar
+<code>TS2578</code> em três arquivos que ninguém tinha tocado. Eram <code>@ts-expect-error</code> que existiam
+por causa justamente daquele tipo. Em vinte minutos os comentários foram apagados, e o build ficou mais limpo
+do que estava antes da correção. É esse efeito que o <code>@ts-ignore</code> não tem.</p>
+</div>
+
+<h2>10. Lendo o TS2578 e companhia</h2>
+<p><code>TS2578</code>, “Unused '@ts-expect-error' directive”, é o mais importante da família e o único que
+você vai ver com frequência. Ele quer dizer exatamente o que diz: a linha seguinte não tem erro, então a
+diretiva não tem função. O conserto é apagar o comentário — nunca “consertar” o código para criar um erro de
+propósito.</p>
+<p>Se você esperava um erro e o <code>TS2578</code> apareceu, a investigação é curta: o erro mudou de linha?
+Muito provável, quando alguém editou o código acima e empurrou a linha. O erro foi corrigido sem querer por
+outra mudança? Apague a diretiva. A diretiva está acima do <code>const</code> mas o erro está na propriedade?
+Mova a diretiva para a linha certa.</p>
+<p>Nas raras vezes em que uma diretiva correta não funciona, o motivo costuma ser a forma do comentário:
+texto antes da diretiva no mesmo comentário, ou uma quebra de linha entre eles. A diretiva precisa começar o
+comentário — <code>// @ts-expect-error motivo</code> funciona; <code>// motivo @ts-expect-error</code>, não.</p>
+
+<div class="tryts" data-goal="nao:TS2322;;rodou:caro">
+  <p class="try-task">A planilha antiga manda texto para um campo numérico, e o compilador reclama com
+  <code>TS2322</code>. Marque a atribuição com <code>@ts-expect-error</code> e um motivo, para o diagnóstico
+  desaparecer do painel.</p>
+<pre class="ts">interface Produto {
+  nome: string;
+  preco: number;
+}
+
+const cafe: Produto = { nome: 'Café', preco: 32.9 };
+
+cafe.preco = 'caro';
+
+console.log(cafe.preco);
+</pre>
+<pre class="out">
+diagnósticos
+  TS2322 · linha 8, coluna 1 · Type 'string' is not assignable to type 'number'.
+js emitido
+  "use strict";
+  const cafe = { nome: 'Café', preco: 32.9 };
+  cafe.preco = 'caro';
+  console.log(cafe.preco);
+rodou
+  caro
+</pre>
+<pre class="solucao">interface Produto {
+  nome: string;
+  preco: number;
+}
+
+const cafe: Produto = { nome: 'Café', preco: 32.9 };
+
+// @ts-expect-error — a planilha antiga manda texto, corrigir em #142
+cafe.preco = 'caro';
+
+console.log(cafe.preco);
+</pre>
+</div>
+
+<div class="tryts" data-goal="ok:;;rodou:Ana">
+  <p class="try-task">A diretiva está em cima do <code>const</code>, mas o erro é apontado na propriedade
+  <code>total</code>, três linhas abaixo. Coloque a diretiva na linha certa para a caixa compilar.</p>
+<pre class="ts">interface Pedido {
+  cliente: string;
+  total: number;
+}
+
+// @ts-expect-error — total vem da planilha como texto
+const pedido: Pedido = {
+  cliente: 'Ana',
+  total: '12,90',
+};
+
+console.log(pedido.cliente);
+</pre>
+<pre class="out">
+diagnósticos
+  TS2578 · linha 6, coluna 1 · Unused '@ts-expect-error' directive.
+  TS2322 · linha 9, coluna 3 · Type 'string' is not assignable to type 'number'.
+js emitido
+  "use strict";
+  // @ts-expect-error — total vem da planilha como texto
+  const pedido = {
+      cliente: 'Ana',
+      total: '12,90',
+  };
+  console.log(pedido.cliente);
+rodou
+  Ana
+</pre>
+<pre class="solucao">interface Pedido {
+  cliente: string;
+  total: number;
+}
+
+const pedido: Pedido = {
+  cliente: 'Ana',
+  // @ts-expect-error — total vem da planilha como texto
+  total: '12,90',
+};
+
+console.log(pedido.cliente);
+</pre>
+</div>
+
+<div class="exercise">
+<p class="ex-titulo">A diretiva e o motivo</p>
+<div class="ex-code">// 1. a diretiva que espera um erro na linha seguinte
+<input data-answer="// @ts-expect-error"> — a planilha manda texto, ver issue #142
+cafe.preco = 'caro';
+
+// 2. a diretiva que ignora o erro sem conferir (o time proíbe)
+<input data-answer="// @ts-ignore">
+
+// 3. desligar a conferência do arquivo inteiro
+<input data-answer="// @ts-nocheck">
+
+// 4. ligar a conferência num arquivo .js
+<input data-answer="// @ts-check"></div>
+<p class="ex-dica">Dica: todas as quatro começam com <code>//</code> e são lidas pelo texto do comentário. A que
+espera o erro tem <code>expect</code> no nome; a que ignora tem <code>ignore</code>; a de arquivo inteiro tem
+<code>nocheck</code>; e a de ligar a conferência tem <code>check</code>.</p>
+</div>
+
+<div class="mc" data-answer="3"><p class="mc-q">1. O que acontece quando a linha seguinte a um
+<code>@ts-expect-error</code> não tem erro nenhum?</p>
+<label><input type="radio" name="q1"> nada: a diretiva é ignorada em silêncio</label>
+<label><input type="radio" name="q1"> o compilador gera um erro no JavaScript emitido</label>
+<label><input type="radio" name="q1"> o compilador reclama com <code>TS2578</code></label>
+</div>
+<div class="mc" data-answer="2"><p class="mc-q">2. Por que o time da Ana proíbe <code>@ts-ignore</code>?</p>
+<label><input type="radio" name="q2"> porque ele deixa o build mais lento</label>
+<label><input type="radio" name="q2"> porque não avisa quando o erro deixa de existir</label>
+<label><input type="radio" name="q2"> porque só funciona em arquivos <code>.js</code></label>
+</div>
+<div class="mc" data-answer="1"><p class="mc-q">3. Qual é um uso legítimo de <code>@ts-expect-error</code>?</p>
+<label><input type="radio" name="q3"> um teste que prova que a função recusa um argumento inválido</label>
+<label><input type="radio" name="q3"> calar o aviso de valor possivelmente <code>undefined</code></label>
+<label><input type="radio" name="q3"> desligar o <code>strict</code> numa função específica</label>
+</div>
+
+<h2>Resumo</h2>
+<p><code>@ts-expect-error</code> é um comentário que manda o compilador ignorar o erro da linha seguinte e,
+principalmente, avisa com <code>TS2578</code> quando esse erro deixa de existir. É a diferença prática para
+<code>@ts-ignore</code>, que cala para sempre, e para <code>as any</code>, que desliga a conferência de um
+valor inteiro. O alcance é uma linha só: em objetos escritos em várias linhas, a diretiva vai em cima da
+propriedade que o diagnóstico aponta, não em cima do <code>const</code>. Use nos quatro casos legítimos —
+teste de tipos, biblioteca sem tipos, código gerado e migração com prazo — e escreva sempre o motivo, de
+preferência verificado pelo lint com <code>ban-ts-comment</code>. Para arquivos inteiros existem
+<code>@ts-nocheck</code> e <code>@ts-check</code>, com efeitos bem diferentes. E conte as diretivas no CI: a
+meta é o número cair.</p>
+
+<div class="pager"></div>
+</div>
+</main>
+</div>
+
+<script src="assets/site.js"></script>
+</body>
+</html>
