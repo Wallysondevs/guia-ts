@@ -1,0 +1,445 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Anotações de Tipo | Guia TypeScript</title>
+<meta name="description" content="Anotações de tipo no TypeScript: a forma nome: Tipo, onde anotar, quando deixar o compilador inferir, o que a anotação não converte e como ler TS2322 e TS7006.">
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="assets/style.css">
+<script>(function(){try{var t=localStorage.getItem("tema");if(t)document.documentElement.setAttribute("data-theme",t);}catch(e){}})();</script>
+</head>
+<body>
+<div class="layout">
+<nav class="sidebar" id="sidebar" aria-label="Tópicos"></nav>
+<main class="main">
+<div class="content">
+<div class="pager"></div>
+
+<h1>Anotações de <span class="hl">Tipo</span></h1>
+<p class="intro">A Ana vende café e pão numa loja de bairro e resolveu colocar ordem no código antes que ele
+cresça. O primeiro arquivo do projeto dela já tem JavaScript que funciona: um preço, um nome, uma conta de
+desconto. Nesta aula ela aprende a parte mais visível do TypeScript — aquelas duas letras depois dos dois
+pontos, <code>nome: string</code> — e, mais importante, quando elas servem para alguma coisa e quando viram
+barulho. O arquivo vai compilar de verdade na caixa, com o compilador inteiro rodando no seu navegador:
+cada diagnóstico que aparece no painel é o mesmo que o <code>tsc</code> imprimiria no terminal dela.</p>
+
+<div class="note">
+<strong>Você vai aprender</strong>
+<ul>
+  <li>O que é uma anotação de tipo e o que o compilador faz com ela.</li>
+  <li>A forma <code>nome: Tipo</code> e onde ela pode aparecer: variável, parâmetro, retorno, propriedade.</li>
+  <li>Quando anotar e quando deixar a inferência trabalhar — a diferença entre as duas coisas.</li>
+  <li>As anotações que você escreve toda semana, com o nome certo de cada uma.</li>
+  <li>O que a anotação <em>não</em> faz: ela não converte valores nem valida dados que chegam de fora.</li>
+  <li>Como ler o erro <code>TS2322</code> e o <code>TS7006</code> sem decorar nada.</li>
+</ul>
+</div>
+
+<h2>1. O que é uma anotação de tipo</h2>
+<p>Uma anotação de tipo é uma frase curta que você escreve para o compilador: “guarde esta variável e só
+aceite este tipo de valor aqui”. Ela não existe mais quando o programa roda. O <code>tsc</code> lê a
+anotação, confere o arquivo inteiro e depois <em>apaga</em> a anotação do JavaScript que gera. O navegador
+nunca vê a palavra <code>string</code>; ele vê a mesma linha de JavaScript que você escreveria à mão,
+só que sem os dois pontos.</p>
+<p>Por isso a comparação que sempre ajuda: a anotação é como a etiqueta de uma gaveta. A etiqueta não
+guarda nada e não impede ninguém de guardar errado — mas se o compilador confere a etiqueta antes de o
+programa rodar, o erro aparece na hora em que você escreve, e não três dias depois, no caixa da loja. O
+ganho não vem de o computador ficar mais esperto: vem de o erro ser encontrado no lugar mais barato
+possível, que é a linha que você acabou de escrever.</p>
+<p>Vale já desfazer a confusão mais comum: anotação de tipo não é conversão. Escrever
+<code>const preco: number = "4.50"</code> não transforma texto em número — o compilador simplesmente
+recusa essa linha, porque uma coisa não é a outra. Quem converte é o seu código, com
+<code>Number("4.50")</code>. A anotação só descreve o que já está lá; ela não muda o valor, não arredonda,
+não formata e não protege contra um dado errado vindo de um formulário. Esse mal-entendido é a origem de
+metade das reclamações sobre TypeScript na internet, e você vai ver o assunto voltar na seção 8.</p>
+
+<h2>2. A forma <code>nome: Tipo</code></h2>
+<p>Em quase todo lugar a anotação tem a mesma cara: o nome, dois pontos, o tipo. Em uma variável,
+<code>const total: number = 0</code>. Em um parâmetro, <code>function somar(a: number, b: number)</code>.
+Em uma propriedade de objeto, <code>{ nome: string; preco: number }</code>. Em um retorno de função, a
+anotação fica depois dos parênteses: <code>function somar(a: number, b: number): number</code>. Em um array,
+o tipo vem com colchetes no fim: <code>number[]</code>, ou com a forma genérica
+<code>Array&lt;number&gt;</code>, que significa exatamente a mesma coisa.</p>
+<p>Repare que os dois pontos mudam de significado conforme o contexto, e isso confunde no começo. Em uma
+variável, <code>:</code> separa nome e tipo. Em um objeto literal, <code>:</code> separa a chave do valor
+(<code>{ preco: 4.5 }</code>) — e ali não há tipo nenhum, é valor mesmo. A regra prática para não errar:
+depois dos dois pontos, se o que vem é uma palavra do vocabulário de tipos (<code>string</code>,
+<code>number</code>, <code>boolean</code>, um nome de interface que você criou), é anotação; se é um valor
+(<code>4.5</code>, <code>"Café"</code>, <code>true</code>), é dado.</p>
+<p>O espaço depois dos dois pontos é opcional, e o time da Ana combinou de sempre usar um espaço, porque
+a linha fica mais legível quando o editor coloriza. Detalhe bobo que economiza discussão: o guia inteiro
+usa <code>nome: Tipo</code>, com espaço, e <code>chave: valor</code> também com espaço.</p>
+
+<h2>3. Onde a anotação aparece</h2>
+<p>São cinco lugares, e reconhecer cada um resolve a maior parte da leitura de código alheio. O primeiro
+é a variável, com <code>const</code> ou <code>let</code>. O segundo é o parâmetro de função. O terceiro é o
+retorno da função, escrito depois dos parênteses. O quarto é a propriedade de um objeto ou de uma interface.
+O quinto é o tipo genérico entre sinais de menor e maior, como em <code>Map&lt;string, number&gt;</code>,
+que é uma anotação também, só que escrita dentro de outra.</p>
+<p>Cada lugar tem uma consequência diferente. A anotação da variável vale dali para baixo, até o fim do
+escopo. A do parâmetro vale dentro do corpo da função. A do retorno vale como promessa: se você escreveu
+<code>: number</code> e devolveu texto em algum <code>return</code>, o compilador reclama ali. A da
+propriedade vale para todo objeto que disser que é daquele tipo. Perceber que a anotação é um contrato
+local — não um interruptor global — evita a expectativa errada de que anotar uma variável “tipa o arquivo
+todo”.</p>
+
+<dl class="anatomy">
+<dt>nome: Tipo</dt>
+<dd>A forma básica. <code>const total: number = 0</code> — o nome à esquerda, o tipo à direita, os dois
+pontos no meio. Sempre com o tipo em minúscula quando é primitivo: <code>string</code>,
+<code>number</code>, <code>boolean</code>.</dd>
+<dt>(a: Tipo, b: Tipo)</dt>
+<dd>Parâmetros anotados um por um, dentro dos parênteses da função. Cada parâmetro tem a sua própria
+anotação; não existe forma de anotar “os parâmetros” de uma vez.</dd>
+<dt>): Tipo {</dt>
+<dd>O retorno, depois do fecha-parênteses e antes da chave. Quando você escreve, o compilador confere todo
+<code>return</code> da função contra ele.</dd>
+<dt>interface Nome { campo: Tipo }</dt>
+<dd>O mesmo par nome-dois-pontos-tipo, agora descrevendo a forma de um objeto. Vale para toda variável que
+receber esse tipo, e não só para o objeto que você escreveu naquele momento.</dd>
+<dt>Tipo[]</dt>
+<dd>Array de alguma coisa. <code>number[]</code> é uma lista de números; <code>string[]</code>, uma lista de
+textos. A forma <code>Array&lt;Tipo&gt;</code> é equivalente e aparece quando o tipo é complicado demais para
+os colchetes ficarem legíveis.</dd>
+<dt>as Tipo</dt>
+<dd>Não é anotação: é asserção, uma promessa sua de que sabe o que está fazendo. Use com parcimônia — a
+seção 9 volta nisso.</dd>
+</dl>
+
+<h2>4. Anotar ou deixar o compilador inferir</h2>
+<p>Aqui está a decisão que separa quem escreve TypeScript confortável de quem enche o arquivo de ruído. O
+compilador <em>infere</em> o tipo na maioria dos casos, olhando o valor que você deu. Escrever
+<code>const total = 0</code> já faz o <code>total</code> ser <code>number</code> até o fim do escopo. Anotar
+de novo, <code>const total: number = 0</code>, não acrescenta informação nenhuma: é a mesma frase dita duas
+vezes. O time do TypeScript chama isso de anotação redundante e o próprio editor sugere apagar.</p>
+<p>A regra que a Ana adotou, e que este guia segue: <strong>anote o que entra, deixe inferir o que sai</strong>.
+O que entra são os parâmetros de função, as propriedades de um objeto que representa dado do mundo real, o
+retorno de uma função pública (aquela que outra pessoa vai chamar) e as variáveis que nascem sem valor,
+como <code>let carrinho: Item[] = []</code>. O que sai são as variáveis locais com valor na mesma linha, os
+contadores, os acumuladores, o resultado de um <code>map</code>: o compilador já sabe o tipo, e repetir
+só cria uma oportunidade de você escrever errado.</p>
+<p>Há um caso em que anotar o retorno vale mesmo quando é redundante: quando a função é a fronteira do seu
+módulo. Se você anota <code>function total(itens: Item[]): number</code>, o compilador passa a conferir o
+corpo contra essa promessa e qualquer mudança descuidada aparece na hora. Sem a anotação, o retorno é o que
+o corpo devolver — inclusive um <code>string</code> que ninguém queria. Em código de uma pessoa só, é
+gosto; em código de time, é contrato.</p>
+
+<pre class="term">// redundante: o compilador já sabe
+const total: number = 0;
+const nome: string = "Café";
+
+// útil: o tipo não está escrito em lugar nenhum ainda
+let carrinho: Item[] = [];
+function formatar(preco: number): string { /* … */ }
+
+// a fronteira do módulo merece anotação de retorno
+export function totalDoPedido(itens: Item[]): number {
+  return itens.reduce((soma, item) =&gt; soma + item.preco, 0);
+}
+</pre>
+<p>Se você só puder guardar uma ideia desta seção, guarde esta: a anotação serve para dizer ao compilador
+algo que ele não teria como saber. Quando ele já sabe, a anotação vira cerimônia — e cerimônia em excesso é
+o motivo número um de gente achar TypeScript cansativo.</p>
+
+<h2>5. As anotações que você escreve toda semana</h2>
+<p>A lista de tipos primitivos é curta e cabe numa tabela. Tudo o mais que você vai anotar é combinação
+dessas peças: array de número, objeto com texto e número, função que recebe um e devolve outro. O
+vocabulário é pequeno de propósito, e é isso que faz o TypeScript ser aprendido em uma tarde por quem já
+sabe JavaScript — o resto é prática de leitura.</p>
+
+<div class="table-wrap">
+<table class="ref">
+<thead><tr><th>Anotação</th><th>Lê-se</th><th>Aceita</th><th>Recusa</th></tr></thead>
+<tbody>
+<tr><td><code>string</code></td><td>texto</td><td><code>"Café"</code>, <code>`pão`</code></td><td><code>42</code></td></tr>
+<tr><td><code>number</code></td><td>número</td><td><code>4.5</code>, <code>-3</code>, <code>NaN</code></td><td><code>"4.5"</code></td></tr>
+<tr><td><code>boolean</code></td><td>verdadeiro/falso</td><td><code>true</code>, <code>false</code></td><td><code>"sim"</code>, <code>1</code></td></tr>
+<tr><td><code>number[]</code></td><td>lista de números</td><td><code>[1, 2, 3]</code></td><td><code>[1, "2"]</code></td></tr>
+<tr><td><code>{ nome: string }</code></td><td>objeto com nome</td><td><code>{ nome: "Café" }</code></td><td><code>{ preco: 4 }</code></td></tr>
+<tr><td><code>string | null</code></td><td>texto ou nada</td><td><code>"Ana"</code>, <code>null</code></td><td><code>undefined</code></td></tr>
+</tbody>
+</table>
+</div>
+<p>A última linha da tabela é a que mais aparece em código de verdade: quase todo dado que vem de fora pode
+não vir. Um campo de formulário vazio, uma linha que não existe no banco, uma busca que não achou nada —
+todos viram <code>null</code> ou <code>undefined</code> em algum momento. Anotar
+<code>string | null</code> é a forma de dizer “pode vir nada, e eu vou tratar”. O compilador então passa a
+exigir que você trate, e é aí que ele ganha o salário.</p>
+
+<h2>6. Anotações em funções: parâmetros e retorno</h2>
+<p>Função é onde a anotação mais paga. O compilador não tem como adivinhar o tipo de um parâmetro: ele não
+sabe se <code>n</code> vai receber um número ou um texto, porque quem chama está em outro lugar do arquivo
+(e, num projeto grande, em outro arquivo). Sem anotação, o parâmetro vira <code>any</code> — e
+<code>any</code> é o buraco por onde tudo passa. No modo estrito, o compilador nem deixa: ele reclama com
+<code>TS7006</code>, “Parameter implicitly has an 'any' type”.</p>
+<p>A caixa abaixo é uma função de duas linhas. Rode primeiro como está e leia o diagnóstico; depois clique
+em <strong>Ver solução</strong> e rode de novo. Repare que o JavaScript emitido é quase idêntico nos dois
+casos — a diferença é que a versão anotada passou pela conferência e a outra não.</p>
+
+<div class="tryts" data-goal="ok:;;js:function dobro(n)">
+  <p class="try-task">A função <code>dobro</code> funciona, mas o parâmetro <code>n</code> não tem tipo e o
+  modo estrito recusa. Anote o parâmetro e o retorno para a caixa compilar sem diagnóstico nenhum.</p>
+<pre class="ts">function dobro(n) {
+  return n * 2;
+}
+
+console.log(dobro(21));
+</pre>
+<pre class="out">
+diagnósticos
+  TS7006 · linha 1, coluna 16 · Parameter 'n' implicitly has an 'any' type.
+js emitido
+  "use strict";
+  function dobro(n) {
+      return n * 2;
+  }
+  console.log(dobro(21));
+rodou
+  42
+</pre>
+<pre class="solucao">function dobro(n: number): number {
+  return n * 2;
+}
+
+console.log(dobro(21));
+</pre>
+</div>
+
+<p>Duas coisas acontecem quando você anota o parâmetro. A primeira é imediata: o erro <code>TS7006</code>
+desaparece. A segunda é a que importa no dia a dia: agora quem chamar <code>dobro("vinte e um")</code>
+recebe um erro no lugar da chamada, e não um <code>NaN</code> três telas depois. A anotação do parâmetro
+protege o corpo da função; a do retorno protege quem chama. As duas juntas formam o contrato da função, e é
+por isso que função pública — exportada, usada por outro módulo — merece as duas.</p>
+<p>Existe uma terceira anotação possível, menos usada: o tipo da própria função, escrito numa variável.
+<code>const dobro: (n: number) =&gt; number = (n) =&gt; n * 2</code>. Serve quando você guarda funções em
+objetos ou passa funções como argumento, e o compilador precisa saber o contrato antes de ver o corpo. É a
+mesma ideia de novo: dizer o que ele não teria como saber.</p>
+
+<h2>7. Anotações em objetos e arrays</h2>
+<p>Objeto é onde a anotação ganha tamanho. Anotar cada propriedade na mão funciona para dois ou três campos;
+a partir daí, o normal é criar uma interface e usar o nome dela. A interface é só um nome para uma forma de
+objeto, e o efeito prático é que o erro passa a falar a sua língua: em vez de “Type '{ nome: string; preco:
+number }' is not assignable…”, ele diz “Type 'Produto'…”. Além disso, o mesmo tipo serve para dez variáveis
+sem repetição.</p>
+<p>Em arrays, o detalhe que pega todo mundo é o array vazio. <code>const lista = []</code> é inferido como
+<code>never[]</code> — uma lista que não aceita nada —, porque o compilador não tem nenhuma pista do que vai
+entrar. A solução é anotar: <code>const lista: Produto[] = []</code>. Quando você preenche na mesma linha,
+<code>[1, 2, 3]</code>, a inferência acerta sozinha e a anotação volta a ser redundante.</p>
+<p>Objetos também têm um caso especial que vale conhecer agora: quando você anota uma variável com um tipo,
+o compilador confere a forma e <em>esquece</em> as propriedades extras. Se você escreveu
+<code>const p: Produto = { nome: "Café", preco: 32.9 }</code> e depois tenta <code>p.estoque = 10</code>, o
+erro é <code>TS2339</code>: a propriedade não existe no tipo. Não é o objeto que mudou: é o contrato que
+não previa esse campo. Acrescentar <code>estoque?: number</code> na interface resolve — e é o tipo que
+manda, não o valor.</p>
+
+<div class="tryts" data-goal="ok:;;js:produto.preco = 39.9">
+  <p class="try-task">O produto nasce com preço de número e, na linha seguinte, recebe texto. O compilador
+  recusa. Corrija o valor para um número e confira no painel que o JavaScript emitido ficou igual ao que
+  você escreveu, só sem as anotações.</p>
+<pre class="ts">const produto = { nome: 'Café', preco: 32.9 };
+
+produto.preco = 'caro';
+
+console.log(produto.nome, produto.preco);
+</pre>
+<pre class="out">
+diagnósticos
+  TS2322 · linha 3, coluna 1 · Type 'string' is not assignable to type 'number'.
+js emitido
+  "use strict";
+  const produto = { nome: 'Café', preco: 32.9 };
+  produto.preco = 'caro';
+  console.log(produto.nome, produto.preco);
+rodou
+  Café caro
+</pre>
+<pre class="solucao">const produto = { nome: 'Café', preco: 32.9 };
+
+produto.preco = 39.9;
+
+console.log(produto.nome, produto.preco);
+</pre>
+</div>
+
+<h2>8. O que a anotação não faz</h2>
+<p>Esta seção existe porque é aqui que quase todo mundo se machuca. A anotação vale em tempo de compilação e
+desaparece no JavaScript. Ela não converte, não valida, não formata e não protege nada que venha de fora do
+programa: formulário, API, arquivo JSON, <code>localStorage</code>, resposta de banco. Se o dado de fora
+estiver errado, o TypeScript não tem como saber — ele confia na anotação que <em>você</em> escreveu.</p>
+<p>Escrever <code>const preco: number = "4.50"</code> é o caso mais didático: o compilador recusa a linha,
+mas ele não sabe transformar o texto em número por você. Quem converte é <code>Number("4.50")</code>, que
+devolve <code>4.5</code>, ou <code>parseFloat</code>, que faz parecido com outras regras. A anotação só
+declara o que deve sair dali; o trabalho é do seu código. Confundir as duas coisas leva a gente concluir
+que “TypeScript não funciona”, quando o que faltou foi converter.</p>
+<p>O mesmo raciocínio vale para dado que chega da rede. Quando você escreve
+<code>const resposta = await fetch(url)</code> e depois <code>await resposta.json()</code>, o tipo que sai é
+<code>any</code>, porque o compilador não tem como abrir a internet e conferir o JSON. Dizer
+<code>const dados = await resposta.json() as Produto</code> é uma promessa sua, não uma verificação:
+se o servidor mandar outra coisa, o erro aparece em tempo de execução, do mesmo jeito que apareceria em
+JavaScript puro. Quem valida dado de fora é código de validação, e o guia volta nisso no nível 3, com
+Zod.</p>
+
+<div class="tryts" data-goal="ok:;;rodou:4.5">
+  <p class="try-task">A caixa guarda um texto numa variável anotada como número — o compilador recusa e
+  ainda assim nada foi convertido. Use <code>Number</code> para converter de verdade e veja o
+  <code>4.5</code> aparecer na seção “rodou” do painel.</p>
+<pre class="ts">const preco: number = '4.50';
+
+console.log(preco);
+</pre>
+<pre class="out">
+diagnósticos
+  TS2322 · linha 1, coluna 7 · Type 'string' is not assignable to type 'number'.
+js emitido
+  "use strict";
+  const preco = '4.50';
+  console.log(preco);
+rodou
+  4.50
+</pre>
+<pre class="solucao">const preco: number = Number('4.50');
+
+console.log(preco);
+</pre>
+</div>
+
+<div class="cenario">
+<p class="cen-titulo">O dado veio do formulário e o programa quebrou</p>
+<p>Você anotou <code>preco: number</code>, recebeu o valor de um <code>&lt;input&gt;</code> e o total virou
+<code>"4.504.50"</code>. Não é falha do TypeScript: o input entrega <code>string</code> sempre, e a
+anotação não converteu nada. O conserto é converter na fronteira — <code>Number(campo.value)</code> — e,
+se o campo pode vir vazio, tratar o <code>NaN</code> que vem junto. Anotar sem converter é o erro mais
+comum de quem chega de JavaScript.</p>
+</div>
+
+<div class="cenario">
+<p class="cen-titulo">A API mudou o campo e nada reclamou</p>
+<p>A resposta do servidor passou a mandar <code>preco_centavos</code> em vez de <code>preco</code>. O
+compilador não disse uma palavra, porque a anotação era uma promessa sua sobre um dado que ele nunca viu.
+O sintoma aparece em produção: <code>undefined</code> na conta. A defesa é validar o que chega — checar
+campo por campo, ou usar uma biblioteca de validação — e só então confiar no tipo.</p>
+</div>
+
+<div class="cenario">
+<p class="cen-titulo">A anotação estava certa e o código estava errado</p>
+<p>Você anotou <code>total: number</code>, atribuiu <code>"0"</code> em algum ponto e o compilador reclamou.
+É tentador calar o erro com <code>as any</code>. Não cale: a mensagem está certa e o código está errado.
+O caminho é converter, ou mudar o tipo para <code>string | number</code> se as duas coisas são mesmo
+possíveis, e tratar cada caso. Toda vez que você escreve <code>any</code> para calar o compilador, perde
+exatamente a informação que veio buscar.</p>
+</div>
+
+<h2>9. Quando a anotação vira ruído</h2>
+<p>Existe um limite, e ele é fácil de sentir: quando a anotação repete algo que está na linha, ela não
+informa nada. <code>const total: number = 0</code> é o exemplo clássico. O mesmo vale para
+<code>const nome: string = "Café"</code>, <code>const ativo: boolean = true</code> e para o retorno de uma
+função de uma linha que devolve uma conta óbvia. Nada disso está errado; está só sem função. Em um arquivo
+com cinquenta linhas assim, o que era ajuda vira parede de texto e o leitor passa a pular as anotações — e
+aí a que importava passa batida.</p>
+<p>Há um custo escondido também: anotação errada é pior que anotação nenhuma. Se você escreve
+<code>const itens: any[] = []</code> porque não quis descobrir o tipo, o compilador aceita e você perde a
+proteção justamente na lista que mais usa. Se escreve <code>const preco: number = 0</code> numa variável que
+depois recebe <code>null</code>, cria um erro que não existe. Anotar é uma decisão de projeto, não um
+ritual: cada anotação deve responder “que informação eu estou dando aqui que o compilador não tinha?”.</p>
+
+<div class="table-wrap">
+<table class="ref">
+<thead><tr><th>Situação</th><th>Anotar?</th><th>Por quê</th></tr></thead>
+<tbody>
+<tr><td><code>const total = 0</code></td><td>não</td><td>o valor já diz o tipo</td></tr>
+<tr><td>parâmetro de função</td><td>sim</td><td>o compilador não vê quem chama</td></tr>
+<tr><td>retorno de função exportada</td><td>sim</td><td>é contrato com quem usa</td></tr>
+<tr><td><code>let lista = []</code></td><td>sim</td><td>vazio é <code>never[]</code>; anote o item</td></tr>
+<tr><td>propriedade de interface</td><td>sim</td><td>é a definição do dado</td></tr>
+<tr><td>resultado de <code>map</code>/<code>filter</code></td><td>não</td><td>a inferência acerta</td></tr>
+<tr><td>variável que recebe <code>any</code></td><td>sim, com tipo real</td><td><code>any</code> desliga a conferência</td></tr>
+</tbody>
+</table>
+</div>
+<p>O editor ajuda nessa decisão. No VS Code, passar o mouse sobre a variável mostra o tipo inferido; se ele
+for igual ao que você ia escrever, a anotação é redundante. O comando “Toggle inline hints” (ou
+<code>typescript.inlayHints</code> nas configurações) mostra os tipos direto na linha, em cinza claro, sem
+poluir o arquivo. É a forma mais rápida de aprender a inferência: você escreve, olha o cinza, e vai
+percebendo o que o compilador já sabe.</p>
+
+<h2>10. Ler o erro que a anotação produz</h2>
+<p>Quando a anotação e o valor não combinam, o compilador responde com um código. Dois deles cobrem a maior
+parte dos casos desta aula. <code>TS2322</code> é “tipo não atribuível”: você tentou guardar um valor de um
+tipo onde o contrato pede outro. <code>TS7006</code> é “parâmetro implicitamente any”: falta anotação num
+parâmetro, e o modo estrito não deixa passar. Saber o número ajuda porque a busca na internet fica exata e
+porque a mensagem em inglês deixa de assustar.</p>
+<p>O painel da caixa mostra os diagnósticos no mesmo formato do terminal: código, linha, coluna e mensagem.
+A coluna é onde o compilador aponta o dedo, e nem sempre é onde está o erro de verdade — em uma atribuição,
+ele aponta o começo da linha e descreve os dois lados na mensagem. A leitura útil é: qual é o tipo esperado,
+qual é o tipo que chegou, e onde os dois se encontraram. Quase sempre a resposta está na terceira parte.</p>
+
+<pre class="term">$ npx tsc --noEmit
+
+main.ts:2:1 - error TS2322: Type 'string' is not assignable to type 'number'.
+
+2 produto.preco = 'caro';
+  ~~~~~~~~~~~~~~
+
+Found 1 error in the same file.
+</pre>
+<p>O <code>--noEmit</code> é o que você vai usar no dia a dia quando só quer conferir: ele compila, mostra
+os erros e não escreve arquivo nenhum. Sem essa opção, o <code>tsc</code> também gera o <code>.js</code> ao
+lado, e é assim que o projeto da Ana começou — um <code>main.ts</code> e um <code>main.js</code> do lado,
+um gerado do outro. Os dois jeitos são úteis; a diferença é se você quer o resultado no disco ou só a
+conferência.</p>
+
+<div class="exercise">
+<p class="ex-titulo">Complete as anotações</p>
+<div class="ex-code">const nome: <input data-answer="string"> = "Café";
+const preco: <input data-answer="number"> = 32.9;
+const disponivel: <input data-answer="boolean"> = true;
+
+function formatar(valor: <input data-answer="number">): <input data-answer="string"> {
+  return "R$ " + valor.toFixed(2);
+}</div>
+<p class="ex-dica">Dica: os três primeiros são primitivos e vão em minúscula. Na função, o parâmetro é o
+que entra (um número) e o retorno é o que sai (um texto, porque a concatenação com <code>"R$ "</code>
+devolve <code>string</code>).</p>
+</div>
+
+<div class="mc" data-answer="2"><p class="mc-q">1. O que acontece com a anotação depois que o TypeScript
+gera o JavaScript?</p>
+<label><input type="radio" name="q1"> vira um comentário no arquivo final</label>
+<label><input type="radio" name="q1"> é apagada: o JavaScript sai sem os tipos</label>
+<label><input type="radio" name="q1"> é convertida em verificação em tempo de execução</label>
+</div>
+<div class="mc" data-answer="3"><p class="mc-q">2. Você escreveu <code>const preco: number = "4.50"</code>
+e o compilador reclamou com <code>TS2322</code>. Qual é o conserto?</p>
+<label><input type="radio" name="q2"> trocar a anotação para <code>string</code> e seguir a vida</label>
+<label><input type="radio" name="q2"> escrever <code>as any</code> no fim da linha</label>
+<label><input type="radio" name="q2"> converter o valor: <code>Number("4.50")</code></label>
+</div>
+<div class="mc" data-answer="1"><p class="mc-q">3. Por que <code>const lista = []</code> costuma dar
+problema?</p>
+<label><input type="radio" name="q3"> porque o tipo inferido é <code>never[]</code> e nada entra na lista</label>
+<label><input type="radio" name="q3"> porque array vazio não compila em TypeScript</label>
+<label><input type="radio" name="q3"> porque o compilador exige <code>Array&lt;any&gt;</code></label>
+</div>
+
+<h2>Resumo</h2>
+<p>Anotação de tipo é uma frase para o compilador, escrita na forma <code>nome: Tipo</code>, que existe
+durante a conferência e desaparece do JavaScript gerado. Ela aparece em variáveis, parâmetros, retornos,
+propriedades e nos genéricos entre sinais de menor e maior. O compilador infere muito sozinho: anote o que
+entra (parâmetros, propriedades, listas vazias) e deixe inferir o que sai (locais com valor, resultado de
+<code>map</code>); repetir o óbvio só cria ruído e oportunidade de erro. A anotação não converte nem valida
+nada — dado de formulário, de API e de arquivo precisa de conversão e de validação antes de ganhar um tipo,
+e confundir as duas coisas é a origem da maioria das reclamações. Quando a anotação e o valor não combinam,
+o compilador responde com um código: <code>TS2322</code> para tipo incompatível, <code>TS7006</code> para
+parâmetro sem tipo. Ler esses dois códigos com calma resolve quase tudo. Na próxima aula você vê o outro
+lado da moeda: como o compilador descobre o tipo sozinho, e por que a inferência é a razão de o TypeScript
+não ser verboso quando você não quer.</p>
+
+<div class="pager"></div>
+</div>
+</main>
+</div>
+
+<script src="assets/site.js"></script>
+</body>
+</html>

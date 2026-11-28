@@ -1,0 +1,43 @@
+// app/layout.jsx
+export default function RootLayout({ children }) {
+  return (
+    <html lang="pt-BR">
+      <body>
+        <header>API da padaria</header>
+        {children}
+      </body>
+    </html>
+  );
+}
+
+// app/page.jsx
+const exemplo = {
+  id: 2,
+  nome: "Café coado",
+  preco: 450
+};
+
+export default function Home() {
+  return (
+    <main>
+      <h1>API pública da padaria</h1>
+      <p>A resposta de um produto tem este formato:</p>
+      <pre>{JSON.stringify(exemplo, null, 2)}</pre>
+    </main>
+  );
+}
+
+// app/api/produtos/[id]/route.js
+const produtos = [
+  { id: 1, nome: "Pão francês", preco: 120 },
+  { id: 2, nome: "Café coado", preco: 450 }
+];
+
+export async function GET(pedido, { params }) {
+  const { id } = await params;
+  const produto = produtos.find((p) => p.id === Number(id));
+  if (!produto) {
+    return Response.json({ erro: "produto não encontrado" }, { status: 404 });
+  }
+  return Response.json(produto);
+}

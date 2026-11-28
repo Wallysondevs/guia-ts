@@ -1,0 +1,332 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Landing page | Guia Next.js</title>
+<meta name="description" content="A landing page do Forno da Ana em Next.js: hero com uma promessa, benefícios em cards, formulário com action e name, página de obrigado, metadata e imagem leve.">
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="assets/style.css">
+<script>(function(){try{var t=localStorage.getItem("tema");if(t)document.documentElement.setAttribute("data-theme",t);}catch(e){}})();</script>
+</head>
+<body>
+<div class="layout">
+<nav class="sidebar" id="sidebar" aria-label="Tópicos"></nav>
+<main class="main">
+<div class="content">
+<div class="pager"></div>
+
+<h1>Landing <span class="hl">page</span></h1>
+<p class="intro">A Ana tem o produto, a loja, o painel e a API — falta a porta de entrada. Uma
+<strong>landing page</strong> é a página que apresenta o Forno para quem nunca ouviu falar dele e pede uma coisa
+só: o e-mail da pessoa. É a peça mais curta do guia em código e a mais difícil em decisão, porque tudo nela
+existe para uma única ação. Você vai montar o hero, os benefícios, o formulário que realmente envia, a página de
+obrigado, a metadata que aparece no Google e a imagem que não pesa no celular.</p>
+
+<div class="note">
+<strong>Você vai aprender</strong>
+<ul>
+  <li>O que uma landing page faz e o que ela precisa evitar.</li>
+  <li>Como estruturar um hero que diz a promessa em uma frase.</li>
+  <li>Como transformar uma lista de benefícios em cards com <code>map</code>.</li>
+  <li>O que um formulário precisa ter para enviar de verdade.</li>
+  <li>Como criar a página de obrigado e apontar o link para ela.</li>
+  <li>Como escrever a metadata que o Google e o WhatsApp mostram.</li>
+</ul>
+</div>
+
+<h2>1. Uma página, uma ação</h2>
+<p>Landing page é a página de pouso: o anúncio, o post ou o cartão do bairro manda a pessoa para lá, e ela tem
+alguns segundos para entender o que é, para quem é e o que fazer em seguida. Se a página tiver cinco botões
+diferentes, o visitante escolhe nenhum. Se tiver um, ele clica.</p>
+<p>A da Ana vende assinatura para o Forno — um e-mail por semana com a receita da fornada. A ação única é
+“quero receber”. Todo o resto da página existe para levar até esse campo: o hero explica, os benefícios
+justificam, o depoimento dá segurança e o botão fica visível duas vezes (no topo e depois dos benefícios).</p>
+<p>O que uma landing page não é: não é a página inicial de um site completo, não é catálogo e não é “sobre nós”.
+Cada coisa dessas acrescenta leitura e dilui a ação. Quando a Ana quis colocar a história da família no meio, a
+conversão imaginária caiu — e a história foi para o rodapé.</p>
+
+<h2>2. O mapa de rotas: poucas páginas, todas conhecidas</h2>
+<p>A landing tem duas páginas: a de venda, em <code>/</code>, e a de agradecimento, em <code>/obrigado</code>.
+Duas é o suficiente. A segunda existe porque medir conversão exige saber quem chegou ao fim — e porque o
+visitante que acabou de se inscrever merece confirmação, não a mesma tela de antes.</p>
+
+<dl class="anatomy">
+<dt>app/layout.jsx</dt>
+<dd>A casca: cabeçalho com a marca, rodapé com endereço e telefone da padaria. Nada de menu com dez itens.</dd>
+<dt>app/page.jsx</dt>
+<dd>A página de venda. Hero, benefícios, prova social e formulário.</dd>
+<dt>app/obrigado/page.jsx</dt>
+<dd>A confirmação. Diz que deu certo, quando chega o primeiro e-mail e o que fazer se nada chegar.</dd>
+<dt>app/sitemap.js e app/robots.js</dt>
+<dd>Opcionais, e úteis: o Next gera <code>sitemap.xml</code> e <code>robots.txt</code> a partir de funções
+exportadas.</dd>
+</dl>
+
+<div class="table-wrap">
+<table class="ref">
+<thead><tr><th>Endereço</th><th>Arquivo</th><th>Objetivo</th></tr></thead>
+<tbody>
+<tr><td><code>/</code></td><td><code>app/page.jsx</code></td><td>convencer e capturar o e-mail</td></tr>
+<tr><td><code>/obrigado</code></td><td><code>app/obrigado/page.jsx</code></td><td>confirmar e orientar o próximo passo</td></tr>
+<tr><td><code>/sitemap.xml</code></td><td><code>app/sitemap.js</code></td><td>avisar o buscador quais páginas existem</td></tr>
+<tr><td><code>/robots.txt</code></td><td><code>app/robots.js</code></td><td>dizer o que pode ser rastreado</td></tr>
+</tbody>
+</table>
+</div>
+<p>Repare que a landing é praticamente estática: o mesmo HTML para todo mundo, sem login e sem banco na
+leitura. Isso permite cache agressivo e uma resposta em milissegundos, que é o que a página precisa para não
+perder visitante de anúncio.</p>
+
+<h2>3. O hero: a promessa em uma frase</h2>
+<p>O hero é o bloco que ocupa a primeira tela. Ele tem quatro partes e nenhuma delas é decoração: um
+<code>&lt;h1&gt;</code> com a promessa, um subtítulo que explica para quem, uma imagem ou ilustração que dá
+contexto e um botão que leva à ação. Se o <code>&lt;h1&gt;</code> não disser o que é, o resto não conserta.</p>
+
+<dl class="anatomy">
+<dt>h1</dt>
+<dd>A promessa. “Receba a receita da fornada toda terça.” Frase curta, verbo no imperativo, benefício
+concreto.</dd>
+<dt>Subtítulo</dt>
+<dd>Para quem é e o que chega. “Para quem faz pão em casa e quer acertar o ponto.” Uma ou duas linhas.</dd>
+<dt>Botão</dt>
+<dd>Um só, com o mesmo texto do resto da página. Ele pode rolar até o formulário ou abrir a página de
+captura.</dd>
+<dt>Prova</dt>
+<dd>Um número ou um nome: “mais de 400 padeiros”, “usado na padaria da Ana desde 2019”. Prova reduz o
+risco.</dd>
+</dl>
+
+<p>Um cuidado de HTML que aparece em toda landing feita às pressas: <strong>um <code>&lt;h1&gt;</code> por
+página</strong>. O buscador usa esse título para entender o assunto; dois títulos principais o deixam em dúvida.
+Os subtítulos do resto da página são <code>&lt;h2&gt;</code>, e dentro dos cards, <code>&lt;h3&gt;</code>.</p>
+
+<h2>4. Benefícios em cards, a partir de dados</h2>
+<p>Benefício bom é específico. “Qualidade” não diz nada; “massa madre com 18 horas de descanso” diz tudo. Na
+prática, a lista de benefícios é um array de objetos, e cada objeto vira um card. Escrever três cards à mão
+funciona hoje e atrapalha amanhã, quando a Ana quiser testar um quarto benefício.</p>
+
+<!--CAIXA land-1
+A seção “por que encomendar aqui” mostra só o primeiro benefício, escrito à mão. Troque o item fixo por um
+<code>map</code> sobre o array <code>beneficios</code>, com <code>key</code> no <code>id</code>, para os
+três aparecerem.
+-->
+
+<p>Repare que a solução mantém a estrutura do card: <code>&lt;li&gt;</code> com <code>&lt;strong&gt;</code> no
+título e o texto ao lado. Manter a marcação e trocar a origem do dado é o movimento que você vai repetir em
+todo projeto: primeiro o conteúdo certo, depois o código que repete.</p>
+<p>Se você quiser três colunas no desktop e uma no celular, é CSS — <code>display: grid</code> com
+<code>repeat(auto-fit, minmax(240px, 1fr))</code>. Nada de biblioteca: a landing precisa carregar rápido, e cada
+dependência é peso que o visitante paga antes de ver a promessa.</p>
+
+<h2>5. O formulário que envia de verdade</h2>
+<p>O ponto em que landing page de estudo vira landing page de verdade é o formulário. Um <code>form</code>
+precisa de duas coisas para funcionar: <code>action</code>, que diz para onde os dados vão, e
+<code>name</code> em cada campo, que diz como o dado se chama do outro lado. Sem <code>action</code>, o envio
+não vai a lugar nenhum; sem <code>name</code>, o campo chega vazio.</p>
+<p>E os rótulos? Todo campo precisa de <code>&lt;label&gt;</code> ligado a ele por <code>htmlFor</code> (o
+equivalente ao <code>for</code> do HTML). Rótulo não é enfeite: é o que o leitor de tela anuncia e o que amplia
+a área de clique no celular.</p>
+
+<!--CAIXA land-3
+O formulário não envia: o <code>action</code> está em <code>#</code> e os campos não têm <code>name</code>.
+Aponte o envio para <code>/obrigado</code> com método <code>post</code> e dê nome aos dois campos.
+-->
+
+<p>Três detalhes da solução. O <code>method="post"</code> é obrigatório quando o envio manda dado — GET serve
+para buscar, não para cadastrar. O <code>required</code> no e-mail faz o navegador recusar o envio vazio, mas
+isso é conveniência: o servidor precisa validar de novo. E o <code>type="email"</code> abre o teclado certo no
+celular e recusa formato inválido antes de sair da página.</p>
+<p>Um alerta sobre acessibilidade: nunca use o <code>placeholder</code> como rótulo. Ele desaparece quando a
+pessoa começa a digitar, não é lido por todo leitor de tela e tem contraste baixo. Rótulo visível, sempre.</p>
+
+<h2>6. A página de obrigado e a conversão</h2>
+<p>Depois do envio, o visitante precisa de confirmação. A página <code>/obrigado</code> é curta de propósito:
+diz que deu certo, quando chega o primeiro e-mail, o que fazer se nada chegar em dez minutos e um link de volta.
+Ela também é o lugar onde a conversão é medida — quem chega ali completou a ação.</p>
+
+<!--CAIXA land-2
+O botão “Encomendar agora” aponta para <code>#</code> e o endereço <code>/obrigado</code> não existe. Crie a
+página de agradecimento e faça o botão levar até ela.
+-->
+
+<p>Leia a tabela de rotas que a caixa devolve depois da solução: <code>/obrigado</code> aparece nela. Rota que
+não está na tabela não existe, por mais que o link exista. É por isso que o teste de uma landing é sempre o
+mesmo: clique no botão, chegue na página, confira que o endereço é o esperado.</p>
+<p>Se a Ana quiser um agradecimento dentro da mesma página (sem trocar de URL), o caminho é um componente de
+cliente com estado — mas aí ela perde a medição simples e ganha complexidade. Para começar, página separada é
+melhor: mais fácil de medir, mais fácil de explicar.</p>
+
+<pre class="term">$ npm run build
+
+Route (app)
+┌ ○ /
+├ ○ /_not-found
+└ ○ /obrigado
+</pre>
+
+<p>As duas rotas saem com <code>○</code>, ou seja, estáticas: o HTML de cada uma é montado uma vez, no build.
+Numa landing isso é exatamente o que se quer, porque nenhuma das duas depende de quem está pedindo.</p>
+
+<div class="cenario">
+<p class="cen-titulo">A página de obrigado aparece para todo mundo no Google</p>
+<p>Sem controle, o buscador indexa <code>/obrigado</code> e ela começa a aparecer nas buscas — gente chega na
+confirmação sem ter se inscrito. Exporte <code>metadata</code> com <code>robots: { index: false }</code> nessa
+página. Confirmação não é conteúdo público.</p>
+</div>
+
+<h2>7. Metadata: o que o Google e o WhatsApp mostram</h2>
+<p>A landing pode ser linda e ainda aparecer sem graça no resultado de busca. Quem decide isso é a
+<strong>metadata</strong>: título, descrição e a imagem que aparece quando alguém compartilha o link. No App
+Router, cada página exporta um objeto <code>metadata</code> — e o Next transforma isso em
+<code>&lt;title&gt;</code>, <code>&lt;meta name="description"&gt;</code> e tags <code>og:</code>.</p>
+<pre class="term">// app/page.jsx
+export const metadata = {
+  title: "Forno · a receita da fornada toda terça",
+  description: "Um e-mail por semana com a receita que saiu do forno da padaria da Ana.",
+  openGraph: {
+    title: "Forno",
+    images: ["/og-forno.png"]
+  }
+};
+</pre>
+<p>Três medidas práticas. O título vai até uns 60 caracteres, senão o Google corta. A descrição fica entre 140 e
+160. E a imagem de compartilhamento tem 1200 por 630 pixels — fora disso, o WhatsApp recorta no meio do texto e
+o cartão fica feio.</p>
+<div class="cenario">
+<p class="cen-titulo">O link compartilhado mostra “localhost:3000”</p>
+<p>Falta a configuração de URL pública. O Next precisa saber o endereço do site para montar as tags
+absolutas: defina <code>metadataBase</code> no layout raiz com a URL de produção. Sem isso, o cartão de
+compartilhamento aponta para o computador da Ana.</p>
+</div>
+
+<h2>8. Imagens que não pesam</h2>
+<p>Landing page vive de imagem, e imagem é o que mais pesa. A regra mínima: toda <code>&lt;img&gt;</code> tem
+<code>alt</code>, <code>width</code> e <code>height</code>. O <code>alt</code> descreve a imagem para quem não
+vê; a largura e a altura reservam o espaço e evitam o pulo de layout quando a imagem carrega — o famoso CLS que
+o Google mede.</p>
+<p>O Next tem o componente <code>Image</code>, que gera <code>srcset</code>, converte para WebP e serve o
+tamanho certo por tela. Ele exige configuração de domínios e, em troca, entrega imagem otimizada sem você
+pensar. Para uma landing com uma foto de pão, vale.</p>
+
+<div class="table-wrap">
+<table class="ref">
+<thead><tr><th>Imagem</th><th>Formato</th><th>Tamanho alvo</th></tr></thead>
+<tbody>
+<tr><td>foto do hero</td><td>WebP ou AVIF</td><td>até 200 kB</td></tr>
+<tr><td>foto de depoimento</td><td>WebP</td><td>até 40 kB</td></tr>
+<tr><td>cartão de compartilhamento</td><td>PNG</td><td>1200 × 630, até 300 kB</td></tr>
+<tr><td>ícone da aba</td><td>SVG ou ICO</td><td>até 20 kB</td></tr>
+</tbody>
+</table>
+</div>
+<p>Uma foto de pão de 4 MB é o jeito mais rápido de perder o visitante que chegou pelo celular no 4G. Antes de
+publicar, abra a página com a rede limitada no navegador: se a promessa demora a aparecer, a imagem está
+grande.</p>
+
+<h2>9. Velocidade e acessibilidade andam juntas</h2>
+<p>As duas coisas que mais melhoram uma landing são as mesmas que a deixam acessível: texto legível, contraste
+suficiente, foco visível e nada dependendo de JavaScript para aparecer. Um site rápido é um site que funciona no
+celular ruim, e um site acessível é um site que funciona com leitor de tela — os dois públicos se
+sobrepõem.</p>
+<div class="table-wrap">
+<table class="ref">
+<thead><tr><th>Problema</th><th>Efeito</th><th>Conserto</th></tr></thead>
+<tbody>
+<tr><td>botão sem <code>&lt;button&gt;</code></td><td>não recebe foco nem teclado</td><td>use <code>&lt;button&gt;</code>, não <code>&lt;div&gt;</code></td></tr>
+<tr><td>texto cinza claro no branco</td><td>ilegível no sol</td><td>contraste mínimo de 4,5 para 1</td></tr>
+<tr><td>imagem sem <code>alt</code></td><td>leitor de tela lê “imagem”</td><td>descreva em uma frase</td></tr>
+<tr><td>formulário sem rótulo</td><td>campo anônimo no celular</td><td><code>&lt;label htmlFor&gt;</code> ligado ao <code>id</code></td></tr>
+</tbody>
+</table>
+</div>
+<p>Vale conferir os cabeçalhos da página publicada. Duas linhas dizem quase tudo: o
+<code>content-type</code> garante que o navegador trata aquilo como HTML, e o <code>cache-control</code> diz por
+quanto tempo a resposta pode ser reaproveitada.</p>
+<pre class="term">$ curl -I https://forno.loja.test/
+
+HTTP/2 200
+content-type: text/html; charset=utf-8
+cache-control: public, max-age=0, must-revalidate
+x-nextjs-cache: HIT
+</pre>
+<p>Numa página estática, <code>HIT</code> significa que a resposta veio pronta do cache do serviço, sem passar
+pelo seu código. É a diferença entre 20 milissegundos e 300 — e, numa landing, é a diferença entre ver a promessa
+e desistir antes.</p>
+
+<div class="cenario">
+<p class="cen-titulo">O botão principal não funciona no teclado</p>
+<p>Você fez <code>&lt;div class="botao" onClick=…&gt;</code>. Mouse funciona, teclado não: a div não recebe foco
+e não responde a Enter. Troque por <code>&lt;button&gt;</code> e mantenha o estilo no CSS. Isso resolve foco,
+teclado e leitor de tela de uma vez.</p>
+</div>
+
+<h2>10. Publicar e medir</h2>
+<p>Antes de publicar, faça o caminho completo como um visitante de verdade: abra a página no celular, leia o
+<code>&lt;h1&gt;</code> em voz alta (se não entender a promessa, reescreva), preencha o formulário, chegue em
+<code>/obrigado</code> e confira que o e-mail foi registrado. Depois olhe a página com a rede lenta e com o
+JavaScript desligado: o texto principal e o formulário ainda devem funcionar.</p>
+<p>Publicar é o passo mais fácil: um serviço que roda o build do Next e serve o resultado. Como a landing é
+estática, ela cabe no plano gratuito de quase todo provedor, e o domínio próprio é a única despesa. Ligue o
+HTTPS, configure <code>metadataBase</code>, envie o <code>sitemap.xml</code> ao buscador e teste o cartão de
+compartilhamento colando o link numa conversa.</p>
+<p>Medir fecha o ciclo. O mínimo: contar quantas pessoas chegaram em <code>/obrigado</code> e quantas preencheram
+o formulário. Se a taxa for baixa, o problema quase nunca é o botão — é a promessa do hero ou a clareza do
+benefício. Landing page é a página que mais se reescreve: pequenas mudanças de texto produzem diferenças
+grandes.</p>
+
+<div class="cenario">
+<p class="cen-titulo">A inscrição funciona e ninguém recebe e-mail</p>
+<p>O formulário envia para <code>/obrigado</code> e a página de confirmação aparece — mas os dados foram para o
+nada. Uma página HTML não guarda e-mail: alguém precisa receber o <code>POST</code> e gravar. O caminho no Next é
+um <code>route.js</code> que lê o corpo, valida o e-mail e grava (ou repassa para o serviço de disparo). Sem essa
+ponta, a landing é uma promessa sem cozinha.</p>
+</div>
+
+<div class="exercise">
+<p class="ex-titulo">Complete o formulário de captura</p>
+<div class="ex-code">&lt;form action="/obrigado" method="<input data-answer="post">"&gt;
+  &lt;label htmlFor="email"&gt;Seu e-mail&lt;/label&gt;
+  &lt;input id="email" type="email" name="<input data-answer="email">" required /&gt;
+  &lt;button type="submit"&gt;Quero receber&lt;/button&gt;
+&lt;/form&gt;
+</div>
+<p class="ex-dica">Dica: o método que envia dados é o mesmo que você usaria num cadastro; e o
+<code>name</code> do campo é como o dado chega do outro lado — o mesmo nome do <code>id</code>, por
+convenção.</p>
+</div>
+
+<div class="mc" data-answer="3"><p class="mc-q">1. Quantos botões de ação uma landing page deve ter?</p>
+<label><input type="radio" name="q1"> um para cada seção, todos diferentes</label>
+<label><input type="radio" name="q1"> nenhum, basta o menu</label>
+<label><input type="radio" name="q1"> um só, repetido no topo e depois dos benefícios</label>
+</div>
+<div class="mc" data-answer="1"><p class="mc-q">2. O formulário envia e o e-mail chega vazio. O que faltou?</p>
+<label><input type="radio" name="q2"> o atributo <code>name</code> no campo</label>
+<label><input type="radio" name="q2"> o atributo <code>placeholder</code></label>
+<label><input type="radio" name="q2"> uma <code>key</code> no formulário</label>
+</div>
+<div class="mc" data-answer="2"><p class="mc-q">3. Para que serve a página <code>/obrigado</code>?</p>
+<label><input type="radio" name="q3"> para listar os produtos da padaria</label>
+<label><input type="radio" name="q3"> para confirmar a inscrição e medir a conversão</label>
+<label><input type="radio" name="q3"> para o buscador indexar mais uma página</label>
+</div>
+
+<h2>Resumo</h2>
+<p>Landing page é uma página, uma ação. O hero diz a promessa em um <code>&lt;h1&gt;</code> só, com subtítulo,
+prova e um botão. Os benefícios vivem em dados e viram cards com <code>map</code> e <code>key</code>. O
+formulário precisa de <code>action</code>, <code>method="post"</code> e <code>name</code> em cada campo — além de
+rótulo ligado por <code>htmlFor</code>. A página <code>/obrigado</code> confirma e mede a conversão, e rota que
+não está na tabela de rotas não existe. A metadata cuida do que aparece no Google e no WhatsApp, com
+<code>title</code>, <code>description</code>, <code>openGraph</code> e <code>metadataBase</code>. Imagem leve é
+<code>alt</code>, <code>width</code>, <code>height</code> e formato moderno. E velocidade e acessibilidade são a
+mesma disciplina: botão de verdade, contraste, foco visível, nada essencial dependendo de JavaScript. Com isso,
+o Forno tem porta de entrada — e o guia tem mais um projeto no bolso.</p>
+
+<div class="pager"></div>
+</div>
+</main>
+</div>
+<script src="assets/site.js"></script>
+</body>
+</html>

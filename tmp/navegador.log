@@ -1,0 +1,865 @@
+servindo /home/wallyson/guia-nextjs-novo em http://127.0.0.1:41577
+menu esperado: 144 links (NIVEIS de assets/site.js)
+
+✓ app-vs-pages.html  caixas=4, Rodar 4, Verificar 4/4, menu=144/144, 375 px ok  (2.4 s)
+
+1 página(s), 0 com problema.
+servindo /home/wallyson/guia-nextjs-novo em http://127.0.0.1:38301
+menu esperado: 144 links (NIVEIS de assets/site.js)
+
+✓ arrays-map.html  caixas=3, Rodar 3, Verificar 3/3, menu=144/144, 375 px ok  (2.6 s)
+
+1 página(s), 0 com problema.
+servindo /home/wallyson/guia-nextjs-novo em http://127.0.0.1:33087
+menu esperado: 144 links (NIVEIS de assets/site.js)
+
+✓ async-await.html  caixas=3, Rodar 3, Verificar 3/3, menu=144/144, 375 px ok  (2.5 s)
+
+1 página(s), 0 com problema.
+servindo /home/wallyson/guia-nextjs-novo em http://127.0.0.1:40869
+menu esperado: 144 links (NIVEIS de assets/site.js)
+
+✓ atualizacao-otimista.html  caixas=4, Rodar 4, Verificar 4/4, menu=144/144, 375 px ok  (2.3 s)
+
+1 página(s), 0 com problema.
+servindo /home/wallyson/guia-nextjs-novo em http://127.0.0.1:43933
+menu esperado: 144 links (NIVEIS de assets/site.js)
+
+✓ auth-simples.html  caixas=3, Rodar 3, Verificar 3/3, menu=144/144, 375 px ok  (2.1 s)
+
+1 página(s), 0 com problema.
+servindo /home/wallyson/guia-nextjs-novo em http://127.0.0.1:45389
+menu esperado: 144 links (NIVEIS de assets/site.js)
+
+✓ backup-e-restore.html  caixas=3, Rodar 3, Verificar 3/3, menu=144/144, 375 px ok  (2.1 s)
+
+1 página(s), 0 com problema.
+servindo /home/wallyson/guia-nextjs-novo em http://127.0.0.1:36997
+menu esperado: 144 links (NIVEIS de assets/site.js)
+
+✓ banco-em-producao.html  caixas=3, Rodar 3, Verificar 3/3, menu=144/144, 375 px ok  (2.8 s)
+
+1 página(s), 0 com problema.
+servindo /home/wallyson/guia-nextjs-novo em http://127.0.0.1:37795
+menu esperado: 144 links (NIVEIS de assets/site.js)
+
+✓ bundle-analyzer.html  caixas=3, Rodar 3, Verificar 3/3, menu=144/144, 375 px ok  (2.3 s)
+
+1 página(s), 0 com problema.
+servindo /home/wallyson/guia-nextjs-novo em http://127.0.0.1:40023
+menu esperado: 144 links (NIVEIS de assets/site.js)
+
+✓ cache-cdn.html  caixas=3, Rodar 3, Verificar 3/3, menu=144/144, 375 px ok  (2.1 s)
+
+1 página(s), 0 com problema.
+servindo /home/wallyson/guia-nextjs-novo em http://127.0.0.1:37755
+menu esperado: 144 links (NIVEIS de assets/site.js)
+
+✓ cache-components.html  caixas=4, Rodar 4, Verificar 4/4, menu=144/144, 375 px ok  (2.1 s)
+
+1 página(s), 0 com problema.
+servindo /home/wallyson/guia-nextjs-novo em http://127.0.0.1:35169
+menu esperado: 144 links (NIVEIS de assets/site.js)
+
+✓ cache.html  caixas=3, Rodar 3, Verificar 3/3, menu=144/144, 375 px ok  (2.3 s)
+
+1 página(s), 0 com problema.
+servindo /home/wallyson/guia-nextjs-novo em http://127.0.0.1:34337
+menu esperado: 144 links (NIVEIS de assets/site.js)
+
+✓ catch-all.html  caixas=3, Rodar 3, Verificar 3/3, menu=144/144, 375 px ok  (2.3 s)
+
+1 página(s), 0 com problema.
+servindo /home/wallyson/guia-nextjs-novo em http://127.0.0.1:44509
+menu esperado: 144 links (NIVEIS de assets/site.js)
+
+✓ children.html  caixas=3, Rodar 3, Verificar 3/3, menu=144/144, 375 px ok  (2.2 s)
+
+1 página(s), 0 com problema.
+servindo /home/wallyson/guia-nextjs-novo em http://127.0.0.1:44861
+menu esperado: 144 links (NIVEIS de assets/site.js)
+
+✓ componentes.html  caixas=3, Rodar 3, Verificar 3/3, menu=144/144, 375 px ok  (2.2 s)
+
+1 página(s), 0 com problema.
+servindo /home/wallyson/guia-nextjs-novo em http://127.0.0.1:36519
+menu esperado: 144 links (NIVEIS de assets/site.js)
+
+✓ condicionais-no-jsx.html  caixas=4, Rodar 4, Verificar 4/4, menu=144/144, 375 px ok  (2.4 s)
+
+1 página(s), 0 com problema.
+servindo /home/wallyson/guia-nextjs-novo em http://127.0.0.1:36951
+menu esperado: 144 links (NIVEIS de assets/site.js)
+
+✓ cookies.html  caixas=3, Rodar 3, Verificar 3/3, menu=144/144, 375 px ok  (2.0 s)
+
+1 página(s), 0 com problema.
+servindo /home/wallyson/guia-nextjs-novo em http://127.0.0.1:32781
+menu esperado: 144 links (NIVEIS de assets/site.js)
+
+✓ core-web-vitals.html  caixas=3, Rodar 3, Verificar 3/3, menu=144/144, 375 px ok  (2.2 s)
+
+1 página(s), 0 com problema.
+servindo /home/wallyson/guia-nextjs-novo em http://127.0.0.1:44583
+menu esperado: 144 links (NIVEIS de assets/site.js)
+
+✓ corpo-e-validacao.html  caixas=3, Rodar 3, Verificar 3/3, menu=144/144, 375 px ok  (2.2 s)
+
+1 página(s), 0 com problema.
+servindo /home/wallyson/guia-nextjs-novo em http://127.0.0.1:44535
+menu esperado: 144 links (NIVEIS de assets/site.js)
+
+✓ cors-e-headers.html  caixas=3, Rodar 3, Verificar 3/3, menu=144/144, 375 px ok  (2.2 s)
+
+1 página(s), 0 com problema.
+servindo /home/wallyson/guia-nextjs-novo em http://127.0.0.1:38387
+menu esperado: 144 links (NIVEIS de assets/site.js)
+
+✓ criar-projeto.html  caixas=3, Rodar 3, Verificar 3/3, menu=144/144, 375 px ok  (2.2 s)
+
+1 página(s), 0 com problema.
+servindo /home/wallyson/guia-nextjs-novo em http://127.0.0.1:40543
+menu esperado: 144 links (NIVEIS de assets/site.js)
+
+✓ csrf.html  caixas=3, Rodar 3, Verificar 3/3, menu=144/144, 375 px ok  (2.0 s)
+
+1 página(s), 0 com problema.
+servindo /home/wallyson/guia-nextjs-novo em http://127.0.0.1:41977
+menu esperado: 144 links (NIVEIS de assets/site.js)
+
+✓ css-modules.html  caixas=3, Rodar 3, Verificar 3/3, menu=144/144, 375 px ok  (1.9 s)
+
+1 página(s), 0 com problema.
+servindo /home/wallyson/guia-nextjs-novo em http://127.0.0.1:42151
+menu esperado: 144 links (NIVEIS de assets/site.js)
+
+✓ dados-de-banco.html  caixas=3, Rodar 3, Verificar 3/3, menu=144/144, 375 px ok  (2.2 s)
+
+1 página(s), 0 com problema.
+servindo /home/wallyson/guia-nextjs-novo em http://127.0.0.1:39071
+menu esperado: 144 links (NIVEIS de assets/site.js)
+
+✓ dados-em-paralelo.html  caixas=3, Rodar 3, Verificar 3/3, menu=144/144, 375 px ok  (2.6 s)
+
+1 página(s), 0 com problema.
+servindo /home/wallyson/guia-nextjs-novo em http://127.0.0.1:37767
+menu esperado: 144 links (NIVEIS de assets/site.js)
+
+✓ depurando-cache.html  caixas=4, Rodar 4, Verificar 4/4, menu=144/144, 375 px ok  (2.6 s)
+
+1 página(s), 0 com problema.
+servindo /home/wallyson/guia-nextjs-novo em http://127.0.0.1:40849
+menu esperado: 144 links (NIVEIS de assets/site.js)
+
+✓ docker.html  caixas=3, Rodar 3, Verificar 3/3, menu=144/144, 375 px ok  (2.2 s)
+
+1 página(s), 0 com problema.
+servindo /home/wallyson/guia-nextjs-novo em http://127.0.0.1:42341
+menu esperado: 144 links (NIVEIS de assets/site.js)
+
+✓ dominio-custom.html  caixas=3, Rodar 3, Verificar 3/3, menu=144/144, 375 px ok  (2.2 s)
+
+1 página(s), 0 com problema.
+servindo /home/wallyson/guia-nextjs-novo em http://127.0.0.1:33427
+menu esperado: 144 links (NIVEIS de assets/site.js)
+
+✓ dynamic-e-force.html  caixas=3, Rodar 3, Verificar 3/3, menu=144/144, 375 px ok  (2.2 s)
+
+1 página(s), 0 com problema.
+servindo /home/wallyson/guia-nextjs-novo em http://127.0.0.1:37487
+menu esperado: 144 links (NIVEIS de assets/site.js)
+
+✓ dynamic-import.html  caixas=3, Rodar 3, Verificar 3/3, menu=144/144, 375 px ok  (2.1 s)
+
+1 página(s), 0 com problema.
+servindo /home/wallyson/guia-nextjs-novo em http://127.0.0.1:33023
+menu esperado: 144 links (NIVEIS de assets/site.js)
+
+✓ error.html  caixas=3, Rodar 3, Verificar 3/3, menu=144/144, 375 px ok  (2.3 s)
+
+1 página(s), 0 com problema.
+servindo /home/wallyson/guia-nextjs-novo em http://127.0.0.1:33809
+menu esperado: 144 links (NIVEIS de assets/site.js)
+
+✓ erros-com-try-catch.html  caixas=3, Rodar 3, Verificar 3/3, menu=144/144, 375 px ok  (2.3 s)
+
+1 página(s), 0 com problema.
+servindo /home/wallyson/guia-nextjs-novo em http://127.0.0.1:45647
+menu esperado: 144 links (NIVEIS de assets/site.js)
+
+✓ erros-em-producao.html  caixas=3, Rodar 3, Verificar 3/3, menu=144/144, 375 px ok  (2.2 s)
+
+1 página(s), 0 com problema.
+servindo /home/wallyson/guia-nextjs-novo em http://127.0.0.1:39617
+menu esperado: 144 links (NIVEIS de assets/site.js)
+
+✓ escalando.html  caixas=3, Rodar 3, Verificar 3/3, menu=144/144, 375 px ok  (2.2 s)
+
+1 página(s), 0 com problema.
+servindo /home/wallyson/guia-nextjs-novo em http://127.0.0.1:44933
+menu esperado: 144 links (NIVEIS de assets/site.js)
+
+✓ eslint.html  caixas=3, Rodar 3, Verificar 3/3, menu=144/144, 375 px ok  (2.2 s)
+
+1 página(s), 0 com problema.
+servindo /home/wallyson/guia-nextjs-novo em http://127.0.0.1:34461
+menu esperado: 144 links (NIVEIS de assets/site.js)
+
+✓ estado-useState.html  caixas=3, Rodar 3, Verificar 3/3, menu=144/144, 375 px ok  (2.2 s)
+
+1 página(s), 0 com problema.
+servindo /home/wallyson/guia-nextjs-novo em http://127.0.0.1:37533
+menu esperado: 144 links (NIVEIS de assets/site.js)
+
+✓ estilos-css.html  caixas=3, Rodar 3, Verificar 3/3, menu=144/144, 375 px ok  (2.2 s)
+
+1 página(s), 0 com problema.
+servindo /home/wallyson/guia-nextjs-novo em http://127.0.0.1:37563
+menu esperado: 144 links (NIVEIS de assets/site.js)
+
+✓ estrutura-pastas.html  caixas=4, Rodar 4, Verificar 4/4, menu=144/144, 375 px ok  (2.1 s)
+
+1 página(s), 0 com problema.
+servindo /home/wallyson/guia-nextjs-novo em http://127.0.0.1:39939
+menu esperado: 144 links (NIVEIS de assets/site.js)
+
+✓ eventos.html  caixas=4, Rodar 4, Verificar 4/4, menu=144/144, 375 px ok  (2.3 s)
+
+1 página(s), 0 com problema.
+servindo /home/wallyson/guia-nextjs-novo em http://127.0.0.1:46467
+menu esperado: 144 links (NIVEIS de assets/site.js)
+
+✓ fetch-no-client.html  caixas=3, Rodar 3, Verificar 3/3, menu=144/144, 375 px ok  (2.2 s)
+
+1 página(s), 0 com problema.
+servindo /home/wallyson/guia-nextjs-novo em http://127.0.0.1:34943
+menu esperado: 144 links (NIVEIS de assets/site.js)
+
+✓ fetch-server-component.html  caixas=3, Rodar 3, Verificar 3/3, menu=144/144, 375 px ok  (2.2 s)
+
+1 página(s), 0 com problema.
+servindo /home/wallyson/guia-nextjs-novo em http://127.0.0.1:41135
+menu esperado: 144 links (NIVEIS de assets/site.js)
+
+✓ fontes-otimizadas.html  caixas=3, Rodar 3, Verificar 3/3, menu=144/144, 375 px ok  (2.2 s)
+
+1 página(s), 0 com problema.
+servindo /home/wallyson/guia-nextjs-novo em http://127.0.0.1:38513
+menu esperado: 144 links (NIVEIS de assets/site.js)
+
+✓ fontes.html  caixas=3, Rodar 3, Verificar 3/3, menu=144/144, 375 px ok  (2.1 s)
+
+1 página(s), 0 com problema.
+servindo /home/wallyson/guia-nextjs-novo em http://127.0.0.1:42371
+menu esperado: 144 links (NIVEIS de assets/site.js)
+
+✓ form-action.html  caixas=3, Rodar 3, Verificar 3/3, menu=144/144, 375 px ok  (2.1 s)
+
+1 página(s), 0 com problema.
+servindo /home/wallyson/guia-nextjs-novo em http://127.0.0.1:37093
+menu esperado: 144 links (NIVEIS de assets/site.js)
+
+✓ funcoes-arrow.html  caixas=4, Rodar 4, Verificar 4/4, menu=144/144, 375 px ok  (2.5 s)
+
+1 página(s), 0 com problema.
+servindo /home/wallyson/guia-nextjs-novo em http://127.0.0.1:43079
+menu esperado: 144 links (NIVEIS de assets/site.js)
+
+✓ generate-static-params.html  caixas=4, Rodar 4, Verificar 4/4, menu=144/144, 375 px ok  (2.5 s)
+
+1 página(s), 0 com problema.
+servindo /home/wallyson/guia-nextjs-novo em http://127.0.0.1:44387
+menu esperado: 144 links (NIVEIS de assets/site.js)
+
+✓ global-error.html  caixas=3, Rodar 3, Verificar 3/3, menu=144/144, 375 px ok  (2.2 s)
+
+1 página(s), 0 com problema.
+servindo /home/wallyson/guia-nextjs-novo em http://127.0.0.1:32863
+menu esperado: 144 links (NIVEIS de assets/site.js)
+
+✓ grupos-rotas.html  caixas=3, Rodar 3, Verificar 3/3, menu=144/144, 375 px ok  (2.0 s)
+
+1 página(s), 0 com problema.
+servindo /home/wallyson/guia-nextjs-novo em http://127.0.0.1:34231
+menu esperado: 144 links (NIVEIS de assets/site.js)
+
+✓ headers-de-seguranca.html  caixas=3, Rodar 3, Verificar 3/3, menu=144/144, 375 px ok  (2.2 s)
+
+1 página(s), 0 com problema.
+servindo /home/wallyson/guia-nextjs-novo em http://127.0.0.1:38219
+menu esperado: 144 links (NIVEIS de assets/site.js)
+
+✓ headers.html  caixas=3, Rodar 3, Verificar 3/3, menu=144/144, 375 px ok  (2.0 s)
+
+1 página(s), 0 com problema.
+servindo /home/wallyson/guia-nextjs-novo em http://127.0.0.1:41527
+menu esperado: 144 links (NIVEIS de assets/site.js)
+
+✓ icones-e-svg.html  caixas=3, Rodar 3, Verificar 3/3, menu=144/144, 375 px ok  (2.2 s)
+
+1 página(s), 0 com problema.
+servindo /home/wallyson/guia-nextjs-novo em http://127.0.0.1:44547
+menu esperado: 144 links (NIVEIS de assets/site.js)
+
+✓ imagens-next-image.html  caixas=3, Rodar 3, Verificar 3/3, menu=144/144, 375 px ok  (2.2 s)
+
+1 página(s), 0 com problema.
+servindo /home/wallyson/guia-nextjs-novo em http://127.0.0.1:42977
+menu esperado: 144 links (NIVEIS de assets/site.js)
+
+✓ imagens-otimizadas.html  caixas=3, Rodar 3, Verificar 3/3, menu=144/144, 375 px ok  (2.2 s)
+
+1 página(s), 0 com problema.
+servindo /home/wallyson/guia-nextjs-novo em http://127.0.0.1:36527
+menu esperado: 144 links (NIVEIS de assets/site.js)
+
+✓ imports-exports.html  caixas=4, Rodar 4, Verificar 4/4, menu=144/144, 375 px ok  (2.5 s)
+
+1 página(s), 0 com problema.
+servindo /home/wallyson/guia-nextjs-novo em http://127.0.0.1:39997
+menu esperado: 144 links (NIVEIS de assets/site.js)
+
+✓ index.html  caixas=1, Rodar 1, Verificar 1/1, menu=144/144, 375 px ok  (1.8 s)
+
+1 página(s), 0 com problema.
+servindo /home/wallyson/guia-nextjs-novo em http://127.0.0.1:39053
+menu esperado: 144 links (NIVEIS de assets/site.js)
+
+✓ instalando.html  caixas=4, Rodar 4, Verificar 4/4, menu=144/144, 375 px ok  (2.1 s)
+
+1 página(s), 0 com problema.
+servindo /home/wallyson/guia-nextjs-novo em http://127.0.0.1:44033
+menu esperado: 144 links (NIVEIS de assets/site.js)
+
+✓ intercepting-routes.html  caixas=3, Rodar 3, Verificar 3/3, menu=144/144, 375 px ok  (2.2 s)
+
+1 página(s), 0 com problema.
+servindo /home/wallyson/guia-nextjs-novo em http://127.0.0.1:36361
+menu esperado: 144 links (NIVEIS de assets/site.js)
+
+✓ isr-on-demand.html  caixas=3, Rodar 3, Verificar 3/3, menu=144/144, 375 px ok  (2.2 s)
+
+1 página(s), 0 com problema.
+servindo /home/wallyson/guia-nextjs-novo em http://127.0.0.1:44477
+menu esperado: 144 links (NIVEIS de assets/site.js)
+
+✓ layout.html  caixas=3, Rodar 3, Verificar 3/3, menu=144/144, 375 px ok  (2.0 s)
+
+1 página(s), 0 com problema.
+servindo /home/wallyson/guia-nextjs-novo em http://127.0.0.1:35273
+menu esperado: 144 links (NIVEIS de assets/site.js)
+
+✓ lazy-e-suspense.html  caixas=3, Rodar 3, Verificar 3/3, menu=144/144, 375 px ok  (2.1 s)
+
+1 página(s), 0 com problema.
+servindo /home/wallyson/guia-nextjs-novo em http://127.0.0.1:35687
+menu esperado: 144 links (NIVEIS de assets/site.js)
+
+✓ listas-e-keys.html  caixas=3, Rodar 3, Verificar 3/3, menu=144/144, 375 px ok  (2.2 s)
+
+1 página(s), 0 com problema.
+servindo /home/wallyson/guia-nextjs-novo em http://127.0.0.1:43181
+menu esperado: 144 links (NIVEIS de assets/site.js)
+
+✓ loading.html  caixas=3, Rodar 3, Verificar 3/3, menu=144/144, 375 px ok  (2.2 s)
+
+1 página(s), 0 com problema.
+servindo /home/wallyson/guia-nextjs-novo em http://127.0.0.1:32845
+menu esperado: 144 links (NIVEIS de assets/site.js)
+
+✓ logs-e-observabilidade.html  caixas=3, Rodar 3, Verificar 3/3, menu=144/144, 375 px ok  (2.2 s)
+
+1 página(s), 0 com problema.
+servindo /home/wallyson/guia-nextjs-novo em http://127.0.0.1:42135
+menu esperado: 144 links (NIVEIS de assets/site.js)
+
+✓ matcher.html  caixas=3, Rodar 3, Verificar 3/3, menu=144/144, 375 px ok  (2.2 s)
+
+1 página(s), 0 com problema.
+servindo /home/wallyson/guia-nextjs-novo em http://127.0.0.1:40563
+menu esperado: 144 links (NIVEIS de assets/site.js)
+
+✓ metadata.html  caixas=3, Rodar 3, Verificar 3/3, menu=144/144, 375 px ok  (2.2 s)
+
+1 página(s), 0 com problema.
+servindo /home/wallyson/guia-nextjs-novo em http://127.0.0.1:38533
+menu esperado: 144 links (NIVEIS de assets/site.js)
+
+✓ metodo-get.html  caixas=3, Rodar 3, Verificar 3/3, menu=144/144, 375 px ok  (2.0 s)
+
+1 página(s), 0 com problema.
+servindo /home/wallyson/guia-nextjs-novo em http://127.0.0.1:39761
+menu esperado: 144 links (NIVEIS de assets/site.js)
+
+✓ metodo-post.html  caixas=3, Rodar 3, Verificar 3/3, menu=144/144, 375 px ok  (2.0 s)
+
+1 página(s), 0 com problema.
+servindo /home/wallyson/guia-nextjs-novo em http://127.0.0.1:32845
+menu esperado: 144 links (NIVEIS de assets/site.js)
+
+✓ middleware.html  caixas=3, Rodar 3, Verificar 3/3, menu=144/144, 375 px ok  (2.1 s)
+
+1 página(s), 0 com problema.
+servindo /home/wallyson/guia-nextjs-novo em http://127.0.0.1:41105
+menu esperado: 144 links (NIVEIS de assets/site.js)
+
+✓ migrations.html  caixas=3, Rodar 3, Verificar 3/3, menu=144/144, 375 px ok  (2.2 s)
+
+1 página(s), 0 com problema.
+servindo /home/wallyson/guia-nextjs-novo em http://127.0.0.1:34747
+menu esperado: 144 links (NIVEIS de assets/site.js)
+
+✓ monitoramento.html  caixas=3, Rodar 3, Verificar 3/3, menu=144/144, 375 px ok  (2.2 s)
+
+1 página(s), 0 com problema.
+servindo /home/wallyson/guia-nextjs-novo em http://127.0.0.1:37507
+menu esperado: 144 links (NIVEIS de assets/site.js)
+
+✓ navegacao-link.html  caixas=4, Rodar 4, Verificar 4/4, menu=144/144, 375 px ok  (2.2 s)
+
+1 página(s), 0 com problema.
+servindo /home/wallyson/guia-nextjs-novo em http://127.0.0.1:36421
+menu esperado: 144 links (NIVEIS de assets/site.js)
+
+✓ not-found.html  caixas=3, Rodar 3, Verificar 3/3, menu=144/144, 375 px ok  (2.0 s)
+
+1 página(s), 0 com problema.
+servindo /home/wallyson/guia-nextjs-novo em http://127.0.0.1:45223
+menu esperado: 144 links (NIVEIS de assets/site.js)
+
+✓ o-que-e-jsx.html  caixas=3, Rodar 3, Verificar 3/3, menu=144/144, 375 px ok  (2.2 s)
+
+1 página(s), 0 com problema.
+servindo /home/wallyson/guia-nextjs-novo em http://127.0.0.1:46679
+menu esperado: 144 links (NIVEIS de assets/site.js)
+
+✓ o-que-e-nextjs.html  caixas=3, Rodar 3, Verificar 3/3, menu=144/144, 375 px ok  (2.2 s)
+
+1 página(s), 0 com problema.
+servindo /home/wallyson/guia-nextjs-novo em http://127.0.0.1:37527
+menu esperado: 144 links (NIVEIS de assets/site.js)
+
+✓ objetos-e-desestruturacao.html  caixas=4, Rodar 4, Verificar 4/4, menu=144/144, 375 px ok  (2.4 s)
+
+1 página(s), 0 com problema.
+servindo /home/wallyson/guia-nextjs-novo em http://127.0.0.1:41951
+menu esperado: 144 links (NIVEIS de assets/site.js)
+
+✓ optional-catch-all.html  caixas=3, Rodar 3, Verificar 3/3, menu=144/144, 375 px ok  (2.1 s)
+
+1 página(s), 0 com problema.
+servindo /home/wallyson/guia-nextjs-novo em http://127.0.0.1:34965
+menu esperado: 144 links (NIVEIS de assets/site.js)
+
+✓ page.html  caixas=3, Rodar 3, Verificar 3/3, menu=144/144, 375 px ok  (2.2 s)
+
+1 página(s), 0 com problema.
+servindo /home/wallyson/guia-nextjs-novo em http://127.0.0.1:39515
+menu esperado: 144 links (NIVEIS de assets/site.js)
+
+✓ parallel-routes.html  caixas=3, Rodar 3, Verificar 3/3, menu=144/144, 375 px ok  (2.0 s)
+
+1 página(s), 0 com problema.
+servindo /home/wallyson/guia-nextjs-novo em http://127.0.0.1:37251
+menu esperado: 144 links (NIVEIS de assets/site.js)
+
+✓ params.html  caixas=3, Rodar 3, Verificar 3/3, menu=144/144, 375 px ok  (2.2 s)
+
+1 página(s), 0 com problema.
+servindo /home/wallyson/guia-nextjs-novo em http://127.0.0.1:34075
+menu esperado: 144 links (NIVEIS de assets/site.js)
+
+✓ partial-prerendering.html  caixas=4, Rodar 4, Verificar 4/4, menu=144/144, 375 px ok  (2.5 s)
+
+1 página(s), 0 com problema.
+servindo /home/wallyson/guia-nextjs-novo em http://127.0.0.1:40477
+menu esperado: 144 links (NIVEIS de assets/site.js)
+
+✓ preview-deploy.html  caixas=3, Rodar 3, Verificar 3/3, menu=144/144, 375 px ok  (2.2 s)
+
+1 página(s), 0 com problema.
+servindo /home/wallyson/guia-nextjs-novo em http://127.0.0.1:40595
+menu esperado: 144 links (NIVEIS de assets/site.js)
+
+✓ primeira-pagina.html  caixas=4, Rodar 4, Verificar 4/4, menu=144/144, 375 px ok  (2.1 s)
+
+1 página(s), 0 com problema.
+servindo /home/wallyson/guia-nextjs-novo em http://127.0.0.1:44029
+menu esperado: 144 links (NIVEIS de assets/site.js)
+
+✓ projeto-api-publica.html  caixas=3, Rodar 3, Verificar 3/3, menu=144/144, 375 px ok  (2.0 s)
+
+1 página(s), 0 com problema.
+servindo /home/wallyson/guia-nextjs-novo em http://127.0.0.1:38473
+menu esperado: 144 links (NIVEIS de assets/site.js)
+
+✓ projeto-blog.html  caixas=3, Rodar 3, Verificar 3/3, menu=144/144, 375 px ok  (2.2 s)
+
+1 página(s), 0 com problema.
+servindo /home/wallyson/guia-nextjs-novo em http://127.0.0.1:36461
+menu esperado: 144 links (NIVEIS de assets/site.js)
+
+✓ projeto-chat.html  caixas=3, Rodar 3, Verificar 3/3, menu=144/144, 375 px ok  (2.2 s)
+
+1 página(s), 0 com problema.
+servindo /home/wallyson/guia-nextjs-novo em http://127.0.0.1:43929
+menu esperado: 144 links (NIVEIS de assets/site.js)
+
+✓ projeto-dashboard.html  caixas=3, Rodar 3, Verificar 3/3, menu=144/144, 375 px ok  (2.2 s)
+
+1 página(s), 0 com problema.
+servindo /home/wallyson/guia-nextjs-novo em http://127.0.0.1:43433
+menu esperado: 144 links (NIVEIS de assets/site.js)
+
+✓ projeto-docs.html  caixas=3, Rodar 3, Verificar 3/3, menu=144/144, 375 px ok  (2.2 s)
+
+1 página(s), 0 com problema.
+servindo /home/wallyson/guia-nextjs-novo em http://127.0.0.1:40395
+menu esperado: 144 links (NIVEIS de assets/site.js)
+
+✓ projeto-kanban.html  caixas=3, Rodar 3, Verificar 3/3, menu=144/144, 375 px ok  (2.2 s)
+
+1 página(s), 0 com problema.
+servindo /home/wallyson/guia-nextjs-novo em http://127.0.0.1:34843
+menu esperado: 144 links (NIVEIS de assets/site.js)
+
+✓ projeto-landing.html  caixas=3, Rodar 3, Verificar 3/3, menu=144/144, 375 px ok  (2.2 s)
+
+1 página(s), 0 com problema.
+servindo /home/wallyson/guia-nextjs-novo em http://127.0.0.1:46405
+menu esperado: 144 links (NIVEIS de assets/site.js)
+
+✓ projeto-loja.html  caixas=3, Rodar 3, Verificar 3/3, menu=144/144, 375 px ok  (2.3 s)
+
+1 página(s), 0 com problema.
+servindo /home/wallyson/guia-nextjs-novo em http://127.0.0.1:33763
+menu esperado: 144 links (NIVEIS de assets/site.js)
+
+✓ projeto-portfolio.html  caixas=3, Rodar 3, Verificar 3/3, menu=144/144, 375 px ok  (2.2 s)
+
+1 página(s), 0 com problema.
+servindo /home/wallyson/guia-nextjs-novo em http://127.0.0.1:43043
+menu esperado: 144 links (NIVEIS de assets/site.js)
+
+✓ projeto-saas.html  caixas=3, Rodar 3, Verificar 3/3, menu=144/144, 375 px ok  (2.2 s)
+
+1 página(s), 0 com problema.
+servindo /home/wallyson/guia-nextjs-novo em http://127.0.0.1:43839
+menu esperado: 144 links (NIVEIS de assets/site.js)
+
+✓ promises.html  caixas=4, Rodar 4, Verificar 4/4, menu=144/144, 375 px ok  (2.5 s)
+
+1 página(s), 0 com problema.
+servindo /home/wallyson/guia-nextjs-novo em http://127.0.0.1:36587
+menu esperado: 144 links (NIVEIS de assets/site.js)
+
+✓ props.html  caixas=3, Rodar 3, Verificar 3/3, menu=144/144, 375 px ok  (2.2 s)
+
+1 página(s), 0 com problema.
+servindo /home/wallyson/guia-nextjs-novo em http://127.0.0.1:40941
+menu esperado: 144 links (NIVEIS de assets/site.js)
+
+✓ protegendo-rotas.html  caixas=3, Rodar 3, Verificar 3/3, menu=144/144, 375 px ok  (2.2 s)
+
+1 página(s), 0 com problema.
+servindo /home/wallyson/guia-nextjs-novo em http://127.0.0.1:45771
+menu esperado: 144 links (NIVEIS de assets/site.js)
+
+✓ quando-usar-cada.html  caixas=3, Rodar 3, Verificar 3/3, menu=144/144, 375 px ok  (2.2 s)
+
+1 página(s), 0 com problema.
+servindo /home/wallyson/guia-nextjs-novo em http://127.0.0.1:32777
+menu esperado: 144 links (NIVEIS de assets/site.js)
+
+✓ query-e-params.html  caixas=3, Rodar 3, Verificar 3/3, menu=144/144, 375 px ok  (2.3 s)
+
+1 página(s), 0 com problema.
+servindo /home/wallyson/guia-nextjs-novo em http://127.0.0.1:41051
+menu esperado: 144 links (NIVEIS de assets/site.js)
+
+✓ rate-limit.html  caixas=3, Rodar 3, Verificar 3/3, menu=144/144, 375 px ok  (2.2 s)
+
+1 página(s), 0 com problema.
+servindo /home/wallyson/guia-nextjs-novo em http://127.0.0.1:42717
+menu esperado: 144 links (NIVEIS de assets/site.js)
+
+✓ redirect-e-revalidate.html  caixas=4, Rodar 4, Verificar 4/4, menu=144/144, 375 px ok  (2.5 s)
+
+1 página(s), 0 com problema.
+servindo /home/wallyson/guia-nextjs-novo em http://127.0.0.1:34313
+menu esperado: 144 links (NIVEIS de assets/site.js)
+
+✓ redirect-no-middleware.html  caixas=3, Rodar 3, Verificar 3/3, menu=144/144, 375 px ok  (2.0 s)
+
+1 página(s), 0 com problema.
+servindo /home/wallyson/guia-nextjs-novo em http://127.0.0.1:35087
+menu esperado: 144 links (NIVEIS de assets/site.js)
+
+✓ ref-apis-next.html  caixas=3, Rodar 3, Verificar 3/3, menu=144/144, 375 px ok  (2.0 s)
+
+1 página(s), 0 com problema.
+servindo /home/wallyson/guia-nextjs-novo em http://127.0.0.1:40653
+menu esperado: 144 links (NIVEIS de assets/site.js)
+
+✓ ref-app-router.html  caixas=3, Rodar 3, Verificar 3/3, menu=144/144, 375 px ok  (2.2 s)
+
+1 página(s), 0 com problema.
+servindo /home/wallyson/guia-nextjs-novo em http://127.0.0.1:39939
+menu esperado: 144 links (NIVEIS de assets/site.js)
+
+✓ ref-cache.html  caixas=3, Rodar 3, Verificar 3/3, menu=144/144, 375 px ok  (2.2 s)
+
+1 página(s), 0 com problema.
+servindo /home/wallyson/guia-nextjs-novo em http://127.0.0.1:33851
+menu esperado: 144 links (NIVEIS de assets/site.js)
+
+✓ ref-cli.html  caixas=3, Rodar 3, Verificar 3/3, menu=144/144, 375 px ok  (2.2 s)
+
+1 página(s), 0 com problema.
+servindo /home/wallyson/guia-nextjs-novo em http://127.0.0.1:41953
+menu esperado: 144 links (NIVEIS de assets/site.js)
+
+✓ ref-config-next.html  caixas=3, Rodar 3, Verificar 3/3, menu=144/144, 375 px ok  (2.1 s)
+
+1 página(s), 0 com problema.
+servindo /home/wallyson/guia-nextjs-novo em http://127.0.0.1:36397
+menu esperado: 144 links (NIVEIS de assets/site.js)
+
+✓ ref-convencoes-de-arquivo.html  caixas=3, Rodar 3, Verificar 3/3, menu=144/144, 375 px ok  (2.0 s)
+
+1 página(s), 0 com problema.
+servindo /home/wallyson/guia-nextjs-novo em http://127.0.0.1:38837
+menu esperado: 144 links (NIVEIS de assets/site.js)
+
+✓ ref-data-fetching.html  caixas=3, Rodar 3, Verificar 3/3, menu=144/144, 375 px ok  (2.0 s)
+
+1 página(s), 0 com problema.
+servindo /home/wallyson/guia-nextjs-novo em http://127.0.0.1:36411
+menu esperado: 144 links (NIVEIS de assets/site.js)
+
+✓ ref-deploy.html  caixas=3, Rodar 3, Verificar 3/3, menu=144/144, 375 px ok  (2.1 s)
+
+1 página(s), 0 com problema.
+servindo /home/wallyson/guia-nextjs-novo em http://127.0.0.1:38829
+menu esperado: 144 links (NIVEIS de assets/site.js)
+
+✓ ref-erros.html  caixas=3, Rodar 3, Verificar 3/3, menu=144/144, 375 px ok  (2.0 s)
+
+1 página(s), 0 com problema.
+servindo /home/wallyson/guia-nextjs-novo em http://127.0.0.1:37493
+menu esperado: 144 links (NIVEIS de assets/site.js)
+
+✓ ref-glossario.html  caixas=3, Rodar 3, Verificar 3/3, menu=144/144, 375 px ok  (2.3 s)
+
+1 página(s), 0 com problema.
+servindo /home/wallyson/guia-nextjs-novo em http://127.0.0.1:40449
+menu esperado: 144 links (NIVEIS de assets/site.js)
+
+✓ ref-migracao-pages.html  caixas=3, Rodar 3, Verificar 3/3, menu=144/144, 375 px ok  (2.2 s)
+
+1 página(s), 0 com problema.
+servindo /home/wallyson/guia-nextjs-novo em http://127.0.0.1:42643
+menu esperado: 144 links (NIVEIS de assets/site.js)
+
+✓ ref-renderizacao.html  caixas=3, Rodar 3, Verificar 3/3, menu=144/144, 375 px ok  (2.2 s)
+
+1 página(s), 0 com problema.
+servindo /home/wallyson/guia-nextjs-novo em http://127.0.0.1:44727
+menu esperado: 144 links (NIVEIS de assets/site.js)
+
+✓ revalidacao-por-tag.html  caixas=4, Rodar 4, Verificar 4/4, menu=144/144, 375 px ok  (2.5 s)
+
+1 página(s), 0 com problema.
+servindo /home/wallyson/guia-nextjs-novo em http://127.0.0.1:34107
+menu esperado: 144 links (NIVEIS de assets/site.js)
+
+✓ revalidate-path-e-tag.html  caixas=3, Rodar 3, Verificar 3/3, menu=144/144, 375 px ok  (2.2 s)
+
+1 página(s), 0 com problema.
+servindo /home/wallyson/guia-nextjs-novo em http://127.0.0.1:33145
+menu esperado: 144 links (NIVEIS de assets/site.js)
+
+✓ revalidate.html  caixas=3, Rodar 3, Verificar 3/3, menu=144/144, 375 px ok  (1.9 s)
+
+1 página(s), 0 com problema.
+servindo /home/wallyson/guia-nextjs-novo em http://127.0.0.1:36847
+menu esperado: 144 links (NIVEIS de assets/site.js)
+
+✓ rodando-dev.html  caixas=4, Rodar 4, Verificar 4/4, menu=144/144, 375 px ok  (2.3 s)
+
+1 página(s), 0 com problema.
+servindo /home/wallyson/guia-nextjs-novo em http://127.0.0.1:32855
+menu esperado: 144 links (NIVEIS de assets/site.js)
+
+✓ rotas-aninhadas.html  caixas=3, Rodar 3, Verificar 3/3, menu=144/144, 375 px ok  (2.3 s)
+
+1 página(s), 0 com problema.
+servindo /home/wallyson/guia-nextjs-novo em http://127.0.0.1:43471
+menu esperado: 144 links (NIVEIS de assets/site.js)
+
+✓ rotas-dinamicas.html  caixas=3, Rodar 3, Verificar 3/3, menu=144/144, 375 px ok  (2.1 s)
+
+1 página(s), 0 com problema.
+servindo /home/wallyson/guia-nextjs-novo em http://127.0.0.1:37129
+menu esperado: 144 links (NIVEIS de assets/site.js)
+
+✓ route-handlers.html  caixas=4, Rodar 4, Verificar 4/4, menu=144/144, 375 px ok  (2.3 s)
+
+1 página(s), 0 com problema.
+servindo /home/wallyson/guia-nextjs-novo em http://127.0.0.1:45937
+menu esperado: 144 links (NIVEIS de assets/site.js)
+
+✓ search-params.html  caixas=3, Rodar 3, Verificar 3/3, menu=144/144, 375 px ok  (2.2 s)
+
+1 página(s), 0 com problema.
+servindo /home/wallyson/guia-nextjs-novo em http://127.0.0.1:41419
+menu esperado: 144 links (NIVEIS de assets/site.js)
+
+✓ secrets-em-producao.html  caixas=3, Rodar 3, Verificar 3/3, menu=144/144, 375 px ok  (2.2 s)
+
+1 página(s), 0 com problema.
+servindo /home/wallyson/guia-nextjs-novo em http://127.0.0.1:37227
+menu esperado: 144 links (NIVEIS de assets/site.js)
+
+✓ self-host-node.html  caixas=3, Rodar 3, Verificar 3/3, menu=144/144, 375 px ok  (2.1 s)
+
+1 página(s), 0 com problema.
+servindo /home/wallyson/guia-nextjs-novo em http://127.0.0.1:36737
+menu esperado: 144 links (NIVEIS de assets/site.js)
+
+✓ server-actions.html  caixas=3, Rodar 3, Verificar 3/3, menu=144/144, 375 px ok  (2.2 s)
+
+1 página(s), 0 com problema.
+servindo /home/wallyson/guia-nextjs-novo em http://127.0.0.1:32803
+menu esperado: 144 links (NIVEIS de assets/site.js)
+
+✓ sessoes.html  caixas=3, Rodar 3, Verificar 3/3, menu=144/144, 375 px ok  (2.2 s)
+
+1 página(s), 0 com problema.
+servindo /home/wallyson/guia-nextjs-novo em http://127.0.0.1:39719
+menu esperado: 144 links (NIVEIS de assets/site.js)
+
+✓ ssr-ssg-isr.html  caixas=3, Rodar 3, Verificar 3/3, menu=144/144, 375 px ok  (2.2 s)
+
+1 página(s), 0 com problema.
+servindo /home/wallyson/guia-nextjs-novo em http://127.0.0.1:37577
+menu esperado: 144 links (NIVEIS de assets/site.js)
+
+✓ static-export.html  caixas=3, Rodar 3, Verificar 3/3, menu=144/144, 375 px ok  (2.1 s)
+
+1 página(s), 0 com problema.
+servindo /home/wallyson/guia-nextjs-novo em http://127.0.0.1:38837
+menu esperado: 144 links (NIVEIS de assets/site.js)
+
+✓ streaming-response.html  caixas=3, Rodar 3, Verificar 3/3, menu=144/144, 375 px ok  (2.1 s)
+
+1 página(s), 0 com problema.
+servindo /home/wallyson/guia-nextjs-novo em http://127.0.0.1:41321
+menu esperado: 144 links (NIVEIS de assets/site.js)
+
+✓ streaming-suspense.html  caixas=3, Rodar 3, Verificar 3/3, menu=144/144, 375 px ok  (2.2 s)
+
+1 página(s), 0 com problema.
+servindo /home/wallyson/guia-nextjs-novo em http://127.0.0.1:39189
+menu esperado: 144 links (NIVEIS de assets/site.js)
+
+✓ tailwind-no-next.html  caixas=3, Rodar 3, Verificar 3/3, menu=144/144, 375 px ok  (2.1 s)
+
+1 página(s), 0 com problema.
+servindo /home/wallyson/guia-nextjs-novo em http://127.0.0.1:35413
+menu esperado: 144 links (NIVEIS de assets/site.js)
+
+✓ template.html  caixas=3, Rodar 3, Verificar 3/3, menu=144/144, 375 px ok  (2.1 s)
+
+1 página(s), 0 com problema.
+servindo /home/wallyson/guia-nextjs-novo em http://127.0.0.1:40247
+menu esperado: 144 links (NIVEIS de assets/site.js)
+
+✓ testes-de-componentes.html  caixas=3, Rodar 3, Verificar 3/3, menu=144/144, 375 px ok  (2.2 s)
+
+1 página(s), 0 com problema.
+servindo /home/wallyson/guia-nextjs-novo em http://127.0.0.1:42857
+menu esperado: 144 links (NIVEIS de assets/site.js)
+
+✓ testes-e2e.html  caixas=3, Rodar 3, Verificar 3/3, menu=144/144, 375 px ok  (2.0 s)
+
+1 página(s), 0 com problema.
+servindo /home/wallyson/guia-nextjs-novo em http://127.0.0.1:41775
+menu esperado: 144 links (NIVEIS de assets/site.js)
+
+✓ typescript-no-next.html  caixas=3, Rodar 3, Verificar 3/3, menu=144/144, 375 px ok  (2.0 s)
+
+1 página(s), 0 com problema.
+servindo /home/wallyson/guia-nextjs-novo em http://127.0.0.1:39707
+menu esperado: 144 links (NIVEIS de assets/site.js)
+
+✓ unstable-cache.html  caixas=3, Rodar 3, Verificar 3/3, menu=144/144, 375 px ok  (2.2 s)
+
+1 página(s), 0 com problema.
+servindo /home/wallyson/guia-nextjs-novo em http://127.0.0.1:41987
+menu esperado: 144 links (NIVEIS de assets/site.js)
+
+✓ upload-de-arquivos.html  caixas=4, Rodar 4, Verificar 4/4, menu=144/144, 375 px ok  (2.3 s)
+
+1 página(s), 0 com problema.
+servindo /home/wallyson/guia-nextjs-novo em http://127.0.0.1:43127
+menu esperado: 144 links (NIVEIS de assets/site.js)
+
+✓ use-action-state.html  caixas=3, Rodar 3, Verificar 3/3, menu=144/144, 375 px ok  (2.2 s)
+
+1 página(s), 0 com problema.
+servindo /home/wallyson/guia-nextjs-novo em http://127.0.0.1:34975
+menu esperado: 144 links (NIVEIS de assets/site.js)
+
+✓ use-form-status.html  caixas=4, Rodar 4, Verificar 4/4, menu=144/144, 375 px ok  (2.4 s)
+
+1 página(s), 0 com problema.
+servindo /home/wallyson/guia-nextjs-novo em http://127.0.0.1:35437
+menu esperado: 144 links (NIVEIS de assets/site.js)
+
+✓ use-pathname.html  caixas=3, Rodar 3, Verificar 3/3, menu=144/144, 375 px ok  (2.2 s)
+
+1 página(s), 0 com problema.
+servindo /home/wallyson/guia-nextjs-novo em http://127.0.0.1:39079
+menu esperado: 144 links (NIVEIS de assets/site.js)
+
+✓ use-router.html  caixas=3, Rodar 3, Verificar 3/3, menu=144/144, 375 px ok  (2.2 s)
+
+1 página(s), 0 com problema.
+servindo /home/wallyson/guia-nextjs-novo em http://127.0.0.1:38105
+menu esperado: 144 links (NIVEIS de assets/site.js)
+
+✓ validacao-e-erros.html  caixas=4, Rodar 4, Verificar 4/4, menu=144/144, 375 px ok  (2.5 s)
+
+1 página(s), 0 com problema.
+servindo /home/wallyson/guia-nextjs-novo em http://127.0.0.1:45651
+menu esperado: 144 links (NIVEIS de assets/site.js)
+
+✓ variaveis-ambiente.html  caixas=3, Rodar 3, Verificar 3/3, menu=144/144, 375 px ok  (2.2 s)
+
+1 página(s), 0 com problema.
+servindo /home/wallyson/guia-nextjs-novo em http://127.0.0.1:40503
+menu esperado: 144 links (NIVEIS de assets/site.js)
+
+✓ variaveis-e-tipos.html  caixas=4, Rodar 4, Verificar 4/4, menu=144/144, 375 px ok  (2.3 s)
+
+1 página(s), 0 com problema.
+servindo /home/wallyson/guia-nextjs-novo em http://127.0.0.1:46247
+menu esperado: 144 links (NIVEIS de assets/site.js)
+
+✓ vercel-deploy.html  caixas=4, Rodar 4, Verificar 4/4, menu=144/144, 375 px ok  (2.3 s)
+
+1 página(s), 0 com problema.
+servindo /home/wallyson/guia-nextjs-novo em http://127.0.0.1:46085
+menu esperado: 144 links (NIVEIS de assets/site.js)
+
+✓ webhooks.html  caixas=3, Rodar 3, Verificar 3/3, menu=144/144, 375 px ok  (2.2 s)
+
+1 página(s), 0 com problema.
+servindo /home/wallyson/guia-nextjs-novo em http://127.0.0.1:43997
+menu esperado: 144 links (NIVEIS de assets/site.js)
+
+✓ xss.html  caixas=3, Rodar 3, Verificar 3/3, menu=144/144, 375 px ok  (2.2 s)
+
+1 página(s), 0 com problema.
+FIM

@@ -1,0 +1,4 @@
+// app/page.jsx
+export default function Pagina() {
+  return <p>Oi</p>;
+}

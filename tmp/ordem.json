@@ -1,0 +1,866 @@
+[
+ {
+  "nivel": "n1",
+  "grupo": "Começando",
+  "arquivo": "index.html",
+  "titulo": "Início"
+ },
+ {
+  "nivel": "n1",
+  "grupo": "Começando",
+  "arquivo": "o-que-e-typescript.html",
+  "titulo": "O que é o TypeScript"
+ },
+ {
+  "nivel": "n1",
+  "grupo": "Começando",
+  "arquivo": "typescript-vs-javascript.html",
+  "titulo": "TypeScript e JavaScript"
+ },
+ {
+  "nivel": "n1",
+  "grupo": "Começando",
+  "arquivo": "instalando-node.html",
+  "titulo": "Instalando o Node"
+ },
+ {
+  "nivel": "n1",
+  "grupo": "Começando",
+  "arquivo": "instalando-typescript.html",
+  "titulo": "Instalando o TypeScript"
+ },
+ {
+  "nivel": "n1",
+  "grupo": "Começando",
+  "arquivo": "primeiro-arquivo.html",
+  "titulo": "O primeiro arquivo .ts"
+ },
+ {
+  "nivel": "n1",
+  "grupo": "Começando",
+  "arquivo": "compilando-com-tsc.html",
+  "titulo": "Compilando com tsc"
+ },
+ {
+  "nivel": "n1",
+  "grupo": "Começando",
+  "arquivo": "tsconfig-basico.html",
+  "titulo": "O tsconfig.json"
+ },
+ {
+  "nivel": "n1",
+  "grupo": "Tipos e anotações",
+  "arquivo": "tipos-primitivos.html",
+  "titulo": "Tipos primitivos"
+ },
+ {
+  "nivel": "n1",
+  "grupo": "Tipos e anotações",
+  "arquivo": "anotacoes-de-tipo.html",
+  "titulo": "Anotações de tipo"
+ },
+ {
+  "nivel": "n1",
+  "grupo": "Tipos e anotações",
+  "arquivo": "inferencia.html",
+  "titulo": "Inferência de tipos"
+ },
+ {
+  "nivel": "n1",
+  "grupo": "Tipos e anotações",
+  "arquivo": "string-number-boolean.html",
+  "titulo": "string, number e boolean"
+ },
+ {
+  "nivel": "n1",
+  "grupo": "Tipos e anotações",
+  "arquivo": "any-e-unknown.html",
+  "titulo": "any e unknown"
+ },
+ {
+  "nivel": "n1",
+  "grupo": "Tipos e anotações",
+  "arquivo": "null-e-undefined.html",
+  "titulo": "null, undefined e strictNullChecks"
+ },
+ {
+  "nivel": "n1",
+  "grupo": "Tipos e anotações",
+  "arquivo": "arrays.html",
+  "titulo": "Arrays"
+ },
+ {
+  "nivel": "n1",
+  "grupo": "Tipos e anotações",
+  "arquivo": "tuplas.html",
+  "titulo": "Tuplas"
+ },
+ {
+  "nivel": "n1",
+  "grupo": "Tipos e anotações",
+  "arquivo": "objetos.html",
+  "titulo": "Objetos"
+ },
+ {
+  "nivel": "n1",
+  "grupo": "Tipos e anotações",
+  "arquivo": "funcoes-tipadas.html",
+  "titulo": "Funções tipadas"
+ },
+ {
+  "nivel": "n1",
+  "grupo": "Funções",
+  "arquivo": "parametros-opcionais.html",
+  "titulo": "Parâmetros opcionais"
+ },
+ {
+  "nivel": "n1",
+  "grupo": "Funções",
+  "arquivo": "valores-padrao.html",
+  "titulo": "Valores padrão"
+ },
+ {
+  "nivel": "n1",
+  "grupo": "Funções",
+  "arquivo": "retorno-void-e-never.html",
+  "titulo": "void e never"
+ },
+ {
+  "nivel": "n1",
+  "grupo": "Funções",
+  "arquivo": "arrow-functions-tipadas.html",
+  "titulo": "Arrow functions"
+ },
+ {
+  "nivel": "n1",
+  "grupo": "Funções",
+  "arquivo": "callbacks.html",
+  "titulo": "Callbacks"
+ },
+ {
+  "nivel": "n1",
+  "grupo": "Funções",
+  "arquivo": "this-em-funcoes.html",
+  "titulo": "this em funções"
+ },
+ {
+  "nivel": "n1",
+  "grupo": "Unions e narrowing",
+  "arquivo": "union-types.html",
+  "titulo": "Union types"
+ },
+ {
+  "nivel": "n1",
+  "grupo": "Unions e narrowing",
+  "arquivo": "literal-types.html",
+  "titulo": "Tipos literais"
+ },
+ {
+  "nivel": "n1",
+  "grupo": "Unions e narrowing",
+  "arquivo": "narrowing-com-typeof.html",
+  "titulo": "Narrowing com typeof"
+ },
+ {
+  "nivel": "n1",
+  "grupo": "Unions e narrowing",
+  "arquivo": "narrowing-com-igualdade.html",
+  "titulo": "Narrowing com igualdade"
+ },
+ {
+  "nivel": "n1",
+  "grupo": "Unions e narrowing",
+  "arquivo": "narrowing-com-in.html",
+  "titulo": "Narrowing com in"
+ },
+ {
+  "nivel": "n1",
+  "grupo": "Unions e narrowing",
+  "arquivo": "type-guards.html",
+  "titulo": "Type guards"
+ },
+ {
+  "nivel": "n1",
+  "grupo": "Unions e narrowing",
+  "arquivo": "discriminated-unions.html",
+  "titulo": "Unions discriminadas"
+ },
+ {
+  "nivel": "n1",
+  "grupo": "Unions e narrowing",
+  "arquivo": "optional-chaining.html",
+  "titulo": "Optional chaining"
+ },
+ {
+  "nivel": "n1",
+  "grupo": "Interfaces e tipos",
+  "arquivo": "interfaces.html",
+  "titulo": "Interfaces"
+ },
+ {
+  "nivel": "n1",
+  "grupo": "Interfaces e tipos",
+  "arquivo": "type-alias.html",
+  "titulo": "type alias"
+ },
+ {
+  "nivel": "n1",
+  "grupo": "Interfaces e tipos",
+  "arquivo": "interface-vs-type.html",
+  "titulo": "interface ou type"
+ },
+ {
+  "nivel": "n1",
+  "grupo": "Interfaces e tipos",
+  "arquivo": "propriedades-opcionais.html",
+  "titulo": "Propriedades opcionais"
+ },
+ {
+  "nivel": "n1",
+  "grupo": "Interfaces e tipos",
+  "arquivo": "readonly.html",
+  "titulo": "readonly"
+ },
+ {
+  "nivel": "n1",
+  "grupo": "Interfaces e tipos",
+  "arquivo": "extends-e-intersecao.html",
+  "titulo": "extends e interseção"
+ },
+ {
+  "nivel": "n1",
+  "grupo": "Classes e enums",
+  "arquivo": "classes.html",
+  "titulo": "Classes"
+ },
+ {
+  "nivel": "n1",
+  "grupo": "Classes e enums",
+  "arquivo": "modificadores-de-acesso.html",
+  "titulo": "public, private e protected"
+ },
+ {
+  "nivel": "n1",
+  "grupo": "Classes e enums",
+  "arquivo": "readonly-e-getters.html",
+  "titulo": "getters e setters"
+ },
+ {
+  "nivel": "n1",
+  "grupo": "Classes e enums",
+  "arquivo": "implements.html",
+  "titulo": "implements"
+ },
+ {
+  "nivel": "n1",
+  "grupo": "Classes e enums",
+  "arquivo": "enums.html",
+  "titulo": "Enums"
+ },
+ {
+  "nivel": "n1",
+  "grupo": "Classes e enums",
+  "arquivo": "enum-vs-union.html",
+  "titulo": "enum ou union"
+ },
+ {
+  "nivel": "n2",
+  "grupo": "Generics",
+  "arquivo": "generics.html",
+  "titulo": "Generics"
+ },
+ {
+  "nivel": "n2",
+  "grupo": "Generics",
+  "arquivo": "generics-em-funcoes.html",
+  "titulo": "Generics em funções"
+ },
+ {
+  "nivel": "n2",
+  "grupo": "Generics",
+  "arquivo": "generics-em-interfaces.html",
+  "titulo": "Generics em interfaces"
+ },
+ {
+  "nivel": "n2",
+  "grupo": "Generics",
+  "arquivo": "constraints-com-extends.html",
+  "titulo": "Constraints com extends"
+ },
+ {
+  "nivel": "n2",
+  "grupo": "Generics",
+  "arquivo": "generics-em-classes.html",
+  "titulo": "Generics em classes"
+ },
+ {
+  "nivel": "n2",
+  "grupo": "Generics",
+  "arquivo": "generics-default.html",
+  "titulo": "Parâmetros padrão"
+ },
+ {
+  "nivel": "n2",
+  "grupo": "Generics",
+  "arquivo": "keyof.html",
+  "titulo": "keyof"
+ },
+ {
+  "nivel": "n2",
+  "grupo": "Generics",
+  "arquivo": "typeof-de-tipo.html",
+  "titulo": "typeof de tipo"
+ },
+ {
+  "nivel": "n2",
+  "grupo": "Utility types",
+  "arquivo": "partial.html",
+  "titulo": "Partial"
+ },
+ {
+  "nivel": "n2",
+  "grupo": "Utility types",
+  "arquivo": "required-e-readonly.html",
+  "titulo": "Required e Readonly"
+ },
+ {
+  "nivel": "n2",
+  "grupo": "Utility types",
+  "arquivo": "pick-e-omit.html",
+  "titulo": "Pick e Omit"
+ },
+ {
+  "nivel": "n2",
+  "grupo": "Utility types",
+  "arquivo": "record.html",
+  "titulo": "Record"
+ },
+ {
+  "nivel": "n2",
+  "grupo": "Utility types",
+  "arquivo": "exclude-e-extract.html",
+  "titulo": "Exclude e Extract"
+ },
+ {
+  "nivel": "n2",
+  "grupo": "Utility types",
+  "arquivo": "nonnullable-e-returntype.html",
+  "titulo": "NonNullable e ReturnType"
+ },
+ {
+  "nivel": "n2",
+  "grupo": "Utility types",
+  "arquivo": "parameters-e-awaited.html",
+  "titulo": "Parameters e Awaited"
+ },
+ {
+  "nivel": "n2",
+  "grupo": "Utility types",
+  "arquivo": "mapped-types.html",
+  "titulo": "Mapped types"
+ },
+ {
+  "nivel": "n2",
+  "grupo": "Tipos avançados",
+  "arquivo": "conditional-types.html",
+  "titulo": "Conditional types"
+ },
+ {
+  "nivel": "n2",
+  "grupo": "Tipos avançados",
+  "arquivo": "infer.html",
+  "titulo": "infer"
+ },
+ {
+  "nivel": "n2",
+  "grupo": "Tipos avançados",
+  "arquivo": "template-literal-types.html",
+  "titulo": "Template literal types"
+ },
+ {
+  "nivel": "n2",
+  "grupo": "Tipos avançados",
+  "arquivo": "tipos-recursivos.html",
+  "titulo": "Tipos recursivos"
+ },
+ {
+  "nivel": "n2",
+  "grupo": "Tipos avançados",
+  "arquivo": "index-signatures.html",
+  "titulo": "Index signatures"
+ },
+ {
+  "nivel": "n2",
+  "grupo": "Tipos avançados",
+  "arquivo": "satisfies.html",
+  "titulo": "O operador satisfies"
+ },
+ {
+  "nivel": "n2",
+  "grupo": "Tipos avançados",
+  "arquivo": "as-const.html",
+  "titulo": "as const"
+ },
+ {
+  "nivel": "n2",
+  "grupo": "Tipos avançados",
+  "arquivo": "tipando-json.html",
+  "titulo": "Tipando JSON"
+ },
+ {
+  "nivel": "n2",
+  "grupo": "Módulos e projeto",
+  "arquivo": "import-export.html",
+  "titulo": "import e export"
+ },
+ {
+  "nivel": "n2",
+  "grupo": "Módulos e projeto",
+  "arquivo": "export-type.html",
+  "titulo": "export type"
+ },
+ {
+  "nivel": "n2",
+  "grupo": "Módulos e projeto",
+  "arquivo": "modulos-esm.html",
+  "titulo": "Módulos ES"
+ },
+ {
+  "nivel": "n2",
+  "grupo": "Módulos e projeto",
+  "arquivo": "paths-e-alias.html",
+  "titulo": "paths e alias"
+ },
+ {
+  "nivel": "n2",
+  "grupo": "Módulos e projeto",
+  "arquivo": "namespaces.html",
+  "titulo": "Namespaces"
+ },
+ {
+  "nivel": "n2",
+  "grupo": "Módulos e projeto",
+  "arquivo": "declaracao-de-tipos.html",
+  "titulo": "Arquivos .d.ts"
+ },
+ {
+  "nivel": "n2",
+  "grupo": "Módulos e projeto",
+  "arquivo": "modo-strict.html",
+  "titulo": "O modo strict"
+ },
+ {
+  "nivel": "n2",
+  "grupo": "Módulos e projeto",
+  "arquivo": "erros-de-nulidade.html",
+  "titulo": "Erros de nulidade"
+ },
+ {
+  "nivel": "n2",
+  "grupo": "Classes avançadas",
+  "arquivo": "classes-abstratas.html",
+  "titulo": "Classes abstratas"
+ },
+ {
+  "nivel": "n2",
+  "grupo": "Classes avançadas",
+  "arquivo": "parameter-properties.html",
+  "titulo": "Propriedades no construtor"
+ },
+ {
+  "nivel": "n2",
+  "grupo": "Classes avançadas",
+  "arquivo": "static.html",
+  "titulo": "Membros estáticos"
+ },
+ {
+  "nivel": "n2",
+  "grupo": "Classes avançadas",
+  "arquivo": "decorators.html",
+  "titulo": "Decorators"
+ },
+ {
+  "nivel": "n2",
+  "grupo": "Classes avançadas",
+  "arquivo": "mixins.html",
+  "titulo": "Mixins"
+ },
+ {
+  "nivel": "n2",
+  "grupo": "Classes avançadas",
+  "arquivo": "getters-com-validacao.html",
+  "titulo": "Getters com validação"
+ },
+ {
+  "nivel": "n2",
+  "grupo": "Classes avançadas",
+  "arquivo": "heranca-e-polimorfismo.html",
+  "titulo": "Herança e polimorfismo"
+ },
+ {
+  "nivel": "n2",
+  "grupo": "Classes avançadas",
+  "arquivo": "setters-e-encapsulamento.html",
+  "titulo": "Setters e encapsulamento"
+ },
+ {
+  "nivel": "n2",
+  "grupo": "Erros do compilador",
+  "arquivo": "erro-ts2322.html",
+  "titulo": "TS2322: tipos incompatíveis"
+ },
+ {
+  "nivel": "n2",
+  "grupo": "Erros do compilador",
+  "arquivo": "erro-ts2345.html",
+  "titulo": "TS2345: argumento inválido"
+ },
+ {
+  "nivel": "n2",
+  "grupo": "Erros do compilador",
+  "arquivo": "erro-ts2339.html",
+  "titulo": "TS2339: propriedade não existe"
+ },
+ {
+  "nivel": "n2",
+  "grupo": "Erros do compilador",
+  "arquivo": "erro-ts7006.html",
+  "titulo": "TS7006: parâmetro implícito"
+ },
+ {
+  "nivel": "n2",
+  "grupo": "Erros do compilador",
+  "arquivo": "erro-ts18048.html",
+  "titulo": "TS18048: possivelmente undefined"
+ },
+ {
+  "nivel": "n2",
+  "grupo": "Erros do compilador",
+  "arquivo": "erro-ts2531.html",
+  "titulo": "TS2531: objeto possivelmente nulo"
+ },
+ {
+  "nivel": "n2",
+  "grupo": "Erros do compilador",
+  "arquivo": "erro-ts2769.html",
+  "titulo": "TS2769: sem sobrecarga"
+ },
+ {
+  "nivel": "n2",
+  "grupo": "Erros do compilador",
+  "arquivo": "erro-ts2554.html",
+  "titulo": "TS2554: número de argumentos"
+ },
+ {
+  "nivel": "n3",
+  "grupo": "Build e ferramentas",
+  "arquivo": "build-com-esbuild.html",
+  "titulo": "Build com esbuild"
+ },
+ {
+  "nivel": "n3",
+  "grupo": "Build e ferramentas",
+  "arquivo": "build-com-vite.html",
+  "titulo": "Build com Vite"
+ },
+ {
+  "nivel": "n3",
+  "grupo": "Build e ferramentas",
+  "arquivo": "tsc-no-build.html",
+  "titulo": "tsc no build"
+ },
+ {
+  "nivel": "n3",
+  "grupo": "Build e ferramentas",
+  "arquivo": "sourcemaps.html",
+  "titulo": "Source maps"
+ },
+ {
+  "nivel": "n3",
+  "grupo": "Build e ferramentas",
+  "arquivo": "target-e-lib.html",
+  "titulo": "target e lib"
+ },
+ {
+  "nivel": "n3",
+  "grupo": "Build e ferramentas",
+  "arquivo": "bundling-de-libs.html",
+  "titulo": "Empacotando uma lib"
+ },
+ {
+  "nivel": "n3",
+  "grupo": "Projetos maiores",
+  "arquivo": "monorepo.html",
+  "titulo": "Monorepo"
+ },
+ {
+  "nivel": "n3",
+  "grupo": "Projetos maiores",
+  "arquivo": "project-references.html",
+  "titulo": "Referências de projeto"
+ },
+ {
+  "nivel": "n3",
+  "grupo": "Projetos maiores",
+  "arquivo": "publicando-uma-lib.html",
+  "titulo": "Publicando uma lib"
+ },
+ {
+  "nivel": "n3",
+  "grupo": "Projetos maiores",
+  "arquivo": "migracao-js-para-ts.html",
+  "titulo": "Migrando JS para TS"
+ },
+ {
+  "nivel": "n3",
+  "grupo": "Projetos maiores",
+  "arquivo": "tipos-de-terceiros.html",
+  "titulo": "Tipos de terceiros"
+ },
+ {
+  "nivel": "n3",
+  "grupo": "Projetos maiores",
+  "arquivo": "ambient-modules.html",
+  "titulo": "Módulos ambientais"
+ },
+ {
+  "nivel": "n3",
+  "grupo": "Qualidade",
+  "arquivo": "strict-na-pratica.html",
+  "titulo": "strict na prática"
+ },
+ {
+  "nivel": "n3",
+  "grupo": "Qualidade",
+  "arquivo": "ts-expect-error.html",
+  "titulo": "@ts-expect-error"
+ },
+ {
+  "nivel": "n3",
+  "grupo": "Qualidade",
+  "arquivo": "performance-do-tsc.html",
+  "titulo": "Performance do tsc"
+ },
+ {
+  "nivel": "n3",
+  "grupo": "Qualidade",
+  "arquivo": "build-incremental.html",
+  "titulo": "Build incremental"
+ },
+ {
+  "nivel": "n3",
+  "grupo": "Qualidade",
+  "arquivo": "testes-de-tipos.html",
+  "titulo": "Testes de tipos"
+ },
+ {
+  "nivel": "n3",
+  "grupo": "Qualidade",
+  "arquivo": "ci-com-typecheck.html",
+  "titulo": "Typecheck no CI"
+ },
+ {
+  "nivel": "n3",
+  "grupo": "Padrões de tipo",
+  "arquivo": "brand-types.html",
+  "titulo": "Brand types"
+ },
+ {
+  "nivel": "n3",
+  "grupo": "Padrões de tipo",
+  "arquivo": "result-e-erros.html",
+  "titulo": "Result e erros"
+ },
+ {
+  "nivel": "n3",
+  "grupo": "Padrões de tipo",
+  "arquivo": "factory-e-builder.html",
+  "titulo": "Factory e builder"
+ },
+ {
+  "nivel": "n3",
+  "grupo": "Padrões de tipo",
+  "arquivo": "validacao-com-zod.html",
+  "titulo": "Validação com Zod"
+ },
+ {
+  "nivel": "n3",
+  "grupo": "Padrões de tipo",
+  "arquivo": "tipos-de-configuracao.html",
+  "titulo": "Tipos de configuração"
+ },
+ {
+  "nivel": "n3",
+  "grupo": "Padrões de tipo",
+  "arquivo": "contratos-de-api.html",
+  "titulo": "Contratos de API"
+ },
+ {
+  "nivel": "n3",
+  "grupo": "Interop e DOM",
+  "arquivo": "tipos-de-eventos.html",
+  "titulo": "Tipos de eventos"
+ },
+ {
+  "nivel": "n3",
+  "grupo": "Interop e DOM",
+  "arquivo": "dom-e-libs.html",
+  "titulo": "DOM e bibliotecas"
+ },
+ {
+  "nivel": "n3",
+  "grupo": "Interop e DOM",
+  "arquivo": "node-types.html",
+  "titulo": "Tipos do Node"
+ },
+ {
+  "nivel": "n3",
+  "grupo": "Interop e DOM",
+  "arquivo": "json-e-unknown.html",
+  "titulo": "JSON e unknown"
+ },
+ {
+  "nivel": "n3",
+  "grupo": "Interop e DOM",
+  "arquivo": "dependencias-e-tipos.html",
+  "titulo": "Dependências de tipos"
+ },
+ {
+  "nivel": "n3",
+  "grupo": "Interop e DOM",
+  "arquivo": "generics-em-apis.html",
+  "titulo": "Generics em APIs"
+ },
+ {
+  "nivel": "projetos",
+  "grupo": "Do começo ao fim",
+  "arquivo": "projeto-loja-tipada.html",
+  "titulo": "Projeto: a loja tipada"
+ },
+ {
+  "nivel": "projetos",
+  "grupo": "Do começo ao fim",
+  "arquivo": "projeto-lista-de-tarefas.html",
+  "titulo": "Projeto: lista de tarefas"
+ },
+ {
+  "nivel": "projetos",
+  "grupo": "Do começo ao fim",
+  "arquivo": "projeto-cli-de-gastos.html",
+  "titulo": "Projeto: CLI de gastos"
+ },
+ {
+  "nivel": "projetos",
+  "grupo": "Do começo ao fim",
+  "arquivo": "projeto-carrinho.html",
+  "titulo": "Projeto: carrinho de compras"
+ },
+ {
+  "nivel": "projetos",
+  "grupo": "Do começo ao fim",
+  "arquivo": "projeto-relatorio.html",
+  "titulo": "Projeto: relatório de vendas"
+ },
+ {
+  "nivel": "projetos",
+  "grupo": "Do começo ao fim",
+  "arquivo": "projeto-formulario.html",
+  "titulo": "Projeto: formulário validado"
+ },
+ {
+  "nivel": "projetos",
+  "grupo": "Do começo ao fim",
+  "arquivo": "projeto-api-tipos.html",
+  "titulo": "Projeto: API com tipos"
+ },
+ {
+  "nivel": "projetos",
+  "grupo": "Do começo ao fim",
+  "arquivo": "projeto-biblioteca.html",
+  "titulo": "Projeto: biblioteca de formatação"
+ },
+ {
+  "nivel": "projetos",
+  "grupo": "Do começo ao fim",
+  "arquivo": "projeto-migracao.html",
+  "titulo": "Projeto: migrando a loja"
+ },
+ {
+  "nivel": "projetos",
+  "grupo": "Do começo ao fim",
+  "arquivo": "projeto-publicacao.html",
+  "titulo": "Projeto: publicação no npm"
+ },
+ {
+  "nivel": "ref",
+  "grupo": "Consulta",
+  "arquivo": "ref-tipos.html",
+  "titulo": "Cheatsheet de tipos"
+ },
+ {
+  "nivel": "ref",
+  "grupo": "Consulta",
+  "arquivo": "ref-utility-types.html",
+  "titulo": "Cheatsheet de utility types"
+ },
+ {
+  "nivel": "ref",
+  "grupo": "Consulta",
+  "arquivo": "ref-erros.html",
+  "titulo": "Erros do compilador"
+ },
+ {
+  "nivel": "ref",
+  "grupo": "Consulta",
+  "arquivo": "ref-tsconfig.html",
+  "titulo": "tsconfig comentado"
+ },
+ {
+  "nivel": "ref",
+  "grupo": "Consulta",
+  "arquivo": "ref-flags.html",
+  "titulo": "Flags do tsc"
+ },
+ {
+  "nivel": "ref",
+  "grupo": "Consulta",
+  "arquivo": "ref-tipos-embutidos.html",
+  "titulo": "Tipos embutidos"
+ },
+ {
+  "nivel": "ref",
+  "grupo": "Consulta",
+  "arquivo": "ref-sintaxe.html",
+  "titulo": "Sintaxe em uma página"
+ },
+ {
+  "nivel": "ref",
+  "grupo": "Consulta",
+  "arquivo": "ref-vscode.html",
+  "titulo": "Atalhos e VS Code"
+ },
+ {
+  "nivel": "ref",
+  "grupo": "Consulta",
+  "arquivo": "ref-js-para-ts.html",
+  "titulo": "Quem vem do JavaScript"
+ },
+ {
+  "nivel": "ref",
+  "grupo": "Consulta",
+  "arquivo": "ref-faq.html",
+  "titulo": "Perguntas frequentes"
+ },
+ {
+  "nivel": "ref",
+  "grupo": "Consulta",
+  "arquivo": "ref-glossario.html",
+  "titulo": "Glossário"
+ },
+ {
+  "nivel": "ref",
+  "grupo": "Consulta",
+  "arquivo": "ref-indice.html",
+  "titulo": "Índice remissivo"
+ }
+]

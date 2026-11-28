@@ -1,0 +1,18 @@
+// app/layout.jsx
+export default function RootLayout({ children }) {
+  return (
+    <html lang="pt-BR">
+      <body>{children}</body>
+    </html>
+  );
+}
+
+// app/produtos/layout.jsx
+export default function LayoutProdutos({ children }) {
+  return <div>{children}</div>;
+}
+
+// app/produtos/page.jsx
+export default function Produtos() {
+  return <h1>Pão francês</h1>;
+}

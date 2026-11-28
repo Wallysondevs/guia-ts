@@ -1,0 +1,103 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Guia TypeScript — do zero ao projeto publicado | Guia TypeScript</title>
+<meta name="description" content="Guia TypeScript em português: 144 páginas, do primeiro tipo ao projeto publicado, com o compilador de verdade rodando dentro da página — você edita, compila e vê o JavaScript sair.">
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="assets/style.css">
+<script>(function(){try{var t=localStorage.getItem("tema");if(t)document.documentElement.setAttribute("data-theme",t);}catch(e){}})();</script>
+</head>
+<body>
+<div class="layout">
+<nav class="sidebar" id="sidebar" aria-label="Tópicos"></nav>
+<main class="main">
+<div class="content">
+<div class="pager"></div>
+
+<h1>Guia <span class="hl">TypeScript</span></h1>
+<p>Um guia em português para quem quer parar de adivinhar o que o código faz. São 144 páginas que vão da
+primeira anotação de tipo até a publicação de um pacote no npm, sempre com a mesma promessa: o que está na
+tela funciona. Cada caixa deste site carrega o <strong>compilador do TypeScript de verdade</strong> — o
+mesmo <code>tsc</code> que roda no seu terminal — dentro do navegador. Você edita, clica em Rodar, e o
+painel mostra os diagnósticos reais, o JavaScript emitido e o que ele imprime.</p>
+
+<h2>Por onde começar</h2>
+<p>Se você nunca escreveu um tipo na vida, comece pelo nível 1, na ordem. Ele supõe que você sabe
+JavaScript — variáveis, funções, arrays — e não supõe mais nada. Se você já mexe com TypeScript e só quer
+entender generics, utility types e os erros que o compilador cospe, vá direto ao nível 2. Quem já trabalha
+com isso e quer publicar biblioteca, montar monorepo e passar o typecheck no CI começa no nível 3.</p>
+<p>Os três níveis usam o mesmo cenário: a <em>loja da Ana</em>, uma loja de bairro que vende café, pão e
+bolo. O código dela começa em JavaScript e vai ganhando tipos conforme o guia avança — inclusive com um
+projeto de migração completo, que é o tipo de tarefa que você vai encontrar na vida real.</p>
+
+<div class="tryts" data-goal="ok:;;js:const total = 24.9">
+  <p class="try-task">Esta é a caixa que você vai encontrar em quase toda página. O código abaixo guarda
+  um texto numa variável que promete número, e o compilador recusa. Troque o valor por um número e clique
+  em <strong>Verificar</strong>: a missão é compilar sem nenhum diagnóstico.</p>
+<pre class="ts">const total: number = '24.90';
+
+console.log(total);
+</pre>
+<pre class="out">
+diagnósticos
+  TS2322 · linha 1, coluna 7 · Type 'string' is not assignable to type 'number'.
+js emitido
+  "use strict";
+  const total = '24.90';
+  console.log(total);
+rodou
+  24.90
+</pre>
+<pre class="solucao">const total: number = 24.9;
+
+console.log(total);
+</pre>
+</div>
+
+<h2>O que tem dentro</h2>
+<ul>
+  <li><strong>Nível 1 · Fundamentos</strong> — 44 páginas: tipos primitivos, inferência, funções, arrays,
+  objetos, unions, narrowing, interfaces, classes e enums.</li>
+  <li><strong>Nível 2 · Intermediário</strong> — 48 páginas: generics, utility types, conditional e mapped
+  types, módulos, classes abstratas, decorators e os erros do compilador explicados um por um.</li>
+  <li><strong>Nível 3 · Produção</strong> — 30 páginas: build com esbuild e Vite, monorepo, publicação no
+  npm, migração de JavaScript, performance do <code>tsc</code>, testes de tipos e brand types.</li>
+  <li><strong>Projetos</strong> — 10 páginas: do carrinho da loja ao pacote publicado.</li>
+  <li><strong>Referência</strong> — 12 páginas: cheatsheets, erros, <code>tsconfig</code> comentado,
+  flags do <code>tsc</code>, glossário e índice.</li>
+</ul>
+
+<h2>Como as caixas funcionam</h2>
+<p>O compilador do TypeScript é escrito em JavaScript, então ele roda no seu navegador como qualquer outro
+script. É ele que responde ao botão Rodar: o arquivo <code>main.ts</code> da caixa é compilado em memória,
+com as mesmas opções (<code>strict</code>, <code>target</code>, <code>lib</code>) que o guia mostra na
+aula, e o resultado tem três partes — os diagnósticos com código e linha, o JavaScript que sairia no
+<code>dist</code> e o que esse JavaScript imprime quando roda. Nada é enviado para servidor nenhum: a
+compilação acontece na sua máquina, e a primeira caixa demora um pouco mais porque baixa o compilador uma
+vez só.</p>
+<p>O botão <strong>Verificar</strong> compara o que o compilador respondeu com a missão da caixa — “compile
+sem erro”, “produza o diagnóstico <code>TS2322</code>”, “o JavaScript emitido tem de conter
+<code>const total = 24.9</code>”. É a mesma conferência que o guia roda antes de publicar cada página, e
+por isso você pode confiar no que aparece no painel: não há resposta escrita à mão, tudo vem do
+compilador.</p>
+
+<h2>Herança deste guia</h2>
+<p>Este é o quarto guia da mesma família: PostgreSQL, React, Next.js e agora TypeScript. A estrutura de
+navegação, o formato das caixas e o contrato de escrita são os mesmos — quem fez um dos outros se sente em
+casa aqui. A diferença é que o TypeScript é o primeiro em que o motor é o próprio compilador da linguagem:
+não há simulação, não há interpretador reescrito, há o <code>tsc</code> completo, com todos os seus
+diagnósticos e todas as suas mensagens.</p>
+<p>Se você encontrar um erro, uma explicação confusa ou uma caixa que não compila, o código do guia está
+aberto. Cada página tem o seu contrato verificado automaticamente: estrutura, palavras, privacidade,
+saídas conferidas com o motor e o comportamento no celular.</p>
+
+<div class="pager"></div>
+</div>
+</main>
+</div>
+
+<script src="assets/site.js"></script>
+</body>
+</html>

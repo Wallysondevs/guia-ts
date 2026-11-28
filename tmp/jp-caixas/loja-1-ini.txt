@@ -1,0 +1,32 @@
+// app/layout.jsx
+export default function RootLayout({ children }) {
+  return (
+    <html lang="pt-BR">
+      <body>
+        <header>Padaria da Ana — encomendas</header>
+        {children}
+      </body>
+    </html>
+  );
+}
+
+// app/page.jsx
+const produtos = [
+  { id: 1, nome: "Pão francês", centavos: 120 },
+  { id: 2, nome: "Café coado", centavos: 1890 }
+];
+
+export default function Home() {
+  return (
+    <main>
+      <h1>Vitrine</h1>
+      <ul>
+        {produtos.map((p) => (
+          <li key={p.id}>
+            {p.nome} — {"R$ " + p.centavos / 100}
+          </li>
+        ))}
+      </ul>
+    </main>
+  );
+}

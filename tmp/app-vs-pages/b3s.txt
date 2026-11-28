@@ -1,0 +1,20 @@
+// app/layout.jsx
+export default function RootLayout({ children }) {
+  return (
+    <html lang="pt-BR">
+      <body>{children}</body>
+    </html>
+  );
+}
+
+// app/page.jsx
+const balcao = { pao: "R$ 4,00", cafe: "R$ 6,00" };
+
+async function precoDe(id) {
+  return balcao[id];
+}
+
+export default async function Home() {
+  const preco = await precoDe("pao");
+  return <h1>Pão francês: {preco}</h1>;
+}

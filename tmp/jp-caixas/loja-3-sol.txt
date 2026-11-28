@@ -1,0 +1,28 @@
+// app/layout.jsx
+export default function RootLayout({ children }) {
+  return (
+    <html lang="pt-BR">
+      <body>{children}</body>
+    </html>
+  );
+}
+
+// app/produtos/[id]/page.jsx
+const produtos = [
+  { id: 1, nome: "Pão francês", centavos: 120 },
+  { id: 2, nome: "Café coado", centavos: 1890 }
+];
+
+export default async function Produto({ params }) {
+  const { id } = await params;
+  const produto = produtos.find((p) => p.id === Number(id));
+  if (!produto) {
+    return <h1>Produto não encontrado</h1>;
+  }
+  return (
+    <article>
+      <h1>{produto.nome}</h1>
+      <p>R$ {(produto.centavos / 100).toFixed(2).replace(".", ",")}</p>
+    </article>
+  );
+}

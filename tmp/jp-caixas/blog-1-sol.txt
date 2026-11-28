@@ -1,0 +1,32 @@
+// app/layout.jsx
+export default function RootLayout({ children }) {
+  return (
+    <html lang="pt-BR">
+      <body>
+        <header>Padaria da Ana</header>
+        {children}
+      </body>
+    </html>
+  );
+}
+
+// app/page.jsx
+const posts = [
+  { slug: "fermentacao", titulo: "Pão de fermentação natural", data: "12/03/2025" },
+  { slug: "cafe", titulo: "Café coado forte", data: "05/03/2025" }
+];
+
+export default function Home() {
+  return (
+    <main>
+      <h1>Blog da padaria</h1>
+      <ul>
+        {posts.map((p) => (
+          <li key={p.slug}>
+            <a href={"/posts/" + p.slug}>{p.titulo}</a> — {p.data}
+          </li>
+        ))}
+      </ul>
+    </main>
+  );
+}

@@ -1,0 +1,321 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>API pública | Guia Next.js</title>
+<meta name="description" content="A API pública da padaria da Ana em Next.js: route.js com GET, corpo JSON estável, filtros por query string, paginação, códigos de status, CORS e versionamento.">
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="assets/style.css">
+<script>(function(){try{var t=localStorage.getItem("tema");if(t)document.documentElement.setAttribute("data-theme",t);}catch(e){}})();</script>
+</head>
+<body>
+<div class="layout">
+<nav class="sidebar" id="sidebar" aria-label="Tópicos"></nav>
+<main class="main">
+<div class="content">
+<div class="pager"></div>
+
+<h1>API <span class="hl">pública</span></h1>
+<p class="intro">A Ana agora tem um site, uma loja e um painel — e três programas precisando dos mesmos dados: o
+app do entregador, o site do jornal do bairro que publica a agenda de fornadas e a planilha do contador. Copiar
+a lista de produtos em três lugares é receita para divergir. Este projeto abre a padaria para fora com uma
+<strong>API pública</strong>: endereços que devolvem JSON em vez de tela, com formato estável, filtros,
+paginação, códigos de status honestos e documentação. É a aula em que o Next deixa de responder HTML para
+humanos e passa a responder dados para programas.</p>
+
+<div class="note">
+<strong>Você vai aprender</strong>
+<ul>
+  <li>O que é uma API pública e quem consome os dados.</li>
+  <li>Como escrever um <code>route.js</code> com <code>GET</code>.</li>
+  <li>Como definir um formato de corpo JSON que não quebra depois.</li>
+  <li>Como ler filtros de query string e paginar resultados.</li>
+  <li>Quais códigos de status usar em cada situação.</li>
+  <li>Como responder CORS e por que versionar a API desde o dia zero.</li>
+</ul>
+</div>
+
+<h2>1. O que é uma API pública</h2>
+<p>Uma API é um contrato: “se você pedir este endereço com este método, eu respondo este formato”. Pública não
+quer dizer sem regra — quer dizer que não exige login para leitura. A Ana quer que qualquer programador do
+bairro consiga listar os produtos do dia, mas só ela possa criar, alterar ou apagar. Leitura aberta, escrita
+fechada.</p>
+<p>A diferença para uma página é o destinatário. A página de produto fala com uma pessoa: tem título, imagem,
+botão. A API fala com um programa: devolve os dados crus, sem enfeite, para que o outro programa decida como
+mostrar. Um erro comum de quem começa é devolver HTML na API — o programa do entregador recebe uma página
+inteira e não sabe o que fazer com ela.</p>
+<p>Como a API é um contrato, ela tem uma obrigação a mais que a página: <strong>não mudar sem avisar</strong>.
+Renomear o campo <code>preco</code> para <code>centavos</code> quebra todos os consumidores de uma vez. É por
+isso que a aula termina em versionamento e documentação: contrato bom é contrato escrito.</p>
+
+<h2>2. O mapa da API: <code>route.js</code> em vez de <code>page.jsx</code></h2>
+<p>No App Router, uma rota de API é um arquivo chamado <code>route.js</code> dentro de uma pasta. O caminho da
+pasta é o caminho do endereço, exatamente como nas páginas — a diferença é o nome do arquivo e o que ele
+exporta. Em vez de um componente padrão que devolve JSX, ele exporta funções com o nome do método HTTP:
+<code>GET</code>, <code>POST</code>, <code>PUT</code>, <code>DELETE</code>.</p>
+
+<dl class="anatomy">
+<dt>app/api/produtos/route.js</dt>
+<dd>A coleção. <code>GET</code> lista ou filtra; <code>POST</code> cria um produto novo (e exige chave).</dd>
+<dt>app/api/produtos/[id]/route.js</dt>
+<dd>Um item. <code>GET</code> devolve o produto; <code>DELETE</code> apaga, com autorização.</dd>
+<dt>export async function GET(pedido)</dt>
+<dd>A função que responde à leitura. Recebe o objeto do pedido (com <code>url</code>, cabeçalhos e
+<code>json()</code>) e devolve uma <code>Response</code>.</dd>
+<dt>export async function GET(pedido, { params })</dt>
+<dd>A mesma função quando a rota tem parâmetro. <code>params</code> é promessa: <code>await</code> antes de
+usar.</dd>
+</dl>
+
+<div class="table-wrap">
+<table class="ref">
+<thead><tr><th>Endereço</th><th>Método</th><th>Responde</th></tr></thead>
+<tbody>
+<tr><td><code>/api/produtos</code></td><td>GET</td><td>a lista de produtos do dia</td></tr>
+<tr><td><code>/api/produtos?categoria=paes</code></td><td>GET</td><td>a lista filtrada</td></tr>
+<tr><td><code>/api/produtos/2</code></td><td>GET</td><td>um produto, ou 404 se não existir</td></tr>
+<tr><td><code>/api/produtos</code></td><td>POST</td><td>cria um produto (com chave de escrita)</td></tr>
+</tbody>
+</table>
+</div>
+<p>Repare que a API não tem layout, não tem CSS e não tem <code>"use client"</code>: ela nunca desenha nada.
+Quando alguém abre <code>/api/produtos</code> no navegador, vê texto puro — e está tudo certo.</p>
+
+<h2>3. O primeiro <code>GET</code></h2>
+<p>A caixa abaixo tem uma página de documentação e nenhuma rota de API. Sua missão é criar o arquivo
+<code>route.js</code> do produto: assim que ele existir, a tabela de rotas do motor passa a listar
+<code>/api/produtos/[id]</code> — é esse o sinal de que o Next reconheceu o endereço.</p>
+
+<!--CAIXA api-1
+O projeto mostra o formato da resposta, mas não tem a rota. Crie
+<code>app/api/produtos/[id]/route.js</code> com um <code>GET</code> que busca o produto pelo <code>id</code>
+e devolve <code>Response.json(produto)</code> — ou um 404 com <code>{ erro }</code> quando não achar.
+-->
+
+<p>Três detalhes na solução. O <code>Response.json</code> monta a resposta já com o cabeçalho
+<code>content-type: application/json</code> — se você devolver uma string qualquer, o consumidor recebe texto e
+tem de adivinhar o formato. O segundo argumento, <code>{ status: 404 }</code>, é o que diferencia “não achei”
+de “achei vazio”. E o <code>await params</code> é obrigatório, como em toda rota dinâmica do App Router.</p>
+<p>Para testar sem navegador, use <code>curl -i</code>. O <code>-i</code> mostra os cabeçalhos junto com o
+corpo, e é ali que você confere o <code>content-type</code> e o status.</p>
+<pre class="term">$ curl -i http://localhost:3000/api/produtos/2
+
+HTTP/1.1 200 OK
+content-type: application/json
+
+{"id":2,"nome":"Café coado","preco":450}
+</pre>
+
+<h2>4. O formato do corpo: contrato com nome e tipo</h2>
+<p>O corpo é a parte que os outros programadores leem. Ele precisa ser previsível: sempre o mesmo nome de campo,
+sempre o mesmo tipo. Se <code>id</code> é número hoje e texto amanhã, o app do entregador quebra na segunda
+semana, sem aviso e sem culpa.</p>
+<p>Escolha nomes explícitos. <code>preco</code> em centavos é melhor que <code>valor</code> em reais, porque a
+unidade está no nome. <code>disponivel</code> como booleano é melhor que <code>status: 1</code>, que ninguém
+lembra o que significa. E devolva só o que o consumidor precisa: e-mail do cliente, custo de compra e margem
+não entram numa API pública.</p>
+
+<div class="table-wrap">
+<table class="ref">
+<thead><tr><th>Campo</th><th>Tipo</th><th>Exemplo</th><th>Por que assim</th></tr></thead>
+<tbody>
+<tr><td><code>id</code></td><td>número</td><td><code>2</code></td><td>estável, nunca muda de tipo</td></tr>
+<tr><td><code>nome</code></td><td>texto</td><td><code>"Café coado"</code></td><td>como aparece na vitrine</td></tr>
+<tr><td><code>preco</code></td><td>número inteiro</td><td><code>450</code></td><td>centavos, sem casa decimal</td></tr>
+<tr><td><code>categoria</code></td><td>texto</td><td><code>"bebidas"</code></td><td>minúsculo, sem acento</td></tr>
+</tbody>
+</table>
+</div>
+<p>A tabela acima é a documentação mínima. Publique a sua na página inicial da API — um <code>page.jsx</code>
+que desenha esses campos com exemplo de resposta — e cada consumidor novo deixa de te mandar mensagem
+perguntando o que é o quê.</p>
+
+<h2>5. Filtros com query string</h2>
+<p>Filtro entra pela URL, depois do ponto de interrogação: <code>?categoria=paes</code>. No
+<code>route.js</code>, o pedido traz a URL completa, e você lê com
+<code>new URL(pedido.url).searchParams.get("categoria")</code>. Query string é sempre texto; se o filtro é
+numérico, converta com validação.</p>
+<p>O padrão de comportamento é fixo e os consumidores contam com ele: <strong>sem filtro, devolve tudo; com
+filtro, devolve o subconjunto</strong>. Nada de recusar a lista inteira porque faltou parâmetro. E nada de
+ignorar o filtro — que é o bug da caixa abaixo.</p>
+
+<!--CAIXA api-2
+A caixa imita <code>GET /api/produtos?categoria=paes</code>. O filtro está escrito com um sinal de igual
+só, então ele <em>atribui</em> a categoria em vez de comparar e devolve os três produtos. Conserte a
+comparação.
+-->
+
+<p>Esse é um dos bugs mais caros de encontrar, porque o código não dá erro: <code>p.categoria = categoria</code>
+devolve o texto atribuído, que é sempre verdadeiro, e o <code>filter</code> aceita todos os itens. O console não
+reclama, o teste manual com uma categoria só “funciona”, e o consumidor recebe produto de outra categoria.</p>
+<p>Um cuidado a mais: trate categoria desconhecida. <code>?categoria=carros</code> deve devolver lista vazia com
+status <code>200</code>, não erro. Lista vazia é resposta legítima; erro é para quando o pedido está malformado
+ou o servidor falhou.</p>
+
+<h2>6. Paginação: nunca devolva tudo</h2>
+<p>Hoje a Ana tem quatro produtos; em dois anos, quatro mil. Uma API que devolve tudo funciona no começo e
+derrete depois — no servidor, na rede e no celular do entregador. Paginação é obrigatória desde o primeiro
+dia, mesmo que a página tenha três itens.</p>
+<p>O formato mais simples e mais usado: <code>?pagina=2&amp;porPagina=2</code>. A conta é
+<code>slice(inicio, inicio + porPagina)</code>, com <code>inicio = (pagina - 1) * porPagina</code>. O
+<code>- 1</code> é a diferença entre “página 1 começa no item 3” (errado) e “página 1 começa no item 0”
+(certo).</p>
+
+<!--CAIXA api-3
+A caixa imita <code>GET /api/produtos?pagina=2</code> com dois itens por página. A conta do início está
+somando uma página a mais, então a resposta vem vazia. Corrija o cálculo para a segunda página trazer os
+itens 3 e 4.
+-->
+
+<p>Junto com a lista, devolva os metadados da paginação: <code>total</code>, <code>pagina</code>,
+<code>porPagina</code>. Sem eles, o consumidor não sabe se acabou ou se faltam páginas, e faz um pedido a mais
+para descobrir. Um corpo com envelope — <code>{ itens: [...], total: 4 }</code> — é mais fácil de evoluir do
+que uma lista solta.</p>
+
+<h2>7. Códigos de status e o formato do erro</h2>
+<p>O status é a primeira coisa que um programa lê. Acertar o status é metade da qualidade de uma API; a outra
+metade é o corpo do erro. Use <code>200</code> para sucesso em leitura, <code>201</code> para criação,
+<code>400</code> para pedido malformado, <code>401</code> para falta de credencial, <code>403</code> para
+credencial sem permissão, <code>404</code> para o que não existe, <code>429</code> para excesso de pedidos e
+<code>500</code> para falha do servidor.</p>
+<pre class="term">$ curl -i http://localhost:3000/api/produtos/99
+
+HTTP/1.1 404 Not Found
+content-type: application/json
+
+{"erro":"produto não encontrado","codigo":"PRODUTO_AUSENTE"}
+</pre>
+<p>O campo <code>erro</code> é para humanos; o <code>codigo</code> é para programas. Essa separação permite
+traduzir a mensagem sem quebrar o consumidor que testa o código. Nunca devolva a mensagem crua do banco: ela
+expõe estrutura interna e não ajuda ninguém de fora.</p>
+
+<dl class="anatomy">
+<dt>erro</dt>
+<dd>Mensagem curta, em português, para quem estiver lendo o log ou o console.</dd>
+<dt>codigo</dt>
+<dd>Identificador estável, em maiúsculas com sublinhado. É o que o programa deve testar.</dd>
+<dt>campo</dt>
+<dd>Opcional. Em erro de validação, diz qual campo falhou — <code>"preco"</code>, por exemplo.</dd>
+<dt>status</dt>
+<dd>O mesmo número do código HTTP. Repetir no corpo parece redundante, mas facilita o log de quem consome.</dd>
+</dl>
+
+<h2>8. CORS e cabeçalhos</h2>
+<p>CORS é a regra do navegador que impede um site de ler a resposta de outro domínio sem permissão. Se o site do
+jornal do bairro vai chamar sua API pelo navegador, você precisa do cabeçalho
+<code>access-control-allow-origin</code>. Sem ele, o pedido chega ao servidor, o servidor responde, e o
+navegador entrega um erro ao JavaScript.</p>
+<pre class="term">$ curl -i -H "Origin: http://jornaldobairro.test" http://localhost:3000/api/produtos
+
+HTTP/1.1 200 OK
+content-type: application/json
+access-control-allow-origin: *
+cache-control: public, max-age=60
+</pre>
+<p>Duas escolhas para ler aí. <code>allow-origin: *</code> libera qualquer origem — aceitável para leitura
+pública de dado que não é segredo, e inaceitável para rota com sessão. E o <code>cache-control</code> diz por
+quanto tempo o consumidor pode guardar a resposta: 60 segundos é bom para a lista de produtos do dia, que muda
+pouco e é pedida muitas vezes.</p>
+<div class="cenario">
+<p class="cen-titulo">O pedido funciona no Postman e falha no navegador</p>
+<p>Clássico de CORS. O Postman não é navegador e ignora a regra; o navegador não. Se a chamada falha só no
+navegador, falta o cabeçalho de origem na resposta — e, em pedido com método diferente de GET, a resposta ao
+<code>OPTIONS</code> (o <em>preflight</em>).</p>
+</div>
+
+<h2>9. Versionar e documentar</h2>
+<p>Toda API pública muda. O jeito de mudar sem quebrar consumidor é versionar no caminho:
+<code>/api/v1/produtos</code>. Quando for preciso mudar o formato, publique <code>/api/v2</code> e mantenha a
+v1 no ar por alguns meses, avisando quem consome. Versão no caminho é feia e é honesta — o consumidor vê no
+código dele qual contrato está usando.</p>
+<p>Documentar é parte do contrato, não enfeite. O mínimo: a lista de endereços, os filtros aceitos, um exemplo
+de resposta válida, um exemplo de erro e o que significa cada código. Se você usar chave de escrita, diga como
+mandá-la — em geral, no cabeçalho <code>authorization</code>, nunca na query string (a URL aparece em log e em
+histórico).</p>
+<p>E registre o que mudou: um arquivo de mudanças com data e descrição. “Adicionamos o campo
+<code>categoria</code>” é informação que o consumidor precisa para decidir se atualiza. Campo novo não quebra
+ninguém; campo removido quebra todo mundo.</p>
+
+<div class="table-wrap">
+<table class="ref">
+<thead><tr><th>Mudança na API</th><th>Quebra consumidor?</th><th>O que fazer</th></tr></thead>
+<tbody>
+<tr><td>acrescentar um campo novo</td><td>não</td><td>anuncie nas notas; quem ignora, ignora</td></tr>
+<tr><td>remover ou renomear campo</td><td>sim</td><td>suba para <code>/api/v2</code> e avise com antecedência</td></tr>
+<tr><td>mudar o tipo (<code>id</code> de número para texto)</td><td>sim</td><td>versão nova; nunca no mesmo caminho</td></tr>
+<tr><td>corrigir a mensagem de erro</td><td>não</td><td>mantenha o <code>codigo</code> igual e só melhore o texto</td></tr>
+</tbody>
+</table>
+</div>
+<p>Essa tabela é o resumo de uma disciplina chata e decisiva: contrato publicado é promessa. Quem escreve do
+lado de lá programa contra o que você documentou, e não tem como adivinhar suas intenções.</p>
+
+<h2>10. Erros comuns e a checklist da API</h2>
+<p>Os cinco tropeços de API pública aparecem sempre na mesma ordem: devolver HTML, esquecer o
+<code>await params</code>, filtrar com <code>=</code>, devolver tudo sem paginar e esconder o erro atrás de um
+<code>200</code>. O último é o pior, porque o consumidor acha que deu certo e recebe
+<code>{"erro": ...}</code> no lugar da lista.</p>
+<div class="cenario">
+<p class="cen-titulo">O corpo do erro vem com status 200</p>
+<p>Você devolveu <code>Response.json({ erro: "não encontrado" })</code> sem o segundo argumento. O programa do
+entregador testa o status, vê 200, e tenta ler <code>produto.nome</code> num objeto de erro. Sempre passe o
+status: <code>Response.json(corpo, { status: 404 })</code>.</p>
+</div>
+<div class="cenario">
+<p class="cen-titulo">O consumidor recebe a lista inteira e reclama da lentidão</p>
+<p>Sem paginação, a resposta cresce com o catálogo. Coloque <code>porPagina</code> com padrão sensato (20) e
+teto máximo (100): se o consumidor pedir 5000, você devolve 100. Paginação com teto é proteção do servidor, não
+capricho.</p>
+</div>
+<p>Checklist da API antes de anunciar: (1) os endereços estão em <code>route.js</code>, não em
+<code>page.jsx</code>; (2) todo <code>params</code> tem <code>await</code>; (3) filtro compara com
+<code>===</code>; (4) a lista é paginada com teto; (5) erro tem status correto e código estável; (6) CORS e
+cache estão declarados; (7) existe versão no caminho e uma página de documentação. Cumpridas as sete, a padaria
+pode abrir os dados — e o próximo projeto fecha o ciclo: uma landing page que vende tudo isso para o
+bairro.</p>
+
+<div class="exercise">
+<p class="ex-titulo">Complete a conta da paginação</p>
+<div class="ex-code">function paginar(lista, pagina, porPagina) {
+  const inicio = (pagina - <input data-answer="1">) * porPagina;
+  return lista.<input data-answer="slice">(inicio, inicio + porPagina);
+}</div>
+<p class="ex-dica">Dica: a primeira página começa no item zero, e o método que recorta um pedaço do array é o
+mesmo que você usou no blog para mostrar só os cinco posts mais recentes.</p>
+</div>
+
+<div class="mc" data-answer="2"><p class="mc-q">1. Qual arquivo responde por uma rota de API?</p>
+<label><input type="radio" name="q1"> <code>page.jsx</code>, com um componente que devolve JSON</label>
+<label><input type="radio" name="q1"> <code>route.js</code>, exportando <code>GET</code> e <code>POST</code></label>
+<label><input type="radio" name="q1"> <code>layout.jsx</code>, com <code>export const json</code></label>
+</div>
+<div class="mc" data-answer="3"><p class="mc-q">2. O consumidor recebeu uma página HTML no lugar do JSON. O que provavelmente houve?</p>
+<label><input type="radio" name="q2"> CORS bloqueou a resposta</label>
+<label><input type="radio" name="q2"> o servidor caiu</label>
+<label><input type="radio" name="q2"> a rota foi escrita em <code>page.jsx</code>, não em <code>route.js</code></label>
+</div>
+<div class="mc" data-answer="1"><p class="mc-q">3. Produto inexistente deve responder com qual status?</p>
+<label><input type="radio" name="q3"> <code>404</code>, com um corpo de erro e um código estável</label>
+<label><input type="radio" name="q3"> <code>200</code> com lista vazia</label>
+<label><input type="radio" name="q3"> <code>500</code>, porque o dado não existe</label>
+</div>
+
+<h2>Resumo</h2>
+<p>API pública é contrato: endereço, método, formato e status. No App Router, quem responde é um
+<code>route.js</code> exportando <code>GET</code> (e os outros métodos), nunca um <code>page.jsx</code>. O corpo
+é JSON com nomes e tipos estáveis, e o preço vai em centavos inteiros. Filtros chegam pela query string e
+comparam com <code>===</code>; a lista é sempre paginada, com <code>porPagina</code> e teto máximo. O status
+importa mais que a mensagem: <code>200</code>, <code>201</code>, <code>400</code>, <code>404</code>,
+<code>500</code>, e o erro traz <code>erro</code> para humanos e <code>codigo</code> para programas. CORS
+libera leitura entre domínios, e <code>cache-control</code> economiza pedidos. Versão no caminho
+(<code>/api/v1</code>) e documentação com exemplos são parte do contrato — não luxo. Na última aula do bloco, a
+landing page que apresenta o Forno e transforma visitante em assinante.</p>
+
+<div class="pager"></div>
+</div>
+</main>
+</div>
+<script src="assets/site.js"></script>
+</body>
+</html>

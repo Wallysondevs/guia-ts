@@ -1,0 +1,327 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Dashboard com gráficos | Guia Next.js</title>
+<meta name="description" content="O painel de vendas da padaria da Ana em Next.js: KPIs com reduce, gráfico de barras em SVG feito à mão, escala dos valores, gráfico de linha e acessibilidade do gráfico.">
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="assets/style.css">
+<script>(function(){try{var t=localStorage.getItem("tema");if(t)document.documentElement.setAttribute("data-theme",t);}catch(e){}})();</script>
+</head>
+<body>
+<div class="layout">
+<nav class="sidebar" id="sidebar" aria-label="Tópicos"></nav>
+<main class="main">
+<div class="content">
+<div class="pager"></div>
+
+<h1>Dashboard com <span class="hl">gráficos</span></h1>
+<p class="intro">A loja da Ana começou a vender e agora ela tem um problema novo: o caderno não dá mais conta.
+Ela quer abrir uma tela de manhã e ver, de relance, quanto vendeu na semana, qual dia foi o melhor e como as
+vendas se movem de segunda a sábado. Este projeto monta esse painel sem instalar biblioteca de gráfico: os
+números saem de <code>reduce</code>, as barras saem de <code>rect</code> dentro de um <code>svg</code>, e o
+navegador recebe imagem pronta — o que deixa o painel rápido e o código legível.</p>
+
+<div class="note">
+<strong>Você vai aprender</strong>
+<ul>
+  <li>Como organizar o painel em rotas e de onde vêm os dados.</li>
+  <li>Como calcular total e média com <code>reduce</code> e achar o melhor dia comparando.</li>
+  <li>Como desenhar um gráfico de barras com SVG escrito à mão.</li>
+  <li>Como transformar valor em altura, que é a única conta de um gráfico.</li>
+  <li>Como fazer um gráfico de linha com <code>polyline</code>.</li>
+  <li>Quando o gráfico precisa rodar no navegador e quando não precisa.</li>
+</ul>
+</div>
+
+<h2>1. O que a Ana quer ver de manhã</h2>
+<p>Painel não é enfeite: é resposta a pergunta. Antes de desenhar qualquer coisa, escreva as perguntas que o
+painel responde. As da Ana são quatro: <em>quanto vendi na semana?</em>, <em>qual foi o melhor dia?</em>,
+<em>a média por dia está subindo?</em>, <em>qual produto sai mais?</em> Cada pergunta vira uma linha ou um
+bloco do painel, e cada bloco tem uma conta por trás.</p>
+<p>Isso muda o projeto inteiro. Se você começa pela biblioteca de gráfico, acaba com um gráfico bonito e sem
+pergunta. Se começa pelas perguntas, descobre que três delas se respondem com quatro números e uma lista —
+nada que um <code>reduce</code> não resolva. Gráfico é a última peça, não a primeira.</p>
+<p>Também vale combinar o público: a Ana abre o painel no celular, entre uma fornada e outra. Tela pequena,
+internet instável, pressa. Isso significa SVG enxuto, sem biblioteca de duzentos kilobytes, e números grandes
+o suficiente para serem lidos de longe. Um dashboard bom é o que responde em dois segundos e continua legível
+com o celular na mão.</p>
+
+<h2>2. O mapa de rotas e os dados do painel</h2>
+<p>O painel tem uma página principal e uma página por dia. A principal mostra os KPIs e o gráfico da semana; a
+do dia mostra o detalhe de uma data. Duas rotas, dois arquivos, e os dados num lugar só — porque número
+repetido em dois arquivos é número que vai divergir.</p>
+
+<dl class="anatomy">
+<dt>app/page.jsx</dt>
+<dd>O painel da semana, no endereço <code>/</code>. Busca as vendas, calcula os KPIs e desenha o gráfico.</dd>
+<dt>app/vendas/[dia]/page.jsx</dt>
+<dd>O detalhe de um dia. Recebe o parâmetro <code>dia</code>, acha o registro e mostra o total daquela
+data.</dd>
+<dt>app/lib/vendas.js</dt>
+<dd>As funções puras: <code>total</code>, <code>media</code>, <code>melhorDia</code>. Ficam fora das páginas
+para serem testadas e reaproveitadas.</dd>
+<dt>app/components/Grafico.jsx</dt>
+<dd>O componente que recebe uma lista de vendas e devolve o <code>svg</code>. Não sabe de onde o dado veio —
+e é essa ignorância que o torna reutilizável.</dd>
+</dl>
+
+<div class="table-wrap">
+<table class="ref">
+<thead><tr><th>Endereço</th><th>Arquivo</th><th>Pergunta que responde</th></tr></thead>
+<tbody>
+<tr><td><code>/</code></td><td><code>app/page.jsx</code></td><td>como foi a semana?</td></tr>
+<tr><td><code>/vendas/2025-03-12</code></td><td><code>app/vendas/[dia]/page.jsx</code></td><td>como foi aquele dia?</td></tr>
+<tr><td><code>/produtos</code></td><td><code>app/produtos/page.jsx</code></td><td>o que sai mais?</td></tr>
+<tr><td><code>/_not-found</code></td><td>o Next cria sozinho</td><td>o endereço não existe</td></tr>
+</tbody>
+</table>
+</div>
+<p>Repare que o painel não tem rota de API. Ele não precisa: como o componente roda no servidor, ele lê o banco
+direto e manda o HTML pronto. API só entra em cena quando outro programa precisa do mesmo dado — a Ana no
+celular, o app do entregador, o contador.</p>
+
+<h2>3. De onde vêm os números</h2>
+<p>Neste guia, os dados vêm de um array, porque o foco é a conta e o desenho. Num projeto real, a mesma página
+é <code>async</code> e faz <code>await</code> na consulta antes de devolver o JSX. O formato do dado, porém, é
+idêntico — e é o formato que você precisa acertar primeiro.</p>
+<pre class="term">const vendas = [
+  { dia: "seg", total: 320 },
+  { dia: "ter", total: 410 },
+  { dia: "qua", total: 180 }
+];
+</pre>
+<p>Cada linha tem uma chave curta e um número. O número está em reais inteiros para facilitar a leitura da
+aula; numa loja, ele viria em centavos, como você viu no projeto anterior. Se a consulta devolve centavos,
+converta na borda — ou seja, na função que busca — e trabalhe com uma unidade só dentro do painel.</p>
+<p>Três cuidados que evitam dor de cabeça mais tarde. Primeiro: sempre ordene a lista pela data antes de
+desenhar, porque o gráfico assume ordem. Segundo: trate a lista vazia antes de calcular qualquer coisa, senão
+você divide por zero. Terceiro: nunca calcule dentro do JSX — faça a conta antes do <code>return</code> e dê
+um nome ao resultado.</p>
+<p>Nem todo número do painel chega pela lista. Na página de um dia, o dado principal vem da URL: o pedaço
+<code>[dia]</code> da rota. É o mesmo mecanismo do blog e da loja — <code>params</code> é uma promessa, você
+abre com <code>await</code>, e daí procura o registro. O que muda é o que você faz quando não acha.</p>
+
+<!--CAIXA dash-3
+A caixa abre em <code>/vendas/qua</code> e mostra sempre a segunda-feira. Leia o <code>dia</code> dos
+<code>params</code> com <code>await</code> e busque esse dia no objeto antes de montar a tela.
+-->
+
+<p>Repare que a solução não usa <code>Number</code>: aqui a chave é texto (<code>seg</code>,
+<code>ter</code>, <code>qua</code>), não número. Essa distinção evita o bug clássico de converter o que não
+devia. E, como não existe validação, um dia inventado como <code>/vendas/sab</code> quebra a página com
+<em>cannot read properties of undefined</em> — a correção é a mesma do blog: checar antes de devolver o
+JSX.</p>
+
+<h2>4. Os KPIs: total, média e melhor dia</h2>
+<p>KPI é o número grande no topo do painel. Para a Ana, são três: total da semana, média por dia e melhor dia.
+Os três saem de <code>reduce</code>, a mesma função que somou o carrinho na aula passada.</p>
+<pre class="term">const total = vendas.reduce((soma, v) =&gt; soma + v.total, 0);
+const media = total / vendas.length;
+const melhor = vendas.reduce((a, b) =&gt; (b.total &gt; a.total ? b : a));
+</pre>
+<p>A caixa abaixo tem um bug de KPI que engana muita gente: o rótulo diz “Total da semana”, mas a conta divide
+pela quantidade de dias. O resultado é a média, e a Ana vai olhar para um número três vezes menor do que a
+verdade. Rode, leia o valor e conserte.</p>
+
+<!--CAIXA dash-1
+O rótulo diz “Total da semana”, mas o número é a média: a conta divide pela quantidade de dias. Tire a
+divisão para o total voltar a ser a soma das vendas.
+-->
+
+<p>Depois de consertar, faça a média separada e dê nome a cada coisa: <code>total</code>,
+<code>media</code>, <code>melhor</code>. Misturar as duas contas numa variável só é o começo de todo bug de
+painel — e no fim ninguém sabe mais o que aquele número significa. Um dashboard confiável é feito de
+variáveis bem nomeadas.</p>
+<p>O melhor dia merece um comentário. <code>reduce</code> sem valor inicial usa o primeiro item como semente e
+compara do segundo em diante: perfeito aqui, porque a lista nunca está vazia. Com o <code>0</code> no final,
+o acumulador viraria número e a comparação com um objeto quebraria. É a mesma função, com uma regra diferente
+— e a regra é sempre “o acumulador tem de ser do mesmo tipo do resultado”.</p>
+
+<h2>5. Um gráfico de barras em SVG, na mão</h2>
+<p>Existe biblioteca de gráfico para tudo, e todas desenham a mesma coisa: retângulos, linhas e texto dentro de
+um <code>svg</code>. Aprender o SVG cru é o que permite escolher biblioteca depois — e, num painel pequeno,
+evita instalar 200 kB para desenhar cinco barras.</p>
+<p>A ideia é um sistema de coordenadas. O <code>viewBox</code> define o tamanho do desenho em unidades
+inventadas; o navegador estica esse desenho para caber no espaço disponível. Dentro dele, cada
+<code>rect</code> é uma barra: <code>x</code> é a distância da esquerda, <code>y</code> é a distância do topo,
+<code>width</code> e <code>height</code> são o tamanho.</p>
+
+<dl class="anatomy">
+<dt>svg</dt>
+<dd>A tela do desenho. Recebe <code>viewBox</code> para definir as unidades e <code>width</code> e
+<code>height</code> para o tamanho real na página.</dd>
+<dt>viewBox</dt>
+<dd>Quatro números: origem x, origem y, largura e altura em unidades. <code>0 0 300 120</code> significa
+“meu desenho tem 300 por 120 e começa no canto de cima”.</dd>
+<dt>rect</dt>
+<dd>Um retângulo. É a barra do gráfico. Precisa de <code>x</code>, <code>y</code>, <code>width</code>,
+<code>height</code> e de uma cor.</dd>
+<dt>y</dt>
+<dd>O ponto de cima da barra. Como no SVG o eixo cresce para baixo, a barra mais alta tem o menor
+<code>y</code> — a inversão que confunde todo mundo na primeira vez.</dd>
+</dl>
+
+<!--CAIXA dash-2
+As três barras têm a mesma altura, então não dizem nada. Calcule a altura de cada uma a partir do maior
+valor da lista e ajuste o <code>y</code> para a barra nascer do chão do desenho. A maior barra tem de
+ficar com 100 unidades.
+-->
+
+<p>O resultado da caixa mostra a terceira barra menor e a segunda no topo. Repare na solução: a altura é
+<code>Math.round((v.total / maior) * 100)</code> e o <code>y</code> é <code>100 - altura</code>. Uma conta,
+dois usos. Se você errar o <code>y</code>, a barra “desce” em vez de subir — e o gráfico passa a mentir sem
+dar erro.</p>
+
+<h2>6. A escala: a única conta de um gráfico</h2>
+<p>Todo gráfico tem uma escala, mesmo quando você não percebe. Escala é a regra que transforma número em
+tamanho. Aqui ela é proporcional: o maior valor vira a altura máxima, e os outros viram frações dele. Se o
+maior dia vendeu 410 e o dia vendeu 320, a barra de 320 fica com 78% da altura.</p>
+<pre class="term">const maior = Math.max(...vendas.map((v) =&gt; v.total));
+const altura = Math.round((v.total / maior) * 100);
+</pre>
+<p>Três detalhes de gente experiente. O <code>Math.round</code> arredonda porque SVG aceita número com
+vírgula, mas o resultado fica ilegível no código e no inspetor. O <code>Math.max</code> precisa de pelo menos
+um item na lista. E a escala deve começar em zero — barra que começa em 300 para parecer mais dramática é
+manipulação, não visualização.</p>
+<p>Se o painel tiver valores muito diferentes (um dia de 4 e outro de 400), a escala linear esmaga o pequeno.
+A saída é outra escala, logarítmica, ou separar em dois gráficos. O importante é saber que escala é uma
+decisão: você escolhe o que o olho vai notar.</p>
+
+<div class="table-wrap">
+<table class="ref">
+<thead><tr><th>Número do painel</th><th>Conta</th><th>Resultado para a semana exemplo</th></tr></thead>
+<tbody>
+<tr><td>total da semana</td><td>soma de todos os dias</td><td>R$ 910,00</td></tr>
+<tr><td>média por dia</td><td>total dividido por 3</td><td>R$ 303,33</td></tr>
+<tr><td>melhor dia</td><td>maior valor da lista</td><td>terça, R$ 410,00</td></tr>
+<tr><td>altura da barra</td><td>valor dividido pelo maior, vezes 100</td><td>seg 78, ter 100, qua 44</td></tr>
+</tbody>
+</table>
+</div>
+<p>Essa tabela é o que você deve escrever antes de abrir o editor. Com os quatro números conferidos no papel,
+o código é digitação. Sem eles, você fica olhando para um gráfico torto sem saber qual conta está errada.</p>
+
+<h2>7. Um gráfico de linha com <code>polyline</code></h2>
+<p>Para mostrar tendência, linha é melhor que barra: o olho segue a inclinação. Em SVG, a linha é um
+<code>polyline</code> com uma lista de pontos no atributo <code>points</code>, no formato
+<code>x,y x,y x,y</code>. Cada ponto é um dia; o x cresce igualmente e o y sai da mesma escala das barras.</p>
+<pre class="term">const pontos = vendas
+  .map((v, i) =&gt; {
+    const altura = (v.total / maior) * 100;
+    return i * 60 + 20 + "," + (100 - altura);
+  })
+  .join(" ");
+</pre>
+<p>O resultado é uma string como <code>20,22 80,0 140,56</code>. Note as duas partes: a posição horizontal é
+calculada pelo índice (<code>i * 60</code>, com 20 de margem), e a vertical é a mesma escala da barra. Se você
+mudar a largura do desenho, ajuste o passo — e nunca deixe o último ponto cair fora do
+<code>viewBox</code>.</p>
+<p>Um detalhe que faz diferença: <code>polyline</code> não fecha a área, <code>polygon</code> fecha. Para
+tendência, <code>polyline</code> com <code>fill="none"</code> e <code>stroke</code> definido. Para “área sob a
+linha”, <code>polygon</code> acrescentando os dois cantos de baixo. É a mesma lista de pontos com dois pontos a
+mais no fim.</p>
+
+<h2>8. Acessibilidade: o gráfico também precisa falar</h2>
+<p>Gráfico é imagem, e imagem sem texto alternativo é buraco. No SVG, o equivalente ao <code>alt</code> é um
+par de elementos: <code>title</code>, com o resumo, e <code>desc</code>, com o detalhe. Leitor de tela lê os
+dois. Além disso, <code>role="img"</code> diz que aquilo é uma figura, e não um monte de formas soltas.</p>
+<p>E há a solução mais antiga e mais robusta: repetir o dado em texto ou numa tabela. A Ana, que abre o painel
+no celular com uma mão, agradece. Quem usa leitor de tela, também. Quem imprime o relatório, idem.</p>
+<div class="cenario">
+<p class="cen-titulo">O gráfico está lindo e o número está ilegível</p>
+<p>Você desenhou cinco barras sem eixo, sem rótulo e sem escala. O visitante vê “uma subida” e não sabe se o
+total é R$ 90 ou R$ 9.000. Todo gráfico precisa de: título, unidade, e alguma marca de valor — nem que seja
+o número em cima de cada barra. Beleza sem unidade é decoração.</p>
+</div>
+
+<h2>9. Quando o gráfico precisa do navegador</h2>
+<p>O gráfico deste projeto é um componente de servidor: ele recebe a lista, calcula e devolve o
+<code>svg</code>. O visitante recebe a imagem pronta, sem JavaScript. Isso é rápido e funciona até em
+navegador antigo.</p>
+<p>A coisa muda quando o gráfico responde ao mouse: passar por cima de uma barra e ver o valor, trocar de
+período num seletor, arrastar para dar zoom. Aí há estado, e estado exige <code>"use client"</code>. A regra
+prática é simples: <strong>se o gráfico é o mesmo para todos, servidor; se ele reage ao visitante,
+navegador</strong>.</p>
+<div class="table-wrap">
+<table class="ref">
+<thead><tr><th>Recurso do painel</th><th>Onde roda</th><th>Por quê</th></tr></thead>
+<tbody>
+<tr><td>KPIs e gráfico da semana</td><td>servidor</td><td>o dado é igual para todo mundo</td></tr>
+<tr><td>tooltip ao passar o mouse</td><td>navegador</td><td>depende de evento e de estado</td></tr>
+<tr><td>seletor de período</td><td>navegador</td><td>muda com o clique, sem recarregar</td></tr>
+<tr><td>exportar o relatório em CSV</td><td>servidor</td><td>é leitura de dado, não interação</td></tr>
+</tbody>
+</table>
+</div>
+<div class="cenario">
+<p class="cen-titulo">O gráfico aparece vazio até o JavaScript carregar</p>
+<p>Você colocou uma biblioteca de gráfico num componente de cliente e ela só desenha depois do
+<code>useEffect</code>. O visitante vê um espaço em branco por um segundo — e, se a rede falhar, vê para
+sempre. Para painel de leitura, prefira SVG no servidor: o HTML chega com o desenho dentro.</p>
+</div>
+
+<h2>10. Erros comuns e a checklist do painel</h2>
+<p>Painel erra de poucos jeitos, mas erra feio, porque número errado é pior do que tela em branco: alguém
+decide com base nele. Os quatro tropeços clássicos são <code>NaN</code> na tela, divisão por zero, escala
+esquecida e dado desatualizado mostrado como atual.</p>
+<p>O <code>NaN</code> quase sempre vem de somar texto com número: o total chegou como string
+(<code>"320"</code>) e a soma virou concatenação, ou o campo estava <code>undefined</code> e a conta
+“explodiu”. Converta na borda: <code>Number(v.total)</code>, com validação. Divisão por zero aparece quando a
+lista vem vazia — e a média vira <code>Infinity</code>, que o SVG transforma em nada.</p>
+<div class="cenario">
+<p class="cen-titulo">A média aparece como NaN no painel</p>
+<p><code>total / vendas.length</code> com <code>vendas</code> vazio dá <code>NaN</code>, porque zero dividido
+por zero não é número. Antes de calcular, verifique se a lista tem itens e mostre um estado vazio decente:
+“ainda não há vendas nesta semana”. Estado vazio é parte do painel, não um caso de teste esquecido.</p>
+</div>
+<p>A checklist para considerar o painel pronto: (1) as três contas conferem no papel; (2) as barras têm altura
+proporcional e começam do chão; (3) existe título e unidade no gráfico; (4) lista vazia mostra mensagem;
+(5) o dado vem de uma fonte só; (6) a página carrega em menos de dois segundos no celular. Se as seis passam,
+o painel está pronto para a Ana — e o próximo projeto, o SaaS com login, começa a separar quem pode ver o
+quê.</p>
+
+<div class="exercise">
+<p class="ex-titulo">Complete a altura da barra</p>
+<div class="ex-code">const maior = Math.<input data-answer="max">(...vendas.map((v) =&gt; v.total));
+const altura = Math.round((v.total / <input data-answer="maior">) * 100);
+const y = 100 - <input data-answer="altura">;
+</div>
+<p class="ex-dica">Dica: a barra mais alta usa o maior valor como referência; o <code>y</code> é o chão menos a
+altura, porque no SVG o eixo cresce para baixo.</p>
+</div>
+
+<div class="mc" data-answer="3"><p class="mc-q">1. Por que a barra mais alta tem o menor <code>y</code>?</p>
+<label><input type="radio" name="q1"> porque o SVG ordena os retângulos pelo valor</label>
+<label><input type="radio" name="q1"> porque <code>y</code> é sempre negativo em gráfico</label>
+<label><input type="radio" name="q1"> porque no SVG o eixo vertical cresce para baixo</label>
+</div>
+<div class="mc" data-answer="1"><p class="mc-q">2. O que faz um gráfico “mentir” sem dar erro?</p>
+<label><input type="radio" name="q2"> escala que não começa em zero</label>
+<label><input type="radio" name="q2"> usar <code>rect</code> no lugar de <code>polygon</code></label>
+<label><input type="radio" name="q2"> esquecer o <code>viewBox</code> maiúsculo</label>
+</div>
+<div class="mc" data-answer="2"><p class="mc-q">3. Quando o gráfico precisa de <code>"use client"</code>?</p>
+<label><input type="radio" name="q3"> sempre, porque gráfico é sempre interativo</label>
+<label><input type="radio" name="q3"> quando ele reage ao mouse ou a um seletor</label>
+<label><input type="radio" name="q3"> quando os dados vêm do banco</label>
+</div>
+
+<h2>Resumo</h2>
+<p>Painel começa pelas perguntas, não pela biblioteca. As respostas são contas: total com <code>reduce</code>,
+média dividindo pelo número de dias, melhor dia com <code>reduce</code> comparando. O gráfico é SVG escrito à
+mão — <code>viewBox</code> define as unidades, <code>rect</code> desenha a barra, <code>y</code> é o chão menos
+a altura. A única conta de um gráfico é a escala: valor dividido pelo maior, vezes a altura máxima, arredondado.
+Para tendência, <code>polyline</code> com os pontos calculados pela mesma escala. Todo gráfico precisa de
+título, unidade e um jeito de ler o valor sem enxergar cor. Se o gráfico não reage ao visitante, ele vive no
+servidor e chega pronto no HTML. Cuidado com <code>NaN</code>, divisão por zero e escala que começa no meio. Na
+próxima aula, o painel vira produto: login, planos e o que cada assinante pode ver.</p>
+
+<div class="pager"></div>
+</div>
+</main>
+</div>
+<script src="assets/site.js"></script>
+</body>
+</html>

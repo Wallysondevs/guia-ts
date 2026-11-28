@@ -1,0 +1,92 @@
+[
+  {
+    "id": "blog-1",
+    "rota": "/",
+    "meta": "texto:/posts/cafe;;texto:Café coado forte"
+  },
+  {
+    "id": "blog-2",
+    "rota": "/posts/fermentacao",
+    "meta": "texto:Pão de fermentação natural;;texto:Massa madre"
+  },
+  {
+    "id": "blog-3",
+    "rota": "/posts/fermentacao",
+    "meta": "texto:<p>Massa madre e dezoito horas de descanso.</p>"
+  },
+  {
+    "id": "loja-1",
+    "rota": "/",
+    "meta": "texto:R$ 1,20"
+  },
+  {
+    "id": "loja-2",
+    "rota": "/carrinho",
+    "meta": "texto:Total: R$ 26,10"
+  },
+  {
+    "id": "loja-3",
+    "rota": "/produtos/2",
+    "meta": "texto:<h1>Café coado</h1>"
+  },
+  {
+    "id": "dash-1",
+    "rota": "/",
+    "meta": "texto:Total da semana: R$ 910,00"
+  },
+  {
+    "id": "dash-2",
+    "rota": "/",
+    "meta": "texto:height=\"78\";;texto:height=\"100\""
+  },
+  {
+    "id": "dash-3",
+    "rota": "/vendas/qua",
+    "meta": "texto:Quarta-feira: R$ 180,00"
+  },
+  {
+    "id": "saas-1",
+    "rota": "/planos",
+    "meta": "texto:Plano Padaria"
+  },
+  {
+    "id": "saas-2",
+    "rota": "/painel",
+    "meta": "texto:Bem-vinda, Ana;;rota:/painel"
+  },
+  {
+    "id": "saas-3",
+    "rota": "/conta",
+    "meta": "texto:padaria: pode publicar mais 47"
+  },
+  {
+    "id": "api-1",
+    "rota": "/",
+    "meta": "rota:/api/produtos/[id]"
+  },
+  {
+    "id": "api-2",
+    "rota": "/",
+    "meta": "texto:Resposta com 1 produto"
+  },
+  {
+    "id": "api-3",
+    "rota": "/",
+    "meta": "texto:Bolo de fubá;;texto:Sonho de creme"
+  },
+  {
+    "id": "land-1",
+    "rota": "/",
+    "meta": "texto:Entrega de bicicleta"
+  },
+  {
+    "id": "land-2",
+    "rota": "/",
+    "meta": "rota:/obrigado"
+  },
+  {
+    "id": "land-3",
+    "rota": "/",
+    "meta": "texto:action=\"/obrigado\";;texto:name=\"email\""
+  }
+]

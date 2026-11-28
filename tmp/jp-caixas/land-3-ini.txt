@@ -1,0 +1,34 @@
+// app/layout.jsx
+export default function RootLayout({ children }) {
+  return (
+    <html lang="pt-BR">
+      <body>{children}</body>
+    </html>
+  );
+}
+
+// app/page.jsx
+export default function Home() {
+  return (
+    <main>
+      <h1>Receba a fornada da semana</h1>
+      <p>Um e-mail por semana, sem propaganda.</p>
+      <form action="#">
+        <label htmlFor="email">Seu e-mail</label>
+        <input id="email" type="email" />
+        <label htmlFor="nome">Seu nome</label>
+        <input id="nome" type="text" />
+        <button type="submit">Quero receber</button>
+      </form>
+    </main>
+  );
+}
+
+// app/obrigado/page.jsx
+export default function Obrigado() {
+  return (
+    <main>
+      <h1>Inscrição confirmada</h1>
+    </main>
+  );
+}

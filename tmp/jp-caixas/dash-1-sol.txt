@@ -1,0 +1,32 @@
+// app/layout.jsx
+export default function RootLayout({ children }) {
+  return (
+    <html lang="pt-BR">
+      <body>
+        <header>Painel da padaria</header>
+        {children}
+      </body>
+    </html>
+  );
+}
+
+// app/page.jsx
+const vendas = [
+  { dia: "seg", total: 320 },
+  { dia: "ter", total: 410 },
+  { dia: "qua", total: 180 }
+];
+
+function formatarReais(valor) {
+  return "R$ " + valor.toFixed(2).replace(".", ",");
+}
+
+export default function Painel() {
+  const total = vendas.reduce((soma, v) => soma + v.total, 0);
+  return (
+    <main>
+      <h1>Resumo da semana</h1>
+      <p>Total da semana: {formatarReais(total)}</p>
+    </main>
+  );
+}

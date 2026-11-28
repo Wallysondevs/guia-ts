@@ -1,0 +1,708 @@
+{
+ "n1": {
+  "nome": "Nível 1 · Fundamentos",
+  "curto": "Iniciante",
+  "desc": "Do zero: o que é o TypeScript, o primeiro arquivo, tipos, funções, unions, interfaces, classes e enums — tudo compilando de verdade na caixa",
+  "grupos": [
+   {
+    "grupo": "Começando",
+    "itens": [
+     [
+      "index.html",
+      "Início"
+     ],
+     [
+      "o-que-e-typescript.html",
+      "O que é o TypeScript"
+     ],
+     [
+      "typescript-vs-javascript.html",
+      "TypeScript e JavaScript"
+     ],
+     [
+      "instalando-node.html",
+      "Instalando o Node"
+     ],
+     [
+      "instalando-typescript.html",
+      "Instalando o TypeScript"
+     ],
+     [
+      "primeiro-arquivo.html",
+      "O primeiro arquivo .ts"
+     ],
+     [
+      "compilando-com-tsc.html",
+      "Compilando com tsc"
+     ],
+     [
+      "tsconfig-basico.html",
+      "O tsconfig.json"
+     ]
+    ]
+   },
+   {
+    "grupo": "Tipos e anotações",
+    "itens": [
+     [
+      "tipos-primitivos.html",
+      "Tipos primitivos"
+     ],
+     [
+      "anotacoes-de-tipo.html",
+      "Anotações de tipo"
+     ],
+     [
+      "inferencia.html",
+      "Inferência de tipos"
+     ],
+     [
+      "string-number-boolean.html",
+      "string, number e boolean"
+     ],
+     [
+      "any-e-unknown.html",
+      "any e unknown"
+     ],
+     [
+      "null-e-undefined.html",
+      "null, undefined e strictNullChecks"
+     ],
+     [
+      "arrays.html",
+      "Arrays"
+     ],
+     [
+      "tuplas.html",
+      "Tuplas"
+     ],
+     [
+      "objetos.html",
+      "Objetos"
+     ],
+     [
+      "funcoes-tipadas.html",
+      "Funções tipadas"
+     ]
+    ]
+   },
+   {
+    "grupo": "Funções",
+    "itens": [
+     [
+      "parametros-opcionais.html",
+      "Parâmetros opcionais"
+     ],
+     [
+      "valores-padrao.html",
+      "Valores padrão"
+     ],
+     [
+      "retorno-void-e-never.html",
+      "void e never"
+     ],
+     [
+      "arrow-functions-tipadas.html",
+      "Arrow functions"
+     ],
+     [
+      "callbacks.html",
+      "Callbacks"
+     ],
+     [
+      "this-em-funcoes.html",
+      "this em funções"
+     ]
+    ]
+   },
+   {
+    "grupo": "Unions e narrowing",
+    "itens": [
+     [
+      "union-types.html",
+      "Union types"
+     ],
+     [
+      "literal-types.html",
+      "Tipos literais"
+     ],
+     [
+      "narrowing-com-typeof.html",
+      "Narrowing com typeof"
+     ],
+     [
+      "narrowing-com-igualdade.html",
+      "Narrowing com igualdade"
+     ],
+     [
+      "narrowing-com-in.html",
+      "Narrowing com in"
+     ],
+     [
+      "type-guards.html",
+      "Type guards"
+     ],
+     [
+      "discriminated-unions.html",
+      "Unions discriminadas"
+     ],
+     [
+      "optional-chaining.html",
+      "Optional chaining"
+     ]
+    ]
+   },
+   {
+    "grupo": "Interfaces e tipos",
+    "itens": [
+     [
+      "interfaces.html",
+      "Interfaces"
+     ],
+     [
+      "type-alias.html",
+      "type alias"
+     ],
+     [
+      "interface-vs-type.html",
+      "interface ou type"
+     ],
+     [
+      "propriedades-opcionais.html",
+      "Propriedades opcionais"
+     ],
+     [
+      "readonly.html",
+      "readonly"
+     ],
+     [
+      "extends-e-intersecao.html",
+      "extends e interseção"
+     ]
+    ]
+   },
+   {
+    "grupo": "Classes e enums",
+    "itens": [
+     [
+      "classes.html",
+      "Classes"
+     ],
+     [
+      "modificadores-de-acesso.html",
+      "public, private e protected"
+     ],
+     [
+      "readonly-e-getters.html",
+      "getters e setters"
+     ],
+     [
+      "implements.html",
+      "implements"
+     ],
+     [
+      "enums.html",
+      "Enums"
+     ],
+     [
+      "enum-vs-union.html",
+      "enum ou union"
+     ]
+    ]
+   }
+  ]
+ },
+ "n2": {
+  "nome": "Nível 2 · Intermediário",
+  "curto": "Intermediário",
+  "desc": "Generics, utility types, conditional e mapped types, módulos, classes abstratas, decorators e os erros do compilador que todo mundo encontra",
+  "grupos": [
+   {
+    "grupo": "Generics",
+    "itens": [
+     [
+      "generics.html",
+      "Generics"
+     ],
+     [
+      "generics-em-funcoes.html",
+      "Generics em funções"
+     ],
+     [
+      "generics-em-interfaces.html",
+      "Generics em interfaces"
+     ],
+     [
+      "constraints-com-extends.html",
+      "Constraints com extends"
+     ],
+     [
+      "generics-em-classes.html",
+      "Generics em classes"
+     ],
+     [
+      "generics-default.html",
+      "Parâmetros padrão"
+     ],
+     [
+      "keyof.html",
+      "keyof"
+     ],
+     [
+      "typeof-de-tipo.html",
+      "typeof de tipo"
+     ]
+    ]
+   },
+   {
+    "grupo": "Utility types",
+    "itens": [
+     [
+      "partial.html",
+      "Partial"
+     ],
+     [
+      "required-e-readonly.html",
+      "Required e Readonly"
+     ],
+     [
+      "pick-e-omit.html",
+      "Pick e Omit"
+     ],
+     [
+      "record.html",
+      "Record"
+     ],
+     [
+      "exclude-e-extract.html",
+      "Exclude e Extract"
+     ],
+     [
+      "nonnullable-e-returntype.html",
+      "NonNullable e ReturnType"
+     ],
+     [
+      "parameters-e-awaited.html",
+      "Parameters e Awaited"
+     ],
+     [
+      "mapped-types.html",
+      "Mapped types"
+     ]
+    ]
+   },
+   {
+    "grupo": "Tipos avançados",
+    "itens": [
+     [
+      "conditional-types.html",
+      "Conditional types"
+     ],
+     [
+      "infer.html",
+      "infer"
+     ],
+     [
+      "template-literal-types.html",
+      "Template literal types"
+     ],
+     [
+      "tipos-recursivos.html",
+      "Tipos recursivos"
+     ],
+     [
+      "index-signatures.html",
+      "Index signatures"
+     ],
+     [
+      "satisfies.html",
+      "O operador satisfies"
+     ],
+     [
+      "as-const.html",
+      "as const"
+     ],
+     [
+      "tipando-json.html",
+      "Tipando JSON"
+     ]
+    ]
+   },
+   {
+    "grupo": "Módulos e projeto",
+    "itens": [
+     [
+      "import-export.html",
+      "import e export"
+     ],
+     [
+      "export-type.html",
+      "export type"
+     ],
+     [
+      "modulos-esm.html",
+      "Módulos ES"
+     ],
+     [
+      "paths-e-alias.html",
+      "paths e alias"
+     ],
+     [
+      "namespaces.html",
+      "Namespaces"
+     ],
+     [
+      "declaracao-de-tipos.html",
+      "Arquivos .d.ts"
+     ],
+     [
+      "modo-strict.html",
+      "O modo strict"
+     ],
+     [
+      "erros-de-nulidade.html",
+      "Erros de nulidade"
+     ]
+    ]
+   },
+   {
+    "grupo": "Classes avançadas",
+    "itens": [
+     [
+      "classes-abstratas.html",
+      "Classes abstratas"
+     ],
+     [
+      "parameter-properties.html",
+      "Propriedades no construtor"
+     ],
+     [
+      "static.html",
+      "Membros estáticos"
+     ],
+     [
+      "decorators.html",
+      "Decorators"
+     ],
+     [
+      "mixins.html",
+      "Mixins"
+     ],
+     [
+      "getters-com-validacao.html",
+      "Getters com validação"
+     ],
+     [
+      "heranca-e-polimorfismo.html",
+      "Herança e polimorfismo"
+     ],
+     [
+      "setters-e-encapsulamento.html",
+      "Setters e encapsulamento"
+     ]
+    ]
+   },
+   {
+    "grupo": "Erros do compilador",
+    "itens": [
+     [
+      "erro-ts2322.html",
+      "TS2322: tipos incompatíveis"
+     ],
+     [
+      "erro-ts2345.html",
+      "TS2345: argumento inválido"
+     ],
+     [
+      "erro-ts2339.html",
+      "TS2339: propriedade não existe"
+     ],
+     [
+      "erro-ts7006.html",
+      "TS7006: parâmetro implícito"
+     ],
+     [
+      "erro-ts18048.html",
+      "TS18048: possivelmente undefined"
+     ],
+     [
+      "erro-ts2531.html",
+      "TS2531: objeto possivelmente nulo"
+     ],
+     [
+      "erro-ts2769.html",
+      "TS2769: sem sobrecarga"
+     ],
+     [
+      "erro-ts2554.html",
+      "TS2554: número de argumentos"
+     ]
+    ]
+   }
+  ]
+ },
+ "n3": {
+  "nome": "Nível 3 · Produção",
+  "curto": "Produção",
+  "desc": "Build, monorepo, publicação no npm, migração de JS para TS, performance do compilador, testes de tipos, brand types e integração com o DOM e o Node",
+  "grupos": [
+   {
+    "grupo": "Build e ferramentas",
+    "itens": [
+     [
+      "build-com-esbuild.html",
+      "Build com esbuild"
+     ],
+     [
+      "build-com-vite.html",
+      "Build com Vite"
+     ],
+     [
+      "tsc-no-build.html",
+      "tsc no build"
+     ],
+     [
+      "sourcemaps.html",
+      "Source maps"
+     ],
+     [
+      "target-e-lib.html",
+      "target e lib"
+     ],
+     [
+      "bundling-de-libs.html",
+      "Empacotando uma lib"
+     ]
+    ]
+   },
+   {
+    "grupo": "Projetos maiores",
+    "itens": [
+     [
+      "monorepo.html",
+      "Monorepo"
+     ],
+     [
+      "project-references.html",
+      "Referências de projeto"
+     ],
+     [
+      "publicando-uma-lib.html",
+      "Publicando uma lib"
+     ],
+     [
+      "migracao-js-para-ts.html",
+      "Migrando JS para TS"
+     ],
+     [
+      "tipos-de-terceiros.html",
+      "Tipos de terceiros"
+     ],
+     [
+      "ambient-modules.html",
+      "Módulos ambientais"
+     ]
+    ]
+   },
+   {
+    "grupo": "Qualidade",
+    "itens": [
+     [
+      "strict-na-pratica.html",
+      "strict na prática"
+     ],
+     [
+      "ts-expect-error.html",
+      "@ts-expect-error"
+     ],
+     [
+      "performance-do-tsc.html",
+      "Performance do tsc"
+     ],
+     [
+      "build-incremental.html",
+      "Build incremental"
+     ],
+     [
+      "testes-de-tipos.html",
+      "Testes de tipos"
+     ],
+     [
+      "ci-com-typecheck.html",
+      "Typecheck no CI"
+     ]
+    ]
+   },
+   {
+    "grupo": "Padrões de tipo",
+    "itens": [
+     [
+      "brand-types.html",
+      "Brand types"
+     ],
+     [
+      "result-e-erros.html",
+      "Result e erros"
+     ],
+     [
+      "factory-e-builder.html",
+      "Factory e builder"
+     ],
+     [
+      "validacao-com-zod.html",
+      "Validação com Zod"
+     ],
+     [
+      "tipos-de-configuracao.html",
+      "Tipos de configuração"
+     ],
+     [
+      "contratos-de-api.html",
+      "Contratos de API"
+     ]
+    ]
+   },
+   {
+    "grupo": "Interop e DOM",
+    "itens": [
+     [
+      "tipos-de-eventos.html",
+      "Tipos de eventos"
+     ],
+     [
+      "dom-e-libs.html",
+      "DOM e bibliotecas"
+     ],
+     [
+      "node-types.html",
+      "Tipos do Node"
+     ],
+     [
+      "json-e-unknown.html",
+      "JSON e unknown"
+     ],
+     [
+      "dependencias-e-tipos.html",
+      "Dependências de tipos"
+     ],
+     [
+      "generics-em-apis.html",
+      "Generics em APIs"
+     ]
+    ]
+   }
+  ]
+ },
+ "projetos": {
+  "nome": "Projetos",
+  "curto": "Projetos",
+  "desc": "Dez projetos guiados, do carrinho da loja ao pacote publicado no npm, cada um com as caixas compilando de verdade",
+  "grupos": [
+   {
+    "grupo": "Do começo ao fim",
+    "itens": [
+     [
+      "projeto-loja-tipada.html",
+      "Projeto: a loja tipada"
+     ],
+     [
+      "projeto-lista-de-tarefas.html",
+      "Projeto: lista de tarefas"
+     ],
+     [
+      "projeto-cli-de-gastos.html",
+      "Projeto: CLI de gastos"
+     ],
+     [
+      "projeto-carrinho.html",
+      "Projeto: carrinho de compras"
+     ],
+     [
+      "projeto-relatorio.html",
+      "Projeto: relatório de vendas"
+     ],
+     [
+      "projeto-formulario.html",
+      "Projeto: formulário validado"
+     ],
+     [
+      "projeto-api-tipos.html",
+      "Projeto: API com tipos"
+     ],
+     [
+      "projeto-biblioteca.html",
+      "Projeto: biblioteca de formatação"
+     ],
+     [
+      "projeto-migracao.html",
+      "Projeto: migrando a loja"
+     ],
+     [
+      "projeto-publicacao.html",
+      "Projeto: publicação no npm"
+     ]
+    ]
+   }
+  ]
+ },
+ "ref": {
+  "nome": "Referência",
+  "curto": "Referência",
+  "desc": "Consulta rápida: cheatsheets, erros do compilador, tsconfig comentado, flags, glossário e índice remissivo",
+  "grupos": [
+   {
+    "grupo": "Consulta",
+    "itens": [
+     [
+      "ref-tipos.html",
+      "Cheatsheet de tipos"
+     ],
+     [
+      "ref-utility-types.html",
+      "Cheatsheet de utility types"
+     ],
+     [
+      "ref-erros.html",
+      "Erros do compilador"
+     ],
+     [
+      "ref-tsconfig.html",
+      "tsconfig comentado"
+     ],
+     [
+      "ref-flags.html",
+      "Flags do tsc"
+     ],
+     [
+      "ref-tipos-embutidos.html",
+      "Tipos embutidos"
+     ],
+     [
+      "ref-sintaxe.html",
+      "Sintaxe em uma página"
+     ],
+     [
+      "ref-vscode.html",
+      "Atalhos e VS Code"
+     ],
+     [
+      "ref-js-para-ts.html",
+      "Quem vem do JavaScript"
+     ],
+     [
+      "ref-faq.html",
+      "Perguntas frequentes"
+     ],
+     [
+      "ref-glossario.html",
+      "Glossário"
+     ],
+     [
+      "ref-indice.html",
+      "Índice remissivo"
+     ]
+    ]
+   }
+  ]
+ }
+}

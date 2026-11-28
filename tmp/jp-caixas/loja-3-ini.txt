@@ -1,0 +1,23 @@
+// app/layout.jsx
+export default function RootLayout({ children }) {
+  return (
+    <html lang="pt-BR">
+      <body>{children}</body>
+    </html>
+  );
+}
+
+// app/produtos/[id]/page.jsx
+const produtos = [
+  { id: 1, nome: "Pão francês", centavos: 120 },
+  { id: 2, nome: "Café coado", centavos: 1890 }
+];
+
+export default async function Produto({ params }) {
+  return (
+    <article>
+      <h1>Pão francês</h1>
+      <p>R$ 1,20</p>
+    </article>
+  );
+}

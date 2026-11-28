@@ -1,0 +1,31 @@
+// app/layout.jsx
+export default function RootLayout({ children }) {
+  return (
+    <html lang="pt-BR">
+      <body>{children}</body>
+    </html>
+  );
+}
+
+// app/page.jsx
+const produtos = [
+  { id: 1, nome: "Pão francês", categoria: "paes", preco: 120 },
+  { id: 2, nome: "Café coado", categoria: "bebidas", preco: 450 },
+  { id: 3, nome: "Bolo de fubá", categoria: "doces", preco: 800 }
+];
+
+function filtrar(lista, categoria) {
+  return lista.filter((p) => p.categoria === categoria);
+}
+
+export default function Home() {
+  const lista = filtrar(produtos, "paes");
+  const rotulo = lista.length === 1 ? "1 produto" : lista.length + " produtos";
+  return (
+    <main>
+      <h1>GET /api/produtos?categoria=paes</h1>
+      <p>Resposta com {rotulo}</p>
+      <pre>{JSON.stringify(lista, null, 2)}</pre>
+    </main>
+  );
+}

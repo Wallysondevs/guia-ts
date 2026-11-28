@@ -1,0 +1,30 @@
+// app/layout.jsx
+export default function RootLayout({ children }) {
+  return (
+    <html lang="pt-BR">
+      <body>{children}</body>
+    </html>
+  );
+}
+
+// app/page.jsx
+const vendas = [
+  { dia: "seg", total: 320 },
+  { dia: "ter", total: 410 },
+  { dia: "qua", total: 180 }
+];
+
+const maior = Math.max(...vendas.map((v) => v.total));
+
+export default function Grafico() {
+  return (
+    <main>
+      <h1>Vendas por dia</h1>
+      <svg width="300" height="120" viewBox="0 0 300 120">
+        {vendas.map((v, i) => (
+          <rect key={v.dia} x={i * 60} y={60} width="40" height={40} />
+        ))}
+      </svg>
+    </main>
+  );
+}
