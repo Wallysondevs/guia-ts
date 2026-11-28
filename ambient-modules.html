@@ -54,6 +54,11 @@ transforma em URL.</p>
 descreve o ambiente, não o programa. E é por isso que ela nunca contém lógica: se você precisa de um
 <code>if</code>, de uma conta ou de um <code>try</code>, aquilo não é declaração — é código, e código vai
 para um <code>.ts</code> normal.</p>
+<p>Uma consequência prática que confunde no começo: o arquivo <code>.d.ts</code> não é importado por
+ninguém. Ele não tem <code>import</code> no seu código de aplicação e não aparece no
+<code>node_modules</code> resolvido — ele é lido pelo compilador porque está na pasta do projeto, e vale para
+o programa inteiro. Se você apagar o arquivo, o único sinal é o erro voltando a aparecer no import que ele
+cobria.</p>
 
 <h2>2. declare module com corpo</h2>
 <p>A forma mais comum é declarar um módulo inteiro. Você escreve <code>declare module 'etiqueta'</code> e,
@@ -211,7 +216,7 @@ existe na versão instalada.</p>
 reutilizável, e aí você pode tipar objetos de teste, parâmetros e retornos com a mesma forma do global, sem
 repetir a estrutura. Se a declaração do global mudar, tudo o que deriva dela muda junto.</p>
 
-<div class="tryts" data-goal="ok:;;rodou:BRL">
+<div class="tryts" data-goal="nao:TS2741;;rodou:BRL">
   <p class="try-task">O global <code>CONFIG_LOJA</code> é declarado aqui só no papel (a página real o define
   fora do TypeScript). Derive o tipo com <code>typeof</code> e complete o objeto padrão, que hoje esquece o
   imposto.</p>
@@ -263,7 +268,7 @@ nos <code>@types</code> — mas reconhecer a linha evita meia hora de confusão 
 <p>Uma biblioteca UMD carregada por <code>&lt;script&gt;</code> só tem o global se o script estiver carregado
 antes do seu código. A declaração não muda a ordem de carregamento; ela só permite que o código compile. É
 por isso que esses globais costumam vir com um <code>typeof Loja !== 'undefined'</code> no código de
-inicialização.</p>
+inicialização — a checagem em runtime é a única garantia que existe.</p>
 
 <div class="cenario">
 <p class="cen-titulo">A lib de PDF que sumia do editor</p>
@@ -285,7 +290,9 @@ serve só para o efeito colateral de injetar o estilo. CSS Modules: uma declara�
 objeto, outros em URL.</p>
 <p>O erro típico nessa etapa é copiar um bloco de declarações de outro projeto e ficar com tipos que não
 correspondem ao seu empacotador. Aí o código compila e quebra em runtime, porque o import de SVG devolveu um
-objeto em vez de uma string. Confira o resultado no console antes de confiar na declaração.</p>
+objeto em vez de uma string. Confira o resultado no console antes de confiar na declaração — e mantenha as
+declarações de asset num arquivo só, para não descobrir três versões da mesma regra em pastas
+diferentes.</p>
 
 <div class="cenario">
 <p class="cen-titulo">O import de CSS que funcionava no build e falhava no editor</p>
@@ -308,7 +315,8 @@ compilador não sabe qual usar. A saída é escolher um dos dois: se o <code>@ty
 arquivo; se o seu arquivo é melhor, desinstale o <code>@types</code>.</p>
 <p>Uma dica de leitura: quando o erro fala de “augmentation”, o problema é de categoria (módulo ou script);
 quando fala de “cannot find module”, o problema é de texto (nome ou caminho). São duas buscas diferentes, e
-saber qual das duas fazer economiza tempo.</p>
+saber qual das duas fazer economiza tempo. Antes de mexer em qualquer coisa, confira se o arquivo está no
+<code>include</code> e se tem <code>import</code> no topo.</p>
 
 <div class="cenario">
 <p class="cen-titulo">A declaração que existia duas vezes</p>

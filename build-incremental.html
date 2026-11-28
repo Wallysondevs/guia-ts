@@ -52,6 +52,9 @@ dependentes, porque comparar tipos antes de decidir custaria mais que refazer.</
 <p>Isso explica o comportamento que surpreende todo mundo na primeira vez: mexer num arquivo central faz o
 build incremental demorar quase o mesmo que o completo. O ganho existe quando você mexe nas folhas do grafo —
 telas, utilitários, testes —, que é o que se faz na maior parte do dia.</p>
+<p>Há também um ganho de outra natureza: o CI. Um pull request que só mexeu numa tela reconfere uma tela. Com
+três pacotes, isso é a diferença entre um job de doze segundos e um de dois, várias vezes por dia, em cada
+branch aberto. É o tipo de melhoria que ninguém comemora e que todo mundo sente.</p>
 
 <h2>2. incremental e o .tsbuildinfo</h2>
 <p>Ligar é uma linha: <code>"incremental": true</code> no <code>compilerOptions</code>. O
@@ -62,11 +65,14 @@ frequência.</p>
 <p>O conteúdo é JSON e vale a pena abrir uma vez: tem a versão do compilador, a lista de arquivos com as
 assinaturas e os diagnósticos guardados. Não é um arquivo para editar à mão; é um cache. Se ele desaparecer, o
 próximo build é completo e tudo volta ao normal — nada quebra. Isso é uma propriedade importante: cache que
-pode ser apagado sem consequência é cache bem-feito.</p>
+pode ser apagado sem consequência é cache bem-feito, e é o que permite usá-lo no CI sem medo.</p>
 <p>Um detalhe que economiza tempo real: <code>--noEmit</code> convive com <code>incremental</code> nas versões
 atuais. Ou seja, você pode ter o ganho no job de conferência do CI, que não emite nada. Se estiver numa versão
 antiga do TypeScript e o compilador reclamar da combinação, o caminho é emitir para um diretório temporário com
 <code>--outDir</code>.</p>
+<p>O arquivo cresce com o projeto — em projeto médio fica na casa das centenas de kB — e não precisa ser lido
+por ninguém. Se você abrir e encontrar um JSON enorme com listas de arquivos e hashes, é isso mesmo que ele
+deve ser. E, como todo cache, pode ser apagado: o próximo build é completo e nada quebra.</p>
 
 <h2>3. composite e references: vários projetos</h2>
 <p>Quando o projeto passa de um pacote, o build incremental sozinho não resolve: cada <code>tsc</code> vê só
@@ -175,6 +181,9 @@ usa o nome do branch garante cache errado de vez em quando, do tipo que produz e
 <p>Para projetos com <code>outDir</code>, vale mover o arquivo para um diretório de cache com
 <code>tsBuildInfoFile</code>. Assim, apagar <code>dist</code> para “limpar” não joga fora o cache junto, e o
 próximo build continua rápido. É uma linha de configuração que paga no primeiro dia.</p>
+<p>E cuidado com cache restaurado de outra branch: ele descreve arquivos que talvez não existam mais. Se o
+<code>tsc</code> reclamar de arquivo ausente ou ficar “up to date” sem nunca ter construído, apague o
+<code>.tsbuildinfo</code> e rode de novo antes de procurar culpado no código.</p>
 
 <div class="table-wrap">
 <table class="ref">
@@ -226,7 +235,7 @@ o que falta — é justamente o que ele verifica antes de decidir pular.</p>
 de <a href="performance-do-tsc.html">performance do tsc</a> mostrou o lado do tempo; aqui aparece o lado da
 frequência: em monorepo, o mesmo tipo caro é conferido muitas vezes por hora.</p>
 
-<div class="tryts" data-goal="ok:;;rodou:47.5">
+<div class="tryts" data-goal="nao:TS2741;;rodou:47.5">
   <p class="try-task">Este é o contrato que sai no <code>.d.ts</code> do pacote de pedidos: a função promete um
   <code>Resumo</code> completo, mas o objeto devolvido esquece o total. Corrija para o vizinho receber o tipo
   certo.</p>
@@ -244,9 +253,15 @@ console.log(montarResumo('Ana', 3, 47.5).total);
 </pre>
 <pre class="out">
 diagnósticos
-  TS2741 · linha 8, coluna 3 · Property 'total' is missing in type '{ cliente: string; itens: number; }'.
+  TS2741 · linha 8, coluna 3 · Property 'total' is missing in type '{ cliente: string; itens: number; }' but required in type 'Resumo'.
+js emitido
+  "use strict";
+  function montarResumo(cliente, itens, total) {
+      return { cliente, itens };
+  }
+  console.log(montarResumo('Ana', 3, 47.5).total);
 rodou
-  47.5
+  (sem saída no console)
 </pre>
 <pre class="solucao">interface Resumo {
   cliente: string;
@@ -311,6 +326,14 @@ console.log(totalAntigo);
 <pre class="out">
 diagnósticos
   TS2322 · linha 12, coluna 7 · Type 'number' is not assignable to type 'string'.
+js emitido
+  "use strict";
+  const pedidos = [{ id: 1, total: 47.5 }];
+  function somar(lista) {
+      return lista.reduce((soma, p) =&gt; soma + p.total, 0);
+  }
+  const totalAntigo = somar(pedidos);
+  console.log(totalAntigo);
 rodou
   47.5
 </pre>
@@ -331,6 +354,14 @@ console.log(totalNovo);
 </pre>
 </div>
 
+<div class="cenario">
+<p class="cen-titulo">O watch que recompilava sozinho</p>
+<p>O <code>tsc -b -w</code> disparava a cada poucos segundos, sem ninguém digitar. A causa era um
+<code>src/tmp/ultimo-acesso.log</code> que outro processo escrevia, e que caía no <code>include</code> de
+<code>src</code>. Depois de mover a pasta para fora do projeto e acrescentar
+<code>watchOptions.excludeDirectories</code>, o watcher ficou quieto entre as edições.</p>
+</div>
+
 <h2>9. Medir o ganho, e quando ele não vale</h2>
 <p>Com três pacotes, os números da Ana ficaram assim: build completo com <code>--force</code>, 12,4s; build com
 cache vazio (clone novo), 12,1s; build incremental com uma tela alterada, 1,8s; build incremental sem nenhuma
@@ -343,6 +374,8 @@ vale também quando todo commit mexe no arquivo central, porque nesse caso o cac
 <p>Um erro de avaliação comum é comparar o build incremental quente com o build completo e concluir que o
 ganho é “30 vezes”. O número honesto é a média do dia: em geral, entre três e cinco vezes para projetos
 médios, e é isso que muda a vida — de doze segundos para três.</p>
+<p>Se o seu número ficar abaixo de dois, provavelmente o grafo é raso ou o arquivo central muda o tempo todo.
+Nesse caso, o esforço rende mais em outras frentes do que em cache.</p>
 
 <div class="table-wrap">
 <table class="ref">
@@ -400,6 +433,11 @@ console.log(pedido.total.toFixed(2));
 <pre class="out">
 diagnósticos
   nenhum — compila sem erro
+js emitido
+  "use strict";
+  const dados = JSON.stringify({ cliente: 'Ana' });
+  const pedido = JSON.parse(dados);
+  console.log(pedido.total.toFixed(2));
 rodou
   ⨯ Cannot read properties of undefined (reading 'toFixed')
 </pre>

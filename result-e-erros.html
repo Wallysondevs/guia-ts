@@ -1,0 +1,519 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Result e erros | Guia TypeScript</title>
+<meta name="description" content="Result no TypeScript: devolver o erro como valor com união discriminada, ler com narrowing, compor com map e fold e decidir onde a exceção vira Result.">
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="assets/style.css">
+<script>(function(){try{var t=localStorage.getItem("tema");if(t)document.documentElement.setAttribute("data-theme",t);}catch(e){}})();</script>
+</head>
+<body>
+<div class="layout">
+<nav class="sidebar" id="sidebar" aria-label="Tópicos"></nav>
+<main class="main">
+<div class="content">
+<div class="pager"></div>
+
+<h1>Result e <span class="hl">erros</span></h1>
+<p class="intro">O pagamento da loja da Ana falha quase todo dia no fim da tarde: o cartão não tem limite, o
+pedido já saiu do estoque, a maquininha perde a conexão. O código dela até sabe disso — tem
+<code>try</code>, tem <code>catch</code>, tem uma mensagem em algum lugar —, mas nada disso aparece no tipo
+das funções. Quem chama <code>fecharPedido()</code> vê <code>number</code> e acredita. Nesta aula ela
+conhece o <strong>Result</strong>: um jeito de colocar o erro dentro do valor de retorno, com um tipo que o
+compilador confere e que obriga quem chama a olhar antes de usar. As caixas compilam de verdade: cada diagnóstico do painel é o mesmo
+que o <code>tsc</code> imprimiria no notebook dela.</p>
+
+<div class="note">
+<strong>Você vai aprender</strong>
+<ul>
+  <li>Por que uma função que lança exceção engana quem lê a assinatura.</li>
+  <li>A forma <code>{ ok: true, valor } | { ok: false, erro }</code> peça por peça.</li>
+  <li>Como o discriminante <code>ok</code> separa as duas metades com narrowing.</li>
+  <li>Tipos de erro como dado: código, mensagem para o operador e detalhe para o log.</li>
+  <li>Result genérico e as funções de composição que tratam os dois lados.</li>
+  <li>Onde converter exceção em Result: só na borda, uma vez.</li>
+  <li>Quando <em>não</em> usar Result e continuar usando <code>throw</code>.</li>
+</ul>
+</div>
+
+<h2>1. A função que mente na assinatura</h2>
+<p>A Ana escreveu uma função honesta. Ela recebe os itens do carrinho, soma os preços e devolve o total.
+Se o carrinho estiver vazio, lança uma exceção, porque cobrar zero reais não faz sentido. Está tudo certo
+até alguém ler só a assinatura: <code>function total(itens: Item[]): number</code>. Ali não existe nenhuma
+palavra sobre falha. O tipo diz “me dê itens e eu te dou um número”, e o corpo diz “talvez eu te dê um
+número, talvez eu interrompa o programa”. O compilador confere o retorno e não tem como conferir a
+exceção, porque exceção não faz parte do tipo em TypeScript.</p>
+<p>Consequência prática: quem chama escreve <code>const total = calcularTotal(itens)</code> e segue a vida
+como se <code>total</code> sempre existisse. Na primeira vez que o carrinho chega vazio — um cliente abriu o
+site, o navegador restaurou uma aba antiga, o carrinho ficou sem itens —, a linha seguinte tenta
+<code>total.toFixed(2)</code> e o programa morre com <code>TypeError: Cannot read properties of
+undefined</code>. Nenhum aviso antes. O bug é de produção, não de compilação.</p>
+<p>O <code>try/catch</code> resolve o sintoma e deixa o problema principal de pé: a informação continua
+fora do tipo. Um <code>catch</code> pode estar a quatro chamadas de distância, em outro arquivo, escrito
+por outra pessoa. Pior: em TypeScript, o parâmetro do <code>catch</code> é <code>unknown</code> — o
+compilador não sabe o que foi lançado e não deixa você usar nada sem checar. Isso é correto e é justamente
+a prova de que exceção é um canal sem tipo: o que viaja por ele não tem forma conhecida.</p>
+
+<div class="cenario">
+<p class="cen-titulo">A tela branca do sábado</p>
+<p>Um sábado de manhã o caixa da loja abriu e a tela ficou branca. O log mostrava
+<code>TypeError</code> em <code>mostrarTotal</code>, três funções depois de <code>calcularTotal</code>. A
+exceção era esperada: o carrinho estava vazio. O que faltou foi o tipo da função avisar que o caminho
+“vazio” existia. Com Result, a linha que chama não compilaria sem tratar o caso.</p>
+</div>
+
+<h2>2. A forma do Result</h2>
+<p>A ideia é simples e cabe em uma linha: o retorno passa a ser uma <strong>união discriminada</strong> de
+dois objetos, um de sucesso e um de falha. O campo <code>ok</code>, que só pode ser <code>true</code> ou
+<code>false</code>, é o discriminante — é ele que o compilador usa para saber em qual metade você está.
+Nada de classe, nada de biblioteca: é um <code>type</code> e dois literais de objeto.</p>
+<p>Repare no que cada metade carrega. A metade de sucesso tem <code>valor</code>, cujo tipo é o que a
+função normalmente devolveria. A metade de falha tem <code>erro</code>, cujo tipo é o que você escolher:
+um texto, um código literal, um objeto com detalhe. As duas nunca aparecem juntas — e é aí que mora a
+garantia. Não existe um estado “deu certo, mas o erro veio junto”, nem um estado “falhou e o valor é
+<code>undefined</code>”. Ou um, ou outro, sempre.</p>
+<p>O nome não é sagrado. Você vai encontrar <code>Result</code>, <code>Either</code>,
+<code>Resultado</code>, <code>Sucesso</code>, <code>Ok</code> — em Rust, o par se chama
+<code>Result&lt;T, E&gt;</code> e a inspiração vem de lá. O time da Ana combinou de chamar de
+<code>Resultado</code> em português, com os campos <code>ok</code>, <code>valor</code> e
+<code>erro</code>. O importante é escolher uma forma e não misturar com outra: duas definições diferentes
+de Result no mesmo projeto é garantia de conversão chata no meio do caminho.</p>
+
+<dl class="anatomy">
+<dt>type Resultado&lt;T, E&gt; = …</dt>
+<dd>Um tipo genérico de dois parâmetros: <code>T</code> é o valor do sucesso, <code>E</code> é o erro. Como
+em qualquer genérico, você pode dar um padrão: <code>E = ErroLoja</code> deixa as chamadas mais curtas.</dd>
+<dt>{ ok: true; valor: T }</dt>
+<dd>A metade de sucesso. O discriminante é o literal <code>true</code>, não <code>boolean</code>. Essa
+diferença é o que faz o narrowing funcionar: sem literal, o compilador não teria como separar as
+metades.</dd>
+<dt>{ ok: false; erro: E }</dt>
+<dd>A metade de falha. Ela não tem <code>valor</code>, nem opcional: quem está nesta metade não pode ler
+<code>valor</code> sem antes provar que está na outra.</dd>
+<dt>|</dt>
+<dd>A barra vertical é a união: “um ou outro”. Ler o tipo em voz alta ajuda — “ou ok com valor, ou não-ok
+com erro”.</dd>
+<dt>ok</dt>
+<dd>O nome do discriminante. Qualquer campo com valor literal serve (<code>tipo</code>,
+<code>status</code>), desde que apareça nas duas metades com valores diferentes e únicos.</dd>
+<dt>if (r.ok)</dt>
+<dd>O gesto que separa as metades no código. Dentro do <code>if</code>, <code>r</code> é a metade de
+sucesso; no <code>else</code>, a de falha. Nada de <code>as</code>, nada de checagem em tempo de
+execução.</dd>
+</dl>
+
+<h2>3. Narrowing: o compilador separa as metades</h2>
+<p>O ganho do Result não vem da forma, vem da leitura. Quando você escreve <code>if (r.ok)</code>, o
+compilador estreita o tipo dentro de cada ramo. No <code>if</code>, só a metade de sucesso existe, e
+<code>r.valor</code> é permitido. No <code>else</code>, só a metade de falha existe, e
+<code>r.erro</code> é permitido; tentar <code>r.valor</code> ali dá <code>TS2339</code>, “Property 'valor'
+does not exist on type '{ ok: false; erro: string; }'”. Não é o compilador sendo chato: é ele dizendo que
+você está no ramo errado.</p>
+<p>A caixa abaixo mostra o erro no formato em que o time da Ana o encontra. A função recebe um
+<code>Resposta</code> e tenta imprimir <code>r.valor</code> direto. O diagnóstico aparece, o JavaScript
+ainda é gerado e roda — e o pior: ele imprime o valor certinho, porque naquele caso específico a resposta
+era de sucesso. É a armadilha clássica: o teste manual passa, o caminho de falha nunca é exercitado, e o
+bug só aparece com o cliente na frente.</p>
+
+<div class="tryts" data-goal="ok:;;rodou:total: 32.9">
+  <p class="try-task">A função <code>mostrar</code> lê <code>r.valor</code> sem checar o discriminante. O
+  painel acusa <code>TS2339</code>. Trate as duas metades com <code>if / else</code> para a caixa compilar
+  sem diagnóstico e continuar imprimindo o total.</p>
+<pre class="ts">type Resposta = { ok: true; valor: number } | { ok: false; erro: string };
+
+function mostrar(r: Resposta) {
+  console.log('total:', r.valor);
+}
+
+mostrar({ ok: true, valor: 32.9 });
+</pre>
+<pre class="out">
+diagnósticos
+  TS2339 · linha 4, coluna 27 · Property 'valor' does not exist on type 'Resposta'. Property 'valor' does not exist on type '{ ok: false; erro: string; }'.
+js emitido
+  "use strict";
+  function mostrar(r) {
+      console.log('total:', r.valor);
+  }
+  mostrar({ ok: true, valor: 32.9 });
+rodou
+  total: 32.9
+</pre>
+<pre class="solucao">type Resposta = { ok: true; valor: number } | { ok: false; erro: string };
+
+function mostrar(r: Resposta) {
+  if (r.ok) {
+    console.log('total:', r.valor);
+  } else {
+    console.log('recusado:', r.erro);
+  }
+}
+
+mostrar({ ok: true, valor: 32.9 });
+</pre>
+</div>
+
+<p>Duas observações sobre o caminho de leitura. A primeira: <code>else if (!r.ok)</code> é redundante —
+depois do <code>if</code>, o <code>else</code> já é a metade de falha. A segunda: para o compilador cobrar
+os ramos que faltam, atribua a sobra a uma variável <code>never</code>; se aparecer uma metade nova na
+união, a atribuição para de compilar e o editor mostra onde falta código.</p>
+
+<h2>4. Por que erro como valor, e não exceção</h2>
+<p>Exceção é um recurso legítimo e vai continuar existindo; o problema é ela ser invisível no tipo. O
+Result troca invisibilidade por obrigação: a função que pode falhar diz que pode, e o chamador é obrigado a
+escrever o que acontece quando falha. Em código de loja, isso é a diferença entre “o cupom não se aplica”
+e “a tela ficou branca”.</p>
+<p>Há um segundo ganho, menos óbvio e mais valioso: o erro deixa de ser um evento e vira um dado. Você
+pode devolvê-lo, guardá-lo no carrinho, mandar para o servidor, mostrar na tela, testar com
+<code>console.log</code>. Pode até compor funções: uma que aplica desconto, outra que calcula frete, cada
+uma devolvendo o próprio Result, e o encadeamento para no primeiro erro sem nenhum <code>try</code>.</p>
+<p>O preço é verboso no começo: cada chamada precisa de um <code>if</code>. Daí as funções de composição
+(seção 7) e daí Result não servir para tudo (seção 10). Em troca, o caminho de falha fica no
+autocompletar e o teste cobre o caso sem provocar exceção.</p>
+
+<pre class="term">$ cat main.ts
+function calcularTotal(itens: Item[]): number {
+  if (itens.length === 0) throw new Error('carrinho vazio');
+  return itens.reduce((soma, item) =&gt; soma + item.preco, 0);
+}
+
+$ npx tsc --noEmit
+nenhum erro — e a assinatura continua prometendo um number que pode não existir
+</pre>
+<p>Esse é o retrato do problema em uma sessão de terminal. O compilador não tem o que reclamar: o
+<code>throw</code> é sintaticamente válido e o retorno declarado é compatível. A informação que falta não é
+um erro do TypeScript — é uma decisão de projeto sobre como representar falha. Trocar o retorno por
+<code>Resultado&lt;number, ErroLoja&gt;</code> torna o caminho de falha parte do contrato, e aí qualquer
+chamador que esqueça de tratá-lo passa a ter diagnóstico.</p>
+
+<h2>5. O erro também é dado: código, mensagem e detalhe</h2>
+<p>Se o erro vai virar valor, ele merece tipo. A tentação é usar <code>erro: string</code> em todo lugar e
+resolver rápido — até a hora em que a tela precisa decidir entre mostrar “tente outro cartão” e “chame o
+suporte”, e a única pista é um texto livre que ninguém combinou. A saída é a mesma das demais uniões do
+guia: um campo literário com os casos possíveis, cada caso com os dados que só ele tem.</p>
+<p>O time da Ana chama esse campo de <code>codigo</code>. Com ele, o <code>switch</code> fica exaustivo: se
+aparecer um código novo, o compilador aponta todos os lugares que ainda não o conhecem. Além do código,
+cada variante carrega o que o operador precisa ver e o que o log precisa guardar — quase nunca são a mesma
+coisa. “Cartão recusado” é a mensagem para a tela; o identificador da transação é para o suporte.</p>
+
+<div class="table-wrap">
+<table class="ref">
+<thead><tr><th>Código</th><th>Quando acontece</th><th>O que o operador vê</th></tr></thead>
+<tbody>
+<tr><td><code>SEM_ESTOQUE</code></td><td>o item acabou entre o carrinho e o pagamento</td><td>“acabou, quer outro?”</td></tr>
+<tr><td><code>CARTAO_RECUSADO</code></td><td>o emissor negou a cobrança</td><td>“tente outro cartão”</td></tr>
+<tr><td><code>VALOR_MINIMO</code></td><td>a compra ficou abaixo de R$ 10</td><td>“faltam R$ 3,50”</td></tr>
+<tr><td><code>TIMEOUT</code></td><td>a maquininha não respondeu em 30 s</td><td>“não deu, tente de novo”</td></tr>
+<tr><td><code>DESCONHECIDO</code></td><td>o resto: erro que ninguém previu</td><td>“chame o suporte”</td></tr>
+</tbody>
+</table>
+</div>
+
+<p>Repare que a tabela tem uma linha para o desconhecido. Isso não é preguiça: é honestidade. Toda operação
+que fala com o mundo tem um caminho de falha que você não modelou, e fingir que ele não existe cria
+<code>switch</code> incompleto e mensagem de erro vazia. O código <code>DESCONHECIDO</code> guarda a
+mensagem crua da biblioteca e o momento em que ocorreu, para o suporte conseguir investigar.</p>
+
+<h2>6. Result genérico e a metade que não pode ser misturada</h2>
+<p>Uma vez que você tem <code>type Resultado&lt;T, E = ErroLoja&gt;</code>, toda função da loja pode
+devolvê-lo. <code>buscarProduto(id): Resultado&lt;Produto&gt;</code>,
+<code>aplicarCupom(carrinho, cupom): Resultado&lt;Carrinho&gt;</code>, e assim por diante. O erro padrão
+economiza anotação: quando o erro é o da loja, você só escreve o tipo do valor. Quando precisa de um erro
+diferente — o caso do pagamento, com código da adquirente —, passa o segundo parâmetro.</p>
+<p>O detalhe que pega a maioria das pessoas é a construção do objeto. A metade de falha não tem
+<code>valor</code> e a de sucesso não tem <code>erro</code>. Escrever <code>{ ok: false, valor: 0 }</code>
+é uma tentativa de juntar as duas metades, e o compilador recusa com <code>TS2353</code> (“Object literal
+may only specify known properties, and 'valor' does not exist in type '{ ok: false; erro: string; }'”).
+A mensagem em inglês assusta, mas a tradução é curta: nesse ramo não existe essa propriedade.</p>
+<p>A caixa seguinte produz o outro código, o <code>TS2322</code>. A diferença vale conhecer: com o objeto
+escrito direto na atribuição, o compilador reclama da propriedade que sobra (<code>TS2353</code>); vindo de
+uma variável, ele compara os tipos inteiros e diz que um não é atribuível ao outro
+(<code>TS2322</code>).</p>
+
+<div class="tryts" data-goal="erro:TS2322;;texto:is not assignable to type 'Resposta'">
+  <p class="try-task">O programa de baixo monta uma recusa válida e o compilador não reclama. Faça o
+  compilador apontar a mistura: crie uma resposta em que <code>ok</code> é <code>true</code> mas o campo
+  presente é <code>erro</code>, e atribua à variável <code>Resposta</code>.</p>
+<pre class="ts">type Resposta = { ok: true; valor: number } | { ok: false; erro: string };
+
+const recusa: Resposta = { ok: false, erro: 'cartão recusado' };
+
+console.log(recusa.ok);
+</pre>
+<pre class="out">
+diagnósticos
+  nenhum — compila sem erro
+js emitido
+  "use strict";
+  const recusa = { ok: false, erro: 'cartão recusado' };
+  console.log(recusa.ok);
+rodou
+  false
+</pre>
+<pre class="solucao">type Resposta = { ok: true; valor: number } | { ok: false; erro: string };
+
+const respondido = { ok: true, erro: 'cartão recusado' };
+
+const misturado: Resposta = respondido;
+
+console.log(misturado.ok);
+</pre>
+</div>
+
+<p>Note que, mesmo com o diagnóstico, o motor gera o JavaScript e executa: o painel mostra
+<code>true</code>. Isso é o TypeScript padrão — ele avisa e ainda assim emite, porque um erro de tipo não
+impede o JavaScript de existir. É por isso que a conferência de tipos precisa estar no seu fluxo de
+trabalho: o arquivo roda mesmo com o erro, e o cliente recebe o bug.</p>
+
+<h2>7. Compor: map, flatMap e fold</h2>
+<p>Com Result espalhado por dez funções, o <code>if</code> repetido vira ruído. A solução é escrever duas
+ou três funções de composição, uma vez, e usá-las em todo lugar. A mais simples é <code>map</code>: se o
+Resultado deu certo, transforma o valor; se falhou, devolve o mesmo erro sem tocar nele. A segunda é
+<code>flatMap</code> (ou <code>andThen</code>, ou <code>chain</code>): a transformação também pode falhar,
+então a função devolve outro Result e o encadeamento para no primeiro erro. A terceira é
+<code>fold</code> (ou <code>match</code>): recebe duas funções, uma para cada metade, e devolve um valor de
+tipo comum. Com essas três, o código de negócio fica sequencial e sem <code>try</code>.</p>
+<p>A caixa abaixo isola a peça que costuma ser esquecida: quando a resposta é de falha, o erro precisa
+atravessar a função intacto. O código inicial devolve a metade de falha com <code>valor: 0</code> e sem
+<code>erro</code>; compila com um diagnostico e imprime “recusado:” com nada depois dos dois pontos. O
+operador vê uma mensagem vazia e não sabe o que fazer. O conserto é uma linha, e é o tipo que aponta
+ela.</p>
+
+<div class="tryts" data-goal="ok:;;rodou:recusado: cartão sem limite;;js:function comDesconto">
+  <p class="try-task">A função <code>comDesconto</code> aplica 10% quando a resposta é de sucesso, mas na
+  falha devolve a metade errada. Faça o erro original atravessar a função, para a caixa compilar limpa e
+  imprimir a recusa com a mensagem do cartão.</p>
+<pre class="ts">type Resposta&lt;T&gt; = { ok: true; valor: T } | { ok: false; erro: string };
+
+function comDesconto(r: Resposta&lt;number&gt;): Resposta&lt;number&gt; {
+  if (r.ok) {
+    return { ok: true, valor: Math.round((r.valor * 9) / 10) };
+  }
+  return { ok: false, valor: 0 };
+}
+
+function mostrar(r: Resposta&lt;number&gt;) {
+  if (r.ok) {
+    console.log('aprovado:', r.valor);
+  } else {
+    console.log('recusado:', r.erro);
+  }
+}
+
+mostrar(comDesconto({ ok: true, valor: 3290 }));
+mostrar(comDesconto({ ok: false, erro: 'cartão sem limite' }));
+</pre>
+<pre class="out">
+diagnósticos
+  TS2353 · linha 7, coluna 23 · Object literal may only specify known properties, and 'valor' does not exist in type '{ ok: false; erro: string; }'.
+js emitido
+  "use strict";
+  function comDesconto(r) {
+      if (r.ok) {
+          return { ok: true, valor: Math.round((r.valor * 9) / 10) };
+      }
+      return { ok: false, valor: 0 };
+  }
+  function mostrar(r) {
+      if (r.ok) {
+          console.log('aprovado:', r.valor);
+      }
+      else {
+          console.log('recusado:', r.erro);
+      }
+  }
+  mostrar(comDesconto({ ok: true, valor: 3290 }));
+  mostrar(comDesconto({ ok: false, erro: 'cartão sem limite' }));
+rodou
+  aprovado: 2961
+  recusado:
+</pre>
+<pre class="solucao">type Resposta&lt;T&gt; = { ok: true; valor: T } | { ok: false; erro: string };
+
+function comDesconto(r: Resposta&lt;number&gt;): Resposta&lt;number&gt; {
+  if (r.ok) {
+    return { ok: true, valor: Math.round((r.valor * 9) / 10) };
+  }
+  return { ok: false, erro: r.erro };
+}
+
+function mostrar(r: Resposta&lt;number&gt;) {
+  if (r.ok) {
+    console.log('aprovado:', r.valor);
+  } else {
+    console.log('recusado:', r.erro);
+  }
+}
+
+mostrar(comDesconto({ ok: true, valor: 3290 }));
+mostrar(comDesconto({ ok: false, erro: 'cartão sem limite' }));
+</pre>
+</div>
+
+<p>Três armadilhas de composição. Primeira: <code>map</code> não serve quando a transformação pode
+falhar — use <code>flatMap</code>, senão sai um <code>Resultado&lt;Resultado&lt;T&gt;&gt;</code> com um
+<code>if</code> dentro do outro. Segunda: não deixe <code>fold</code> engolir o erro; ele devolve um valor
+comum, e o erro tem de aparecer nesse valor. Terceira: cada função de composição merece teste próprio,
+porque um erro nela contamina dez chamadas.</p>
+
+<h2>8. A borda: onde a exceção vira Result</h2>
+<p>Se o mundo lança exceção — <code>fetch</code>, <code>JSON.parse</code>, a biblioteca do cartão, o
+driver do banco —, você não tem como evitar o <code>try/catch</code> para sempre. O padrão que funciona é
+<strong>uma conversão por fronteira</strong>: na função que fala com o mundo, você envolve a chamada em
+<code>try/catch</code> e devolve Result. Do lado de dentro do seu domínio, ninguém mais lança nada.</p>
+<p>Como o <code>catch</code> recebe <code>unknown</code>, a conversão começa com uma checagem:
+<code>if (e instanceof Error)</code> para aproveitar a mensagem, senão <code>String(e)</code>. Isso não é
+burocracia: é a única forma de transformar um valor de tipo desconhecido em dado com forma. E dentro dessa
+borda você também decide o que é erro esperado (o cliente digitou um CEP inválido) e o que é defeito seu
+(um <code>undefined</code> que não devia existir) — o primeiro vira Result, o segundo pode continuar
+explodindo.</p>
+
+<pre class="term">// a borda: uma vez por integração, nunca no meio do domínio
+async function buscarFrete(cep: string): Promise&lt;Resultado&lt;number&gt;&gt; {
+  try {
+    const resposta = await fetch(`https://loja.test/frete?cep=${cep}`);
+    if (!resposta.ok) {
+      return { ok: false, erro: { codigo: 'FRETE_FALHOU', http: resposta.status } };
+    }
+    const dados: unknown = await resposta.json();
+    return { ok: true, valor: lerValor(dados) };
+  } catch (e) {
+    return { ok: false, erro: { codigo: 'REDE', detalhe: e instanceof Error ? e.message : String(e) } };
+  }
+}
+
+$ npx tsc --noEmit
+nenhum erro — o caminho de falha agora está no tipo de retorno
+</pre>
+
+<div class="cenario">
+<p class="cen-titulo">O 500 que virou sucesso</p>
+<p>A integração do frete mandava erro 500 com um JSON de erro no corpo. O código checava
+<code>resposta.ok</code> do HTTP, mas usava <code>await resposta.json()</code> direto, sem olhar o corpo.
+Resultado: o objeto de erro entrava como se fosse cotação e o frete saía <code>NaN</code>. A correção foi
+converter na borda: status fora da faixa 200, corpo inválido e exceção de rede viram três códigos de erro
+diferentes no Resultado.</p>
+</div>
+
+<h2>9. Os erros comuns de quem começa com Result</h2>
+<p>O primeiro é confiar no Result sem ler. A pessoa declara <code>Resultado&lt;number&gt;</code>, recebe, e
+escreve <code>(await pagar()).valor</code> — o <code>TS2339</code> aparece e ela cala com <code>as
+any</code>. Result não serve para nada se a leitura for por atalho; o tipo está exatamente ali para
+impedir o atalho.</p>
+<p>O segundo é fazer o Result nunca falhar. Se a função devolve <code>{ ok: true }</code> em todos os
+caminhos e joga a falha para o log, você criou cerimônia sem garantia. Result existe para o chamador
+decidir; se ele não pode decidir, não é Result.</p>
+<p>O terceiro é misturar os canais: lançar exceção dentro de uma função que já devolve Result. Aí quem
+chama precisa de <code>try/catch</code> <em>e</em> de <code>if</code> — dois mundos na mesma função e
+metade dos casos esquecida. Escolha um por camada e mantenha.</p>
+<p>O quarto é esquecer o <code>Promise</code>. Uma função <code>async</code> que devolve
+<code>Resultado&lt;T&gt;</code> na verdade devolve <code>Promise&lt;Resultado&lt;T&gt;&gt;</code>. Você
+precisa do <code>await</code> antes de checar <code>ok</code>; esquecer o <code>await</code> deixa
+<code>ok</code> como <code>undefined</code> e o compilador reclama com <code>TS2339</code> na propriedade
+<code>ok</code> de <code>Promise</code>. A mensagem é feia, a causa é boba e o guia tem uma aula inteira
+sobre promises justamente por isso.</p>
+<p>O quinto, mais sutil: usar o mesmo Result para “não encontrei” e para “deu erro”. Produto inexistente
+não é falha do sistema, é resultado vazio legítimo — use <code>Resultado&lt;Produto | null&gt;</code>.</p>
+
+<div class="cenario">
+<p class="cen-titulo">O “as any” que custou o cupom</p>
+<p>Numa promoção, o cálculo do cupom passou a devolver Result. Um trecho antigo lia
+<code>(calcularCupom(pedido) as any).valor</code> e, quando o cupom expirava, recebia
+<code>undefined</code>. O total saía com desconto de <code>NaN</code> e o pedido fechava por R$ 0,00. O
+diagnóstico estava lá desde o primeiro dia; o <code>as any</code> apagou o aviso.</p>
+</div>
+
+<h2>10. Quando não usar Result</h2>
+<p>Result não substitui exceção em todo lugar, e tentar substituir deixa o código pior. Erro de
+programação — índice fora do array, dependência não injetada, invariante quebrada — deve explodir alto e
+cedo, no desenvolvimento, e não virar mais um ramo de <code>if</code> que ninguém testa. Result é para
+falha <em>esperada</em>: o que pode acontecer no uso normal do sistema e precisa de uma decisão de
+negócio.</p>
+<p>A regra do time da Ana cabe numa frase: o que o operador precisa saber e decidir vira Result; o que é
+defeito vira exceção. CEP inválido: Result. Banco fora do ar: Result com código <code>REDE</code> e
+mensagem amigável. Chamar <code>item.preco</code> quando o item é <code>null</code> por um bug de
+digitação: exceção, porque é bug.</p>
+<p>Também vale considerar o custo: em uma função que só divide dois números, Result é exagero; em um
+pagamento com cinco integrações, é obrigatório. O critério é quantos caminhos de falha o chamador precisa
+distinguir.</p>
+
+<div class="table-wrap">
+<table class="ref">
+<thead><tr><th>Situação</th><th>O que usar</th><th>Por quê</th></tr></thead>
+<tbody>
+<tr><td>CEP inválido no formulário</td><td>Result</td><td>o operador corrige e tenta de novo</td></tr>
+<tr><td>cartão recusado</td><td>Result com código</td><td>mensagem diferente por motivo</td></tr>
+<tr><td>banco fora do ar</td><td>Result com <code>REDE</code></td><td>tem retentativa e aviso na tela</td></tr>
+<tr><td>índice fora do array</td><td><code>throw</code></td><td>é bug: tem de aparecer no desenvolvimento</td></tr>
+<tr><td>configuração obrigatória faltando</td><td><code>throw</code> na inicialização</td><td>o processo não deve subir</td></tr>
+<tr><td>produto não encontrado</td><td>Result com <code>null</code> no valor</td><td>não é falha, é ausência</td></tr>
+</tbody>
+</table>
+</div>
+
+<div class="exercise">
+<p class="ex-titulo">Complete o Resultado da divisão</p>
+<div class="ex-code">function dividir(total: number, pessoas: number) {
+  if (pessoas === 0) {
+    return { ok: <input data-answer="false">, erro: 'sem pessoas' };
+  }
+  return { ok: <input data-answer="true">, valor: Math.round(total / pessoas) };
+}
+
+const r = dividir(3290, 2);
+
+if (r.<input data-answer="ok">) {
+  console.log('por pessoa: R$', (r.valor / 100).toFixed(2));
+} else {
+  console.log('erro:', r.erro);
+}</div>
+<p class="ex-dica">Dica: o discriminante é literal, então a metade de falha leva <code>false</code> e a de
+sucesso leva <code>true</code>. No <code>if</code>, o campo que separa as metades é o próprio
+<code>ok</code> — sem chamada, sem função.</p>
+</div>
+
+<div class="mc" data-answer="2"><p class="mc-q">1. Por que uma função que lança exceção engana quem
+chama?</p>
+<label><input type="radio" name="q1"> porque exceção não compila em TypeScript</label>
+<label><input type="radio" name="q1"> porque o tipo de retorno não menciona a exceção</label>
+<label><input type="radio" name="q1"> porque o <code>catch</code> recebe <code>any</code></label>
+</div>
+<div class="mc" data-answer="3"><p class="mc-q">2. Qual é o jeito certo de ler o valor de um
+<code>Resultado&lt;T&gt;</code>?</p>
+<label><input type="radio" name="q2"> converter com <code>as T</code> antes de usar</label>
+<label><input type="radio" name="q2"> acessar <code>valor</code> direto e checar depois</label>
+<label><input type="radio" name="q2"> estreitar com <code>if (r.ok)</code> e usar dentro do ramo</label>
+</div>
+<div class="mc" data-answer="1"><p class="mc-q">3. Onde a exceção vira Result?</p>
+<label><input type="radio" name="q3"> na borda, na função que fala com o mundo</label>
+<label><input type="radio" name="q3"> em toda função que chama outra função</label>
+<label><input type="radio" name="q3"> em um <code>catch</code> global no fim do programa</label>
+</div>
+
+<h2>Resumo</h2>
+<p>Uma função que lança exceção esconde o caminho de falha do tipo, e é por isso que o chamador segue
+como se nada pudesse dar errado. O Result resolve isso colocando o erro dentro do valor de retorno, na
+forma <code>{ ok: true, valor } | { ok: false, erro }</code> — uma união discriminada em que o campo
+<code>ok</code> separa as metades. O compilador usa esse literal para estreitar: dentro de
+<code>if (r.ok)</code> só existe <code>valor</code>, no <code>else</code> só existe <code>erro</code>, e
+ler a propriedade errada dá <code>TS2339</code>. A metade de falha não tem <code>valor</code>, e tentar
+montar as duas juntas dá <code>TS2353</code> quando o objeto está na atribuição e <code>TS2322</code>
+quando vem de uma variável.</p>
+<p>O erro merece tipo próprio: um campo literal com os códigos que a loja conhece, cada um com os dados
+que só ele carrega, mais um <code>DESCONHECIDO</code> honesto. Com Result genérico, as funções de
+composição — <code>map</code>, <code>flatMap</code> e <code>fold</code> — deixam o código sequencial,
+desde que o erro atravesse as transformações intacto. A conversão de exceção para Result acontece uma vez,
+na borda: o <code>catch</code> recebe <code>unknown</code>, você checa <code>instanceof Error</code> e
+devolve um código. Na próxima aula o assunto é criação: factory com sobrecargas e builder
+encadeado.</p>
+
+<div class="pager"></div>
+</div>
+</main>
+</div>
+
+<script src="assets/site.js"></script>
+</body>
+</html>

@@ -55,7 +55,8 @@ nem um nem outro, o TypeScript vai tratar o import como <code>any</code> e avisa
 moram no mesmo repositório do código, é mais provável que acompanhem a versão. Quando moram no
 DefinitelyTyped, existe um pacote separado, com versão própria e mantenedores próprios, e é possível que ele
 esteja atrasado em relação à biblioteca. Saber de onde vem é o primeiro passo para julgar se o tipo merece
-confiança.</p>
+confiança — e o comando <code>npm view nome types</code> responde em uma linha se o pacote se tipa
+sozinho.</p>
 
 <h2>2. Instalando os @types</h2>
 <p>Os tipos vão para <code>devDependencies</code>, não para <code>dependencies</code>. O motivo é simples:
@@ -276,6 +277,12 @@ programa é uma das causas de erro de tipo indecifrável, aquela em que o compil
 <p>E lembre que os tipos não mudam o runtime. Anotar não faz o Node ter uma função nova. O
 <code>@types/node</code> é um mapa; se o mapa for de uma cidade que não é a sua, ele atrapalha mais do que
 ajuda.</p>
+<p>Para conferir o alinhamento em um minuto: <code>node -v</code> diz a versão que roda na máquina,
+<code>npm ls @types/node</code> diz a que está instalada, e o <code>engines</code> do
+<code>package.json</code> diz a que o projeto aceita. Se as três concordarem no número principal, está tudo
+bem. Em servidor que você não controla, vale fixar a versão do <code>@types/node</code> no
+<code>devDependencies</code> em vez de deixar o <code>^</code> solto — um salto de 18 para 22 numa instalação
+nova é o tipo de surpresa que aparece só no build de outra pessoa.</p>
 
 <h2>8. Duas cópias, dois mundos</h2>
 <p>O erro “<em>Type 'X' is not assignable to type 'X'</em>” parece piada, mas tem explicação: existem duas
@@ -312,7 +319,9 @@ verificação que transforma um dado suspeito em um dado confiável. O custo é 
 que ela é obrigatória, não opcional.</p>
 <p>Não é preciso fazer isso em todo lugar de uma vez. Comece pelas fronteiras de verdade: resposta de rede,
 leitura de arquivo, <code>localStorage</code>, retorno de biblioteca sem tipos. São poucos pontos e é por onde
-o erro entra no programa.</p>
+o erro entra no programa. Uma função de vinte linhas que checa os campos obrigatórios e devolve
+<code>Pedido | null</code> já muda o jogo: depois dela, o resto do código trabalha com um tipo em que se pode
+confiar.</p>
 
 <div class="cenario">
 <p class="cen-titulo">O any que atravessou o relatório inteiro</p>

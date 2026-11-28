@@ -127,11 +127,9 @@ export interface OpcoesDePreco {
 }
 export declare function formatarPreco(valor: number, opcoes: OpcoesDePreco): string;
 </pre>
-<p>O <code>head</code> mostra apenas as primeiras linhas do arquivo gerado, mas é o suficiente para a Ana
-conferir duas coisas antes de seguir: a interface saiu com <code>export</code> e a assinatura da função saiu
-com o retorno <code>string</code>. Se a interface tivesse ficado sem <code>export</code>, o
-<code>.d.ts</code> ainda compilaria — ele é um arquivo interno —, mas o consumidor não conseguiria escrever
-<code>import { OpcoesDePreco }</code> no projeto dele.</p>
+<p>O <code>head</code> mostra as primeiras linhas, o suficiente para conferir duas coisas: a interface saiu
+com <code>export</code> e a assinatura saiu com o retorno <code>string</code>. Sem o <code>export</code> na
+interface, o arquivo ainda compilaria — mas o consumidor não conseguiria importar o nome.</p>
 
 <div class="tryts" data-goal="ok:;;rodou:12,90 R$">
   <p class="try-task">A função pública está pronta, mas a chamada esqueceu uma opção obrigatória e o preço
@@ -266,11 +264,9 @@ capturas de tela do README, o <code>node_modules</code> local, o <code>.env</cod
 Por isso a Ana usa <code>files</code> como lista branca, com <code>dist</code> e nada mais. Lista branca é
 mais segura que lista negra: se amanhã ela criar uma pasta nova com dado sensível, ela não entra por
 descuido.</p>
-<p>A conferência leva dez segundos e deveria ser obrigatória: <code>npm pack --dry-run</code> mostra
-exatamente os arquivos do tarball e o tamanho final, sem publicar nada. Se o número de arquivos parecer
-grande, ou se aparecer um <code>.ts</code> solto na raiz, é sinal de que o <code>files</code> está frouxo.
-Vale olhar também o tamanho em kB: acima de um ou dois megabytes para uma lib de formatação de preço,
-alguma coisa entrou sem querer.</p>
+<p>A conferência leva dez segundos e deveria ser obrigatória: <code>npm pack --dry-run</code> mostra os
+arquivos do tarball e o tamanho final sem publicar nada. Arquivo demais, ou um <code>.ts</code> solto na raiz,
+é sinal de <code>files</code> frouxo.</p>
 <p>Incluir os <code>.ts</code> é opcional e tem um argumento a favor: com <code>declarationMap</code> e os
 fontes no pacote, o “ir para a definição” de quem usa cai no código original, com comentários. O que não se
 deve fazer é publicar <em>só</em> os <code>.ts</code> e esquecer o <code>dist</code>.</p>
@@ -375,6 +371,10 @@ tarball.</p>
 <code>package.json</code> contra as convenções do ecossistema, e o <code>@arethetypeswrong/cli</code> abre o
 seu pacote e testa a resolução de tipos em cada modo de módulo. Rodar os dois no CI custa menos de um minuto
 e evita a categoria de bug mais chata de explicar: “funciona aqui, não funciona em CommonJS”.</p>
+<p>Não esqueça de exercitar os subcaminhos. Se o <code>exports</code> publica
+<code>formatar-preco/centavos</code>, o projeto de teste precisa importar os dois nomes — o principal e o
+secundário. É comum o import principal estar correto e o subcaminho apontar para um arquivo que o build nunca
+gerou, e esse erro só aparece quando alguém usa o subcaminho.</p>
 
 <h2>9. npm publish, com calma</h2>
 <p>O comando em si é simples: <code>npm publish</code> para pacotes sem escopo, <code>npm publish --access
@@ -468,8 +468,8 @@ em <code>any</code> mesmo assim. O sintoma é uma lib que “não dá erro nenhu
 compilador deveria ter pegado. É por isso que testar o pacote num projeto limpo — sem <code>src</code> por
 perto — vale mais que qualquer documento.</p>
 <p>Quando a reclamação chegar, a leitura útil é sempre a mesma: qual arquivo ele tentou abrir, qual condição
-do <code>exports</code> foi escolhida, e o que o <code>npm pack</code> realmente incluiu. Três perguntas, e
-a resposta quase sempre está na terceira.</p>
+do <code>exports</code> foi escolhida, e o que o <code>npm pack</code> incluiu. A resposta quase sempre está na
+terceira.</p>
 
 <div class="cenario">
 <p class="cen-titulo">O patch que quebrou o build da vizinha</p>

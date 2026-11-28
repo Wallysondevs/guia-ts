@@ -131,7 +131,7 @@ só quando existir uma garantia fora do código que o compilador não vê.</dd>
 verdade e não aparece no JavaScript emitido.</dd>
 </dl>
 
-<div class="tryts" data-goal="ok:;;js:const produto = catalogo.find">
+<div class="tryts" data-goal="nao:TS18048;;js:const produto = catalogo.find">
   <p class="try-task">A busca pode não achar o produto, e o compilador sabe disso: <code>TS18048</code> na
   linha do retorno. Trate o caso de não encontrar antes de ler o preço.</p>
 <pre class="ts">interface Produto {
@@ -196,6 +196,11 @@ problema. Numa função solta, <code>this</code> não tem tipo e o compilador re
 <code>TS2683</code>. A saída é anotar o <code>this</code> como primeiro parâmetro falso
 (<code>function f(this: Loja, …)</code>) ou trocar por arrow function, que herda o <code>this</code> do
 escopo. A segunda é quase sempre o que a pessoa queria.</p>
+<p>Há um alívio que vale conhecer: callback escrito na hora não precisa de anotação. Quando você passa uma
+função direto para <code>map</code>, <code>filter</code> ou <code>forEach</code>, o compilador já sabe o tipo do
+parâmetro pelo tipo do array, e o <code>noImplicitAny</code> fica satisfeito sem uma linha extra. É por isso
+que o erro aparece mais em funções declaradas com <code>function</code> e menos nas arrow functions
+inline.</p>
 
 <h2>4. strictPropertyInitialization: a classe que reclama</h2>
 <p>Quando a flag está ligada, todo campo de classe declarado sem valor precisa ser atribuído no construtor. O
@@ -291,6 +296,10 @@ não é bug do compilador: é a regra.</p>
 o compilador confere a lista de argumentos contra a assinatura da função original. No código da loja,
 apareceu num <code>setTimeout(this.fechar.bind(this), 1000)</code> em que o argumento estava errado havia
 meses.</p>
+<p>A mensagem desse caso é <code>TS2345</code>, a mesma de argumento inválido em qualquer chamada: o
+<code>bind</code> devolve uma função com a assinatura do original, e o erro aparece na hora de chamá-la. Se o
+código usa muito <code>apply</code> com array dinâmico, vale tipar o array como tupla — sem isso, o
+compilador não consegue conferir posição por posição, e você perde justamente a flag que ligou.</p>
 
 <h2>6. noImplicitThis e useUnknownInCatchVariables</h2>
 <p>O <code>catch</code> do JavaScript pode receber qualquer coisa: um <code>Error</code>, uma string, um
@@ -414,6 +423,10 @@ atrapalhar de verdade, abrir uma issue ou um PR no repositório dos tipos; e, se
 escrever um <code>.d.ts</code> local corrigindo a assinatura — como a aula de
 <a href="ambient-modules.html">módulos ambientais</a> mostrou. O que não vale é desligar o
 <code>strict</code> por causa de um pacote de terceiros.</p>
+<p>Há um caso em que o culpado é a versão, não o pacote: um <code>@types</code> mais novo que a biblioteca
+instalada declara funções que não existem no runtime. O sintoma é código que compila e estoura com “is not a
+function”. Conferir <code>npm ls</code> e alinhar as duas versões resolve mais rápido que qualquer
+contorno.</p>
 
 <h2>9. O strict no CI e a regra de não regredir</h2>
 <p>O strict só se mantém se for verificado. A Ana colocou no CI o mesmo comando do dia a dia,

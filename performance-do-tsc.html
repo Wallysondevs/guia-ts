@@ -52,6 +52,10 @@ para uma solução diferente, e por isso a primeira regra é não otimizar antes
 segundos numa máquina comum, e projetos de dez mil arquivos passam de um minuto. Se o seu projeto tem
 seiscentos arquivos e leva quinze segundos, alguma coisa está entrando na conta que não devia — quase sempre
 arquivos gerados, testes ou uma pasta de build.</p>
+<p>Vale saber também que o <code>tsc</code> é de um fio só: ele não usa vários núcleos para conferir tipos. Um
+processador melhor ajuda menos do que tirar trabalho da fila, e é por isso que as seções seguintes falam de
+cortar arquivos e simplificar tipos, não de comprar hardware. Em CI, mais memória costuma ajudar mais que
+mais CPU.</p>
 
 <h2>2. Medir antes de mexer</h2>
 <p>O comando é <code>npx tsc --noEmit --extendedDiagnostics</code>. Ele compila normalmente e, no fim, imprime
@@ -134,11 +138,16 @@ Depois de <code>"include": ["src", "test"]</code>, o tempo caiu para 7 segundos.
 <p>O motivo é que os arquivos de declaração de bibliotecas populares somam dezenas de milhares de linhas, e
 conferir coerência entre eles é trabalho que não melhora o seu código. O risco é que ela também pula os
 <code>.d.ts</code> escritos por você, como a aula de <a href="tipos-de-terceiros.html">tipos de terceiros</a>
-explicou. Se você tem declarações à mão, rode uma vez com
-<code>--skipLibCheck false</code> antes de confiar nelas.</p>
+explicou. Se você tem declarações à mão, rode uma vez com <code>--skipLibCheck false</code> antes de confiar
+nelas, e guarde a saída no histórico daquele arquivo.</p>
 <p>Na prática, todo projeto grande liga essa opção, e ela é o primeiro conselho quando alguém reclama de
 tempo. Só não vale esperar milagre: ela não reduz o número de arquivos do seu código nem conserta tipos caros.
 É desconto, não cura.</p>
+<p>Como medir o efeito: rode <code>--extendedDiagnostics</code> com a opção ligada e depois com
+<code>--skipLibCheck false</code>, sem mexer em mais nada. A diferença é o desconto real no seu projeto, e ela
+varia muito — quem usa quatro bibliotecas grandes com tipos pesados costuma ganhar mais que quem usa uma. Se o
+tempo estiver em <code>I/O Read time</code> e não em <code>Check time</code>, o ganho será pequeno e o gargalo
+é outro.</p>
 
 <h2>5. incremental: reaproveitar o que não mudou</h2>
 <p>A flag <code>incremental: true</code> faz o <code>tsc</code> guardar, num arquivo
@@ -154,6 +163,10 @@ detalhes e no modo <code>tsc -b</code>.</p>
 <code>tsc</code> reconferir tudo o que o importa, e isso pode ser o projeto inteiro. É por isso que arquivos
 de tipos gigantes, importados por todo mundo, são caros de duas formas: no check completo e em cada rebuild
 incremental.</p>
+<p>Para saber se o cache está sendo aproveitado, o teste é direto: rode o comando duas vezes seguidas sem
+mexer em nada. A segunda deve terminar em menos de um segundo e não deve imprimir trabalho de checagem. Se
+demorar o mesmo que a primeira, o <code>.tsbuildinfo</code> não está sendo gravado onde você pensa — o
+<code>outDir</code> pode estar sendo apagado entre uma execução e outra.</p>
 
 <h2>6. Os tipos que custam caro</h2>
 <p>Alguns padrões de tipo fazem o <em>checker</em> trabalhar muito. O primeiro é a união enorme: um tipo com
@@ -167,7 +180,8 @@ limite: é quebrar o tipo em pedaços menores, ou trocar a magia por uma interfa
 casos, a versão legível é mais rápida e mais fácil de manter.</p>
 <p>E existe o custo escondido do <code>any</code> como atalho de performance. Ele é rápido porque não confere
 nada — e é justamente aí que o custo aparece em outro lugar: bugs que só o compilador pegaria. Se o objetivo é
-velocidade, cortar arquivos e tipos caros rende mais que desligar a conferência de um trecho.</p>
+velocidade, cortar arquivos e tipos caros rende mais que desligar a conferência de um trecho, e o ganho medido
+costuma ser maior também.</p>
 
 <div class="cenario">
 <p class="cen-titulo">O tipo que derrubou o editor</p>
@@ -182,7 +196,7 @@ preço.</p>
 <code>moduleResolution: "bundler"</code> ou <code>"node16"</code>, o compilador tenta extensões e caminhos em
 ordem, e cada tentativa é uma consulta ao disco. Em projeto com muitos imports e disco lento — ou uma pasta em
 rede — isso aparece no relatório como <code>ResolveModule time</code> alto.</p>
-<p>Os aliases de <code>paths</code> entram na mesma conta. Eles são cómodos (<code>@/util/preco</code> em vez
+<p>Os aliases de <code>paths</code> entram na mesma conta. Eles são cômodos (<code>@/util/preco</code> em vez
 de <code>../../util/preco</code>), mas cada alias é mais uma regra para o resolvedor testar. Com muitos
 aliases e muitos imports, o tempo cresce. Se o relatório mostrar resolução acima de um segundo, vale reduzir
 a quantidade de aliases e conferir se algum deles aponta para uma pasta gigante.</p>
@@ -212,10 +226,16 @@ grande.</p>
 carregar todos os <code>@types</code> do <code>node_modules</code> em cada projeto aberto. A segunda é evitar
 projetos enormes no editor: em monorepo, abrir a pasta do pacote em vez da raiz faz o servidor carregar um
 programa menor. Em último caso, existe a opção de memória do processo
-(<code>--max-old-space-size</code> no Node que roda o servidor), mas isso é paliativo.</p>
+(<code>--max-old-space-size</code> no Node que roda o servidor), mas isso é paliativo e não muda o tamanho do
+programa.</p>
 <p>Vale conferir também se o editor está usando o <code>typescript</code> do projeto, e não a versão que vem
 embutida no VS Code. Versões diferentes explicam sintomas que ninguém reproduz: tipos que aparecem no terminal
 e não no editor, ou o contrário.</p>
+<p>Alguns sintomas concretos e o que costumam significar: o autocompletar demora mais de um segundo ao digitar
+um ponto — projeto grande com tipo caro no caminho; “Initializing JS/TS language features” nunca termina —
+pasta enorme no <code>include</code> ou <code>node_modules</code> em rede; o sublinhado aparece e some —
+servidor reiniciando por falta de memória. Reiniciar o servidor de TypeScript no editor resolve o sintoma e
+não a causa: se voltar em uma hora, é configuração.</p>
 
 <h2>9. Medir de novo e colocar um orçamento</h2>
 <p>Depois de cortar o <code>include</code>, ligar <code>skipLibCheck</code> e simplificar o tipo caro, a Ana
@@ -228,6 +248,9 @@ conversa certa no momento certo, em vez de virar reclamação difusa seis meses 
 <p>Vale medir com a mesma máquina e o mesmo cache. Comparar o notebook da Ana com o runner do CI é comparar
 coisas diferentes. E vale guardar os números num arquivo do repositório, com data — a memória do time sobre
 “quanto demorava antes” é sempre generosa.</p>
+<p>Também vale medir o efeito no dia a dia, não só no build: quanto tempo passa entre salvar o arquivo e ver o
+erro no editor. Se esse número for ruim, o problema é do <code>tsserver</code>, e a seção anterior é o
+caminho.</p>
 
 <pre class="term">$ npx tsc --noEmit --extendedDiagnostics
 

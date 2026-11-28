@@ -52,6 +52,10 @@ Isso é o que a torna útil a longo prazo — ela apodrece na frente de todo mun
 <p>O modelo mental que mais ajuda: a diretiva é uma dívida com data de vencimento que o próprio compilador
 cobra. Você diz “hoje eu sei que isto está errado”; no dia em que deixar de estar, o <code>tsc</code> lembra
 você de apagar o comentário. Nenhuma outra forma de calar o compilador tem essa propriedade.</p>
+<p>Há um efeito colateral bom: a diretiva aparece no diff da revisão de código. Um <code>as any</code> passa
+despercebido no meio de uma expressão, mas uma linha começando com <code>// @ts-expect-error</code> chama
+atenção de quem revisa, e é aí que a pergunta certa é feita — “por que este erro é esperado?”. A ferramenta
+funciona como marcador social, não só como instrução para o compilador.</p>
 
 <h2>2. A sintaxe e o alcance de uma linha</h2>
 <p>A forma é um comentário de linha com a diretiva dentro, na linha de cima:
@@ -174,7 +178,7 @@ diretiva brilha: uma linha, com o número da issue do outro projeto no comentár
 migração: um trecho que ainda não dá para consertar nesta sprint, com um prazo escrito ao lado.</p>
 <p>Repare no que essas quatro têm em comum: em todas, o erro é conhecido, a correção é externa ao trecho e
 existe alguém que vai voltar ali. Se faltar qualquer uma das três, a diretiva provavelmente está sendo usada
-para esconder.</p>
+para esconder — e esconder é sempre mais barato hoje e mais caro depois.</p>
 
 <pre class="term">// test/precos.test.ts — o teste de tipos
 import { precoDe } from '../src/precos';
@@ -223,6 +227,11 @@ no lint, e o build nem chega a compilar.</p>
 <p>Se o projeto não usa ESLint, dá para fazer parecido com um <code>grep</code> no CI: procure as linhas com
 <code>@ts-expect-error</code> e verifique se têm mais de dez caracteres depois. É tosco e funciona — a
 diferença entre uma diretiva justificada e uma escondida é justamente a explicação ao lado.</p>
+<p>O que escrever no motivo também é uma decisão. O time da Ana combinou três informações curtas: o que está
+errado, por que não dá para consertar hoje e onde acompanhar. Um exemplo real do repositório:
+<code>// @ts-expect-error — API v1 manda preco como texto; issue #142</code>. Em quatro meses, quem ler sabe
+se pode apagar. “Porque sim” e “não funciona” não são motivo: são lembretes de que ninguém entendeu o
+diagnóstico.</p>
 
 <pre class="term">$ npx eslint src/planilha.ts
 /home/ana/loja/src/planilha.ts
@@ -245,7 +254,8 @@ chegou nele — exatamente o que a aula de
 <p>As duas convivem com o <code>@ts-expect-error</code> sem conflito, mas é bom saber a precedência: um
 <code>@ts-nocheck</code> no topo torna inútil qualquer <code>@ts-expect-error</code> do arquivo, porque não há
 erro nenhum para esperar. Se você trocar um arquivo para <code>@ts-nocheck</code> e esquecer das diretivas de
-linha, o build vai encher de <code>TS2578</code> — o que, de novo, é o comportamento desejado.</p>
+linha, o build vai encher de <code>TS2578</code> — o que, de novo, é o comportamento desejado, porque a lista
+aparece antes de alguém esquecer de vez.</p>
 
 <div class="cenario">
 <p class="cen-titulo">O @ts-nocheck que ficou três anos no topo</p>
@@ -263,11 +273,12 @@ função recebe o valor errado igual.</p>
 <p>Por isso ela nunca deve ser usada como estratégia de configuração. Quem quer relaxar a conferência de um
 projeto inteiro mexe no <code>tsconfig</code>, e a aula de
 <a href="strict-na-pratica.html">strict na prática</a> mostra como fazer isso em passos, com o contador de
-erros visível. A diretiva é cirúrgica: uma linha, um erro, um motivo.</p>
+erros visível. A diretiva é cirúrgica: uma linha, um erro, um motivo — e um lugar claro no diff.</p>
 <p>Outro efeito colateral útil de saber: como a diretiva suprime só a linha seguinte, ela funciona também
 antes de um <code>import</code> que não resolve. Colocar <code>@ts-expect-error</code> acima de
 <code>import x from 'lib-sem-tipos'</code> silencia o <code>TS7016</code> — mas o valor continua
-<code>any</code>. Silenciar o aviso não tipa o módulo; quem faz isso é a declaração ambiental.</p>
+<code>any</code>. Silenciar o aviso não tipa o módulo; quem faz isso é a declaração ambiental, com
+<code>declare module</code>.</p>
 
 <div class="table-wrap">
 <table class="ref">

@@ -192,6 +192,19 @@ autocomplete de objeto, porque a chave não é uma string. Já a marca string ap
 Centavos</code> e pode poluir mapped types se você não tomar cuidado. Para a maioria dos projetos de
 aplicação, o símbolo é o caminho; para código de exemplo didático, a string é mais fácil de ler.</p>
 
+<p>A diferença aparece no primeiro número solto. Com a marca string, <code>{ __marca: "centavos" }</code>
+passa; com o símbolo, nem o número cru entra, e a mensagem do compilador mostra o motivo em duas linhas — a
+segunda é a que importa, porque nomeia a forma que falta. É esse detalhe que faz o brand de símbolo ser o
+preferido em biblioteca: a chave não é copiável por acidente.</p>
+
+<pre class="term">$ npx tsc --noEmit
+
+main.ts(4,7): error TS2322: Type 'number' is not assignable to type 'Centavos'.
+  Type 'number' is not assignable to type '{ readonly [marca]: true; }'.
+
+Found 1 error in the same file.
+</pre>
+
 <h2>6. Operar sem perder a marca</h2>
 <p>Depois de criar o brand, a rotina é descobrir onde a marca evapora. Soma, subtração, multiplicação,
 divisão e comparação devolvem <code>number</code>. <code>JSON.parse</code> devolve <code>any</code>.
@@ -277,6 +290,21 @@ buscarPedido(id);
 console.log(buscarPedido("ped_1" as IdPedido));
 </pre>
 </div>
+
+<p>Passar um identificador no lugar do outro é o erro que o brand existe para pegar, e a mensagem acima é
+o retrato disso: o compilador desce até a marca e mostra <code>"pedido"</code> onde esperava
+<code>"produto"</code>. Nenhuma função foi chamada — o erro aparece na atribuição, antes de qualquer
+consulta ao banco.</p>
+
+<pre class="term">$ npx tsc --noEmit
+
+main.ts(6,7): error TS2322: Type 'IdPedido' is not assignable to type 'IdProduto'.
+  Type 'IdPedido' is not assignable to type '{ readonly __marca: "produto"; }'.
+    Types of property '__marca' are incompatible.
+      Type '"pedido"' is not assignable to type '"produto"'.
+
+Found 1 error in the same file.
+</pre>
 
 <h2>8. Brand com invariante</h2>
 <p>Até aqui a marca separa unidades. O passo seguinte é usá-la para carregar uma garantia: “este número é
